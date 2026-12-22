@@ -57,6 +57,10 @@ export interface TowerStats {
   spinup: boolean;
   /** share of a hit that heats the ground: parts that trade fire rate for bigger hits do not light a hotter road */
   embers: number;
+  /** what a Conductor's arcs add to the damage an enemy takes, and what each enemy in a Detonator's blast adds to it */
+  charge: number; bulk: number;
+  /** share by which a piece of a Fracture slows, and what a Ricochet gains with a bounce */
+  limp: number; skip: number;
   /** how many of `projectiles` fly only if there is one more enemy for each (Volley) */
   own: number;
   /** share of a shot that everyone but one enemy takes from its blasts, jumps and ground (Longshot) */
@@ -156,6 +160,10 @@ export const HOMEWARD = 0.6;
  * and the share of a bite that rakes every other foe within rakeR metres */
 export const FAMILIAR = { bites: 14, frenzy: 0.08, frenzyMax: 15, feed: 1.5, rake: 0.35, rakeR: 1.8 } as const;
 
+/** Runes on trial (RUNES in components.ts): what they do beyond the crowd limit of World.spread */
+export const TRIAL = { charge: 0.25, chargeTime: 4, bulk: 0.06, bulkMax: 0.5, limp: 0.5, limpTime: 2, skip: 0.8, twin: 0.5, tuned: 0.35, sear: 0.5, brittle: 0.4, ransom: 0.1, ransomPay: 0.05 };
+/** chance of a Mitosis twin */
+export const twin = () => (RUNES.mitosis ? TRIAL.twin : 0.25);
 /** Volley on trial: the strength of each of its three shots, and what Barrage adds for every extra shot */
 export const VOLLEY = { share: 0.6, barrage: 0.15 };
 /** Longshot on trial: what the others take */
@@ -284,7 +292,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const gf = fade(gi);
   size *= 1 + gf; aoe *= 1 + 0.35 * gf; damage *= 1 + 0.4 * gf; rate /= 1 + 0.2 * gf; speed *= Math.pow(0.7, gf); knockback += 2 * gi;
   const ex = count('explosive');
-  if (ex) { aoe = aoe > 0 ? aoe * (1 + 0.4 * fade(ex)) : 3 * fade(ex); damage *= 0.85; }
+  if (ex) { aoe = aoe > 0 ? aoe * (1 + 0.4 * fade(ex)) : 3 * fade(ex); damage *= RUNES.detonator ? 1 : 0.85; }
   const accel = count('accelerate') * 1.2;
   const homing = count('homing') * 5;
   const growing = 1 + fade(count('growing'));
@@ -340,6 +348,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
     keep: CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
     armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: gun || r.delivery === 'beam',
+    charge: RUNES.conductor ? TRIAL.charge * fade(count('chain')) : 0, bulk: RUNES.detonator && ex ? TRIAL.bulk : 0, limp: RUNES.fracture && sp && r.delivery !== 'arc' ? TRIAL.limp : 0, skip: RUNES.ricochet && bounce > 0 ? TRIAL.skip : 0,
     own: RUNES.volley && !gun && r.delivery !== 'beam' && r.delivery !== 'nova' && r.delivery !== 'boulder' && !count('orbit') && !(homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) ? 2 * vol : 0, // a Harpoon Gun finds its own marks (World.toughest), and stones roll one behind the other
     beside: RUNES.longshot && ls ? BESIDE : 1, heat: RUNES.longshot && !gun ? 1 / (1 + 3.5 * ls) : 1, stick: gun ? HARPOON.stick : 0, open: gun ? HARPOON.open : 0, stop: gun ? HARPOON.stop : 0, shred, bleed, curse, catalystEvery,
     weight: 1 + gf, through: Math.round(gi) + (r.element === 'arcane' || r.element2 === 'arcane' ? 1 : 0), blasts: ex,
@@ -378,13 +387,13 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
       break;
     }
     case 'nova': single = PACK.alone * hit * (s.growing > 1 ? 1.6 : 1) * s.rate; break;
-    case 'arc': single = hit * s.rate * (lone + 0.25 * s.duplicate) * ((s.beside < 1 ? 1 : TESLA.first) + (s.aoe > 0 ? ZAP_BLAST * PACK.alone : 0)); break;
+    case 'arc': single = hit * s.rate * (lone + twin() * s.duplicate) * ((s.beside < 1 ? 1 : TESLA.first) + (s.aoe > 0 ? ZAP_BLAST * PACK.alone : 0)); break;
     case 'summon': single = hit * s.rate * lone; break; // extra zaps / familiars all reach a lone foe
     case 'meteor': single = PACK.alone * hit * s.rate * (1 + 0.5 * (lone - 1)); break; // extra meteors land scattered
     case 'mine': single = PACK.alone * hit * s.rate; break;
     case 'boulder': single = hit * s.rate * (1 + s.accel * 0.25) * s.projectiles * (s.returns ? 1 + HOMEWARD : 1); break; // it breaks on a lone tough one; the burst is mostly wasted
     default: // bolt, cannon: one shot per volley meets a lone foe unless they home; boomerangs hit it twice
-      single = (s.lobbed ? PACK.alone : s.aoe > 0 ? 1 - splash * (1 - PACK.alone) : 1) * hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 1 + HOMEWARD : 1) * (1 + 0.25 * s.duplicate);
+      single = (s.lobbed ? PACK.alone : s.aoe > 0 ? 1 - splash * (1 - PACK.alone) : 1) * hit * s.rate * (s.homing > 0 ? shots : 1) * (s.returns && !s.lobbed ? 1 + HOMEWARD : 1) * (1 + twin() * s.duplicate);
   }
   // afflictions on a lone foe: Curse settles at its cap (or what the hit rate keeps up) and amplifies
   // everything; Bleed holds 10 stacks of 25% of a hit while hits land inside its 4s timer (rooted foe)
@@ -406,7 +415,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const payloadHits = pl ? (1 + pl.pierce * 0.4 + pl.bounce * 0.3 + pl.chain * 0.3 + pl.aoe * 0.3) * pl.damageMul : 1;
   const spread = (1 + pierce * 0.6 + bounce * 0.5 + chain * 0.5) * (split ? 1 + 1.5 * s.splitDepth * 0.5 * payloadHits : 1) * (aoe ? 1 + aoe * 0.6 : 1);
   const perSec = d === 'beam' ? (hit * s.rate) / 10 : hit * s.rate;
-  const twins = d === 'bolt' || d === 'cannon' || d === 'arc' || d === 'harpoon' ? 1 + 0.25 * s.duplicate : 1;
+  const twins = d === 'bolt' || d === 'cannon' || d === 'arc' || d === 'harpoon' ? 1 + twin() * s.duplicate : 1;
   s.dpsSingle = single;
   s.dps = Math.max(single, (perSec * shots * spread * twins * (d === 'boulder' ? 3 : 1) + bleedDps) * curseF); // a stone meets a road full of them
   s.rampMax = rampMax;

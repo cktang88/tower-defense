@@ -38,6 +38,51 @@ One tower at one spot, few seeds: good for a direction, not for a balance figure
 - Longshot alone, fire, a crowd: Siege Orb 1.67 before, 0.81 after; Mine 1.69 before, 1.21 after.
 - Longshot's fifth is taken off after a tower's damage is thinned out for a crowd (`World.spread`). Taken off before, the thinning gave it all back.
 
+## The second round: runes that do something the crowd limit does not swallow
+A tower deals about three of its own hits in full to a crowd (`World.spread`). Every rune that only adds enemies ran into that limit and did nothing on Orb, Obelisk and Mine. The limit stays, because it ended the wins with one weapon. These runes now do something beside it. All switched off.
+
+Each number is the damage with the rune over the damage without it: alone / beside two other runes. Level 5, fire and arcane, against the enemies the rune is meant for, two seeds.
+
+| Switch | What the rune does now | Best when | before | after |
+|---|---|---|---|---|
+| `DETONATOR` | +6% damage for every further enemy in the blast, up to +50%; no penalty | enemies stand close together | Orb 1.02/1.02, Obelisk 0.96/0.95, Mine 1.01/0.96, Kiln 0.87/1.00, Tesla 0.99/0.97, Gatling 0.81/0.96, Lens 1.15/0.95 | 1.36/1.45, 1.43/1.40, 1.30/1.37, 1.23/1.33, 1.19/1.21, 1.13/1.32, 1.35/1.14 |
+| `CONDUCTOR` | who it hits by an arc or a blast takes 25% more from every tower for 4 s | many towers fire at one crowd | Orb 1.07/1.04, Obelisk 1.00/1.02, Mine 1.05/1.04, Kiln 1.08/1.07, Tesla 1.18/1.15, Gatling 1.36/1.50, Lens 1.35/1.12 | 1.21/1.26, 1.19/1.19, 1.16/1.22, 1.27/1.27, 1.37/1.40, 1.57/1.70, 1.45/1.20 |
+| `FRACTURE` | who a piece hits walks half as fast for 2 s | the crowd must stay in range longer | way 1 to 6 | way 7 to 33 (see below) |
+| `RICOCHET` | keeps 80% a bounce, and that is not thinned out | loose groups | Gatling 1.15/1.22, Kiln 1.10/1.10 | 1.24/1.33, 1.26/1.27 |
+| `MITOSIS` | half the shots come twice and count as shots; familiars split after two hits | the enemies are too tough for a familiar to kill | Orb 1.14/1.13, Tesla 1.17/1.04, Gatling 1.08/1.15, Kiln 1.04/1.01 | 1.33/1.23, 1.35/1.13, 1.27/1.29, 1.41/1.40 |
+| `RESONANCE` | neighbours +35% damage, and its own tower loses nothing | the tower stands among three others | Gatling 1.08/1.08, Orb 1.08/1.08, Mine 1.03/1.02, Obelisk 1.04/1.01 | 1.22/1.21, 1.26/1.26, 1.20/1.20, 1.21/1.17 |
+
+Fracture keeps its damage (Orb 1.08/1.09, Mine 1.22/1.18, Obelisk 1.02/1.00, Kiln 1.12/1.13, Gatling 1.38/1.55, Lens 1.60/1.23). "Way" is how much less far the crowd gets, as `contracts.mts` counts it. On the Obelisk, where it is weakest, it is still close to nothing. These were measured before arcs stopped making enemies limp, which only matters together with Conductor.
+
+The Orb's figures are from before it fired every 3 seconds; they need another run.
+
+Conductor has a mark that helps every tower, so its own figure is the lower bound.
+
+### Elements against armour
+| Switch | Change |
+|---|---|
+| `SEAR` | armour counts at half its weight against burns, poison and bleeding |
+| `BRITTLE` | armour stops 40% less on a chilled enemy, for every tower |
+| `GAP` | arcane critical hits ignore armour |
+| `RANSOM` | a heavy enemy that gold has touched drops 5% of its bounty for every tenth of its health it loses |
+
+Damage to one juggernaut by a tower without runes, before and after, three seeds:
+
+| | fire | poison | frost | lightning | gravity | arcane | gold |
+|---|---|---|---|---|---|---|---|
+| Siege Orb | 3974 to 2296 | 2192 to 1672 | 182 to 351 | 828 | 316 | 496 to 1213 | 164 |
+| Gatling | 1178 to 978 | 5278 to 3749 | 666 to 1287 | 1807 | 955 | 1294 to 2493 | 445 |
+| Tesla Coil | 583 to 420 | 1341 to 908 | 122 to 236 | 465 | 188 | 281 to 707 | 88 |
+
+Gravity against heavy enemies is still open. Ransom is small: with the Gatling 12 to 14 coins on a juggernaut it does not kill.
+
+### Tried and dropped: a reason for more hits with fire
+Only the hottest burn counts, so more shots add nothing to a fire tower. Three ideas, each with Hasten, Conductor and Volley on a fire Gatling:
+- the fire leaps to a neighbour that is not burning: 1.18 to 1.17, 1.10 to 1.09, 1.40 to 1.42
+- every hit makes the burn last longer (up to 10 s): 1.18 to 1.17 with Hasten, the only pair that was finished
+- a burn starts at 40% and builds up over five hits: 1.18 to 1.18, 1.10 to 1.12, 1.40 to 1.43
+In a crowd everybody burns all the time already, and new hits come long before a burn ends. So this is unsolved.
+
 ## Builds each weapon should have
 Goals to test against. A star marks sets that a search before the final numbers found to be best or close to it.
 
@@ -55,8 +100,7 @@ Goals to test against. A star marks sets that a search before the final numbers 
 
 ## After that, if the numbers ask for it
 - Another opening every run: Volley, Fracture and Lance stay, three more are dealt.
-- Detonator without its damage penalty, and stronger Fracture pieces.
-- Ricochet on the Siege Orb, Boomerang on the Pulse Obelisk, Lance on the Mine: runes that do nothing there today.
+- Boomerang on the Pulse Obelisk, Lance on the Mine: runes that do nothing there today.
 
 ## Rejected
 - Neighbours with different runes help each other: two cheap towers full of odd runes pay for ten identical ones.

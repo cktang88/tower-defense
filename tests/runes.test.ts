@@ -52,6 +52,52 @@ test('The cards tell what the switches do', () => {
   if (!was.volley) assert.doesNotMatch(MODS.multishot.blurb, /different enemy/);
 });
 
+/** what an armoured row loses to one tower, with a switch off and on */
+const both = (k: keyof typeof RUNES, f: () => number) => { RUNES[k] = false; try { const off = f(); RUNES[k] = true; return [off, f()]; } finally { RUNES[k] = was[k]; } };
+
+test('Detonator, Mitosis and Ricochet do more to a crowd with their switch on', () => {
+  for (const [k, m, d] of [['detonator', 'explosive', 'nova'], ['detonator', 'explosive', 'cannon'], ['mitosis', 'duplicate', 'summon'], ['ricochet', 'bounce', 'bolt']] as [keyof typeof RUNES, ModId, DeliveryId][]) {
+    const [off, now] = both(k, () => sum(losses(R(d, [m]), 9, 20)));
+    assert.ok(now > 1.05 * off, `${m} on ${d}: ${off.toFixed(0)} -> ${now.toFixed(0)}`);
+  }
+});
+
+/** one enemy a tower has hit until it is marked, and the world it stands in */
+function marked(r: Recipe, armour = 0, n = 5) {
+  const map = generateMap(3), path = map.paths[0], w = new World(map, 3) as any, p = { x: 0, z: 0, tx: 0, tz: 0 };
+  pathPoint(path, 90, p); w.placeTower(r, p.x - p.tz * 6, p.z + p.tx * 6);
+  for (let k = 0; k < n; k++) { const i = w.spawn(ENEMY_INDEX.juggernaut, 0, 0, 1, 90 + k * 0.7); w.eMaxHp[i] = w.eHp[i] = 1e6; w.eSpeed[i] = 0; w.eArmor[i] = armour; }
+  return w;
+}
+
+test('Conductor marks, Fracture makes limp, and neither does it with the switch off', () => {
+  for (const [k, m, arr] of [['conductor', 'chain', 'eCharge'], ['fracture', 'split', 'eLimp']] as [keyof typeof RUNES, ModId, string][]) {
+    const [off, now] = both(k, () => { const w = marked(R('cannon', [m])); let top = 0; for (let j = 0; j < 300; j++) { w.tick(1 / 30); w.drain(); w.towers[0].hp = w.towers[0].maxHp; top = Math.max(top, ...w[arr].slice(0, 5)); } return top; });
+    assert.equal(off, 0, m); assert.ok(now > 1.5, `${m}: ${now}`);
+  }
+});
+
+test('Resonance: neighbours gain 35% and the tower itself loses nothing', () => {
+  const [off, now] = both('resonance', () => {
+    const map = generateMap(3), w = new World(map, 3) as any, p = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(map.paths[0], 90, p);
+    const a = w.placeTower(R('bolt', ['resonator']), p.x - p.tz * 6, p.z + p.tx * 6), b = w.placeTower(R('bolt', []), p.x + p.tz * 6, p.z - p.tx * 6);
+    w.tick(1 / 30); return b.stats.damage / a.stats.damage;
+  });
+  assert.ok(Math.abs(off - 1.2 / 0.75) < 0.01 && Math.abs(now - 1.35) < 0.01, `${off} ${now}`);
+});
+
+test('Armour: it stops part of a burn, cold cracks it, and critical hits of Arcane pass', () => {
+  const armoured = (element: Recipe['element']) => () => { const w = marked({ ...R('cannon', []), element }, 0.7, 1); for (let j = 0; j < 900; j++) { w.tick(1 / 30); w.drain(); w.towers[0].hp = w.towers[0].maxHp; } return 1e6 - w.eHp[0]; };
+  const [f0, f1] = both('sear', armoured('fire')), [c0, c1] = both('brittle', armoured('frost')), [a0, a1] = both('gap', armoured('arcane'));
+  assert.ok(f1 < 0.8 * f0 && f1 > 0.4 * f0, `fire ${f0} ${f1}`); assert.ok(c1 > 1.3 * c0, `frost ${c0} ${c1}`); assert.ok(a1 > 1.3 * a0, `arcane ${a0} ${a1}`);
+});
+
+test('Ransom: a heavy enemy that gold has touched keeps dropping coins', () => {
+  const [off, now] = both('ransom', () => { const w = marked(R('cannon', []), 0, 1); w.eMaxHp[0] = w.eHp[0] = 2000; let n = 0; const drop = w.dropCoins.bind(w); w.dropCoins = (...a: any[]) => { n += a[3]; drop(...a); }; for (let j = 0; j < 900; j++) { w.tick(1 / 30); w.drain(); w.towers[0].hp = w.towers[0].maxHp; w.eHp[0] = Math.max(200, w.eHp[0]); } return n; });
+  assert.ok(now > off, `${off} ${now}`);
+});
+
+const TRIED = ['volley', 'longshot', 'conductor', 'detonator', 'fracture', 'ricochet', 'mitosis', 'resonance'] as const;
 test('Switches off: no weapon carries a trace of them', { skip: was.volley || was.longshot }, () => {
   for (const d of ALL_DELIVERIES) for (const m of ['multishot', 'longshot'] as ModId[]) if (!INERT[m]?.[d]) {
     const s = compileRecipe(R(d, [m]), 5);
@@ -62,7 +108,7 @@ test('Switches off: no weapon carries a trace of them', { skip: was.volley || wa
 test('A tower without runes does the same with every switch on, whatever its weapon and element', { skip: was.volley || was.longshot }, () => {
   for (const d of ALL_DELIVERIES) if (d !== 'prism') for (const element of ALL_ELEMENTS) {
     const r = { ...R(d, []), element }, before = losses(r, 9, 6);
-    RUNES.volley = RUNES.longshot = true;
-    try { assert.deepEqual(losses(r, 9, 6), before, `${d} ${element}`); } finally { RUNES.volley = was.volley; RUNES.longshot = was.longshot; }
+    for (const k of TRIED) RUNES[k] = true;
+    try { assert.deepEqual(losses(r, 9, 6), before, `${d} ${element}`); } finally { Object.assign(RUNES, was); }
   }
 });

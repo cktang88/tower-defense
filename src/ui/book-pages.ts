@@ -14,7 +14,7 @@ import { GOALS, PAGES as SHORT_TALES } from '../game/goals';
 import { LORE, bestiaryRank, homelandOf } from '../game/lore';
 import type { StepId } from '../game/stages';
 import { AFFIX } from '../sim/enemies';
-import { ALL_DELIVERIES, ALL_ELEMENTS, BASE_MOD_SLOTS, SLOT_WHEN, DELIVERIES, ELEMENTS, MODS, TRIGGER_WHAT, TRIGGER_WHEN, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../sim/components';
+import { ALL_DELIVERIES, ALL_ELEMENTS, BASE_MOD_SLOTS, SLOT_WHEN, DELIVERIES, ELEMENTS, MODS, RUNES, TRIGGER_WHAT, TRIGGER_WHEN, type DeliveryId, type ElementId, type ModId, type TriggerWhat, type TriggerWhen } from '../sim/components';
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
 import { jobOf } from './jobs';
@@ -151,7 +151,7 @@ export const DEFS: Record<string, Def> = {
     move: { first: 'move tower|move', step: 'move', says: 'Between waves, click the tower, then Move. It keeps its level and its runes.', facts: [['gold', pct(MOVE_SHARE), 'of what it cost you'], ['follow', 'N', 'moves the chosen tower']], see: 'sell price' },
     sell: { first: 'refund|remove tower|delete tower', says: 'Click the tower, then Sell. Your runes and Keystones come back to you.', scene: 't:bolt:fire > i:gold', facts: [['gold', pct(SELL_SHARE), 'of all you spent comes back'], ['sell', 'Delete', 'sells the chosen tower']], see: 'move price' },
     silent: { first: 'tower stopped|tower does nothing|not shooting|not firing|tower quiet|silenced', says: 'It overheated, a Warlord roared, it was wrecked, or smoke hides the enemy. Click it: it says which.', scene: 't:arc:lightning ! i:warning', facts: [['overclock', '8s', 'after overheating'], ['crown', '3.5s', 'after a War Cry'], ['repair', 'Free', 'repair after the wave']], see: 'overclock foe:boss trait:smoke spin' },
-    resonance: { facts: [['resonance', '14 m', 'around it'], ['swords', '+20%', 'damage'], ['speed', '+10%', 'fire rate']], see: 'part:mod:resonator' },
+    resonance: { facts: [['resonance', '14 m', 'around it'], ['swords', RUNES.resonance ? '+35%' : '+20%', 'damage'], ['speed', '+10%', 'fire rate']], see: 'part:mod:resonator' },
     familiar: { see: 'part:delivery:summon' },
   }),
   ...def('towers', 'Weapons', {

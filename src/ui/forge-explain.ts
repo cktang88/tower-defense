@@ -9,7 +9,11 @@ import {
   type TargetMode, type Recipe, type ModId, type ElementId, type DeliveryId, type TriggerWhen, type TriggerWhat,
 } from '../sim/components';
 import { INERT } from '../sim/inert';
-import { CROWD, HOMEWARD, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, SIEGE, type TowerStats } from '../sim/recipe';
+import { CROWD, HOMEWARD, compileRecipe, recipeCost, payloadIndices, AFFLICT, SPIN, SPIN_AVG, SIEGE, TRIAL, twin, type TowerStats } from '../sim/recipe';
+import { RUNES } from '../sim/components';
+
+/** what a Resonance Crystal adds to its neighbours' damage, in percent */
+const tuned = () => Math.round((RUNES.resonance ? TRIAL.tuned : 0.2) * 100);
 import { VERB } from '../sim/surface';
 import { EVOLUTIONS, evolutionOf } from '../game/run';
 import { lensOf, lensLine, LENS_INERT, FOCUS, ATTUNED, FAN_SHARE, MAX_LENSES, RICH, FRESH } from '../sim/refraction';
@@ -161,7 +165,7 @@ function lensModLine(m: ModId): PartLine {
     case 'hex': return { line: `Bent hits lay ${L.curse} curse: +${Math.round(AFFLICT.curseAmp * 100)}% damage taken each`, kws: ['curse'] };
     case 'catalyst': return { line: `Every ${L.catalyst}th bent hit detonates its burns, poison and bleeds`, kws: ['detonate'] };
     case 'duplicate': return { line: `${Math.round(L.twin * 100)}% of bent shots gain a full-strength twin`, kws: ['twin'] };
-    case 'resonator': return { line: 'Towers within 14m: +20% damage, +10% fire rate (bent shots: +20% damage)', kws: ['aura'] };
+    case 'resonator': return { line: `Towers within 14m: +${tuned()}% damage, +10% fire rate (bent shots: +${tuned()}% damage)`, kws: ['aura'] };
     default: return { line: MODS[m].blurb, kws: [] };
   }
 }
@@ -189,9 +193,9 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'rapid':      return { line: `${pct(b.rate / a.rate - 1)} fire rate, ${pct(b.damage / a.damage - 1)} damage${d === 'cannon' ? `; never faster than one orb in ${n1(1 / SIEGE.fastest)}s, the rest goes into the damage` : ''}`, kws: [], num: pct(b.rate / a.rate - 1) };
     case 'giant':      return { line: `Huge shots: ${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} fire rate, knocks enemies back`, kws: ['knockback'], num: pct(b.damage / a.damage - 1) };
     case 'lingering':  return { line: `Impacts leave ${b.lingering}s of elemental ground`, kws: ['field'], num: `${b.lingering}s` };
-    case 'duplicate':  return { line: d === 'summon' ? 'Familiars split in two when they kill' : '25% chance to fire a twin shot', kws: ['twin'] };
+    case 'duplicate':  return { line: d === 'summon' ? `Familiars split in two ${RUNES.mitosis ? 'after two hits' : 'when they kill'}` : `${Math.round(twin() * 100)}% chance to fire a twin shot`, kws: ['twin'] };
     case 'shatter':    return { line: 'Its kills burst into 6 shards (30% of full health)', kws: ['shatter'] };
-    case 'resonator':  return { line: 'Towers within 14m: +20% damage, +10% fire rate. This one −25%', kws: ['aura'] };
+    case 'resonator':  return { line: `Towers within 14m: +${tuned()}% damage, +10% fire rate${RUNES.resonance ? '' : '. This one −25%'}`, kws: ['aura'] };
     case 'vortex':     return { line: `Every ${b.vortexEvery}th shot is a black hole`, kws: ['blackhole'] };
     case 'longshot':   return { card: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour and finishes the wounded${b.beside < 1 ? '. Only one enemy takes the full shot' : ''}`,
       line: `Sniper: ×${n1(b.damage / a.damage)} damage, ${pct(b.range / a.range - 1)} range, ${pct(b.rate / a.rate - 1)} rate; ignores armour, takes ${Math.round(b.giantslayer * 100)}% of the full health of every enemy it runs through (2% on bosses; at most ${Math.round(CROWD.giantCap * 100)}% of its own damage again), +${Math.round(b.eliteCrit * 100)}% critical hit on elites, ×2 on enemies below a third of their health${b.beside < 1 ? `; its blasts and jumps deal ${Math.round(b.beside * 100)}% to everyone but one enemy` : ''}`, kws: ['armor', 'elite', 'crit'], num: `×${n1(b.damage / a.damage)}` };
@@ -533,9 +537,9 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     case 'rapid': return `${pct(b.rate / a.rate - 1)} rate, weaker`;
     case 'giant': return `${pct(b.damage / a.damage - 1)} damage · knock`;
     case 'lingering': return `Ground ${b.lingering}s`;
-    case 'duplicate': return d === 'summon' ? 'Pets multiply' : 'Twin 25%';
+    case 'duplicate': return d === 'summon' ? 'Pets multiply' : `Twin ${Math.round(twin() * 100)}%`;
     case 'shatter': return 'Kill: 6 shards';
-    case 'resonator': return 'Aura +20% damage';
+    case 'resonator': return `Aura +${tuned()}% damage`;
     case 'vortex': return `${b.vortexEvery}th shot: hole`;
     case 'longshot': return `Sniper ×${n1(b.damage / a.damage)} damage`;
     case 'rail': return 'Rail line';

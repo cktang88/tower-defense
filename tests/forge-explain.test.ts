@@ -7,7 +7,7 @@ import { World } from '../src/sim/world';
 import { planWave, launchWave } from '../src/sim/waves';
 import { compileRecipe } from '../src/sim/recipe';
 import { ENEMY_INDEX } from '../src/sim/enemies';
-import { ALL_DELIVERIES, ALL_MODS, type Recipe, type ModId } from '../src/sim/components';
+import { ALL_DELIVERIES, ALL_MODS, RUNES, type Recipe, type ModId } from '../src/sim/components';
 import { explain, callouts, netStats, inertReason, partLine, partTag, targetsPerShot, KEYWORDS, ELEMENT_GUIDE, REACTIONS } from '../src/ui/forge-explain';
 
 const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova', ...o });
@@ -143,6 +143,7 @@ test('no silent duds: on every weapon each modifier either changes the fight or 
     const base = arena(R({ delivery: d }));
     assert.ok(base > 0, `${d} fights`);
     for (const m of ALL_MODS) {
+      if (m === 'resonator' && RUNES.resonance) continue; // it helps the neighbours and costs its own tower nothing: tests/runes.test.ts
       const r = R({ delivery: d, mods: [m] }), same = arena(r) === base, flagged = !!inertReason(r, m);
       if (same !== flagged) wrong.push(`${d}+${m}: ${same ? 'does nothing but is not flagged' : 'flagged as inert but works'}`);
     }
