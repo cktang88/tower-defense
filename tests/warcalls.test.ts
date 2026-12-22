@@ -53,7 +53,7 @@ for (const k of KINDS) test(`${k}: heard at once, a heavy blow in the first 2 to
     let p = 0, jump = 0; for (const x of [r.L, r.R]) for (let i = 1; i < x.length; i++) { assert.ok(Number.isFinite(x[i])); p = Math.max(p, Math.abs(x[i])); if (i < 200 || i > x.length - 200) jump = Math.max(jump, Math.abs(x[i] - x[i - 1])); }
     assert.ok(p <= LOUD.peak + 0.001, `peak ${p}`); assert.ok(jump < 0.05, `starts and ends without a click (${jump})`);
     assert.ok(lk <= LOUD.large + 0.5 && lk > LOUD.small - 2, `${lk.toFixed(1)} LUFS`);
-    assert.ok(Math.max(...e.slice(0, 5)) > top * 0.01, `variant ${variant} says nothing in its first half second`);
+    assert.ok(Math.max(...e.slice(0, 3)) > top * 0.04, `variant ${variant} says nothing in its first 0.3 s`);
     const near = Math.max(...e.slice(HIT * 10, HIT * 10 + 10)), before = e.slice(0, HIT * 10 - 3).reduce((a, b) => a + b, 0) / (HIT * 10 - 3);
     assert.ok(near > before * 1.5, `variant ${variant}: the blow at ${HIT} s stands out (${(near / before).toFixed(1)}x)`);
     assert.ok(e[e.length - 1] < top * 0.1, 'dies away');

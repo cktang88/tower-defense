@@ -255,13 +255,28 @@ export class Field {
       for (let k = 0; k < 8; k++) { lines[k][pos[k]] = send[i] * 0.5 + (lp[k] - sum * 0.25) * fb[k]; if (++pos[k] >= D[k]) pos[k] = 0; }
       L[i] += l * 0.36; R[i] += r * 0.36;
     }
-    filt(L, 'hp', 32); filt(R, 'hp', 32);
+    filt(L, 'hp', 44); filt(R, 'hp', 44);
+    for (const x of [L, R]) overtones(x);
+    opening(L, R);
     const g = Math.pow(10, (lufs - loudness(L, R)) / 20);
     for (let i = 0; i < n; i++) { L[i] *= g; R[i] *= g; }
     limit(L, R, peak);
     const fade = len(0.35); for (let i = 0; i < fade; i++) { const q = (i / fade) ** 2; L[n - 1 - i] *= q; R[n - 1 - i] *= q; }
     return { L, R, gain: g };
   }
+}
+/** small loudspeakers have nothing below 200 Hz: bass blows get overtones there, from which the ear hears the low note anyway */
+function overtones(x: Buf) {
+  const low = filt(x.slice(), 'lp', 190), h = new Float32Array(x.length); let env = 0;
+  for (let i = 0; i < x.length; i++) { const a = Math.abs(low[i]); env = a > env ? env + (a - env) * 0.02 : env * 0.9997; const q = low[i] / (env + 1e-4); h[i] = env * (Math.tanh(q * 2.6 + 0.5) - 0.46); }
+  filt(filt(h, 'hp', 210), 'lp', 950); for (let i = 0; i < x.length; i++) x[i] += h[i] * 2;
+}
+/** a call that creeps in is still heard at once: its first moments are lifted to 19 dB under its loudest, by 16 dB at most */
+function opening(L: Buf, R: Buf) {
+  const N = len(0.3), rms = (k: number) => { let s = 0; for (let i = k; i < k + N; i++) s += L[i] * L[i] + R[i] * R[i]; return Math.sqrt(s / N); };
+  let top = 0; for (let k = 0; k + N <= L.length; k += N) top = Math.max(top, rms(k));
+  const up = Math.min(6.3, Math.max(1, (top * 0.112) / (rms(0) + 1e-6))), a = len(0.3), b = len(1);
+  if (up > 1) for (let i = 0; i < b; i++) { const u = i < a ? 1 : 1 - (i - a) / (b - a), q = Math.pow(up, u * u * (3 - 2 * u)); L[i] *= q; R[i] *= q; }
 }
 /** holds the peaks down without a click: the gain moves in straight lines between blocks of 2 ms */
 function limit(L: Buf, R: Buf, top: number) {
