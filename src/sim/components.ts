@@ -41,7 +41,7 @@ export const TARGET_MODES: Record<TargetMode, { name: string; icon: string; blur
   close:     { name: 'Closest',    icon: '◎', blurb: 'The enemy nearest this tower.' },
 };
 export const ALL_TARGETS = Object.keys(TARGET_MODES) as TargetMode[];
-export const defaultTarget = (d: DeliveryId): TargetMode => (d === 'meteor' ? 'cluster' : 'first');
+export const defaultTarget = (d: DeliveryId): TargetMode => (d === 'meteor' ? 'cluster' : d === 'beam' ? 'strong' : 'first');
 
 export interface Part {
   id: string;

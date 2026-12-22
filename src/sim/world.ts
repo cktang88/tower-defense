@@ -167,6 +167,8 @@ export const MAX_RESIST = 0.8;
 export const slowFelt = (kind: string, affix: number) => (affix & AFFIX.frozenSoul ? 1 - MAX_RESIST : kind === 'boss' ? 0.4 : 1);
 export const WALL_HALF = 5.2, POST_LEASH = 9, VORTEX_REACH = 1.3;
 
+/** a weapon made for one enemy leaves only this share of its element on everybody else */
+const ASIDE = 0.3;
 export class World implements HordeView {
   map: MapData;
   rnd: () => number;
@@ -2259,16 +2261,16 @@ export class World implements HordeView {
     if (frozen) {
       this.stats.shatters++;
       this.events.push({ t: 'shatter', x, y, z, scale: this.eScale[i] * def.height });
-      const shards = (tower?.stats.shatter ? 6 : 0) + (this.relics.shatterglass ? 4 : 0);
-      if (shards > 0 && gen < 6) this.ringShards(x, y + 0.8, z, shards, Math.max(15, this.eMaxHp[i] * 0.3), 'frost', towerId, gen + 1);
+      const shards = (tower?.stats.shatter ? (tower.stats.lone ? 2 : 6) : 0) + (this.relics.shatterglass ? 4 : 0);
+      if (shards > 0 && gen < 6) this.ringShards(x, y + 0.8, z, shards, Math.max(15, this.eMaxHp[i] * (tower?.stats.lone ? 0.15 : 0.3)), 'frost', towerId, gen + 1);
       if (tower && tower.stats.trigger.when === 'shatter') this.fireTrigger(tower, x, y, z, gen, i);
     } else if (tower?.stats.shatter && gen < 6) {
-      this.ringShards(x, y + 0.8, z, 6, Math.max(10, this.eMaxHp[i] * 0.3), tower.recipe.element, towerId, gen + 1);
+      this.ringShards(x, y + 0.8, z, tower.stats.lone ? 2 : 6, Math.max(10, this.eMaxHp[i] * (tower.stats.lone ? 0.15 : 0.3)), tower.recipe.element, towerId, gen + 1);
     }
     if (burning) {
-      const r = this.relics.pyre ? 5 : 2.5;
+      const r = this.relics.pyre ? 5 : 2.5, keep = tower?.stats.lone ? 0.3 : 0.8; // the heat one enemy was held in does not leap to a whole crowd
       this.nearAt(x, y, z, r);
-      for (const j of this.query) { if (this.eBurn[j] <= 0 || this.eBurnDps[i] * 0.8 + 2 > this.eBurnDps[j]) L.burnBy[j] = burnBy; this.eBurn[j] = Math.max(this.eBurn[j], 2); this.eBurnDps[j] = Math.max(this.eBurnDps[j], this.eBurnDps[i] * 0.8 + 2); this.eFx[j] |= 1; }
+      for (const j of this.query) { if (this.eBurn[j] <= 0 || this.eBurnDps[i] * keep + 2 > this.eBurnDps[j]) L.burnBy[j] = burnBy; this.eBurn[j] = Math.max(this.eBurn[j], 2); this.eBurnDps[j] = Math.max(this.eBurnDps[j], this.eBurnDps[i] * keep + 2); this.eFx[j] |= 1; }
     }
     if (venom > 0) {
       this.nearAt(x, y, z, 3.5);
@@ -3492,6 +3494,7 @@ export class World implements HordeView {
     const d = crit && dmg === t.stats.damage ? dmg * t.stats.critMult : dmg;
     const x = this.eX[idx], y = this.hitY(idx), z = this.eZ[idx];
     this.events.push({ t: 'hit', x, y, z, element, size: t.stats.size, crit });
+    this.eLastTower[idx] = t.id; // the ground its element marks is this tower's
     this.applyStatus(idx, element, d, this.led.row(t.id));
     if (t.recipe.element2) this.applyStatus(idx, t.recipe.element2, d * 0.5, this.led.row(t.id));
     // never more than the round itself: a share of a boss's health would outdo every weapon made for bosses
@@ -3542,7 +3545,7 @@ export class World implements HordeView {
         if (w && !wire) this.callout('livewire', nx, ny, nz);
         wire = w;
       }
-      this.applyStatus(nxt, element, dmg, this.led.row(t.id));
+      this.applyStatus(nxt, element, dmg * (t.stats.lone ? ASIDE : 1), this.led.row(t.id));
       this.hurt(nxt, dmg, element, t.id, false, gen + 1);
       if (last) break;
       cx = nx; cy = ny; cz = nz;
@@ -3554,6 +3557,7 @@ export class World implements HordeView {
 
   /** returns the enemies caught in the blast */
   explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean, keepHits = false): number[] {
+    const aside = towerId > 0 && this.towerById(towerId)?.stats.lone ? ASIDE : 1;
     this.events.push({ t: 'explode', x, y, z, element, radius });
     const by = this.led.row(towerId);
     this.damageBridges(x, z, radius, gen, by);
@@ -3568,7 +3572,8 @@ export class World implements HordeView {
       const d = hypot2(this.eX[i] - x, this.eZ[i] - z);
       const cover = wall ? this.behindWall(i) : 1; // under 1: a shield is in the way, and braced feet do not leave the ground
       const fall = 1 - 0.45 * clamp(d / radius, 0, 1);
-      this.applyStatus(i, element, dmg * fall * this.coverFor(i, element, cover), by);
+      if (towerId > 0) this.eLastTower[i] = towerId;
+      this.applyStatus(i, element, dmg * fall * this.coverFor(i, element, cover) * aside, by);
       this.cover = cover;
       this.hurt(i, dmg * fall, element, towerId, crit, gen);
       if (!this.eAlive[i]) continue;
@@ -4006,7 +4011,7 @@ export class World implements HordeView {
           this.beams.push({ x0: lp.x, y0: lp.y, z0: lp.z, x1: fx, y1: fy, z1: fz, width: w * 0.7, element: t.recipe.element, intensity: 0.8 * glow, src: 1 });
         } else this.beams.push({ x0: tx, y0: ty, z0: tz, x1: fx, y1: fy, z1: fz, width: w * 0.6, element: t.recipe.element, intensity: 0.7 * glow, src: 2 });
         this.hurt(j, dps * dt * 0.5, t.recipe.element, t.id, false, 1, true);
-        if (tick && this.eAlive[j]) this.applyStatus(j, t.recipe.element, dps * 0.12, this.led.row(t.id));
+        if (tick && this.eAlive[j]) this.applyStatus(j, t.recipe.element, dps * 0.12 * ASIDE, this.led.row(t.id));
         if (tick) this.beamAfflict(j, t, dps * 0.12);
       }
       this.dropQuery();

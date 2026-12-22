@@ -380,7 +380,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
   if (s.bleed > 0) { clauses.push('hits make enemies bleed'); flow.push({ icon: 'm-serrated', label: 'Bleed', kw: 'bleed', kind: 'hit' }); }
   if (s.curse > 0) { clauses.push(`hits curse enemies to take up to +${Math.round(AFFLICT.curseMax * AFFLICT.curseAmp * 100)}% damage from everything`); flow.push({ icon: 'm-hex', label: 'Curse', kw: 'curse', kind: 'hit' }); }
   if (s.catalystEvery > 0) { clauses.push(`every ${s.catalystEvery}th hit detonates its afflictions`); flow.push({ icon: 'm-catalyst', label: `Every ${s.catalystEvery}th: detonate`, kw: 'detonate', kind: 'bonus' }); }
-  if (r.mods.includes('shatter')) { clauses.push('its kills burst into 6 shards'); flow.push({ icon: 'm-shatter', label: 'Kill: 6 shards', kw: 'shatter', kind: 'end' }); }
+  if (r.mods.includes('shatter')) { clauses.push(`its kills burst into ${s.lone ? '2 small' : 6} shards`); flow.push({ icon: 'm-shatter', label: `Kill: ${s.lone ? 2 : 6} shards`, kw: 'shatter', kind: 'end' }); }
   if (r.when !== 'none' && !whenInertReason(r)) {
     const w = TRIGGER_WHEN[r.when], x = TRIGGER_WHAT[r.what];
     const whenTxt: Record<TriggerWhen, string> = { none: '', hit: `on ${Math.round(s.trigger.chance * 100)}% of hits`, kill: 'on every kill', crit: 'on every critical hit', timer: `every ${s.trigger.cd}s`, shatter: 'when a frozen enemy dies' };
@@ -456,7 +456,7 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   if (chain > 0 && shots > 1 && (r.delivery === 'bolt' || r.delivery === 'arc' || r.delivery === 'summon')) out.push({ kind: 'mult', title: `${shots} shots × ${chain} jump${chain === 1 ? '' : 's'}`, text: `Every shot chains: up to ${Math.round(targetsPerShot(r, s))} enemies per volley.`, icon: 'm-chain', kw: 'chain' });
   const st = netStats(r, compile);
   if (st.bonusPerSec >= 0.5) out.push({ kind: 'mult', title: `~${n1(st.bonusPerSec)} bonus effects/s`, text: `${TRIGGER_WHEN[r.when].name} fires ${TRIGGER_WHAT[r.what].name} often while it has targets.`, icon: 'w-' + r.when, kw: 'bonus' });
-  if (E.has('frost') && r.mods.includes('shatter')) out.push({ kind: 'combo', title: 'Frostburst', text: 'Frozen enemies it kills throw 6 frost shards.', icon: 'm-shatter', kw: 'shatter' });
+  if (E.has('frost') && r.mods.includes('shatter')) out.push({ kind: 'combo', title: 'Frostburst', text: 'Frozen enemies it kills throw frost shards.', icon: 'm-shatter', kw: 'shatter' });
   if (s.catalystEvery > 0 && !(E.has('fire') || E.has('poison') || s.bleed > 0)) out.push({ kind: 'warn', title: 'Nothing to detonate', text: 'Catalyst needs burn, poison or bleed. Add fire, poison or Serrated Edge, or pair it with a tower that does.', icon: 'm-catalyst', kw: 'detonate' });
   if (s.catalystEvery > 0 && s.bleed > 0) out.push({ kind: 'combo', title: 'Bloodletting', text: 'Serrated stacks Bleed, Catalyst cashes it in every few hits.', icon: 'm-catalyst', kw: 'detonate' });
   if (s.curse > 0 && s.catalystEvery > 0) out.push({ kind: 'combo', title: 'Doom', text: 'Each Curse stack adds +10% to the detonation.', icon: 'm-hex', kw: 'curse' });

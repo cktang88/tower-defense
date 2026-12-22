@@ -57,6 +57,8 @@ export interface TowerStats {
   spinup: boolean;
   /** share of a hit that heats the ground: parts that trade fire rate for bigger hits do not light a hotter road */
   embers: number;
+  /** made for one enemy: what it sets off when something dies stays small */
+  lone: boolean;
   /** armour each hit chips off the foe for good (Spin-Up) */
   shred: number;
   /** share of shots that spray onto a foe beside the target (Spin-Up) */
@@ -270,7 +272,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const execute = fade(count('longshot'));
   const ls = fade(count('longshot'));
   if (ls) { range *= 1 + 0.5 * ls; damage *= 1 + 4 * ls; rate /= 1 + 3.5 * ls; speed *= 2.5; armorPierce = 1; eliteCrit = 0.2 * ls; }
-  const embers = 1 / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
+  const embers = (r.delivery === 'beam' ? 0.12 : 1) / ((1 + 3.5 * ls) * (1 + 0.4 * oc) * (1 + 0.2 * gf));
   const rail = count('rail') && r.delivery === 'bolt' ? 1 : 0;
   if (rail) damage *= CROWD.railDamage;
   if (r.delivery === 'bolt' || r.delivery === 'summon') armorPierce = Math.max(armorPierce, 1 - Math.pow(1 - CROWD.lancePierce, count('pierce') + rail));
@@ -310,7 +312,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     elements: r.element2 ? [r.element, r.element2] : [r.element],
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
     keep: CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
-    armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, shred, bleed, curse, catalystEvery,
+    armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: r.delivery === 'beam', shred, bleed, curse, catalystEvery,
   };
   if (r.delivery === 'nova') { s.aoe *= range / (d.range * (1 + (level - 1) * 0.03)); pulseReach(s); } // more range is a wider pulse
   refreshDps(s, r.delivery);
