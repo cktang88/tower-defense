@@ -28,7 +28,7 @@ import { BOIL, BoilPool } from './boil';
 import type { FlipPool } from './flip';
 import { InstPool } from '../horde/pool';
 import { SFX, statusFxMaterial } from '../horde/statusfx';
-import { might } from './might';
+import { CALM, might } from './might';
 
 const MAX_HOLES = 16;
 const STREAKS = 140; // per hole
@@ -338,7 +338,7 @@ export class FieldRenderer {
   }
   /** a bolt that leaps from the ground over the dome and back: five jagged pieces. It stands a quarter of a second and jumps elsewhere */
   private leap(x: number, y: number, z: number, R: number, seed: number, time: number, k: number): void {
-    const run = time * (2.6 + seed * 1.6) + seed * 40, id = Math.floor(run), f = run - id, h = (n: number): number => fract1(Math.sin(id * 12.9898 + seed * 311.7 + n * 78.233) * 43758.5453);
+    const run = time * (2.6 + seed * 1.6) * (CALM ? 0.35 : 1) + seed * 40, id = Math.floor(run), f = run - id, h = (n: number): number => fract1(Math.sin(id * 12.9898 + seed * 311.7 + n * 78.233) * 43758.5453);
     const a = h(1) * 6.283, b = a + 1.6 + h(2) * 3, r0 = R * (0.35 + 0.6 * h(3)), r1 = R * (0.35 + 0.6 * h(4)), top = Math.min(3.4, 1.1 + R * 0.55) * (0.55 + 0.6 * h(5)), on = Math.min(1, f * 12, (1 - f) * 3) * k;
     let px = x + Math.cos(a) * r0, pz = z + Math.sin(a) * r0, py = y; const qx = x + Math.cos(b) * r1, qz = z + Math.sin(b) * r1;
     for (let s = 1; s <= 5; s++) {
@@ -427,7 +427,7 @@ export class FieldRenderer {
     for (const q of sites(kept, GROUND.STATIC, 1.35, 0.7, 0.5, Math.round(70 * Math.max(0.4, B)), this.spots)) {
       stand(q); const h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), up = 0.5 + 1.5 * h3;
       this.put(SFX.DEBRIS, q.x, q.y + up * q.env, q.z, h2, 0.22 + 0.3 * h2, 1, q.env, 0.25, 0.35, 0, h2 < 0.5 ? 1.4 : -1.1);
-      if (h3 > 0.45) { const run = time * 5 + q.h * 30, id = Math.floor(run), b = fract1(id * 0.618 + q.h * 7) * 6.283, l = 0.5 + h2; this.put(SFX.ARC, q.x + Math.cos(b) * l, q.y, q.z + Math.sin(b) * l, fract1(id * 0.37 + h2), 0.6 * wild, 0, 0.8 * q.env, q.x, q.y + up, q.z); }
+      if (h3 > 0.45) { const run = time * (CALM ? 1 : 5) + q.h * 30, id = Math.floor(run), b = fract1(id * 0.618 + q.h * 7) * 6.283, l = 0.5 + h2; this.put(SFX.ARC, q.x + Math.cos(b) * l, q.y, q.z + Math.sin(b) * l, fract1(id * 0.37 + h2), 0.6 * wild, 0, 0.8 * q.env, q.x, q.y + up, q.z); }
     }
 
     for (let fi = 0; fi < fields.length; fi++) {
@@ -443,6 +443,14 @@ export class FieldRenderer {
           if (owns(own, x, z)) make(x, z);
         }
       };
+      // where two kinds of ground meet, something happens between them
+      if (f.kind === 'burn' && this.flip?.ready && Math.random() < dt * 2.2 * B) for (const o of fields) {
+        const d = o.active && (o.kind === 'venom' || o.kind === 'ice') ? Math.hypot(o.x - f.x, o.z - f.z) : 1e9; if (d > (R + o.radius) * 0.85) continue;
+        const u = R / (R + o.radius) + (Math.random() - 0.5) * 0.3, x = f.x + (o.x - f.x) * u, z = f.z + (o.z - f.z) * u, s = Math.min(R, o.radius);
+        if (o.kind === 'venom') { this.flip.add('fire', x, gy - 0.2, z, s * 0.9 * wild, BILE, 0.5, [0.5, 1, 0.08], 1, 1.1, 0, (Math.random() - 0.5) * 0.4); this.gush(x, gy, z, s * 0.6, 0.3); } // the vapour catches fire, green
+        else this.flip.add('puff', x, gy - 0.1, z, s * 1.1 * wild, [0.8, 0.86, 0.9], 0.85, [0.1, 0.12, 0.14], 0, 0.9, 0, (Math.random() - 0.5) * 0.5); // steam shoots up
+        break;
+      }
       switch (f.kind) {
         case 'singularity': {
           if (nh >= MAX_HOLES || st.show <= 0.01 || !seen(f.x, f.y + 2, f.z, R * 1.2)) break;

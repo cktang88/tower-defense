@@ -20,7 +20,7 @@ import { flameColour, flameHeat, flipOn } from '../fx/flame';
 import { ss, addGain, pane, rim, PAD } from '../fx/tslutil';
 import { puffTexture } from '../fx/puffs';
 import { BOIL, BoilPool } from '../fx/boil';
-import { might } from '../fx/might';
+import { CALM, might } from '../fx/might';
 import { crowdSun } from './crowdlight';
 
 type N = any;
@@ -195,7 +195,7 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
     });
     If(isK(SFX.ARC), () => {
       const u = c.y.add(0.5), v = c.x;
-      const tq = floor(T.mul(9).add(seed.mul(11)));
+      const tq = floor(T.mul(CALM ? 1.5 : 9).add(seed.mul(11)));
       const env = sin(u.mul(Math.PI));
       const off = noise(vec3(u.mul(5), tq.mul(1.7), seed.mul(9))).mul(0.3).add(noise(vec3(u.mul(14), tq.mul(2.9), seed.mul(3))).mul(0.1)).mul(env);
       const d = abs(v.sub(off));
@@ -454,7 +454,7 @@ export class StatusFx {
     // ---- shock: arcs between body points, re-rolled ~12x a second, plus sparks
     const shock = v.eShock?.[i] ?? 0;
     if (shock > 0) {
-      const k = Math.min(1, 0.6 + shock * 1.5), tq = Math.floor(time * 6 + sd(5) * 7), n = full ? Math.max(5, Math.min(12, Math.round(4 + big * 0.9))) : rich ? 3 : 1, aw = Math.max(mn, 0.6 + Hh * 0.11) * boom;
+      const k = Math.min(1, 0.6 + shock * 1.5), tq = Math.floor(time * (CALM ? 1 : 6) + sd(5) * 7), n = full ? Math.max(5, Math.min(12, Math.round(4 + big * 0.9))) : rich ? 3 : 1, aw = Math.max(mn, 0.6 + Hh * 0.11) * boom;
       // a cage: arcs run round the body from one height to the next, held off it, in front and behind
       for (let a = 0; a < n; a++) {
         const s0 = (tq + a * 5) * 13 + a * 2, a0 = hash2(i, s0) * 6.283, h0 = 0.05 + 0.95 * ((a + hash2(i, s0 + 1)) / n), da = (0.9 + 0.9 * hash2(i, s0 + 2)) * (a & 1 ? 1 : -1), h1 = Math.min(1.15, Math.max(0.02, h0 + (hash2(i, s0 + 3) - 0.5) * 0.6)), rr = (R * 0.75 + 0.25) * (1.05 - 0.3 * h0);
