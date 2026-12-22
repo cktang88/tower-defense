@@ -1175,7 +1175,8 @@ export class World implements HordeView {
     }
     let dmg = amount;
     if (element !== 'arcane') {
-      const res = Math.min(0.85, (def.resist[element] ?? 0) + (this.eTrait[i] === ELEMENT_INDEX[element] + 1 ? VERB.traitResist : 0));
+      // gear has no 85% ceiling: blasts that overkill a hundredfold never noticed one
+      const res = this.eTrait[i] === ELEMENT_INDEX[element] + 1 ? VERB.traitResist : Math.min(0.85, def.resist[element] ?? 0);
       dmg *= 1 - res;
       if (!dot && element !== 'lightning') dmg = Math.max(dmg * 0.2, dmg - this.eArmor[i] * (tower ? 1 - tower.stats.armorPierce : 1)); // Longshot ignores armour
     }

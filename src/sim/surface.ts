@@ -38,7 +38,7 @@ export const VERB = {
   /** a verb kill (shatter, ledge fall, flashfire) pays this share of the foe's bounty on top, whatever the element */
   spectacle: 1,
   // adaptation: carriers of a counter-trait
-  traitResist: 0.85, smokeR: 4, wallSoak: 0.35, wallSelf: 0.6, wallDepth: 3.5, wallHalf: 1.8, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4,
+  traitResist: 0.97, smokeR: 4, wallSoak: 0.35, wallSelf: 0.6, wallDepth: 3.5, wallHalf: 1.8, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4,
   // the shared delay limit (World.delay): 8 s of delay inside 20 s makes a foe Furious for 4 s
   delayMax: 8, delayWindow: 20, furyTime: 4,
 } as const;
