@@ -49,7 +49,7 @@ Numbers live in `VERB` (`src/sim/surface.ts`), and the forge and Codex read them
 - An infected foe sheds 65% of its dose into its cell, and clean foes there catch it. A corpse leaves a patch for 6 s.
 - The infection lasts until the host dies and grows 20% a second, up to 6 times the dose received (and at most 20 +
   15% of max HP a second), so the place to infect is the far end of the road.
-- **Hard weakness:** the undead are immune; heavies and bosses shake it off in 5 s and never carry it.
+- **Hard weakness:** the undead take 80% less; heavies and bosses shake it off in 5 s and never carry it.
 
 ### Gravity: Throw
 - Hits shove foes back up the road (once per 0.5 s), or over the edge beside a drop, for double gold.
@@ -92,10 +92,9 @@ Gauss (lightning on an airborne foe slams it down) stays. The old Steam (+30% da
 When one element deals over 40% of a wave's damage, or its verb touches over 40% of the foes, part of the next wave
 arrives **equipped** against it: a sixth of one road in act 1, 30-40% in act 2, up to half in act 3, always the road where that element worked
 best. One road carries gear against one element, and in act 1 only one kind appears at a time. The preview names them,
-and towers can target Carriers first. An equipped foe takes 97% less damage from the element and ignores its verb.
-It was 85%, but late splash overkills a hundredfold: the bots never noticed the gear and one element won outright.
-At 97% a single element dies in acts 2-3 while a mix wins; at 100% it dies by wave 10. The wave panel says so in
-plain words and names an element that works.
+and towers can target Carriers first. An equipped foe takes 80% less damage from the element and ignores its verb.
+Nothing in the game stops more than 80% of a hit: skin, gear, armour, shield-wall and phasing share one ceiling
+(`MAX_RESIST`, `tests/resist-cap.test.ts`). The wave panel names the gear in plain words and an element that works.
 
 | Against | Carrier | What it does |
 |---|---|---|

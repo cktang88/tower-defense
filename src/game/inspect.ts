@@ -4,7 +4,7 @@ import { ENEMY_TYPES, AFFIX, AFFIX_NAMES } from '../sim/enemies';
 import { ALL_ELEMENTS, type ElementId } from '../sim/components';
 import { VERB, TRAIT_BY_ID } from '../sim/surface';
 import { RENDER_SCALE } from '../render/horde/scale';
-import type { World } from '../sim/world';
+import { MAX_RESIST, type World } from '../sim/world';
 
 export interface Ray { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
 
@@ -100,9 +100,8 @@ export const AFFIX_TEXT: Record<number, string> = {
 export function resistances(w: World, i: number): { el: ElementId; base: number; adapt: number; total: number }[] {
   const d = ENEMY_TYPES[w.eType[i]];
   return ALL_ELEMENTS.map((el, k) => {
-    if (el === 'arcane') { const adapt = w.eTrait[i] === k + 1 ? VERB.traitResist : 0; return { el, base: 0, adapt, total: adapt }; }
-    const base = d.resist[el] ?? 0, adapt = w.eTrait[i] === k + 1 ? VERB.traitResist : 0;
-    return { el, base, adapt, total: adapt || Math.min(0.85, base) };
+    const base = el === 'arcane' ? 0 : d.resist[el] ?? 0, adapt = w.eTrait[i] === k + 1 ? VERB.traitResist : 0;
+    return { el, base, adapt, total: Math.min(MAX_RESIST, 1 - (1 - base) * (1 - adapt)) };
   });
 }
 

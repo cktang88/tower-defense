@@ -58,7 +58,7 @@ export type LaneThemeId = 'tide' | 'bone' | 'wings' | 'iron' | 'delve' | 'rime' 
 export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: LaneClass; kinds: Partial<Record<EnemyKind, number>>; verb: string }> = {
   // the first kind listed is the theme's signature (the preview's headline)
   tide:  { name: 'Goblin Tide',     act: 1, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Crowds of weak enemies: use chains and blasts.' },
-  bone:  { name: 'Bone Legion',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'Undead ignore poison and flames on the road: blast or shock them.' },
+  bone:  { name: 'Bone Legion',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'Undead resist poison and ignore burning roads: blast or shock them.' },
   wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Flyers over the cliffs, nearly fire-proof, out of reach of golem and militia: shock them, or drag them down with gravity.' },
   iron:  { name: 'Armoured Column', act: 1, cls: 'heavies', kinds: { orc: 1, ogre: 0.12, juggernaut: 0.03 },     verb: 'Flat armour eats chip damage: big hits, or lightning, which ignores armour.' },
   // a phalanx: one legionary in four carries a tower shield (TRAIT_BULWARK), so blast towers need a partner here.

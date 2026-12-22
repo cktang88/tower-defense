@@ -179,7 +179,7 @@ const HAND: Term[] = [
   t('chasm', 'Chasm', 'chasm|chasm edge|chasm edges', 'The field', 'warning', C.build, 'A drop beside the roads and under the bridges. Enemies pushed over it die at once and pay double gold.'),
   t('flyer', 'Flyers', 'flyer|flyers|flying enemies|fliers', 'The horde', 'air-yes', C.foe, 'Imps and wraiths. They ignore the roads and fly straight at the gate. The golem, militia and burning ground cannot touch them.'),
   t('heavy', 'Heavy enemies', 'heavies|heavy enemies|heavy ones|heavy', 'The horde', 'armour', C.foe, 'Ogres, juggernauts and Warlords: too heavy to be thrown, and hard to stop.'),
-  t('undead', 'Undead', 'undead', 'The horde', 'h-barrow', C.foe, 'Skeletons and wraiths. Poison does nothing to them, fire does not scare them and coins do not tempt them.'),
+  t('undead', 'Undead', 'undead', 'The horde', 'h-barrow', C.foe, 'Skeletons and wraiths. Poison barely hurts them, fire does not scare them and coins do not tempt them.'),
   t('champion', 'Champion', 'champion|champions', 'Elite', 'c-champion', C.foe, `${AFFIX_TEXT[AFFIX.champion]} Often has a second trait, such as Hasted or Shielded, and can drop a Keystone.`),
   t('affix', 'Champion traits', 'rare traits|champion traits', 'Elite', 'crown', C.foe, `A trait that makes one enemy an elite: ${list(Object.values(AFFIX_NAMES))}.`),
   ...Object.values(AFFIX).filter((b) => b !== AFFIX.champion).map((b) => t(`affix:${b}`, AFFIX_NAMES[b], AFFIX_NAMES[b], 'Elite', AFFIX_ICON[b], C.foe, AFFIX_TEXT[b])),

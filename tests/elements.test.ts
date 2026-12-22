@@ -203,13 +203,14 @@ test('lightning: a chain passing a tower banks 0.8 s of double-speed fire in it,
   assert.ok(Math.abs(gun.cooldown - 2.8) < 1e-6);
 });
 
-test('venom: passes between living foes through the ground, grows with the host, never fades in light foes, spares the undead and heavies', () => {
+test('venom: passes between living foes through the ground, grows with the host, never fades in light foes, spares heavies, and only a fifth of it hurts the undead', () => {
   const w = mk() as Any, a = foe(w, 'goblin', 30, 1e5), b = foe(w, 'goblin', 30, 1e5), s = foe(w, 'skeleton', 30, 1e5), o = foe(w, 'ogre', 80, 1e5);
   w.applyStatus(a, 'poison', 100); w.applyStatus(o, 'poison', 100);
   const dose = w.eDose[a];
   run(w, 0.3);
   assert.ok(w.eDose[b] > 0 && Math.abs(w.eDose[b] - dose * VERB.shed) < 1e-3, 'neighbour catches a share');
-  assert.equal(w.ePoison[s], 0);
+  assert.ok(w.ePoison[s] > 0, 'the undead catch it too');
+  const hp = w.eHp[s]; w.hurt(s, 100, 'poison', 0, false, 1, true); assert.ok(Math.abs(hp - w.eHp[s] - 20) < 0.01, 'and feel a fifth of it');
   run(w, 6);
   assert.equal(w.ePoison[o], 0, 'an ogre shakes it off');
   run(w, 12);

@@ -148,6 +148,8 @@ export interface CoinPile { x: number; z: number; value: number; life: number; c
 export type ReactionId = 'steam' | 'flashfire' | 'shatter' | 'livewire' | 'grounding';
 
 /** half a palisade's width; how far from their post spearmen follow a foe; how far past its own radius a singularity pulls */
+/** the one ceiling: skin, gear, armour, cover and phasing together never stop more than this share of a hit (tests/resist-cap.test.ts) */
+export const MAX_RESIST = 0.8;
 export const WALL_HALF = 5.2, POST_LEASH = 9, VORTEX_REACH = 1.3;
 
 export class World implements HordeView {
@@ -1332,9 +1334,24 @@ export class World implements HordeView {
     return m;
   }
 
+  /** share of the next hit that a shield-wall lets through; hurt() takes it and sets it back to 1 */
+  private cover = 1;
+  /** share of `element` that skin and gear stop on foe i, before armour */
+  private soakOf(i: number, element: ElementId): number {
+    if (this.eTrait[i] === ELEMENT_INDEX[element] + 1) return VERB.traitResist;
+    return element === 'arcane' ? 0 : ENEMY_TYPES[this.eType[i]].resist[element] ?? 0; // Arcane passes every skin
+  }
+  /** `cover`, raised as far as it must be for cover and soak together to stay under the ceiling */
+  private coverFor(i: number, element: ElementId, cover: number): number {
+    return cover === 1 ? 1 : Math.max(cover, Math.min(1, (1 - MAX_RESIST) / (1 - this.soakOf(i, element))));
+  }
+
   /** core damage function. Returns damage dealt. `by`: the ledger row that earned it, when that is not `towerId` (burns, falls, thaws) */
   hurt(i: number, amount: number, element: ElementId, towerId: number, crit: boolean, gen: number, dot = false, by = this.led.row(towerId)): number {
+    const whole = amount, cover = this.cover;
+    this.cover = 1;
     if (!this.eAlive[i] || amount <= 0) return 0;
+    amount *= this.coverFor(i, element, cover);
     const def = ENEMY_TYPES[this.eType[i]];
     const tower = towerId > 0 ? this.towerById(towerId) : undefined;
     const L = this.led, k = ELEMENT_INDEX[element], hp = this.eHp[i];
@@ -1352,13 +1369,14 @@ export class World implements HordeView {
       this.events.push({ t: 'resist', x: this.eX[i], y: this.eY[i] + def.height * this.eScale[i], z: this.eZ[i], element });
     }
     if (element !== 'arcane') {
-      // gear has no 85% ceiling: blasts that overkill a hundredfold never noticed one
-      const soak = geared ? VERB.traitResist : Math.min(0.85, def.resist[element] ?? 0);
+      const soak = this.soakOf(i, element);
       dmg *= 1 - soak;
       if (soak > 0) L.resisted(by, k, aimed, soak, geared ? GEAR : this.eType[i]);
-      if (!dot && element !== 'lightning') dmg = Math.max(dmg * 0.2, dmg - this.eArmor[i] * (tower ? 1 - tower.stats.armorPierce : 1)); // Longshot ignores armour
+      if (!dot && element !== 'lightning') dmg -= this.eArmor[i] * (tower ? 1 - tower.stats.armorPierce : 1); // Longshot ignores armour
     } else if (geared) { dmg *= 1 - VERB.traitResist; L.resisted(by, k, aimed, VERB.traitResist, GEAR); } // Arcane breaks every rule but time: its wounds close on an Anchored foe...
     else if (this.surface.stillCells > 0 && this.eCell[i] >= 0 && this.surface.still[this.eCell[i]] === this.surface.smokeTick) dmg *= VERB.anchorSoak; // ...and mostly on those beside it, until another element breaks the anchor
+    dmg = Math.max(dmg, whole * (1 - MAX_RESIST));
+    const phase = Math.min(0.3, 1 - ((1 - MAX_RESIST) * whole) / dmg); // a wraith dodges less of what it already resists
     if (this.eFrozen[i] > 0 && element !== 'frost') dmg *= 1.5;
     if (this.eAir[i]) dmg *= 1.25;
     if (tower && tower.stats.execute > 0 && this.eHp[i] * 3 < this.eMaxHp[i]) dmg *= 1 + tower.stats.execute; // Longshot finishes the wounded
@@ -1366,7 +1384,7 @@ export class World implements HordeView {
     if (this.eCurse[i] > 0) dmg *= 1 + AFFLICT.curseAmp * this.eCurse[i]; // Hex: +6% per stack, from every source
     if (element === 'gold') dmg *= 1 + this.gold / 2500;
     const W = this.eSerial[i] === this.watch.serial ? this.watch : null;
-    if ((this.eAffix[i] & AFFIX.splitter) === 0 && def.kind === 'wraith' && !dot && this.rnd() < 0.3) { if (W) W.dodged++; return 0; } // phased
+    if ((this.eAffix[i] & AFFIX.splitter) === 0 && def.kind === 'wraith' && !dot && this.rnd() < phase) { if (W) W.dodged++; return 0; } // phased
     if (W) { W.raw += amount; W.hits++; }
     if (this.eShield[i] > 0) {
       const strip = element === 'arcane' ? VERB.wardShred : 1;
@@ -1495,7 +1513,6 @@ export class World implements HordeView {
   venomCap(i: number) { return VENOM_CAP_FLAT + VENOM_CAP_SHARE * this.eMaxHp[i]; }
   /** every venom source goes through here: adds dps up to the foe's cap and refreshes the timer */
   private envenom(i: number, dps: number, by: number) {
-    if (ENEMY_TYPES[this.eType[i]].undead) return; // nothing left to sicken
     this.led.venom(i, by, dps, this.eDose[i]);
     this.eDose[i] = Math.min(this.venomCap(i), this.eDose[i] + dps);
     this.ePoison[i] = Math.min(this.venomCap(i), this.ePoison[i] + dps);
@@ -1598,7 +1615,7 @@ export class World implements HordeView {
       if (heat > this.eBurnDps[i]) { this.eBurnDps[i] = heat; this.led.burnBy[i] = S.by[k]; }
       this.eLastTower[i] = S.owner[k]; this.eFx[i] |= 1; this.touched(i, 0);
     }
-    if (S.plagueT[k] > 0 && this.eDose[i] < S.plague[k] && !def.undead) {
+    if (S.plagueT[k] > 0 && this.eDose[i] < S.plague[k]) {
       if (this.eDose[i] <= 0) this.eLastTower[i] = S.plagueOwner[k];
       this.envenom(i, S.plague[k] - this.eDose[i], S.plagueBy[k]);
     }
@@ -3296,8 +3313,9 @@ export class World implements HordeView {
     for (const i of hits) {
       const d = hypot2(this.eX[i] - x, this.eZ[i] - z);
       const cover = wall ? this.behindWall(i) : 1; // under 1: a shield is in the way, and braced feet do not leave the ground
-      const fall = (1 - 0.45 * clamp(d / radius, 0, 1)) * cover;
-      this.applyStatus(i, element, dmg * fall, by);
+      const fall = 1 - 0.45 * clamp(d / radius, 0, 1);
+      this.applyStatus(i, element, dmg * fall * this.coverFor(i, element, cover), by);
+      this.cover = cover;
       this.hurt(i, dmg * fall, element, towerId, crit, gen);
       if (!this.eAlive[i]) continue;
       if (element === 'gravity') {

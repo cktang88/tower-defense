@@ -37,7 +37,7 @@ const ELEMENT_AIR: Record<ElementId, Air & { ground?: string }> = {
   frost: { ...part('Its hits chill and freeze flyers. The ice on the road does not touch them.'), ground: 'the ice on the road' },
   lightning: yes('Hits flyers and jumps between them.'),
   gravity: yes(`Hits flyers and drags them down for ${VERB.groundTime}s, where everything can reach them.`),
-  poison: { ...part('Its hits poison flyers. Poison on the road does not, and Rime Wraiths are immune.'), ground: 'the poison on the road' },
+  poison: { ...part('Its hits poison flyers. Poison on the road does not, and Rime Wraiths take 80% less.'), ground: 'the poison on the road' },
   arcane: yes('Hits flyers and sends them back too.'),
   gold: { ...part('Hits flyers and pays its bounty. They never land for coins.'), ground: 'the coins' },
 };
