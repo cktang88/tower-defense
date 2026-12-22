@@ -34,11 +34,11 @@ export const hordeBand = uniform(1);
 export const hordeTopLift = uniform(0);
 /** per-biome readability settings, applied by HordeRenderer.setBiome (and the lightrender biome scenes) */
 export const HORDE_BIOME_VIEW: Record<string, { rimCool: number; fill: number; value: number; rimK: number; rimSharp?: number; rimWarm?: number; band?: number; topLift?: number }> = {
-  // every road is dark (L about 0.05, tools/lightrender/road-tone.mts), so foes keep their own colours: a small lift
-  // and a thin rim. A bigger lift passes 3:1 more easily and turns iron and hide to chalk: darken a road instead
-  barrows: { rimCool: 0.1, fill: 0.5, value: 1.12, rimK: 1.2, rimSharp: 0.4, band: 0.12 },
-  frost: { rimCool: 0.3, fill: 0.42, value: 1.15, rimK: 1.3, rimSharp: 0.4, band: 0.12 },
-  inferno: { rimCool: 0.45, fill: 0.42, value: 1.12, rimK: 1.2, rimSharp: 0.4, band: 0.12 },
+  // the low sun and blue sky (biomes.ts) light a foe twice as strongly as the old noon did, so the lift for dark hides is
+  // smaller: from 0.5 up iron and hide come out as chalk whatever their paint, below 0.3 dark beasts sink into the road
+  barrows: { rimCool: 0.1, fill: 0.4, value: 1.1, rimK: 1.2, rimSharp: 0.4, band: 0.12 },
+  frost: { rimCool: 0.3, fill: 0.38, value: 1.12, rimK: 1.3, rimSharp: 0.4, band: 0.12 },
+  inferno: { rimCool: 0.45, fill: 0.4, value: 1.1, rimK: 1.2, rimSharp: 0.4, band: 0.12 },
 };
 export function applyHordeBiome(biome: string): void {
   const v = HORDE_BIOME_VIEW[biome] ?? HORDE_BIOME_VIEW.barrows;

@@ -19,14 +19,14 @@ export default function ogre(opt = {}) {
   const Pw = { ...P, sphere: (c, ...r) => P.sphere(W(c), ...r), cap: (a, b, ...r) => P.cap(W(a), W(b), ...r), ell: (c, ...r) => P.ell(W(c), ...r), box: (c, ...r) => P.box(W(c), ...r), torus: (c, ...r) => P.torus(W(c), ...r), plane: (c, ...r) => P.plane(W(c), ...r) };
   const chainW = (pts, ...r) => chain(pts.map(W), ...r);
   const rig = humanoid(L);
-  const skin = mat(0x757030, { id: 'skin',
+  const skin = mat(opt.hero ? 0x56562f : 0x757030, { id: 'skin',
     r: 0.72, name: 'skin', mottle: 0.2, paint: (x, y, z, c) => {
       // weathered olive hide: bark-dark back and legs, a tanned gut, the light kept for shoulders, brow and knuckles
       const n = fbm(x * 4, y * 4, z * 4, 3), n2 = fbm(x * 2.2 + 7, y * 2.2, z * 2.2, 3), ax = Math.abs(x);
       let o = c;
       o = tint(o, 0x33301f, smooth(0.0, -0.25, z - 0.25 * (y - 2.3)) * 0.6); // darker back and flanks
       o = tint(o, 0x86754f, smooth(1.3, 1.55, y) * smooth(2.0, 1.75, y) * smooth(0.2, 0.45, z) * 0.7); // tanned gut
-      o = tint(o, 0xa89a38, smooth(2.35, 2.62, y) * smooth(-0.25, 0.1, z) * 0.55); // sun on shoulders, traps and brow
+      o = tint(o, opt.hero ? 0x757044 : 0xa89a38, smooth(2.35, 2.62, y) * smooth(-0.25, 0.1, z) * 0.55); // sun on shoulders, traps and brow
       o = tint(o, 0x7a4a3a, smooth(0.15, 0.55, n2) * 0.5); // raw, wind-burnt patches
       o = tint(o, 0x3a3a22, smooth(0.05, 0.45, n) * 0.6); // broad moss-dark blotches
       o = tint(o, 0x2c251a, smooth(1.0, 0.15, y) * 0.75); // mud to the knees
@@ -43,7 +43,7 @@ export default function ogre(opt = {}) {
   const tusk = mat(0xe8dcb8, { id: 'tusk', r: 0.45, wear: 0.4 });
   const eyeM = mat(0xffb020, { id: 'eyeM', e: 2.2, r: 0.3 });
   const nail = mat(0x2c2620, { id: 'nail', r: 0.6 });
-  const iron = mat(0x58544e, { id: 'iron', r: 0.5, m: 0.7, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.1, 0.55, fbm(x * 10, y * 10, z * 10, 2)) * 0.75) });
+  const iron = mat(opt.hero ? 0x3e3b38 : 0x58544e, { id: 'iron', r: 0.5, m: 0.7, wear: 1, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.1, 0.55, fbm(x * 10, y * 10, z * 10, 2)) * 0.75) });
   const steel = mat(0x74767c, { id: 'steel', r: 0.45, m: 0.85 });
   // forged plate: dark blued iron, bright worn edges (no stony displacement: that read as rock)
   const forged = mat(0x46423e, { id: 'forged', r: 0.72, m: 0.45, wear: 1.4, dirt: 1.0, mottle: 0.2, paint: (x, y, z, c) => tint(c, 0x6e3a1c, smooth(0.3, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.4) }); // matte hammered iron (a glossy dome read as a wok)

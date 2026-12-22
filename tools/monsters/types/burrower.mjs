@@ -23,15 +23,15 @@ export default function burrower() {
   L.extra = ['f', 'm', 'r'].flatMap((k) => [['l', 1], ['r', -1]].flatMap(([sd, s]) => [{ name: `leg_${k}_${sd}`, parent: LEG[k].on, pos: mx(LEG[k].hip, s) }, { name: `shin_${k}_${sd}`, parent: `leg_${k}_${sd}`, pos: mx(LEG[k].knee, s) }]));
   const rig = humanoid(L);
   // rust-brown shell like a desert scorpion: near-black below and in the seams, red clouds on the plates, dust on the crowns (a blue shell turned lilac under the blue sky)
-  const chitin = mat(0x7a5230, { id: 'chitin',
+  const chitin = mat(0x7a4a2a, { id: 'chitin',
     r: 0.3, m: 0.15, wear: 2.4, dirt: 1.8, mottle: 0.2, name: 'chitin', // bright edge sheen on the plate rims, dark seams between
     paint: (x, y, z, c) => {
       const ax = Math.abs(x), n = fbm(x * 9, y * 9, z * 9, 3), top = smooth(0.6, 0.74, y) * smooth(0.36, 0.2, ax);
       let o = tint(c, 0x1c1612, smooth(0.62, 0.36, y) * 0.8);
-      o = tint(o, 0x8e3a1c, smooth(0.0, 0.4, n) * 0.6 * smooth(0.45, 0.65, y)); // red-brown clouds over the plates
-      o = tint(o, 0xc89c50, top * smooth(-0.1, 0.35, fbm(x * 16 + 3, y * 16, z * 16, 2)) * 0.75); // dust caked on the crown
+      o = tint(o, 0x7a2814, smooth(0.0, 0.4, n) * 0.6 * smooth(0.45, 0.65, y)); // red-brown clouds over the plates
+      o = tint(o, 0xa07838, top * smooth(-0.1, 0.35, fbm(x * 16 + 3, y * 16, z * 16, 2)) * 0.75); // dust caked on the crown
       o = tint(o, 0x14100e, smooth(0.6, 0.95, Math.abs(Math.sin(z * 26))) * 0.6 * smooth(0.5, 0.62, y) * smooth(0.36, 0.28, ax)); // seams between the segments
-      return tint(o, 0xb88c54, smooth(0.36, 0.44, ax) * smooth(0.6, 0.8, y) * 0.5); // the raised knees catch the light
+      return tint(o, 0x94683c, smooth(0.36, 0.44, ax) * smooth(0.6, 0.8, y) * 0.5); // the raised knees catch the light
     },
   });
   const belly = mat(0xb06038, { id: 'belly', r: 0.6, paint: (x, y, z, c) => tint(c, 0x5a2a1a, smooth(0.2, 0.6, fbm(x * 20, y * 20, z * 20, 2)) * 0.5) });
