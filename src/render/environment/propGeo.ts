@@ -153,7 +153,7 @@ export function spikeGeo(S: BiomeStyle, seed: number, kind: 'rock' | 'obsidian' 
 export function standingStoneGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const stone = hex(S.id === 'inferno' ? 0x9b786a : S.id === 'frost' ? 0x6a7280 : 0x6e6a60);
+  const stone = hex(S.id === 'inferno' ? 0xb8917f : S.id === 'frost' ? 0x98a1b0 : 0xb3ac9c); // pale: they stand against the light
   gb.color = stone;
   gb.setMatrix(trs(0, 1.6, 0, 0.04, 0, 0.03));
   gb.box(0.7, 2.0, 0.42, 0.14, 0.06, rnd, 0.72);
@@ -296,7 +296,7 @@ export function pillarGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
 export function gravesGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const stone = hex(S.id === 'inferno' ? 0xa68166 : S.id === 'frost' ? 0x7a7e88 : 0x7e7a6e);
+  const stone = hex(S.id === 'inferno' ? 0xa68166 : S.id === 'frost' ? 0x959aa6 : 0xaaa494);
   for (let i = 0; i < 6; i++) {
     const gx = (i % 3) * 1.6 - 1.6 + (rnd() - 0.5) * 0.4, gz = Math.floor(i / 3) * 2.0 - 1 + (rnd() - 0.5) * 0.4;
     const lean = (rnd() - 0.5) * 0.35, lean2 = (rnd() - 0.5) * 0.2;

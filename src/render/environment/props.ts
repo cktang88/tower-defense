@@ -59,14 +59,16 @@ export function brazierFlameMaterial(S: BiomeStyle, posAttr: THREE.InstancedBuff
   m.colorNode = vec4(fcol.min(vec3(0.9)), shape.mul(1.3).clamp(0, 0.95));
   return m;
 }
-/** warm light on the ground under a fire. lit: x how much of it this corner gets, y which fire */
+/** firelight on the land: the torch's hue, a third of the way to white, so grass stays green in it */
+const glowOf = (S: BiomeStyle): THREE.Color => new THREE.Color(S.torch).lerp(new THREE.Color(0xffffff), 0.3);
+/** warm light on the ground under a fire: it multiplies what is there, as light does, so grass and stones stay visible in it. lit: x how much of it this corner gets, y which fire */
 export function lightPoolMaterial(S: BiomeStyle): THREE.MeshBasicNodeMaterial {
-  const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor });
   pm.fog = false;
   const r: N = length(uv().sub(0.5)).mul(2);
   const lit: N = varying(attribute('lit', 'vec2') as N);
   const pfl: N = sin(envTime.mul(9).add(lit.y.mul(40))).mul(0.1).add(0.9);
-  pm.colorNode = vec4(col(S.torch).mul(ss(0.94, 0.0, r).pow(2.0)).mul(0.53).mul(pfl).mul(lit.x), 1);
+  pm.colorNode = vec4(col(glowOf(S).getHex()).mul(ss(0.94, 0.0, r).pow(1.5)).mul(2.0).mul(pfl).mul(lit.x), 1);
   // drawn a metre nearer than it is, on the same spot of the screen: no bump in the ground cuts it
   pm.positionNode = (mix as N)(positionLocal, cameraPosition, float(1).div(length((cameraPosition as N).sub(positionLocal))).min(0.1));
   return pm;
@@ -462,7 +464,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       mats.push(m);
     }
     // light pools, laid over the ground: a flat disc is cut off in a hard line wherever the land rises or falls
-    const pm = lightPoolMaterial(S), pools = new THREE.Mesh(poolGeo(L, all.map((v, i) => i < fireSpots.length ? { x: v.x, y: L.hAt(v.x, v.z), z: v.z, size: 13 } : { x: v.x, y: v.y - 2.1, z: v.z, size: 8 })), pm);
+    const pm = lightPoolMaterial(S), pools = new THREE.Mesh(poolGeo(L, all.map((v, i) => i < fireSpots.length ? { x: v.x, y: L.hAt(v.x, v.z), z: v.z, size: 10 } : { x: v.x, y: v.y - 2.1, z: v.z, size: 6 })), pm);
     geos.push(pools.geometry);
     pools.name = 'light-pools';
     pools.renderOrder = 4;
@@ -491,7 +493,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       }
     }
     for (const c of chosen) {
-      const l = new Lamp(S.torch, 26 * c.w, 16, 1.6);
+      const l = new Lamp(glowOf(S), 14 * c.w, 12, 1.6);
       l.position.copy(c.p).add(new THREE.Vector3(0, 0.5, 0));
       l.castShadow = false;
       lights.push(l); // a description: the scene's lamp slots (sky.ts) take its place, colour and flicker
