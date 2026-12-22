@@ -8,6 +8,7 @@ import { MODS, ELEMENTS } from '../src/sim/components';
 import { CORES } from '../src/sim/cores';
 import { planWave } from '../src/sim/waves';
 import { Game } from '../src/game/game';
+import { AFFLICT, CROWD, SPIN } from '../src/sim/recipe';
 import './css-stub.mjs';
 
 const { rewardCardHTML } = await import('../src/ui/reward');
@@ -103,5 +104,23 @@ describe('where the tooltip goes', () => {
     const word = { left: 600, right: 660, top: 680, bottom: 700 };
     const p = placeTip(word, { left: 0, top: 0, right: W, bottom: H }, 300, 190, W, H);
     assert.ok(p.y + 190 <= word.top);
+  });
+});
+
+describe('hover texts say what the sim does', () => {
+  const has = (id: string, ...xs: (number | string)[]) => { for (const x of xs) assert.match(TERM[id].text, new RegExp(`(?<![\\d.])${String(x).replace('.', '\\.')}(?![\\d]|\\.\\d)`), `${id} should say ${x}: ${TERM[id].text}`); };
+  it('Serrated, Hex, Catalyst, Spin-Up, Rail, Fracture', () => {
+    const p = (x: number) => `${Math.round(x * 100)}%`;
+    has('bleed', p(AFFLICT.bleed), AFFLICT.bleedMax, AFFLICT.bleedMoving, AFFLICT.bleedTime);
+    has('curse', p(AFFLICT.curseAmp), AFFLICT.curseMax, AFFLICT.curseTime);
+    has('detonate', AFFLICT.catalystMul, p(AFFLICT.catalystCurse), AFFLICT.catalystR);
+    has('spin', SPIN.min, SPIN.max, SPIN.vent, SPIN.heatTime);
+    has('rail', p(CROWD.keep)); has('split', p(CROWD.fragment));
+  });
+  it('a card and its hover text never give two numbers for one thing', () => {
+    for (const [mod, term] of [['serrated', 'bleed'], ['hex', 'curse'], ['rail', 'rail'], ['split', 'split'], ['spinup', 'spin']] as const) {
+      const say = (x: string) => new Set(x.match(/\d+(\.\d+)?%/g) ?? []), card = say(MODS[mod].blurb), tip = say(TERM[term].text);
+      if (card.size && tip.size) assert.ok([...card].some((n) => tip.has(n)), `${mod}: card says ${[...card]}, hover text ${[...tip]}`);
+    }
   });
 });

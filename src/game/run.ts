@@ -81,7 +81,7 @@ export const ABILITIES: Ability[] = [
   { id: 'meteorstorm', name: 'Meteor Storm', icon: '☄', cost: 100, radius: 12, key: 'Z', blurb: 'Rain 12 meteors on the target area. Together they take 10 to 20% of a Warlord\'s health.' },
   { id: 'singularity', name: 'Collapse', icon: '◎', cost: 140, radius: 14, key: 'X', blurb: 'A huge black hole pulls everything in for 5s, then throws it.' },
   { id: 'tempest', name: 'Tempest', icon: 'ϟ', cost: 80, radius: 18, key: 'C', blurb: 'Lightning chains through up to 120 enemies.' },
-  { id: 'zero', name: 'Absolute Zero', icon: '❄', cost: 90, radius: 16, key: 'V', blurb: 'Freeze everything in the area solid.' },
+  { id: 'zero', name: 'Freeze', icon: '❄', cost: 90, radius: 16, key: 'V', blurb: 'Freeze everything in the area solid.' },
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -267,7 +267,7 @@ export const ASCENSIONS: { name: string; blurb: string }[] = [
   { name: 'Empty Coffers', blurb: 'Start with 20% less gold.' },
   { name: 'Brittle Heart', blurb: 'Enemies that get through cost 50% more lives.' },
   { name: 'Quickened Horde', blurb: 'Enemies move 10% faster.' },
-  { name: 'Learning Horde', blurb: 'The horde learns your elements twice as fast (up to 60% resistance).' },
+  { name: 'Learning Horde', blurb: 'The horde learns your elements twice as fast.' },
   { name: 'Meagre Rewards', blurb: 'Only 2 reward cards after each wave.' },
   { name: 'Warlord’s Wrath', blurb: 'Enemies have a further +60% health.' },
   { name: 'No Interest', blurb: 'The treasury pays no interest.' },

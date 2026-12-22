@@ -450,6 +450,7 @@ export class App {
       this.rig.keys.add(k);
       if (e.repeat) { if (k === ' ' || k === 'tab') e.preventDefault(); return; } // a held key moves the view; it does not flick a power on and off
       const g = this.game, st = this.ui.state;
+      if (k === '?' || k === '/' || k === 'f1') { e.preventDefault(); this.rig.keys.delete(k); this.ui.guide(); this.ui.render(); return; }
       if (this.ui.campaignKey(k)) { this.rig.keys.delete(k); return; }
       if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { this.ui.back(); this.ui.render(); } return; }
       if (this.ui.report.key(k)) { this.rig.keys.delete(k); e.preventDefault(); this.ui.render(); return; }

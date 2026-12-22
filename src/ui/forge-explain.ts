@@ -23,7 +23,7 @@ export interface Keyword { name: string; text: string }
 export const KEYWORDS: Record<string, Keyword> = {
   burn:      { name: 'Burn',      text: `The hit sets the enemy and the ground alight. Enemies stop at a line of flames for up to ${VERB.nerve}s (less when a crowd pushes from behind). Any caught when fresh ground catches fire run back. Each enemy that dies in the flames makes them hotter.` },
   chill:     { name: 'Chill',     text: 'Slows the enemy and turns the ground to ice: enemies slide wide on bends and knockback throws them three times as far. 5 Chills Freeze the enemy.' },
-  freeze:    { name: 'Freeze',    text: `Frozen for ${VERB.statueTime}s as a statue that blocks the road. Damage dealt to it is stored in the ice and lands when it thaws. Ogres and juggernauts only freeze for 0.8s, bosses never.` },
+  freeze:    { name: 'Frozen',    text: `Frozen for ${VERB.statueTime}s as a statue that blocks the road. Damage dealt to it is stored in the ice and lands when it thaws. Ogres and juggernauts only freeze for 0.8s, bosses never.` },
   shatter:   { name: 'Shatter',   text: `Knockback, a blast or gravity breaks a statue: it dies and bursts for ${Math.round(VERB.shatterShare * 100)}% of its full health plus all the damage stored in its ice.` },
   stun:      { name: 'Stun',      text: 'Stops the enemy for an instant (0.1s). Heavy enemies barely notice.' },
   venom:     { name: 'Poison',     text: `Damage every second that lasts until the enemy dies and grows to ${VERB.incubateMax}× as it marches. Enemies standing together infect each other. The undead take 80% less; ogres, juggernauts and bosses shake it off in 5s.` },
@@ -33,7 +33,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   pierce:    { name: 'Pierce',    text: 'The shot passes through this many enemies before it stops.' },
   bounce:    { name: 'Bounce',    text: 'After a hit, the shot flies on to the nearest other enemy.' },
   chain:     { name: 'Chain',     text: 'Each hit arcs to more nearby enemies for 60% damage (less each jump).' },
-  split:     { name: 'Split',     text: 'On impact the shot breaks into smaller copies with half damage.' },
+  split:     { name: 'Split',     text: `On impact the shot breaks into smaller copies with ${Math.round(CROWD.fragment * 100)}% damage each.` },
   payload:   { name: 'Copies only',   text: 'Modifiers placed after the first Fracture only power the copies, at +25%.' },
   area:      { name: 'Area',      text: 'Damage lands in a radius, hitting every enemy inside.' },
   field:     { name: 'Ground',     text: 'Impacts leave burning, icy, poisoned or charged ground for a few seconds.' },
@@ -55,14 +55,14 @@ export const KEYWORDS: Record<string, Keyword> = {
   jolt:      { name: 'Jolt',      text: `When a lightning chain passes within ${VERB.joltR}m of another tower, that tower works twice as fast for ${VERB.joltBank}s. Each tower once a second.` },
   rewind:    { name: 'Rewind',    text: `The ${VERB.rewindEvery}th arcane hit sends an enemy back to where it stood ${VERB.rewindSec}s ago. It keeps its wounds. Once per enemy.` },
   furious:   { name: 'Furious',   text: `An enemy held up for ${VERB.delayMax}s within ${VERB.delayWindow}s turns Furious for ${VERB.furyTime}s: nothing can stop or push it.` },
-  bleed:     { name: 'Bleed',     text: 'Each hit adds a stack (max 10). Every stack deals 25% of the hardest hit per second, 2.5× while the enemy walks. Lasts 4s; every hit refreshes it.' },
-  curse:     { name: 'Curse',     text: 'Each stack (max 10) makes the enemy take +6% damage from every tower, spell and status. Lasts 6s; every hit refreshes it.' },
-  detonate:  { name: 'Detonate',  text: 'All the burn, poison and bleed an enemy has left lands at once ×1.5 (+10% per Curse stack), on everything within 3.5m too. That uses up the stacks.' },
+  bleed:     { name: 'Bleed',     text: `Each hit adds a stack (max ${AFFLICT.bleedMax}). Every stack deals ${Math.round(AFFLICT.bleed * 100)}% of the hit per second, ${AFFLICT.bleedMoving}× while the enemy walks. Lasts ${AFFLICT.bleedTime}s; every hit refreshes it.` },
+  curse:     { name: 'Curse',     text: `Each stack (max ${AFFLICT.curseMax}) makes the enemy take +${Math.round(AFFLICT.curseAmp * 100)}% damage from every tower, spell and status. Lasts ${AFFLICT.curseTime}s; every hit refreshes it.` },
+  detonate:  { name: 'Detonate',  text: `All the burn, poison and bleed an enemy has left lands at once ×${AFFLICT.catalystMul} (+${Math.round(AFFLICT.catalystCurse * 100)}% per Curse stack), and half of it on everything within ${AFFLICT.catalystR}m. That uses up the stacks.` },
   armor:     { name: 'Armour pierce', text: 'Ignores the flat armour heavy enemies subtract from every hit.' },
   elite:     { name: 'Elite',     text: 'Champions, juggernauts and bosses.' },
-  spin:      { name: 'Spin-up',   text: 'Fire rate winds from ×0.5 to ×2.4 over 2s of firing (×1.9 on average, which is the number shown). Every hit chips 1 armour off for good. 4s at full spin overheats, and it stops for 1s to cool.' },
-  rail:      { name: 'Rail',      text: 'An instant line to full range: every enemy on it is hit, nearest first, gaining 15% per enemy passed (exploding rails lose 15% instead).' },
-  target:    { name: 'Targeting', text: 'Who the tower shoots first. Set it in the forge; the tower panel can change it later.' },
+  spin:      { name: 'Spin-up',   text: `Fire rate winds from ×${SPIN.min} to ×${SPIN.max} over ${1 / SPIN.up}s of firing (×${SPIN_AVG.toFixed(1)} on average, which is the number shown). Every hit chips 1 armour off for good. ${SPIN.heatTime}s at full spin overheats, and it stops for ${SPIN.vent}s to cool.` },
+  rail:      { name: 'Rail',      text: `An instant line to full range: every enemy on it is hit, nearest first, and each one keeps ${Math.round(CROWD.keep * 100)}% of the damage for the next.` },
+  target:    { name: 'Targeting', text: 'Whom the tower shoots first. Click the tower and press T, or choose Aim under More.' },
 };
 
 // ------------------------------------------------------------------------------------- what each delivery ignores

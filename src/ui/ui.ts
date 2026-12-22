@@ -45,6 +45,7 @@ import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ICON_NAMES } from './icon-names';
 import { ASSET_ROOT } from './assets';
 import { howToHTML } from './howto';
+import { KEY_HELP } from './keys';
 import { codexHTML, codexAt, type Chapter } from './codex';
 import './codex.css';
 import './settings.css';
@@ -67,7 +68,6 @@ const partIcon = (key: string) => { const [c, id] = key.split(':'); return icon(
 /** signature paths have no glyph of their own: they wear their delivery's */
 const specIcon = (id: string) => icon(SPEC_BY_ID[id]?.delivery ? `d-${SPEC_BY_ID[id].delivery}` : `s-${id}`);
 const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
-const KEY_HELP: [string, string, StepId?][] = [['Click', 'Place or select'], ['Drag / W A S D', 'Move the view'], ['Right-drag / Q E', 'Turn and tilt'], ['Wheel', 'Zoom to the cursor'], ['1 to 6', 'Pick a tower'], ['F', 'Open the Forge', 'forge'], ['P', 'Show or hide enemy routes'], ['Y', 'Colour the map by tower damage', 'report'], ['Enter', 'Begin the wave'], ['Space', 'Pause'], ['G', 'Move the Golem', 'golem'], ['R H', 'Golem: slam, hold', 'slam'], ['B', 'Barricade', 'barricade'], ['M', 'Militia', 'militia'], ['K', 'Smelter', 'smelter'], ['J', 'Absorb: one tower takes another', 'experiments'], ['Z X C V', 'Cast a spell', 'zero'], ['L', 'Route a gun to a Prism', 'prism'], ['Tab', 'Look at the next elite']];
 /** road and crossroads blurbs split into what you get (green) and what it costs (red) for the reward cards */
 const ROAD_SPLIT: Record<string, [string, string]> = {
   ember: ['Every kill pays 40% more gold', 'Enemies march 20% faster'],
@@ -410,7 +410,7 @@ export class UI {
     if (this.saying !== 'tip' && !(g.level && this.state.forge && !this.menuOpen)) tip = null; // a level goes on pointing inside the Forge
 
     if (over || r.phase === 'draft') this.menu = null;
-    this.setLive('help', `<button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button><button class="tog ${g.speed !== 1 ? 'on' : ''}" data-act="nextspeed" data-tip="bar:speed" aria-label="Speed ${g.speed}×">${g.speed === 0.5 ? '½' : g.speed}×</button><button class="tog ${this.menu ? 'on' : ''}" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.menuPopHTML()}<span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>`, { pace: !g.paused && r.phase === 'wave' && g.clock.pace < 0.92 && g.clock.pace > 0.05 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '' });
+    this.setLive('help', `<button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button><button class="tog ${g.speed !== 1 ? 'on' : ''}" data-act="nextspeed" data-tip="bar:speed" aria-label="Speed ${g.speed}×">${g.speed === 0.5 ? '½' : g.speed}×</button><button class="tog" data-act="guide" data-tip="bar:guide" aria-label="Codex">${icon('codex')}</button><button class="tog ${this.menu ? 'on' : ''}" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.menuPopHTML()}<span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>`, { pace: !g.paused && r.phase === 'wave' && g.clock.pace < 0.92 && g.clock.pace > 0.05 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '' });
     this.renderModal();
     this.point(tip); // after the modal: it may point at something in the Forge
     const at = this.tipEl; // a price or a cooldown moves on while its explanation is open
@@ -463,7 +463,7 @@ export class UI {
         ${!everything(m) ? '' : `<button class="btn" data-act="screen" data-arg="campaign" title="Short battles that show one tool each">${icon('road-ember')} First battles</button>`}
         ${!met(m, 'daily') ? '' : `<button class="btn" data-act="daily">${icon('daily')} Daily Rite <small>${daily.key}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>`}
         ${!met(m, 'foundry') ? '' : `<button class="btn" data-act="screen" data-arg="foundry">${icon('foundry')} The Foundry <small style="color:var(--rune)">${m.essence} ${icon('essence')}</small></button>`}
-        ${!met(m, 'codex') ? '' : `<button class="btn" data-act="screen" data-arg="codex">${icon('codex')} Codex</button>`}
+        <button class="btn" data-act="screen" data-arg="codex">${icon('codex')} Codex</button>
         <button class="btn" data-act="screen" data-arg="help">${icon('help')} How to Play</button>
         <button class="btn" data-act="screen" data-arg="settings">${icon('settings')} Settings</button>
       </div></div>
@@ -549,6 +549,7 @@ export class UI {
       case 'open-ask': campaign.sure = !campaign.sure; break;
       case 'open-all': unlockEverything(g.meta); campaign.sure = false; campaign.at = ''; break;
       case 'screen': settingsState.erase = false; if (arg === 'menu') this.back(); else { this.from = st.screen === 'game' ? 'game' : 'menu'; st.screen = arg as UIState['screen']; } break;
+      case 'guide': this.guide(); break;
       case 'rules': st.screen = 'codex'; st.codexTab = 'rules'; break;
       case 'codextab': st.codexTab = arg as Chapter; break;
       case 'codexpick': codexAt[st.codexTab] = arg; break;
@@ -619,6 +620,12 @@ export class UI {
     this.render();
   }
 
+  /** the Codex, from the title or in the middle of a battle: opens it, or goes back to where the player was */
+  guide() {
+    const st = this.state;
+    if (st.screen === 'codex') this.back();
+    else if (st.screen === 'menu' || st.screen === 'game') { this.from = st.screen; if (this.menu) this.toggleMenu(false); st.screen = 'codex'; }
+  }
   /** the screen a page was opened from: its close button and Esc go back there */
   private from: 'menu' | 'game' = 'menu';
   back() { this.state.screen = this.from; this.from = 'menu'; }

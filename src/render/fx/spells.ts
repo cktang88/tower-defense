@@ -5,7 +5,7 @@ import type * as THREE from 'three/webgpu';
 type Counts = Record<string, number>;
 /** rollshade's one-of-a-kind meshes, each with its own shader: none unless a spell below asks */
 const NONE: Counts = { arc: 0, ribbon: 0, bolt: 0, beam: 0, shield: 0, void: 0, lathe: 0, latheSmoke: 0, helix: 0, plate: 0, slab: 0, spear: 0, chain: 0, shell: 0 };
-/** the four in the spell bar: Meteor Storm, Collapse, Tempest, Absolute Zero */
+/** the four in the spell bar: Meteor Storm, Collapse, Tempest, Freeze */
 export const SPELL_BAR: Counts = { ...NONE, ribbon: 5, lathe: 3, latheSmoke: 1, bolt: 58, helix: 8 };
 /** a tower that calls meteors, by element */
 export const METEOR = (element: string): Counts => ({ ...NONE, ribbon: 8, void: element === 'gravity' ? 1 : 0, beam: element === 'gold' ? 2 : 0 });

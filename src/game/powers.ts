@@ -23,7 +23,7 @@ export const POWERS: Power[] = [
   { id: 'meteorstorm', key: 'Z', name: 'Meteor Storm', aim: true, does: 'click the horde' },
   { id: 'singularity', key: 'X', name: 'Collapse', aim: true, does: 'click the horde' },
   { id: 'tempest', key: 'C', name: 'Tempest', aim: true, does: 'click the horde' },
-  { id: 'zero', key: 'V', name: 'Absolute Zero', aim: true, does: 'click the horde' },
+  { id: 'zero', key: 'V', name: 'Freeze', aim: true, does: 'click the horde' },
 ];
 export const POWER = Object.fromEntries(POWERS.map((p) => [p.id, p])) as Record<PowerId, Power>;
 

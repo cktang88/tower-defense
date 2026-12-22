@@ -142,6 +142,10 @@ const ascensionRamp = (n: number) => Math.min(1, (n - 1) / 8);
 
 /** selling gives back this share of what was spent, at any time; moving costs this share */
 export const SELL_SHARE = 0.5, MOVE_SHARE = 0.25;
+/** gold: [the first one, more for each that stands] */
+export const PRICE = { absorb: 120, mutate: 150, smelter: [180, 120], post: [160, 80], barricade: [50, 25] } as const;
+/** lives the Heart wins back after every wave, and the most a wave's interest can be */
+export const MEND = 2, INTEREST = 0.05, INTEREST_MAX = 60;
 /** every tower of the same weapon and element you own makes the next one this much dearer */
 export const COPY_STEP = 0.1;
 /** the smith's fee for any rework */
@@ -475,7 +479,7 @@ export class Game {
     this.world.strata.endWave();
     r.greed = r.sworn = 0;
     this.world.relics.greed = 0;
-    this.world.lives = Math.min(this.world.maxLives, this.world.lives + 2);
+    this.world.lives = Math.min(this.world.maxLives, this.world.lives + MEND);
     for (const b of this.world.barricades) { b.maxHp = Math.max(b.maxHp, this.barricadeHp()); b.hp = b.maxHp; } // golems repair the palisades
     this.world.repairTowers();
     for (const p of this.world.posts) { const hp = this.postHp(); for (const so of p.soldiers) { so.maxHp = Math.max(so.maxHp, hp); so.hp = so.maxHp; so.respawn = 0; so.x = p.x + so.ox; so.z = p.z + so.oz; } p.dmg = Math.max(p.dmg, this.postDmg()); }
@@ -485,7 +489,7 @@ export class Game {
       this.world.gold += inc * this.world.smelters.length;
       if (!silent) this.toast(`Smelters pour ${inc * this.world.smelters.length} gold`, 'good', 0);
     }
-    const interest = ascensionDiff(r.ascension).interest ? Math.min(60, Math.floor(this.world.gold * 0.05)) : 0;
+    const interest = ascensionDiff(r.ascension).interest ? Math.min(INTEREST_MAX, Math.floor(this.world.gold * INTEREST)) : 0;
     if (interest > 0 && !silent) { this.world.gold += interest; this.toast(`Treasury interest +${interest}`, 'good', 0); }
     if (r.wave >= TOTAL_WAVES && !r.endless && r.plan.boss) {
       r.phase = 'victory';
@@ -659,7 +663,7 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ economy
-  smelterCost() { return 180 + 120 * this.world.smelters.length; }
+  smelterCost() { return PRICE.smelter[0] + PRICE.smelter[1] * this.world.smelters.length; }
   /** what one smelter pays at the end of wave `n` */
   smelterIncome(n = this.run.wave) { return 25 + 10 * Math.max(1, n + (this.level?.depth ?? 0)); }
   placeSmelter(x: number, z: number): boolean {
@@ -814,7 +818,7 @@ export class Game {
     return true;
   }
 
-  graftCost() { return 120; }
+  graftCost() { return PRICE.absorb; }
   /** fuse tower b into tower a: a gains b's element as a second element and its modifiers (up to slots+2). */
   graft(aId: number, bId: number): boolean {
     const a = this.world.towerById(aId), b = this.world.towerById(bId);
@@ -837,7 +841,7 @@ export class Game {
     return true;
   }
 
-  mutateCost() { return 150; }
+  mutateCost() { return PRICE.mutate; }
   mutate(id: number) {
     const t = this.world.towerById(id);
     if (!t || t.mutation) return;
@@ -859,7 +863,7 @@ export class Game {
   private gift(id: PowerId) { return this.run.free.includes(id); }
   private spend(id: PowerId, gold: number) { const k = this.run.free.indexOf(id); if (k >= 0) this.run.free.splice(k, 1); else this.world.gold -= gold; }
 
-  postCost() { return this.gift('post') ? 0 : 160 + 80 * this.world.posts.length; }
+  postCost() { return this.gift('post') ? 0 : PRICE.post[0] + PRICE.post[1] * this.world.posts.length; }
   postHp() { return Math.round(220 * (1 + this.nextWaveNumber * 0.22)); }
   postDmg() { return Math.round(26 * (1 + this.nextWaveNumber * 0.18)); }
   placePost(x: number, z: number): boolean {
@@ -873,7 +877,7 @@ export class Game {
     this.emit();
     return true;
   }
-  barricadeCost() { return this.gift('barricade') ? 0 : 50 + 25 * this.world.barricades.length; }
+  barricadeCost() { return this.gift('barricade') ? 0 : PRICE.barricade[0] + PRICE.barricade[1] * this.world.barricades.length; }
   barricadeHp() { return Math.round(400 * (1 + this.nextWaveNumber * 0.3)); }
   placeBarricade(x: number, z: number): boolean {
     const w = this.world;

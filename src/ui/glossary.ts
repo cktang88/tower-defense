@@ -11,7 +11,9 @@ import { FOCUS, ATTUNED } from '../sim/refraction';
 import { SPEC_LEVELS, pendingSpecTier } from '../sim/specs';
 import { TRAITS, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
 import { MENACE, TOTAL_WAVES, WAVES_PER_ACT } from '../sim/waves';
-import type { Game } from '../game/game';
+import { COPY_STEP, INTEREST, INTEREST_MAX, MEND, MOVE_SHARE, SELL_SHARE, type Game } from '../game/game';
+import { MAX_POSTS, MAX_SMELTERS, MAX_WALLS } from '../game/powers';
+import { MOD_STEP } from '../sim/recipe';
 import { ABILITIES, EVOLUTIONS, MAX_ASCENSION, RELICS, metaCost } from '../game/run';
 import { AFFIX_ICON, AFFIX_TEXT } from '../game/inspect';
 import { HEAT_ESSENCE, MASTERS, heatOf } from '../game/meta';
@@ -116,7 +118,7 @@ const HAND: Term[] = [
     const ok = ABILITIES.filter((a) => a.cost <= l.mana).map((a) => a.name);
     return ok.length ? `Ready now: ${list(ok)}.` : `You have ${n0(l.mana)} mana; the cheapest needs ${spellCosts[0].cost}.`;
   }),
-  ...ABILITIES.map((a) => t(`ab:${a.id}`, a.name, a.name, `Spell · key ${a.key}`, `a-${a.id}`, C.mana, `${a.blurb} Reaches ${a.radius}m round the point you click. Costs ${a.cost} mana.`, (l) => a.cost <= l.mana ? 'Ready.' : `You have ${n0(l.mana)} of ${a.cost} mana.`)),
+  ...ABILITIES.map((a) => t(`ab:${a.id}`, a.name, a.id === 'zero' ? 'Absolute Zero' : a.name, `Spell · key ${a.key}`, `a-${a.id}`, C.mana, `${a.blurb} Reaches ${a.radius}m round the point you click. Costs ${a.cost} mana.`, (l) => a.cost <= l.mana ? 'Ready.' : `You have ${n0(l.mana)} of ${a.cost} mana.`)),
 
   // ---- building towers
   t('rune', 'Rune', 'rune|runes', 'Towers', 'forge', C.prize, 'Any part you win and fit into a tower: a Weapon, an Element, a Modifier, a Trigger or a Bonus effect. It is never used up: put it in as many towers as you like. Press I to see yours, or click a slot on a tower.'),
@@ -125,13 +127,13 @@ const HAND: Term[] = [
   t('modifier', 'Modifier', 'modifier|modifiers|modifier slot|modifier slots', 'Towers', 'm-split', C.tower, `A part that changes a tower's shots. A tower starts with ${BASE_MOD_SLOTS} modifier slots and gains one every second level. The same modifier can go in twice, and the order can matter.`),
   t('trigger', 'Trigger', 'trigger|triggers|on-hit triggers', 'Towers', 'w-kill', C.tower, `Decides when a tower fires its bonus effect: ${list(ALL_WHEN.filter((w) => w !== 'none').map((w) => TRIGGER_WHEN[w].name))}.`),
   t('recursion', 'Steps deeper', 'recursion|steps deeper|set each other off|in a row', 'Towers', 'r-recursion', C.meta, 'A bonus effect can set off another, and so on, up to 3 in a row. Some relics and Keystones allow more.'),
-  t('forge', 'Arcane Forge', 'Arcane Forge|the Forge|Forge|reforge|forged', 'Towers', 'forge', C.tower, 'Where you put runes together into towers. Press F to change a blueprint, or select a tower and press Reforge to change one that already stands.'),
+  t('forge', 'Forge', 'Arcane Forge|the Forge|Forge|reforge|forged', 'Towers', 'forge', C.tower, 'Where you put runes together into towers. Press F to change a blueprint, or select a tower and press Reforge to change one that already stands.'),
   t('blueprint', 'Blueprint', 'blueprint|blueprints', 'Towers', 'forge', C.tower, 'One of the tower recipes on your build bar. Change it in the Forge; towers already standing keep the parts they have.'),
   t('evolution', 'Evolution', 'evolution|evolutions|evolve', 'Towers', 'evolution', C.prize, `A named combination of runes. A tower that matches one gets the name and 25% more damage for as long as it matches.`, (l) => `You have found ${l.evolutions} of ${EVOLUTIONS.length}.`),
   t('spec', 'Specialisation', 'specialise|specialisation|specialisations|specialisation path|signature', 'Towers', 'spec', C.tower, `At levels ${list(SPEC_LEVELS.map(String))} a tower picks one lasting improvement out of three. One of the three belongs to its weapon alone.`, (l) => l.canSpecialise ? `${s(l.canSpecialise, 'tower')} can choose now.` : ''),
   t('level', 'Level', 'level-ups|levelling|level up|level|levels', 'Towers', 'level', C.tower, 'Towers rise through 10 levels, from kills or by paying for an Upgrade. Every level makes them stronger, and every second level adds a modifier slot.'),
   t('overclock', 'Overclock', 'overclock|heat|overheat|overheats', 'Towers', 'overclock', C.tower, 'Doubles a tower’s fire rate while its heat climbs. At 100% heat it blows up everything near it and stays silent for 8 seconds. Switch it off to let it cool.'),
-  t('satchel', 'Satchel', 'satchel', 'Towers', 'forge', C.prize, 'All the runes and Keystones you have won in this run. Press I to open it, pick one, then click a tower to put it in.'),
+  t('satchel', 'Your runes', 'satchel', 'Towers', 'forge', C.prize, 'All the runes and Keystones you have won in this run. Press I to open it, pick one, then click a tower to put it in.'),
   t('graft', 'Absorb', 'absorb|absorbs|absorbed|absorbing', 'Towers · key J', 'absorb', C.tower, 'One tower takes another into itself. It keeps its weapon, gains the other’s element as a second element and as many of its runes as fit. The other tower is gone.', (l) => `Costs ${l.graftCost} gold.`),
   t('mutate', 'Mutate', 'mutate|mutation', 'Towers', 'mutate', C.tower, 'Once per tower: a random extra modifier, 50% more damage, and a strange habit you cannot choose.', (l) => `Costs ${l.mutateCost} gold.`),
   t('resonance', 'Resonance', 'resonance|resonating|resonator', 'Towers', 'resonance', C.tower, 'A tower with a Resonance Crystal strengthens every other tower within 14m: 20% more damage and 10% more fire rate for each. The tower that carries it deals 25% less.'),
@@ -155,7 +157,7 @@ const HAND: Term[] = [
   // ---- prizes
   t('relic', 'Relic', 'relic|relics', 'Prize', 'r-whetstone', C.prize, 'A find that changes a rule for all your towers until the run ends. It works at once; there is nothing to place.', (l) => `You carry ${l.relics}.`),
   t('keystone', 'Keystone', 'Keystone|Keystones', 'Prize', 'core', C.prize, `A strong find with a price, offered after some waves and carried by one champion in each of the later acts. You choose one of three. Some go into one tower, others rule the whole run.`, (l) => l.keystones ? `${s(l.keystones, 'Keystone')} waiting to be set in a tower.` : ''),
-  t('socket', 'Goes into one tower', 'Goes into one tower|go into one tower', 'Keystone', 'core', C.prize, `A Keystone that changes one tower. Select the tower, then click the Keystone in its panel. Each tower holds ${CORE_SLOTS}, and they stay in for good.`, (l) => `You have ${l.keystones} to place.`),
+  t('socket', 'Goes into one tower', 'Goes into one tower|go into one tower', 'Keystone', 'core', C.prize, `A Keystone that changes one tower. Select the tower, then click the Keystone in its panel. Each tower holds ${CORE_SLOTS}. Selling the tower gives them back.`, (l) => `You have ${l.keystones} to place.`),
   t('law', 'Rules the whole run', 'Rules the whole run|rule the whole run', 'Keystone', 'r-recursion', C.prize, 'A Keystone that changes the rules of the whole run, for better and for worse. It cannot be undone.', (l) => l.laws ? `${s(l.laws, 'rule')} in force.` : ''),
   t('draft', 'Reward cards', 'reward card|reward cards|reward|rewards', 'Prize', 'treasure', C.prize, 'The cards you choose from after each wave: runes, relics, gold, repairs or mana. Take one, reroll for new ones, or take gold instead.'),
   t('reroll', 'Reroll', 'reroll|rerolls|rerolled', 'Prize', 'reroll', C.prize, 'Deals new cards for gold. The price doubles each time and starts again after the next wave.', (l) => l.rerollCost ? `Next one: ${l.rerollCost} gold.` : 'The next one is free.'),
@@ -164,11 +166,30 @@ const HAND: Term[] = [
   // ---- things you build on the field
   t('golem', 'Foundry Golem', 'golem|golems|Foundry Golem', 'Your forces', 'golem', C.build, `Towers cannot move; he can. Press G, then click a road: he stops every big enemy there, and ${GRIP} small ones at a time. When an enemy slips past, he goes after it, then walks back. His fists take the element of the nearest tower. Flyers pass him by. If he falls, he comes back at the gate.`, (l) => l.golem),
   t('earthshatter', 'Slam', 'Slam', 'Golem · key R', 'hero-shatter', C.build, `The golem throws everything around him back up the road, or into the chasm where there is one beside it, with his element on it. Ready again after ${SHATTER_CD}s.`),
-  t('hold', 'Hold the Line', 'Hold the Line', 'Golem · key H', 'hero-hold', C.build, `The golem closes the whole road where he stands: for ${HOLD_TIME}s nobody on foot gets past, and he takes 70% less damage. Ready again after ${HOLD_CD}s.`),
-  t('militia', 'Militia', 'militia|militia post|militia posts|spearmen', 'Your forces · key M', 'militia', C.build, 'Three spearmen who hold a spot on the road. They come back 10 seconds after falling and heal between waves. At most 4 posts. They cannot reach flyers.', (l) => `${l.militia} of 4 posted.${l.militia < 4 ? ` The next costs ${l.militiaCost} gold.` : ''}`),
-  t('palisade', 'Barricade', 'barricade|barricades', 'Your forces · key B', 'palisade', C.build, 'A spiked wall across a road. Enemies have to break it down while your towers fire. It is mended after each wave. At most 6. Flyers pass over it.', (l) => `${l.palisades} of 6 built.${l.palisades < 6 ? ` The next costs ${l.palisadeCost} gold.` : ''}`),
-  t('smelter', 'Smelter', 'smelter|smelters', 'Your forces · key K', 'smelter', C.build, 'A furnace on open ground that pays gold after every wave you clear, a little more each wave. At most 4.', (l) => `${l.smelters} of 4 built, ${l.smelterIncome} gold each.${l.smelters < 4 ? ` The next costs ${l.smelterCost} gold.` : ''}`),
-  t('interest', 'Interest', 'interest|treasury interest', 'Resource', 'treasure', C.money, 'After each wave your savings earn 5% more gold, at most 60.', (l) => `Now worth ${Math.min(60, Math.floor(l.gold * 0.05))}.`),
+  t('hold', 'Hold', 'Hold the Line', 'Golem · key H', 'hero-hold', C.build, `The golem closes the whole road where he stands: for ${HOLD_TIME}s nobody on foot gets past, and he takes 70% less damage. Ready again after ${HOLD_CD}s.`),
+  t('militia', 'Militia', 'militia|militia post|militia posts|spearmen', 'Your forces · key M', 'militia', C.build, `Three spearmen who hold a spot on the road. They come back 10 seconds after falling and heal between waves. At most ${MAX_POSTS} posts. They cannot reach flyers.`, (l) => `${l.militia} of ${MAX_POSTS} posted.${l.militia < MAX_POSTS ? ` The next costs ${l.militiaCost} gold.` : ''}`),
+  t('palisade', 'Barricade', 'barricade|barricades', 'Your forces · key B', 'palisade', C.build, `A spiked wall across a road. Enemies have to break it down while your towers fire. It is mended after each wave. At most ${MAX_WALLS}. Flyers pass over it.`, (l) => `${l.palisades} of ${MAX_WALLS} built.${l.palisades < MAX_WALLS ? ` The next costs ${l.palisadeCost} gold.` : ''}`),
+  t('smelter', 'Smelter', 'smelter|smelters', 'Your forces · key K', 'smelter', C.build, `A furnace on open ground that pays gold after every wave you clear, a little more each wave. At most ${MAX_SMELTERS}.`, (l) => `${l.smelters} of ${MAX_SMELTERS} built, ${l.smelterIncome} gold each.${l.smelters < MAX_SMELTERS ? ` The next costs ${l.smelterCost} gold.` : ''}`),
+  t('interest', 'Interest', 'interest|treasury interest', 'Resource', 'treasure', C.money, `After each wave your savings earn ${pct(INTEREST)} more gold, at most ${INTEREST_MAX}.`, (l) => `Now worth ${Math.min(INTEREST_MAX, Math.floor(l.gold * INTEREST))}.`),
+
+  // ---- things to do, which no card names: pages of the Field Guide (ui/book-pages.ts), never marked in a text
+  t('build', 'Build a tower', '', 'Basics', 'd-bolt', C.tower, 'Pick a tower on the left, or press its number. Then click open ground beside a road. High ground sees further.'),
+  t('win', 'The way to win', '', 'The run', 'crown', C.prize, `Survive ${TOTAL_WAVES} waves in three acts, and beat the Abyssal Warlord in the last. After that you may go on without end.`),
+  t('early', 'Call the next wave', '', 'The run', 'early', C.money, 'Once a whole wave has arrived, you may start the next one on top of it. It pays gold at once. The wave you skip gives no reward cards.'),
+  t('mend', 'Heal the Heart', '', 'The run', 'repair', C.heart, `The Heart wins back ${MEND} lives after every wave, never more than it can hold. A Heart Mortar reward card gives more lives, and room for 10 more.`),
+  t('sell', 'Sell a tower', '', 'Towers', 'sell', C.money, `Click the tower, open More, then Sell. You get back ${pct(SELL_SHARE)} of everything you spent on it. Its Keystones come back to you, and its runes were always yours.`),
+  t('move', 'Move a tower', '', 'Towers', 'follow', C.tower, `Between waves, click the tower, open More, then Move. It costs ${pct(MOVE_SHARE)} of everything you spent on it. It keeps its level and its runes.`),
+  t('silent', 'Why a tower stops', '', 'Towers', 'warning', C.hurt, 'A tower falls silent when it overheats (8 seconds), when a Warlord roars near it (3.5 seconds), or when enemies wreck it (until the wave ends). It also holds fire while smoke or steam hides the enemy. Click it: its panel says why.'),
+  t('price', 'What a tower costs', '', 'Towers', 'gold', C.money, `The weapon, the element and every modifier add to the price. Each modifier after the first makes all of them ${pct(MOD_STEP)} dearer, and each tower of the same kind you own makes the next ${pct(COPY_STEP)} dearer.`),
+  t('camera', 'Move the view', '', 'Controls', 'inspect', C.plain, 'Drag the ground to move, turn the wheel to zoom, and drag with the right button to turn and tilt. The view never moves by itself.'),
+  t('keys', 'Keys', '', 'Controls', 'help', C.plain, 'Every key and mouse control of the game.'),
+  t('speed', 'Pause and speed', '', 'Controls', 'pause', C.plain, 'Space pauses the battle. You can still build and give orders. The button beside it runs the battle two or three times as fast.'),
+  t('save', 'Save and leave', '', 'Controls', 'continue', C.plain, 'The game saves by itself between waves. Leave when you like: Continue Run on the title screen takes you back. A wave you leave halfway starts again.'),
+  t('inspect', 'Look at an enemy', '', 'Controls', 'inspect', C.plain, 'Click an enemy to see its health, what protects it and what hurts it. Tab goes from one strong enemy to the next.'),
+  t('report', 'Tower report', '', 'Controls', 'swords', C.plain, 'After each wave it shows what every tower did, best first: damage, and damage for the gold it cost. Y colours the map by it.'),
+  t('routes', 'Enemy routes', '', 'Controls', 'route', C.plain, 'Marks on the ground show where the next wave walks, and arcs show where it flies. P shows or hides them.'),
+  t('bridge', 'Bridges', '', 'The field', 'warning', C.build, 'Big blasts break a bridge, and everyone on it falls. The horde waits at the edge until it is rebuilt, 18 seconds later. Each time it comes back stronger.'),
+  t('unlock', 'New tools and runes', '', 'Between runs', 'lock', C.meta, 'The first battles open the tools one by one. After that, Goals open new runes, Keystones and Masters. They count even when you lose.'),
 
   // ---- the field and the horde
   t('foe', 'Enemy', 'horde', 'The horde', 'skull', C.foe, 'Everything that marches on the Foundry Heart: from goblins by the thousand to the Abyssal Warlords. Click one to see what hurts it.'),
