@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { Engine } from '../engine';
 import type { Tower } from '../../sim/types';
+import { heightReach } from '../../sim/recipe';
 import type { Recipe } from '../../sim/components';
 import { ELEMENTS } from '../../sim/components';
 import { designTower, designKey, designCached, designCount, designJob, trimDesigns, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
@@ -514,7 +515,7 @@ export class TowerRenderer {
     const hov = this.hover !== this.selected ? find(this.hover) : undefined;
     ring(this.hovRing, hov, hov ? this.insts.get(hov.id)!.design.footprint * this.insts.get(hov.id)!.design.scale + 0.6 : 1);
     const rt = find(this.rangeId);
-    ring(this.rangeRing, rt, rt ? rt.stats.range : 1);
+    ring(this.rangeRing, rt, rt ? rt.stats.range * heightReach(rt.y, rt.recipe.delivery) : 1);
     if (rt) {
       _c.setHex(ELEMENTS[rt.recipe.element].glow).multiplyScalar(0.75);
       this.rangeRing.uCol.value.copy(_c);

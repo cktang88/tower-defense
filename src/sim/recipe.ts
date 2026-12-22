@@ -199,6 +199,12 @@ export const NO_BONUS: GlobalBonuses = {
 
 /** damage each level adds, as a share of the first level's */
 export const LEVEL_DAMAGE = 0.22;
+/** a Swell pulse reaches this much further */
+export const PULSE_SWELL = 1.4;
+/** a pulse has no range of its own: it reaches as far as it hits. Every ring and card shows `range`, so it is kept equal */
+export function pulseReach(s: TowerStats) { s.range = s.aoe * (s.growing > 1 ? PULSE_SWELL : 1); }
+/** what standing high adds to range: 3% a metre, up to 45%. A pulse gains nothing */
+export const heightReach = (y: number, d?: DeliveryId) => (d === 'nova' ? 1 : 1 + Math.max(0, Math.min(15, y - 0.8)) * 0.03);
 export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS): TowerStats {
   const d = DELIVERIES[r.delivery];
   const el = ELEMENTS[r.element];
@@ -297,6 +303,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     keep: CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
     armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, shred, bleed, curse, catalystEvery,
   };
+  if (r.delivery === 'nova') { s.aoe *= range / (d.range * (1 + (level - 1) * 0.03)); pulseReach(s); } // more range is a wider pulse
   refreshDps(s, r.delivery);
   return s;
 }

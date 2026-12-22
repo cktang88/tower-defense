@@ -57,7 +57,7 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('arc', 0, 'overvolt', 'Overvolt', '⚡', 'Chains to 2 more enemies.', (s) => { s.chain += 2; }),
   SIG('arc', 1, 'conductor', 'Conductor Grid', '⌁', 'One more jump, and the first jump keeps 90% of the damage instead of 60%.', (s) => { s.chainFalloff = Math.max(s.chainFalloff, 0.9); s.chain += 1; }),
   SIG('arc', 2, 'thunderhead', 'Thunderhead', '☈', '+2 jumps, and 10% more damage for every jump it can make.', (s) => { s.chain += 2; s.jumpy += 0.1; }),
-  SIG('nova', 0, 'widepulse', 'Wide Pulse', '◌', 'Pulses reach 20% further and deal 6% more damage per metre of reach.', (s) => { s.range *= 1.2; s.aoe *= 1.2; s.mass += 0.06; }),
+  SIG('nova', 0, 'widepulse', 'Wide Pulse', '◌', 'Pulses reach 20% further and deal 6% more damage per metre of reach.', (s) => { s.range *= 1.2; s.mass += 0.06; }),
   SIG('nova', 1, 'resonantpulse', 'Resonant Pulse', '≈', `+20% pulse rate. ${stream(15).replaceAll('shot', 'pulse')}`, (s) => { s.rate *= 1.2; s.streak += 0.15; }),
   SIG('nova', 2, 'heartquake', 'Heartquake', '♁', 'Every pulse knocks enemies back and deals 30% more damage for every second between its pulses.', (s) => { s.knockback += 4; s.slow += 0.3; }),
   SIG('mine', 0, 'shapedcharge', 'Shaped Charge', '▼', 'Explosions 20% wider, with 12% more damage per metre of radius.', (s) => { s.aoe *= 1.2; s.mass += 0.12; }),

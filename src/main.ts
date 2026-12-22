@@ -60,6 +60,7 @@ import { LEVEL_BY_ID } from './game/levels';
 import { isRoutable, PRISM_LENS_Y } from './sim/refraction';
 import { flags } from './flags';
 import { heightAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
+import { heightReach } from './sim/recipe';
 import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
 import { Sfx, type MusicState } from './audio';
@@ -921,12 +922,12 @@ export class App {
     const over = this.groundValid && this.onField && st.screen === 'game';
     if (st.placing !== null && over) {
       const r = g.run.blueprints[st.placing];
-      const range = g.compile(r).range * (1 + Math.max(0, Math.min(15, this.ground.y - 0.8)) * 0.03);
+      const range = g.compile(r).range * heightReach(this.ground.y, r.delivery);
       const at = g.siteAt(this.ground.x, this.ground.z), gx = at?.[0] ?? this.ground.x, gz = at?.[1] ?? this.ground.z; // a level's building spot takes the tower
       this.towers.showGhost(r, gx, at ? heightAt(g.map, gx, gz) : this.ground.y, gz, g.canPlace(gx, gz), range);
     } else if (st.moving != null && this.groundValid && w.towerById(st.moving)) {
       const t = w.towerById(st.moving)!, G = this.ground;
-      this.towers.showGhost(t.recipe, G.x, G.y, G.z, g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t), t.stats.range * (1 + Math.max(0, Math.min(15, G.y - 0.8)) * 0.03));
+      this.towers.showGhost(t.recipe, G.x, G.y, G.z, g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t), t.stats.range * heightReach(G.y, t.recipe.delivery));
     } else this.towers.showGhost(null, 0, 0, 0, false, 0);
     this.updateAim(over);
     const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;

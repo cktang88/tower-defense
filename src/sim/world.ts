@@ -7,7 +7,7 @@ import { type Hero, type GolemDeeds, newHero, noDeeds, HERO_SPAWN, HERO_SPEED, h
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
-import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, beamRampCap, TESLA, HOMEWARD, STREAM, fade, settle } from './recipe';
+import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, beamRampCap, TESLA, HOMEWARD, STREAM, fade, settle, pulseReach, heightReach } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
 import { mulberry32, clamp } from './rng';
@@ -2211,9 +2211,11 @@ export class World implements HordeView {
   recompile(t: Tower) {
     t.stats = compileRecipe(t.recipe, t.level, this.bonuses);
     t.stats.damage *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1);
+    const reach = t.stats.range;
     for (const id of t.specs ?? []) SPEC_BY_ID[id]?.apply(t.stats);
     for (const id of t.cores ?? []) CORE_BY_ID[id]?.apply?.(t.stats, t.recipe);
     for (const id of this.laws) CORE_BY_ID[id]?.apply?.(t.stats, t.recipe);
+    if (t.recipe.delivery === 'nova') { t.stats.aoe *= t.stats.range / reach; pulseReach(t.stats); }
     const own = t.recipe.mods.filter((m) => m === 'resonator').length;
     if (own) t.stats.damage *= Math.pow(0.75, own);
     const res = fade(this.resonance(t)); // the second crystal in reach gives half, the third a quarter
@@ -2259,8 +2261,7 @@ export class World implements HordeView {
 
   /** range bonus from height above the local road level: +3% per metre, up to +45% */
   effectiveRange(t: Tower) {
-    const elev = clamp(t.y - 0.8, 0, 15);
-    return t.stats.range * (1 + elev * 0.03);
+    return t.stats.range * heightReach(t.y, t.recipe?.delivery);
   }
 
   private pickTarget(t: Tower, range: number, mode: Tower['targetMode'] = t.targetMode): number {

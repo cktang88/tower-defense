@@ -29,3 +29,24 @@ test('Cataclysm Engine calls its meteor, at the same strength, from every weapon
     if (d !== 'beam') assert.ok(Math.abs(best / t.stats.damage - CATACLYSM_HIT) < 1e-6, `${name}: ×${best / t.stats.damage}`); // a beam's hit grows as it burns
   }
 });
+
+test('a Pulse Obelisk reaches as far as its ring says, and more range is a wider pulse', () => {
+  const nova = (mods: string[], specs: string[], dy = 0) => {
+    const w = new World(map, 5); w.heroEnabled = false;
+    const t = w.placeTower({ delivery: 'nova', element: 'fire', mods: mods as [], when: 'none', what: 'nova' }, px + 4, pz + 3);
+    t.level = 9; t.specs = specs; t.y += dy; w.recompile(t);
+    const hit = (d: number) => { // does a pulse touch a foe d metres away?
+      const i = w.spawn(ENEMY_INDEX.imp, 0, 0, 1e6), hp = w.eHp[i];
+      for (let s = 0; s < 90; s++) { w.eX[i] = t.x + d; w.eZ[i] = t.z; w.tick(1 / 30); w.drain(); }
+      const touched = w.eHp[i] < hp; w.hurt(i, 1e15, 'arcane', 0, false, 9); return touched;
+    };
+    const r = w.effectiveRange(t);
+    assert.ok(hit(r - 0.5), `${mods}/${specs}: short of its ring of ${r}`); assert.ok(!hit(r + 1.5), `${mods}/${specs}: past its ring of ${r}`);
+    return r;
+  };
+  const plain = nova([], []);
+  assert.ok(Math.abs(nova([], ['sharpshooter']) / plain - 1.35) < 1e-6);
+  assert.ok(Math.abs(nova([], ['widepulse']) / plain - 1.2) < 1e-6);
+  assert.equal(nova([], [], 10), plain, 'standing high does not widen a pulse');
+  nova(['growing'], []); nova(['giant'], []); nova(['longshot'], []);
+});
