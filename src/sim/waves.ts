@@ -25,6 +25,8 @@ export interface WavePlan {
   goldMul: number;
   label: string;
   elites: number;
+  /** pace of all who walk, against their usual one */
+  march?: number;
   /** what marches down each road (index = path), for the wave preview: a theme or the mixed host */
   lanes: LanePlan[];
   /** kinds that come in force in the next two waves; their scouts are in this one */
@@ -144,7 +146,7 @@ function hpGrowth(n: number) {
  * Companies: from wave 9 the horde pushes twice a wave, on every road at the same moment, and each push sends kinds that
  * cover each other, so that no single answer clears a road.
  */
-export const PUSH = { from: 9, /** what a trial run may turn (tools/balance): companies on, health by act */ on: false, size: 1, hp: [1, 1, 1], /** scouts of the kinds that gather */ scouts: false, /** no kind arrives as one block */ spread: false };
+export const PUSH = { from: 9, /** what a trial run may turn (tools/balance): companies on, health by act */ on: false, size: 1, hp: [1, 1, 1], /** pace by act of all who walk */ march: [1, 1, 1], /** health by act of the bosses */ boss: [1, 1, 1], /** scouts of the kinds that gather */ scouts: false, /** no kind arrives as one block */ spread: false };
 
 /** kinds that end runs when nothing on the field answers them: too fast and high, too heavy, or out of reach */
 const GATHER: EnemyKind[] = ['imp', 'wraith', 'burrower', 'ogre', 'juggernaut'];
@@ -344,7 +346,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
     const at = duration * 0.1;
     // the Twin Warlords carry a champion's 3x hp but not its double leak cost: one leaked warlord is
     // 30 lives, a grievous wound rather than an instant loss at the end of a 21-wave run
-    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP * [1.3, 4.5, 2.8][act - 1] });
+    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP * [1.3, 4.5, 2.8][act - 1] * (first ? 1 : PUSH.boss[act - 1]) });
     // the honour guard: champions march in step with the warlord, a wraith flock screams overhead
     // (no shamans: a ward is 30% of max hp, which on a warlord is a second health bar every 4 s)
     groups.push({ kind: 'wraith', count: 6 + act * 6, affix: 0, path: bp, start: at + 4, interval: 0.25 });
@@ -397,7 +399,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const named = [...new Set(laneTheme.filter((t): t is LaneThemeId => !!t))].map((t) => LANE_THEMES[t].name);
   const label = boss ? (act === 2 ? 'The Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
     : named.length ? named.join(' · ') : `Wave ${n}`;
-  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), heavyMul, thin, goldMul, label, elites, lanes, ...(gathers.length ? { gathers } : {}) };
+  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), heavyMul, thin, goldMul, label, elites, lanes, march: first ? 1 : PUSH.march[Math.min(3, act) - 1], ...(gathers.length ? { gathers } : {}) };
   refreshLanes(plan);
   return plan;
 }
@@ -464,6 +466,7 @@ export function launchWave(world: World, plan: WavePlan) {
   world.spawnQueue.sort((a, b) => b.at - a.at);
   world.waveGoldMul = plan.goldMul;
   world.waveNo = plan.number;
+  world.march = plan.march ?? 1;
 }
 
 /**

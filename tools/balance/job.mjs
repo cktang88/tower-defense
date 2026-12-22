@@ -16,6 +16,7 @@ const variants = job.variants ?? { '': {} };
 if (what === 'list') {
   const maps = job.layouts?.length ? job.layouts : ['']; // every seed on every map, or with `pair` the first seed on the first map, the second on the second...
   const include = Object.entries(variants).flatMap(([variant, env]) => job.modes.flatMap((mode) => job.seeds.flatMap((seed, k) => (job.pair ? [maps[(k + (env._shift ?? 0)) % maps.length]] : maps).map((layout) => ({ mode, seed, layout: String(layout), variant })))));
+  if (job.github && process.env.GITHUB_OUTPUT) include.splice(0, include.length, ...include.filter((r) => job.github.includes(r.variant))); // the other variants are played on other machines (machine.sh)
   const first = Object.keys(variants)[0]; for (let k = include.length - 1; k >= 0; k--) if ((include[k].mode.startsWith('agree-') || include[k].mode === 'check') && (include[k].variant !== first || (include[k].mode === 'check' && include[k].seed !== job.seeds[0]))) include.splice(k, 1); // does the trial agree with the real wave: no variants
   if (include.length > 256) throw new Error(`${include.length} runs: GitHub takes 256 at most`);
   console.log(`matrix=${JSON.stringify({ include })}`);
@@ -25,18 +26,18 @@ if (what === 'run') {
   const { MODE, SEED, LAYOUT, VARIANT = '' } = process.env;
   if (MODE === 'check') { const out = spawnSync('node', ['--import', 'tsx', '--test', 'tests/planner.test.ts'], { env: { ...process.env, FULL: '1' }, encoding: 'utf8' }); console.log(out.stdout); process.exit(out.status ?? 1); }
   if (MODE.startsWith('agree-')) {
-    const out = spawnSync('node', ['--import', 'tsx', 'tools/balance/agree.mts', String(Number(LAYOUT)), MODE.slice(6), String(Number(SEED))], { env: { ...process.env, SETTINGS: JSON.stringify(job.settings ?? [{}]) }, encoding: 'utf8', timeout: 35 * 60e3 });
+    const out = spawnSync('node', ['--import', 'tsx', 'tools/balance/agree.mts', String(Number(LAYOUT)), MODE.slice(6), String(Number(SEED))], { env: { ...process.env, SETTINGS: JSON.stringify(job.settings ?? [{}]) }, encoding: 'utf8', timeout: (process.env.LIMIT ?? 35) * 60e3 });
     console.log(out.stdout); console.error(out.stderr); const agree = [...out.stdout.matchAll(/^AGREE (.*)$/gm)].map((m) => m[1].split(' | '));
-    writeFileSync('result.json', JSON.stringify({ agree, mode: MODE, seed: +SEED, variant: VARIANT })); process.exit(agree.length ? 0 : 1);
+    writeFileSync(dir ?? 'result.json', JSON.stringify({ agree, mode: MODE, seed: +SEED, variant: VARIANT })); process.exit(agree.length ? 0 : 1);
   }
   const args = ['--import', 'tsx', 'tools/balance/bot.mts', String(Number(SEED)), MODE, String(job.ascension ?? 0), ...(LAYOUT ? [String(Number(LAYOUT))] : [])];
   const env = { ...process.env, WHY: '1', ...Object.fromEntries(Object.entries({ ...job.env, ...variants[VARIANT] }).filter(([k]) => k[0] !== '_').map(([k, v]) => [k, String(v)])) };
   const at = variants[VARIANT]?._at;
   if (at) for (const git of [['fetch', '--depth', '1', 'origin', at], ['checkout', at, '--', 'src']]) { const q = spawnSync('git', git, { encoding: 'utf8' }); if (q.status) throw new Error(q.stderr); }
-  const out = spawnSync('node', args, { env, encoding: 'utf8', timeout: 35 * 60e3, maxBuffer: 1e8 });
+  const out = spawnSync('node', args, { env, encoding: 'utf8', timeout: (process.env.LIMIT ?? 35) * 60e3, maxBuffer: 1e8 });
   console.log(out.stdout); console.error(out.stderr);
   const r = read(out.stdout, { variant: VARIANT, mode: MODE, seed: +SEED });
-  writeFileSync('result.json', JSON.stringify(r));
+  writeFileSync(dir ?? 'result.json', JSON.stringify(r));
   console.log('RESULT LINE', line(r));
   if (r.result === 'no result') process.exit(1);
 }

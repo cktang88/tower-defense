@@ -31,6 +31,7 @@ const { Game } = await import('../../src/game/game');
 const { LANE_THEMES } = await import('../../src/sim/waves');
 const { PUSH } = await import('../../src/sim/waves'); // trial runs of wave changes: PUSHES=<size> companies, ACTHP=1.2,1.3,1.2 health by act
 if (process.env.PUSHES) { PUSH.on = process.env.PUSHES !== '0'; PUSH.size = Number(process.env.PUSHES); }
+if (process.env.PUSHSET) Object.assign(PUSH, JSON.parse(process.env.PUSHSET)); // several of them at once
 if (process.env.SCOUTS) PUSH.scouts = true; // a few of a kind that gathers, two waves ahead
 if (process.env.SPREAD) PUSH.spread = true; // no kind arrives as one block
 if (process.env.SECOND) (await import('../../src/game/run')).CARDS.second = true; // a rune card brings a second rune

@@ -191,6 +191,8 @@ export class Planner {
     for (let x = -80; x <= 80; x += 4) for (let z = -80; z <= 80; z += 4) {
       let s = 0;
       for (const p of g.map.paths) { let n = 0; const m = p.pts.length / 2; for (let k = Math.floor(m * 0.35); k < m * 0.95; k += 3) if ((p.pts[k * 2] - x) ** 2 + (p.pts[k * 2 + 1] - z) ** 2 < 196) n++; s += Math.sqrt(n) + 0.8 * Math.sqrt(this.flight(p, x, z, 14)); }
+      // a road whose flyers pass out of reach is a hole that costs lives every wave (The Coil, until 22 December)
+      if (g.map.paths.some((p) => !this.flight(p, x, z, 14))) s *= 0.4;
       if (s > best) { best = s; at = { x, z }; }
     }
     return (this.centre = at);
