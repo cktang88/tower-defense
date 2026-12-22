@@ -70,14 +70,14 @@ export function trayHTML(g: Game): string {
   const key = g.fresh; if (!key || g.run.phase === 'draft' || g.run.keystoneOffer) return '';
   const core = coreOf(key), weapon = key.startsWith('delivery:'), all = weapon ? [] : towersFor(g, key), used = runeState.undo?.label === key;
   if (core && !(g.run.cores[core.id] > 0)) { g.fresh = null; return ''; }
-  const card = ({ t, fit }: { t: Tower; fit: Fit }) => `<button class="ft" data-act="fitto" data-arg="${t.id}" data-hot="${t.id}" ${g.world.gold < fit.cost ? 'disabled' : ''}><span class="art f-${t.recipe.element}">${towerPic(t.recipe)}<span class="tp-lv">${t.level}</span></span>
-      <span><b>${esc(towerName(t))}</b>${deltaHTML(fit)}${fit.out ? `<small>replaces ${esc(MODS[fit.out].name)}</small>` : core ? '<small>empty slot</small>' : ''}</span>${priceHTML(g, fit)}</button>`;
+  const pct = (f: Fit) => { const p = Math.round((f.dps - 1) * 100); return f.evolution ? '<b class="dl evo">Evolves</b>' : p >= 1 ? `<b class="dl up">▲ ${p}%</b>` : p <= -1 ? `<b class="dl down">▼ ${-p}%</b>` : '<b class="dl">Same</b>'; };
+  const card = ({ t, fit }: { t: Tower; fit: Fit }) => { const say = `${towerName(t)}, level ${t.level}${fit.out ? `, replaces ${MODS[fit.out].name}` : ''}, ${fit.cost} gold`; return `<button class="ft" data-act="fitto" data-arg="${t.id}" data-hot="${t.id}" title="${esc(say)}" aria-label="${esc(say)}" ${g.world.gold < fit.cost ? 'disabled' : ''}><span class="art f-${t.recipe.element}">${towerPic(t.recipe)}<span class="tp-lv">${t.level}</span></span><span>${core ? '' : pct(fit)}${priceHTML(g, fit)}</span></button>`; };
   const first = all[0]?.t ?? g.world.towers[0];
-  const why = weapon ? 'A weapon is for new towers.' : !g.world.towers.length ? 'You have no towers yet.' : all.length ? '' : `None of your towers can take it now. ${esc(fitRune(g, g.world.towers[0], key).why)}.`;
-  return `<div class="ft-head">${runeTile(key, first)}<span><b>Fit ${esc(runeName(key))} ${used ? 'into another tower?' : 'into a tower'}</b><small>${esc(effect(key, first))}</small></span></div>
-    ${runeState.ruleTold ? '' : `<div class="ft-rule">${core ? 'A Keystone goes into one tower and stays there.' : 'Runes are yours for the whole run. Put them in as many towers as you like.'}</div>`}
-    ${why ? `<div class="ft-why">${why}</div>` : `<div class="ft-row">${all.slice(0, 4).map(card).join('')}</div>`}
-    <div class="btnrow">${all.length ? `<small>${all.length > 4 ? `${all.length} towers can take it: ` : ''}click one here, or a marked tower on the field</small>` : ''}${undoHTML(g)}${core ? '' : '<button class="btn small" data-act="fitbp">Add to a blueprint</button>'}<button class="btn small" data-act="fitlater">${used ? 'Done' : 'Keep for later'}</button></div>`;
+  const why = weapon ? 'A weapon is for new towers: put it in a blueprint.' : !g.world.towers.length ? 'Build a tower first.' : all.length ? '' : `None of your towers can take it now. ${esc(fitRune(g, g.world.towers[0], key).why)}.`;
+  const tell = why || (runeState.ruleTold ? esc(effect(key, first)) : core ? 'It goes into one tower and stays there.' : 'It is yours for the whole run: use it in as many towers as you like.');
+  return `${runeTile(key, first)}<div class="ft-say"><b>${why ? esc(runeName(key)) : `Fit ${esc(runeName(key))}: click a marked tower`}</b><small>${tell}</small>
+      <span class="btnrow"><button class="btn small" data-act="fitlater">${used ? 'Done' : 'Keep for later'}</button>${core || (!weapon && !used && all.length) ? '' : '<button class="btn small" data-act="fitbp">Add to a blueprint</button>'}${undoHTML(g)}</span></div>
+    ${all.length ? `<div class="ft-row">${all.slice(0, 4).map(card).join('')}</div>` : ''}`;
 }
 
 /** for main.ts: which towers glow, and the label at the cursor over one of them */

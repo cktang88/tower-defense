@@ -19,17 +19,15 @@ button.pk:hover:not(:disabled) { background: #3a3324; box-shadow: inset 0 0 0 2p
 .pr { font-size: 17px; font-weight: 800; color: var(--goldel); text-align: right; white-space: nowrap; } .pr.no { color: var(--bad); } .pr small { font-size: 14px; color: var(--txt2); }
 
 /* "Fit it now?": over the console, never over the wave panel or the roads' middle */
-#fit { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); width: 596px; padding: 0 2px; border-width: 14px; border-image-width: 14px; z-index: 4; animation: tin 0.25s ease-out; }
-#fit:empty { display: none; }
-.ft-head { display: flex; align-items: center; gap: 10px; } .ft-head .art { width: 50px; height: 50px; } .ft-head .art .gi { width: 42px; height: 42px; }
-.ft-head b { display: block; font: 700 20px/1.1 'Cinzel'; color: var(--gold-hi); } .ft-head small { font-size: 16px; color: var(--txt); }
-.ft-rule { margin-top: 5px; padding: 3px 9px; font-size: 16px; font-weight: 700; color: #221502; background: var(--gold-hi); border-radius: 4px; }
-.ft-why { margin: 7px 0; font-size: 17px; }
-.ft-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 7px; }
-.ft { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 60px; padding: 3px 8px 3px 4px; text-align: left; font: inherit; line-height: 1.1; color: var(--txt); background: #0f1114; border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px #9a9d9f88; }
-.ft:hover:not(:disabled) { background: #3a3324; box-shadow: inset 0 0 0 2px var(--gold-hi); } .ft .art { width: 54px; height: 54px; overflow: visible; } .ft .art .tw { width: 53px; height: 53px; }
-.ft .tp-lv { left: -2px; top: -2px; min-width: 20px; height: 20px; font-size: 14px; line-height: 20px; padding: 0 3px; } .ft > span:nth-child(2) > * { display: block; } .ft b { font-size: 16px; font-weight: 800; } .ft small { font-size: 14px; color: #e4dccd; }
-#fit .btnrow { justify-content: flex-end; } #fit .btnrow > small { margin-right: auto; font-size: 15px; color: var(--txt2); }
+#fit { position: absolute; left: 200px; right: 376px; bottom: 112px; margin: 0 auto; width: max-content; max-width: 704px; display: flex; align-items: center; gap: 10px; padding: 0 2px; border-width: 14px; border-image-width: 14px; z-index: 4; animation: tin 0.25s ease-out; }
+#fit:empty, #fit.hidden { display: none; }
+#fit > .art { flex: none; width: 58px; height: 58px; } #fit > .art .gi { width: 48px; height: 48px; }
+.ft-say { max-width: 316px; } .ft-say > b { display: block; font: 700 18px/1.15 'Cinzel'; color: var(--gold-hi); } .ft-say small { display: block; font-size: 16px; line-height: 1.15; color: var(--txt); }
+#fit .btnrow { justify-content: flex-start; margin: 5px 0 0; }
+.ft-row { flex: none; display: flex; gap: 5px; }
+.ft { width: 72px; padding: 3px 2px; display: grid; justify-items: center; gap: 1px; font: inherit; line-height: 1.1; color: var(--txt); background: #0f1114; border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px #9a9d9f88; }
+.ft:hover:not(:disabled) { background: #3a3324; box-shadow: inset 0 0 0 2px var(--gold-hi); } .ft .art { width: 54px; height: 50px; overflow: visible; } .ft .art .tw { width: 52px; height: 50px; }
+.ft .tp-lv { left: -7px; top: -2px; min-width: 20px; height: 20px; font-size: 14px; line-height: 20px; padding: 0 3px; } .ft > span:last-child > * { display: block; margin: 0; text-align: center; }
 
 /* the satchel, beside the tower bar */
 .bag { position: relative; width: 100%; } .bag em { position: absolute; right: -8px; top: -14px; min-width: 22px; padding: 0 5px; font: 800 15px/22px 'Alegreya Sans'; font-style: normal; color: #221502; background: var(--gold-hi); border-radius: 11px; }
