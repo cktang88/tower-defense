@@ -24,7 +24,7 @@ function lygiaInclude(): Plugin {
 }
 
 // The loading screen counts the game's code as it downloads: the page is told each file's size (src/boot.ts, window.__code).
-const CODE_LIMIT_KB = 920; // 860, then 875 for the opening levels; room for a few more features, so that one line too many cannot stop the site from deploying
+const CODE_LIMIT_KB = 935; // 860, then 875 for the opening levels, 920, and 935 for the maps with two storeys; room for a few more features, so that one line too many cannot stop the site from deploying
 function codeSizes(): Plugin {
   return {
     name: 'code-sizes',
