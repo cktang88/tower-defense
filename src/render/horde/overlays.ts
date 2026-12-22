@@ -7,6 +7,7 @@ import {
 } from 'three/tsl';
 import { ModelBuilder, box, ellip, lathe, shard, xf } from './geo';
 import { hordeTime, rotY } from './material';
+import { PAD } from '../fx/tslutil';
 
 type N = any;
 const P = Math.PI;
@@ -110,8 +111,10 @@ export function blobMaterial(): THREE.MeshBasicNodeMaterial {
   const iSz = attribute('iSz', 'vec4') as N;
   const T = hordeTime as N;
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-  m.positionNode = vec3((positionGeometry as N).x.mul(iSz.x), 0.05, (positionGeometry as N).y.mul(iSz.x)).add(iPos.xyz);
-  const q = (uv() as N).mul(2).sub(1);
+  // the rings run at the full radius: a little more room around them, so they never touch the border of the quad
+  const wide = iSz.x.mul(PAD);
+  m.positionNode = vec3((positionGeometry as N).x.mul(wide), 0.05, (positionGeometry as N).y.mul(wide)).add(iPos.xyz);
+  const q = (uv() as N).mul(2).sub(1).mul(PAD);
   const d = length(q);
   const br = iSz.w;
   const shadow = float(1).sub(smoothstep(br.mul(0.2), br, d)).mul(iSz.y);
@@ -123,13 +126,13 @@ export function blobMaterial(): THREE.MeshBasicNodeMaterial {
   // hasted: 8 dashes sweeping round the ring
   const ang = atan(q.y, q.x);
   const dash = mix(float(1), smoothstep(0.35, 0.6, fract(ang.mul(8 / (Math.PI * 2)).sub(T.mul(2.2)))), haste);
-  const ringA = step(0.5, kind).mul(float(1).sub(ward.mul(0.85))).mul(float(1).div(rd.mul(rd).mul(rd.mul(rd)).add(1))).mul(smoothstep(1.0, 0.93, d)).mul(pulse).mul(dash);
+  const ringA = step(0.5, kind).mul(float(1).sub(ward.mul(0.85))).mul(float(1).div(rd.mul(rd).mul(rd.mul(rd)).add(1))).mul(float(1).sub(smoothstep(0.93, 1.0, d))).mul(pulse).mul(dash);
   let ringC: N = vec3(2.2, 1.5, 0.35).mul(is(1));
   ringC = ringC.add(vec3(2.6, 0.25, 0.12).mul(is(2))).add(vec3(0.32, 0.2, 0.5).mul(ward));
   ringC = ringC.add(vec3(2.8, 0.9, 0.1).mul(is(4))).add(vec3(0.35, 1.6, 2.4).mul(is(5)));
   ringC = ringC.add(vec3(2.0, 0.05, 0.12).mul(is(6))).add(vec3(1.2, 2.2, 0.8).mul(haste));
   const hd = d.sub(0.86).div(0.11);
-  const halo = step(0.5, kind).mul(float(1).sub(ward)).mul(float(1).div(hd.mul(hd).add(1))).mul(smoothstep(1.0, 0.9, d)).mul(0.5); // dark backing: ring reads on snow too
+  const halo = step(0.5, kind).mul(float(1).sub(ward)).mul(float(1).div(hd.mul(hd).add(1))).mul(float(1).sub(smoothstep(0.9, 1.0, d))).mul(0.5); // dark backing: ring reads on snow too
   const a = max(max(shadow, halo), ringA);
   const c = mix(vec3(0.02, 0.015, 0.02), ringC, saturate(ringA.div(a.add(1e-4))));
   m.colorNode = vec4(c as N, a);
@@ -152,7 +155,7 @@ export function dustMaterial(): THREE.MeshBasicNodeMaterial {
   const ang = atan(q.y, q.x);
   // lumpy ring: puffs bunch up around the foot rather than a perfect circle
   const lump = sin(ang.mul(5).add(iSz.w.mul(40))).mul(0.5).add(0.5).mul(sin(ang.mul(3).sub(iSz.w.mul(17))).mul(0.5).add(0.5));
-  const ring = smoothstep(1.0, 0.55, d).mul(smoothstep(0.1, 0.5, d)).mul(lump.mul(0.6).add(0.4));
+  const ring = float(1).sub(smoothstep(0.5, 0.94, d)).mul(smoothstep(0.1, 0.5, d)).mul(lump.mul(0.6).add(0.4));
   const a = ring.mul(iSz.y).mul(float(1).sub(age)).mul(float(1).sub(age)).mul(0.55);
   m.colorNode = vec4(vec3(0.42, 0.36, 0.28) as N, a);
   return m;

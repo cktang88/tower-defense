@@ -9,7 +9,7 @@ import {
   pow, atan, fract, floor, log, positionLocal, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { Cover, seen } from './view';
-import { ss, capHDR, addGain } from './tslutil';
+import { ss, capHDR, addGain, hem, PAD } from './tslutil';
 
 export const DGLOW = { SHOCK: 0, WARN: 1, RUNE: 2, GLOW: 3, FROST: 4, STATIC: 5, LAVA: 6, VENOM: 7, VORTEX: 8, SPARKLE: 9 } as const;
 export const DDARK = { SCORCH: 0, SPLAT: 1, VOID: 2, RIME: 3, CRACK: 4 } as const;
@@ -42,15 +42,18 @@ export class DecalPool {
     mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide; mat.forceSinglePass = true;
     mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -4;
     mat.blending = kind === 'glow' ? THREE.AdditiveBlending : THREE.NormalBlending;
-    mat.positionNode = vec3(dA.x.add(positionLocal.x.mul(dA.w)), dA.y, dA.z.add(positionLocal.z.mul(dA.w)));
+    // shock rings, warnings and rune circles have their rim at the full radius: they get a little more room around it
+    const room = kind === 'glow' ? dC.x.lessThan(2.5).select(float(PAD), float(1)) : float(1), size = dA.w.mul(room);
+    mat.positionNode = vec3(dA.x.add(positionLocal.x.mul(size)), dA.y, dA.z.add(positionLocal.z.mul(size)));
     const t = this.uTime;
     mat.fragmentNode = Fn(() => {
       const col = dB.xyz.toVar();
       const white = mix(col, vec3(1), 0.7).toVar();
-      const c0 = uv().sub(0.5).mul(2); // -1..1
+      const c0 = uv().sub(0.5).mul(2).mul(room); // -1..1
       const rot = dC.z;
       const c = vec2(c0.x.mul(cos(rot)).sub(c0.y.mul(sin(rot))), c0.x.mul(sin(rot)).add(c0.y.mul(cos(rot)))).toVar();
       const r = length(c).toVar();
+      const edge = hem(r.div(room)).toVar(); // nothing reaches the border of the quad
       const a = atan(c.y, c.x).toVar();
       const p = dC.y.toVar();
       const seed = dC.w.toVar();
@@ -147,7 +150,7 @@ export class DecalPool {
           // singularity floor vortex: log-spiral arms dragged inward
           const lr = log(r.add(0.02));
           const arms = pow(sin(a.mul(3).add(lr.mul(5)).add(t.mul(5))).mul(0.5).add(0.5), 5);
-          const n = noise(vec3(a.mul(1.5), lr.mul(3).add(t.mul(2)), seed));
+          const n = noise(vec3(a.mul(16 / (Math.PI * 2)), lr.mul(3).add(t.mul(2)), seed));
           const mask = ss(1.0, 0.35, r).mul(ss(0.08, 0.3, r));
           const lip = exp(abs(r.sub(0.3)).mul(-25)).mul(0.6);
           out.assign(vec4(col.mul(arms.mul(0.7).add(n.mul(0.25)).add(lip)).mul(mask), 1));
@@ -164,8 +167,7 @@ export class DecalPool {
         });
         // persistent ground patterns stay under the bloom threshold; only brief impacts (shock, meteor warning) may bloom
         const lim = k.lessThan(1.5).select(float(1.8), float(0.5));
-        // hard radial mask: noise-eroded edges must never reach the square's corners
-        out.assign(vec4(capHDR(out.xyz.mul(dB.w), lim).mul(addGain).mul(ss(1.0, 0.92, r)), 1));
+        out.assign(vec4(capHDR(out.xyz.mul(dB.w), lim).mul(addGain).mul(edge), 1));
       } else {
         If(k.lessThan(0.5), () => {
           // scorch: charred, noisy edge, soot rays
@@ -219,7 +221,7 @@ export class DecalPool {
           const vein = pow(float(1).sub(abs(n)), 6);
           out.assign(vec4(mix(col, vec3(0.9, 0.97, 1), vein.mul(0.6)), d.mul(float(0.08).add(vein.mul(0.35)))));
         });
-        out.assign(vec4(out.xyz, out.w.mul(min(dB.w, 1)).mul(float(ss(1.0, 0.92, r)))));
+        out.assign(vec4(out.xyz, out.w.mul(min(dB.w, 1)).mul(edge)));
       }
       return out;
     })();

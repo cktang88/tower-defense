@@ -6,6 +6,7 @@ import {
 import { CHASM_FLOOR, type MapData } from '../../sim/map';
 import type { Layout } from './layout';
 import type { BiomeStyle } from './biomes';
+import { hem } from '../fx/tslutil';
 import { nz, col, envTime, ss, chasmZNode, type N } from './tsl';
 
 export interface ChasmParts {
@@ -96,7 +97,7 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const n2: N = nz(P.xz.sub(drift.mul(1.7)), 13, 1.9).x;
     const wisps: N = ss(0.35, 1.05, n1.mul(0.7).add(n2.mul(0.35))).pow(1.8);
     const fadeUp: N = pow(float(1).sub(layer.div(4)), float(1.6));
-    const ends: N = ss(0.0, 0.04, auv.y).mul(ss(1.0, 0.96, auv.y));
+    const ends: N = ss(0.0, 0.04, auv.y).mul(ss(1.0, 0.96, auv.y)).mul(hem(abs(auv.x.sub(0.5)).mul(2)));
     const base: N = mix(col(S.abyssB), col(S.abyssA).mul(2.5), layer.div(3).clamp(0, 1).mul(0.7));
     const floorGlow: N = layer.lessThan(0.5).select(float(0.9), float(0));
     const rift: N = pow(across, float(10)).mul(n2.mul(0.8).add(0.5)).mul(floorGlow).mul(2.2);
@@ -120,7 +121,7 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const drift: N = vec2(envTime.mul(layer.mul(0.5).add(0.8)), envTime.mul(0.3));
     const n1: N = nz(P.xz.add(drift).add(vec2(layer.mul(53), 0)), 28, 0.4).x;
     const n2: N = nz(P.xz.sub(drift.mul(1.4)), 11, 1.3).x;
-    const a: N = ss(0.42, 0.85, n1.mul(0.75).add(n2.mul(0.35))).mul(across.pow(1.5)).mul(ss(0.0, 0.04, auv.y).mul(ss(1.0, 0.96, auv.y)));
+    const a: N = ss(0.42, 0.85, n1.mul(0.75).add(n2.mul(0.35))).mul(across.pow(1.5)).mul(hem(abs(auv.x.sub(0.5)).mul(2))).mul(ss(0.0, 0.04, auv.y).mul(ss(1.0, 0.96, auv.y)));
     const c: N = mix(col(S.mistColor).mul(0.5), col(S.abyssA).mul(2.2), layer.mul(-0.5).add(0.6));
     m.colorNode = vec4(c, a.mul(layer.mul(-0.12).add(0.5)));
     const mesh = new THREE.Mesh(g, m);
@@ -147,7 +148,7 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const q: N = uv();
     const d: N = length(q.sub(0.5)).mul(2);
     const n: N = nz(q.mul(0.9).add(vec2(h1.mul(7), envTime.mul(0.01))), 1).x;
-    const a2: N = ss(1.0, 0.15, d).mul(ss(0.25, 0.75, n)).mul(0.32);
+    const a2: N = ss(0.94, 0.13, d).mul(ss(0.25, 0.75, n)).mul(0.32);
     const top: N = ss(-6, -2, y); // upper cards blend into the valley mist colour, deep ones glow
     const c: N = mix(mix(col(S.abyssA).mul(1.6), col(S.abyssB).mul(S.lava ? 0.5 : 0.35 * Math.min(1, S.abyssIntensity) ** 2), ss(-6, -13, y)), mix(col(S.abyssA).mul(2.2), col(S.lava ? 0x2a1410 : S.mistColor), 0.35).mul(0.8), top.mul(0.6));
     m.colorNode = vec4(c, a2);
@@ -178,7 +179,7 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     const d: N = length(uv().sub(0.5)).mul(2);
     const lifeFade: N = ss(0.0, 0.12, life).mul(ss(1.0, 0.55, life));
     const flick: N = sin(envTime.mul(13).add(h1.mul(70))).mul(0.3).add(0.8);
-    m.colorNode = vec4(mix(col(0xff5a10), col(0xffd080), h2).mul(ss(1.0, 0.0, d).pow(2)).mul(lifeFade).mul(flick).mul(6), 1);
+    m.colorNode = vec4(mix(col(0xff5a10), col(0xffd080), h2).mul(ss(0.94, 0.0, d).pow(2)).mul(lifeFade).mul(flick).mul(6), 1);
     const sprite = new THREE.Sprite(m);
     (sprite as any).count = COUNT;
     sprite.frustumCulled = false;
@@ -192,7 +193,7 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
     mats.push(m);
   }
 
-  void abs; void fract;
+  void fract;
   return {
     objects,
     dispose() { for (const g of geos) g.dispose(); for (const m of mats) m.dispose(); },

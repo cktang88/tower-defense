@@ -16,7 +16,7 @@ import { MAX_ENEMIES, type HordeView } from '../../sim/types';
 import { InstPool } from './pool';
 import { crowd } from './crowd';
 import { hordeTime } from './material';
-import { ss, addGain } from '../fx/tslutil';
+import { ss, addGain, pane, rim, PAD } from '../fx/tslutil';
 
 type N = any;
 // TSL typings are loose for this many mixed swizzles: use the untyped namespace
@@ -56,7 +56,7 @@ export function statusFxMaterial(): THREE.NodeMaterial {
 
   m.positionNode = Fn(() => {
     // shared terms as vars: a node first used inside one If would be declared in that branch's scope only
-    const c: N = (positionGeometry as N).xy.toVar();
+    const c: N = (positionGeometry as N).xy.mul(PAD).toVar();
     const toCam: N = normalize((cameraPosition as N).sub(P)).toVar();
     const R: N = normalize(cross(vec3(0, 1, 0) as N, toCam)).toVar();
     const U: N = cross(toCam, R).toVar();
@@ -115,7 +115,7 @@ export function statusFxMaterial(): THREE.NodeMaterial {
   })();
 
   m.fragmentNode = Fn(() => {
-    const c = (uv() as N).sub(0.5).toVar();
+    const q = (uv() as N).sub(0.5).toVar(), c = q.mul(PAD).toVar();
     const r = length(c).mul(2).toVar();
     const ang = atan(c.y, c.x).toVar();
     const rgb = vec3(0).toVar();
@@ -252,13 +252,12 @@ export function statusFxMaterial(): THREE.NodeMaterial {
       const inner = exp(r.sub(0.62).div(0.025).mul(r.sub(0.62).div(0.025)).negate()).mul(step(0.5, fract(sa.mul(12 / (Math.PI * 2)))));
       const fang = ss(0.08, 0.0, abs(sec.sub(0.5)).sub(r.sub(0.62).mul(0.5)).max(0)).mul(ss(0.62, 0.66, r)).mul(ss(0.82, 0.78, r)).mul(float(1).sub(enr));
       const glow = ring.add(inner.mul(0.7)).add(fang).mul(sin(T.mul(mix(float(3), float(6), enr))).mul(0.2).add(0.8));
-      const halo = exp(r.sub(0.8).div(0.2).mul(r.sub(0.8).div(0.2)).negate()).mul(0.3);
+      const halo = exp(r.sub(0.8).div(0.2).mul(r.sub(0.8).div(0.2)).negate()).mul(ss(1, 0.86, r)).mul(0.3);
       a.assign(halo.mul(k));
       rgb.assign(mix(vec3(2.1, 0.75, 0.12), vec3(2.6, 0.22, 0.08), enr).mul(glow).mul(k).mul(addGain).add(vec3(0.02, 0.01, 0.01).mul(a)));
     });
-    // whatever the noise does, nothing reaches the border of its square: a cut-off edge reads as a see-through box
-    const rim = ss(1, 0.76, max(abs(c.x), abs(c.y)).mul(2));
-    return vec4(rgb.mul(rim), a.mul(rim));
+    // smoke and flames thin out well before the border, drawn shapes keep their strength up to it
+    return vec4(rgb, a).mul(isK(SFX.FLAME, SFX.SMOKE, SFX.VAPOUR, SFX.BREATH, SFX.ARC, SFX.SPLAT).select(rim(max(abs(q.x), abs(q.y)).mul(2)), pane(q)));
   })();
   return m;
 }

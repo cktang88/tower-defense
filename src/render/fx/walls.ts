@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { renderGroup, Fn, If, attribute, uniform, vec3, vec4, float, uv, exp, mix, pow, positionLocal, sin, cos } from 'three/tsl';
 import { fnoise } from './noise';
 import { seen } from './view';
-import { ss, addGain } from './tslutil';
+import { ss, addGain, hem } from './tslutil';
 
 export const WALL = { SHOCK: 0, PILLAR: 1, VORTEX: 2 } as const;
 
@@ -47,25 +47,26 @@ export class WallPool {
       const col = wB.xyz.toVar();
       const white = mix(col, vec3(1), 0.7).toVar();
       const out = vec3(0).toVar();
+      // round the cylinder the noise has to meet itself again: its tile is 16 wide
       If(kind.lessThan(0.5), () => {
-        const n = fnoise(vec3(u.x.mul(24), h.mul(2).sub(t.mul(3)), wC.w), 2, 2.0, 0.5);
+        const n = fnoise(vec3(u.x.mul(32), h.mul(2).sub(t.mul(3)), wC.w), 2, 2.0, 0.5);
         const streak = ss(-0.2, 0.6, n);
         const v = pow(float(1).sub(h), 2.2).mul(streak.mul(0.8).add(0.3));
         out.assign(mix(col, white, pow(float(1).sub(h), 6)).mul(v).mul(pow(float(1).sub(p), 1.5)).mul(1.6));
       });
       If(kind.greaterThanEqual(0.5).and(wC.z.lessThan(1.5)), () => {
-        const n = fnoise(vec3(u.x.mul(10), h.mul(3).sub(t.mul(5)), wC.w), 3, 2.0, 0.5);
+        const n = fnoise(vec3(u.x.mul(16), h.mul(3).sub(t.mul(5)), wC.w), 3, 2.0, 0.5);
         const v = ss(-0.3, 0.7, n).mul(ss(1.0, 0.3, h)).mul(ss(0.0, 0.05, h));
         const env = ss(0.0, 0.12, p).mul(ss(1.0, 0.55, p));
         out.assign(mix(col, white, 0.35).mul(v.mul(1.4).add(exp(h.mul(-6)).mul(0.8))).mul(env));
       });
       If(kind.greaterThanEqual(1.5), () => {
-        const n = fnoise(vec3(u.x.mul(8).add(h.mul(3)), h.mul(4).sub(t.mul(4)), wC.w), 3, 2.0, 0.5);
+        const n = fnoise(vec3(u.x.mul(16).add(h.mul(3)), h.mul(4).sub(t.mul(4)), wC.w), 3, 2.0, 0.5);
         const v = ss(-0.1, 0.6, n).mul(ss(1.0, 0.6, h)).mul(ss(0.0, 0.15, h));
         const env = ss(0.0, 0.1, p).mul(ss(1.0, 0.8, p));
         out.assign(mix(col.mul(0.5), white, n.mul(0.5)).mul(v).mul(env).mul(1.2));
       });
-      return vec4(out.mul(wB.w).mul(addGain), 1);
+      return vec4(out.mul(wB.w).mul(hem(h)).mul(addGain), 1);
     })();
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;

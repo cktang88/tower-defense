@@ -6,6 +6,7 @@ import {
   instancedDynamicBufferAttribute, uv, float, smoothstep, vec2, vec3, vec4, instanceIndex, mx_noise_float, mix, sin, cos,
 } from 'three/tsl';
 import { uTime } from './materials';
+import { rim, pane } from '../fx/tslutil';
 
 export type SpriteMode = 'soft' | 'smoke' | 'flame';
 
@@ -57,7 +58,7 @@ export class SpritePool {
       const q = vec3(ruv.mul(2.6), seed.mul(17).add(uTime.mul(0.12)));
       const n = mx_noise_float(q).mul(0.65).add(mx_noise_float(q.mul(2.3)).mul(0.35));
       const d = ruv.length().mul(2).add(n.mul(0.45));
-      const dens = float(1).sub(smoothstep(0.25, 1.0, d)).mul(float(0.65).add(n.mul(0.7))).clamp(0, 1);
+      const dens = float(1).sub(smoothstep(0.25, 1.0, d)).mul(float(0.65).add(n.mul(0.7))).clamp(0, 1).mul(rim(c0.length().mul(2)));
       const shade = float(0.75).add(n.mul(0.45)).add(c0.y.mul(-0.5)); // lighter top, darker underside
       m.colorNode = vec4(ca.xyz.mul(shade), 1);
       m.opacityNode = ca.w.mul(dens);
@@ -69,14 +70,14 @@ export class SpritePool {
       const w = float(0.42).mul(float(1).sub(y.mul(0.85))).add(0.02);
       const x = p.x.sub(0.5).add(n.mul(0.12).mul(y));
       const edge = x.abs().div(w);
-      const body = float(1).sub(smoothstep(0.55, 1.0, edge.add(n.mul(0.25)))).mul(smoothstep(0.0, 0.18, y)).mul(float(1).sub(smoothstep(0.55, 0.98, y.add(n.mul(0.2)))));
+      const body = float(1).sub(smoothstep(0.55, 1.0, edge.add(n.mul(0.25)))).mul(smoothstep(0.0, 0.18, y)).mul(float(1).sub(smoothstep(0.55, 0.98, y.add(n.mul(0.2))))).mul(pane(p.sub(0.5)));
       const core = float(1).sub(smoothstep(0.0, 0.55, edge)).mul(float(1).sub(smoothstep(0.1, 0.6, y)));
       const col = mix(ca.xyz, vec3(1.0, 0.62, 0.22).mul(ca.x), core.mul(0.6)); // orange core, never white
       m.colorNode = vec4(col.mul(body), 1);
       m.opacityNode = ca.w.mul(body);
     } else {
       const d = uv().sub(0.5).length().mul(2);
-      const soft = float(1).sub(smoothstep(float(1 - softness), float(1), d));
+      const soft = float(1).sub(smoothstep(float(1 - softness), float(0.94), d));
       const core = float(1).sub(smoothstep(0, 0.35, d)).mul(additive ? 0.8 : 0);
       m.colorNode = vec4(ca.xyz.mul(soft.add(core)), 1);
       m.opacityNode = ca.w.mul(soft);

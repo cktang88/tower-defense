@@ -4,7 +4,7 @@
 // light like the other FX, but a dark rim underneath keeps the line readable on snow, where additive light vanishes.
 import * as THREE from 'three/webgpu';
 import { renderGroup, Fn, attribute, uniform, vec3, vec4, float, exp, mix, max, cameraPosition, normalize, cross, length, abs, pow, fract, positionGeometry, varying } from 'three/tsl';
-import { ss, addGain } from './tslutil';
+import { ss, addGain, rim } from './tslutil';
 import { LOOK, hex, type RGB } from './palette';
 import { PRISM_LENS_Y, isRoutable } from '../../sim/refraction';
 import type { ElementId } from '../../sim/components';
@@ -68,8 +68,8 @@ export class RouteFx {
       const mode = lD.w.toVar(), I = lC.w.toVar(), flow = lB.w.toVar();
       // the colour turns into the lens's element over the last stretch
       const col = mix(lC.xyz, lD.xyz, ss(0.72, 1.0, vU)).toVar();
-      const core = exp(x.mul(x).mul(-26)), glow = exp(x.mul(x).mul(-5)).mul(0.35);
-      const rim = ss(1.0, 0.45, x);
+      const core = exp(x.mul(x).mul(-26)), glow = exp(x.mul(x).mul(-5)).mul(rim(x)).mul(0.35);
+      const dark = ss(0.94, 0.45, x);
       // light runs toward the lens: a sharp head with a fading tail every 6 m
       const f = fract(along.div(6).sub(t.mul(flow)));
       const pulse = pow(f, 7).mul(ss(1.0, 0.985, f));
@@ -82,7 +82,7 @@ export class RouteFx {
       const isRoute = float(1).sub(isRay).sub(isPrev).sub(isSolid);
       const k = route.mul(isRoute).add(ray.mul(isRay)).add(prev.mul(isPrev)).add(solid.mul(isSolid));
       const white = mix(col, vec3(1), core.mul(pulse.mul(isRoute).add(isRay.mul(0.35)).mul(0.6)));
-      const a = rim.mul(0.62).mul(float(1).sub(isRay)).mul(I.min(1)).mul(mix(float(1), dash, isPrev));
+      const a = dark.mul(0.62).mul(float(1).sub(isRay)).mul(I.min(1)).mul(mix(float(1), dash, isPrev));
       return vec4(white.mul(k).mul(I).mul(mix(float(1), addGain, isRay)), a);
     })();
     this.mesh = new THREE.Mesh(this.geo, mat);

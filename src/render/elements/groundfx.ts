@@ -10,7 +10,7 @@ import { getNoiseTexture } from '../environment/noiseTex';
 import { InstPool } from '../horde/pool';
 import { ModelBuilder, shard, xf } from '../horde/geo';
 import { crowd } from '../horde/crowd';
-import { ss, addGain } from '../fx/tslutil';
+import { ss, addGain, rim, pane } from '../fx/tslutil';
 import { elementTime, FIRE, ICE, PLAGUE, FOG, type GroundLayers } from './ground';
 
 type N = any;
@@ -19,7 +19,7 @@ const {
   normalize, cross, mix, texture, dot, saturate, normalView, positionView, cameraWorldMatrix,
 } = TSL as N;
 
-const G = { FLAME: 0, STEAM: 1, FUME: 2, BLISTER: 3 } as const;
+export const G = { FLAME: 0, STEAM: 1, FUME: 2, BLISTER: 3 } as const;
 /** cells drawn per kind before thinning */
 const CAP = { fire: 520, fog: 260, plague: 360, ice: 420 };
 
@@ -29,7 +29,7 @@ export const hash01 = (a: number, b: number): number => {
   return (x >>> 0) / 4294967296;
 };
 
-function spriteMaterial(): THREE.NodeMaterial {
+export function spriteMaterial(): THREE.NodeMaterial {
   const iPos: N = attribute('iPos', 'vec4'), iSz: N = attribute('iSz', 'vec4'), T: N = elementTime;
   const m = new THREE.NodeMaterial();
   m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.forceSinglePass = true;
@@ -74,7 +74,7 @@ function spriteMaterial(): THREE.NodeMaterial {
       const x = c.x.add(n1.mul(1.1).mul(y)).add(sin(y.mul(5).sub(T.mul(5)).add(seed.mul(30))).mul(0.05).mul(y)).toVar();
       const lick = (cx: number, tip: number, wd: number): N => {
         const v = y.div(tip), wid = ss(-0.05, 0.22, v).mul(pow(saturate(float(1).sub(v)), 0.8)).mul(wd).add(0.004);
-        return ss(1.1, 0.2, abs(x.sub(float(cx).mul(y.add(0.45)))).div(wid).add(n2.x.sub(0.45).mul(1.4).mul(v.add(0.15))));
+        return ss(1.1, 0.2, abs(x.sub(float(cx).mul(y.add(0.45)))).div(wid).add(n2.x.sub(0.45).mul(1.4).mul(v.add(0.15)))).mul(ss(1, 0.9, v));
       };
       const s1 = fract(seed.mul(5.3)).mul(0.3);
       const body = max(lick(0.02, 1, 0.24), max(lick(-0.3, 0.62, 0.17), lick(0.27, 0.74, 0.17).mul(s1.add(0.7)))).mul(ss(0, 0.08, y)).toVar();
@@ -85,9 +85,9 @@ function spriteMaterial(): THREE.NodeMaterial {
     }).ElseIf(kind.lessThan(2.5), () => {
       const steam = kind.lessThan(1.5);
       const ph = fract(T.mul(steam.select(float(0.22), float(0.3))).add(seed)).toVar();
-      const r = length(c).mul(2);
+      const r = length(c).mul(2).toVar();
       const n = nz(c.mul(0.3).add(vec2(seed.mul(5.1), seed.mul(2.3).add(T.mul(0.012))))).toVar();
-      const d = ss(1.0, 0.15, r.add(n.x.sub(0.5).mul(1.5))).mul(ss(0, 0.2, ph)).mul(ss(1, 0.55, ph)).toVar();
+      const d = ss(1.0, 0.15, r.add(n.x.sub(0.5).mul(1.5))).mul(rim(r)).mul(ss(0, 0.2, ph)).mul(ss(1, 0.55, ph)).toVar();
       const lit = saturate(c.y.mul(0.9).add(0.55).add(n.x.sub(0.5)));
       const white = mix(vec3(0.3, 0.38, 0.46), vec3(0.95, 0.98, 1.0), lit), sour = mix(vec3(0.05, 0.07, 0.005), vec3(0.5, 0.62, 0.05), lit);
       a.assign(d.mul(steam.select(float(0.6), float(0.5))).mul(k));
@@ -105,7 +105,7 @@ function spriteMaterial(): THREE.NodeMaterial {
       a.assign(max(ball, drops).mul(k));
       rgb.assign(mix(col, vec3(0.6, 0.85, 0.05), pop).mul(a));
     });
-    return vec4(rgb, a);
+    return vec4(rgb, a).mul(pane(c));
   })();
   return m;
 }

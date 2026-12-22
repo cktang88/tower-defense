@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { InstPool } from '../horde/pool';
 import { getNoiseTexture } from '../environment/noiseTex';
-import { ss, addGain } from '../fx/tslutil';
+import { ss, addGain, pane, rim, PAD } from '../fx/tslutil';
 import { elementTime } from './ground';
 
 type N = any;
@@ -75,7 +75,7 @@ function markMaterial(): THREE.NodeMaterial {
   const is = (...ks: number[]): N => ks.map((q) => step(abs(kind.sub(q)), 0.5)).reduce((a: N, b: N) => a.add(b)).greaterThan(0.5);
 
   m.positionNode = Fn(() => {
-    const c: N = positionGeometry.xy.toVar();
+    const c: N = positionGeometry.xy.mul(PAD).toVar();
     const toCam: N = normalize(cameraPosition.sub(P)).toVar();
     const R: N = cameraWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz.toVar(), U: N = cameraWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz.toVar();
     const out: N = P.add(toCam.mul(w.mul(0.2))).add(R.mul(c.x.mul(w))).add(U.mul(c.y.mul(h))).toVar(); // billboard
@@ -95,7 +95,7 @@ function markMaterial(): THREE.NodeMaterial {
   })();
 
   m.fragmentNode = Fn(() => {
-    const c: N = uv().sub(0.5).toVar(), r: N = length(c).mul(2).toVar(), ang: N = atan(c.y, c.x).toVar();
+    const q0: N = uv().sub(0.5).toVar(), c: N = q0.mul(PAD).toVar(), r: N = length(c).mul(2).toVar(), ang: N = atan(c.y, c.x).toVar();
     const rgb: N = vec3(0).toVar(), a: N = float(0).toVar();
     const nz = (p: N): N => texture(getNoiseTexture(), p).level(1);
     const band = (d: N, wd: N | number): N => { const q = d.div(wd); return exp(q.mul(q).negate()); };
@@ -146,7 +146,7 @@ function markMaterial(): THREE.NodeMaterial {
     If(is(MARK.COLLAR), () => {
       // lightning gathering in a tower: a jagged hoop that re-cuts itself nine times a second
       const tq = floor(T.mul(9).add(seed.mul(7)));
-      const j = nz(vec2(ang.mul(0.5).add(tq.mul(0.37)), tq.mul(0.211).add(seed))).toVar(), zig = abs(fract(ang.mul(9 / TAU).add(tq.mul(0.31))).sub(0.5));
+      const j = nz(vec2(ang.mul(3 / TAU).add(tq.mul(0.37)), tq.mul(0.211).add(seed))).toVar(), zig = abs(fract(ang.mul(9 / TAU).add(tq.mul(0.31))).sub(0.5));
       const d = abs(r.sub(float(0.78).add(j.x.sub(0.5).mul(0.3)).add(zig.sub(0.25).mul(0.22))));
       const core = band(d, 0.028), halo = band(d, 0.11);
       a.assign(halo.mul(0.85)); rgb.assign(vec3(2.1, 1.7, 0.35).mul(core).add(vec3(0.5, 0.42, 1.2).mul(halo).mul(0.45)));
@@ -207,7 +207,7 @@ function markMaterial(): THREE.NodeMaterial {
     });
     If(is(MARK.FLARE), () => {
       // plague going up: a green rim chased by fire
-      const e = float(1).sub(outFade.mul(outFade)).mul(0.9), n = nz(vec2(ang.mul(0.45), T.mul(0.3).add(seed))).x.sub(0.5).mul(0.22);
+      const e = float(1).sub(outFade.mul(outFade)).mul(0.9), n = nz(vec2(ang.mul(3 / TAU), T.mul(0.3).add(seed))).x.sub(0.5).mul(0.22);
       const fr2 = band(r.sub(e).add(n), 0.05), fire = ss(e.sub(0.42), e.sub(0.02), r.add(n)).mul(ss(e, e.sub(0.04), r.add(n)));
       a.assign(max(fr2, fire).mul(0.6).mul(ss(1, 0.6, age))); rgb.assign(vec3(1.0, 1.35, 0.1).mul(fr2).add(mix(vec3(0.7, 0.08, 0.01), vec3(1.9, 0.8, 0.1), fire).mul(fire)).mul(ss(1, 0.6, age)));
     });
@@ -238,11 +238,11 @@ function markMaterial(): THREE.NodeMaterial {
       // geared against this element (resist.ts): its symbol lands on an iron cap, cracks and falls off in two. seed = element, D = its colour
       const hit = 0.15, f = saturate(age.div(hit)), t = saturate(age.sub(hit + 0.07).div(1 - hit - 0.07)).toVar(); // it lies whole for a moment
       const zig = (y: N): N => abs(fract(y.mul(5)).sub(0.5)).sub(0.25).mul(0.13);
-      const S = 0.52, p = c.sub(vec2(0, float(0.3).sub(f.mul(f).mul(0.2)))).div(S).toVar();
+      const S = 0.52, p = c.sub(vec2(0, float(0.19).sub(f.mul(f).mul(0.09)))).div(S).toVar();
       const fly = float(1).sub(float(1).sub(t).mul(float(1).sub(t)));
       // unequal on purpose (two mirrored halves read as a pair of eyes): the right one is flicked up and away, the left one slides off the cap
       const side = step(zig(p.y), p.x).mul(2).sub(1).toVar(), R = side.mul(0.5).add(0.5), jolt = step(0.001, t).mul(0.06);
-      const ox = mix(fly.mul(-0.3).sub(jolt), fly.mul(0.36).add(jolt), R), oy = mix(t.mul(t).mul(-0.62), t.mul(1.35).sub(t.mul(t).mul(1.15)), R);
+      const ox = mix(fly.mul(-0.3).sub(jolt), fly.mul(0.36).add(jolt), R), oy = mix(t.mul(t).mul(-0.62), t.mul(1.05).sub(t.mul(t).mul(0.9)), R);
       const o = p.sub(vec2(ox, oy)), an = mix(fly.mul(-0.75), fly.mul(1.9), R), s1 = sin(an), c1 = cos(an);
       const q = vec2(o.x.mul(c1).sub(o.y.mul(s1)), o.x.mul(s1).add(o.y.mul(c1))).toVar();
       const cut = side.mul(q.x.sub(zig(q.y))).negate().sub(float(0.5).mul(step(t, 0.001))); // whole until it lands
@@ -264,8 +264,8 @@ function markMaterial(): THREE.NodeMaterial {
       const horn = ss(1, 0.7, abs(x.sub(bend)).div(float(1).sub(y).mul(0.2).add(0.015))).mul(ss(0, 0.08, y)).mul(ss(1, 0.9, y));
       a.assign(horn.mul(0.95)); rgb.assign(mix(vec3(1.5, 0.05, 0.08), vec3(1.9, 0.5, 0.2), y).mul(horn));
     });
-    void min;
-    return vec4(rgb, a).mul(k);
+    // clouds and waves thin out before the border, drawn signs keep their strength up to it
+    return vec4(rgb, a).mul(k).mul(is(MARK.PUFF, MARK.VEIL, MARK.SPORE, MARK.WAVE).select(rim(max(abs(q0.x), abs(q0.y)).mul(2)), pane(q0)));
   })();
   return m;
 }

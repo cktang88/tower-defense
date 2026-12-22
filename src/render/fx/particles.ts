@@ -8,7 +8,7 @@ import {
   normalize, cross, sin, cos, length, clamp, dot, abs, pow, atan, renderGroup } from 'three/tsl';
 import { noise } from './noise';
 import { Cover, seen } from './view';
-import { ss, addGain, capHDR } from './tslutil';
+import { ss, addGain, capHDR, rim } from './tslutil';
 
 /** additive pool modes */
 export const ADD = { STREAK: 0, EMBER: 1, GLOW: 2, STAR: 3, FLAME: 4 } as const;
@@ -147,7 +147,7 @@ export class ParticlePool {
         shape.assign(body.mul(1.1));
         hotMix.assign(ss(0.3, 1.0, body).mul(0.8));
       });
-      const edge = float(1).sub(ss(0.92, 1.0, r.mul(mode.lessThan(0.5).select(float(0), float(1)))));
+      const edge = mode.lessThan(0.5).select(rim(abs(c.x).mul(2)).mul(rim(abs(c.y).mul(2))), rim(r));
       const hot = float(1).sub(f).max(0);
       // element-tinted hot start (never pure white), HDR capped so stacks stay ~2 and keep their hue in bloom
       const col = mix(C.xyz, mix(C.xyz, vec3(1, 1, 1), 0.3), hot.mul(hot).mul(hotMix)).mul(hot.mul(0.8).add(0.6));
@@ -176,7 +176,7 @@ export class ParticlePool {
         const n = noise(vec3(c.x.mul(3.0), c.y.mul(3.0), seed.mul(17).add(age.mul(0.35))));
         const n2 = noise(vec3(c.x.mul(7.0), c.y.mul(7.0), seed.mul(5).sub(age.mul(0.6))));
         // radial clamp: noise can pull the threshold below r at the quad corners -> visible square edges
-        const dens = ss(1.0, 0.15, r.add(n.mul(0.45)).add(n2.mul(0.15))).mul(ss(1.0, 0.8, r));
+        const dens = ss(1.0, 0.15, r.add(n.mul(0.45)).add(n2.mul(0.15))).mul(rim(r));
         const lit = clamp(c.y.mul(0.9).add(0.85).add(n2.mul(0.2)), 0.45, 1.3);
         col.assign(C.xyz.mul(lit));
         a.assign(dens.mul(pow(float(1).sub(f), 1.3)).mul(fadeIn));
@@ -184,7 +184,7 @@ export class ParticlePool {
       If(mode.greaterThanEqual(0.5).and(mode.lessThan(1.5)), () => {
         // chunk: angular rock / bone / ice fragment with fake key light
         const ang = atan(c.y, c.x);
-        const rad = float(0.36).add(sin(ang.mul(3).add(seed.mul(21))).mul(0.08)).add(sin(ang.mul(5).add(seed.mul(9))).mul(0.05));
+        const rad = float(0.345).add(sin(ang.mul(3).add(seed.mul(21))).mul(0.075)).add(sin(ang.mul(5).add(seed.mul(9))).mul(0.045));
         const d = length(c);
         const inside = float(1).sub(ss(rad.sub(0.03), rad, d));
         const facet = sin(ang.mul(3).add(seed.mul(21)).add(1.2)).mul(0.25);
@@ -199,8 +199,8 @@ export class ParticlePool {
         const w = max(abs(cos(ph)), 0.14);
         const q = vec2(c.x.div(w), c.y);
         const d = length(q).mul(2);
-        const inside = float(1).sub(ss(0.86, 1.0, d));
-        const rimDark = ss(0.62, 0.8, d).mul(0.45);
+        const inside = ss(0.94, 0.82, d);
+        const rimDark = ss(0.58, 0.76, d).mul(0.45);
         const face = float(0.95).add(c.y.mul(0.9)).sub(rimDark);
         const glint = pow(max(cos(ph), 0), 30).mul(2.5);
         col.assign(C.xyz.mul(face).add(vec3(1, 0.95, 0.75).mul(glint)));
@@ -209,7 +209,7 @@ export class ParticlePool {
       If(mode.greaterThanEqual(2.5).and(mode.lessThan(3.5)), () => {
         // drop: glossy liquid blob (blood, ichor, venom)
         const d = length(vec2(c.x.mul(2), c.y.mul(2)));
-        const inside = float(1).sub(ss(0.6, 1.0, d));
+        const inside = ss(0.94, 0.58, d);
         const spec = exp(length(c.sub(vec2(-0.12, 0.18))).mul(-30)).mul(0.9);
         col.assign(C.xyz.mul(float(0.8).add(c.y)).add(spec));
         a.assign(inside.mul(C.w).mul(float(1).sub(ss(0.7, 1.0, f))));
@@ -217,12 +217,10 @@ export class ParticlePool {
       If(mode.greaterThanEqual(3.5), () => {
         // mist / coloured cloud: soft noisy, self-lit
         const n = noise(vec3(c.x.mul(2.4), c.y.mul(2.4), seed.mul(11).add(age.mul(0.5))));
-        const dens = ss(1.0, 0.0, r.add(n.mul(0.5))).mul(ss(1.0, 0.8, r));
+        const dens = ss(1.0, 0.0, r.add(n.mul(0.5))).mul(rim(r));
         col.assign(C.xyz.mul(float(1.0).add(n.mul(0.4))));
         a.assign(dens.mul(C.w).mul(ss(0.0, 0.2, f)).mul(float(1).sub(ss(0.5, 1.0, f))));
       });
-      // nothing reaches the border of its square: a cut-off edge reads as a see-through box
-      a.mulAssign(ss(1, 0.76, max(abs(c.x), abs(c.y)).mul(2)));
       return vec4(col, a);
     })();
     return mat;

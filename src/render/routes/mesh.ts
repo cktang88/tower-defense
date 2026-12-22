@@ -2,12 +2,14 @@
 // wave; after that only a few numbers change per frame (where the flow is, how visible it is), so it uploads nothing.
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, uniform, vec2, vec3, vec4, float, mix, max, min, clamp, cameraPosition, normalize, length, exp, floor, fract, positionGeometry, varying, texture, step, select, fwidth } from 'three/tsl';
-import { ss } from '../fx/tslutil';
+import { ss, hem } from '../fx/tslutil';
 import { hex } from '../fx/palette';
 import { KIND, GROW, type Slot } from './plan';
 import { GLYPH, CELLS, RANGE } from './glyphs';
 
 const CAP = 768;
+/** a sign's quad is this much larger than its cell of the picture: outlines and glow end inside it */
+const ROOM = 1.12;
 /** by where the rift is: gold, bone, coral. Warm, so nothing here looks like ice, poison or a Prism's light; apart in brightness too */
 export const ROAD_COLOUR: Record<string, number> = { West: 0xffae1f, South: 0xf4ecda, East: 0xff6242 };
 export const FLYER_COLOUR = 0x86c0ff;
@@ -62,7 +64,7 @@ export class RouteMesh {
     const size = clamp(dist.mul(px).mul(MIN_PX), E.y, E.y.mul(GROW));
     const q = positionGeometry.xy;
     // a little towards the eye: on screen it stays where it is, but ruts and paving never cut through it
-    mat.positionNode = p0.add(right.mul(q.x.mul(size))).add(fwd.mul(q.y.mul(size))).add(toCam.div(dist).mul(min(float(0.7), dist.mul(0.006).add(0.12))));
+    mat.positionNode = p0.add(right.mul(q.x.mul(size).mul(ROOM))).add(fwd.mul(q.y.mul(size).mul(ROOM))).add(toCam.div(dist).mul(min(float(0.7), dist.mul(0.006).add(0.12))));
 
     // whose arrow this is: colours travel with the arrows, so the place in the pattern moves back as the flow moves on
     const place = E.z.sub(floor(this.phase).mul(float(1).sub(isStill))), k = place.sub(floor(place.div(6)).mul(6));
@@ -75,7 +77,7 @@ export class RouteMesh {
     const isAir = step(0.5, cell).mul(step(cell, 1.5)), isShade = step(1.5, cell).mul(step(cell, 2.5));
     const fade = mix(A.w, B.w, f);
     const vCol = varying(vec4(mix(mix(col.rgb, vec3(...hex(FLYER_COLOUR)), isAir), vec3(0), isShade), col.w.mul(mix(fade, float(1), isStill)).mul(this.show)));
-    const vQ = varying(q), vCell = varying(vec2(cell.sub(floor(cell.div(CELLS)).mul(CELLS)), floor(cell.div(CELLS))));
+    const vQ = varying(q.mul(ROOM)), vCell = varying(vec2(cell.sub(floor(cell.div(CELLS)).mul(CELLS)), floor(cell.div(CELLS))));
     const vShade = varying(isShade), vAir = varying(isAir);
     mat.fragmentNode = Fn(() => {
       const uv = vCell.add(vQ.mul(0.5).add(0.5).clamp(0.02, 0.98)).div(CELLS);
@@ -85,7 +87,7 @@ export class RouteMesh {
       const glow = exp(min(d, 0).mul(9)).mul(ss(-0.45, -0.15, d)).mul(float(1).sub(body)).mul(0.22);
       // brighter at the tip than at the tail: direction reads even in a still picture
       const lit = mix(0.62, 1.12, ss(-0.7, 0.6, vQ.y));
-      const a = vCol.w;
+      const a = vCol.w.mul(hem(max(vQ.x.abs(), vQ.y.abs()).div(ROOM)));
       const soft = ss(-0.35, 0.7, d).mul(0.42);
       return select(vShade.greaterThan(0.5), vec4(0, 0, 0, soft.mul(a)),
         vec4(vCol.rgb.mul(body.mul(lit).add(glow)).mul(a), max(body.mul(0.96), edge.mul(vAir.mul(0.2).add(0.72))).mul(a)));

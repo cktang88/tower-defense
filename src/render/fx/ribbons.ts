@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, max, uniform, vec3, vec4, float, exp, mix, smoothstep, sin, abs, pow, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
-import { ss, capHDR, addGain } from './tslutil';
+import { ss, capHDR, addGain, rim } from './tslutil';
 
 export const RIB = { BOLT: 0, BEAM: 1, TRAIL: 2 } as const;
 
@@ -81,7 +81,7 @@ export class RibbonPool {
         const core = exp(x.mul(x).mul(-30)).mul(pow(frac, 2)).mul(2.0);
         out.assign(col.mul(body).mul(pow(frac, 1.5)).add(white.mul(core)));
       });
-      return vec4(capHDR(out.mul(rC.w), 2.5).mul(addGain), 1);
+      return vec4(capHDR(out.mul(rC.w).mul(rim(abs(x))), 2.5).mul(addGain), 1);
     })();
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;

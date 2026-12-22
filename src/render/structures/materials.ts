@@ -6,6 +6,7 @@ import {
   attribute, vertexColor, normalWorld, uniform, float, vec3, mix, sin, cos, positionLocal, normalView,
   positionViewDirection, mx_noise_float, smoothstep, max, abs, atan, fract, length, step, pow, frontFacing,
   texture, vec2, normalLocal, transformNormalToView, dFdx, dFdy, renderGroup } from 'three/tsl';
+import { ss } from '../fx/tslutil';
 import { assetUrl } from './kit';
 
 // CC0 Poly Haven detail atlas (stone | wood | metal; R = luminance detail, GB = normal xy), packed by
@@ -90,7 +91,7 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const big = mx_noise_float(p.mul(0.21)).mul(0.5).add(0.5);
   const tint = mix(vec3(0.94, 0.96, 1.0), vec3(1.03, 1.0, 0.95), big);
   const streak = smoothstep(0.2, 0.75, mx_noise_float(vec3(p.x.mul(3.1), p.y.mul(0.22), p.z.mul(3.1)))).mul(0.24);
-  const moss = smoothstep(1.6, 0.2, p.y).mul(smoothstep(0.0, 0.5, n1)).mul(0.55);
+  const moss = ss(1.6, 0.2, p.y).mul(smoothstep(0.0, 0.5, n1)).mul(0.55);
   const weathered = mix(vertexColor().mul(tint).mul(float(1).sub(streak)), vec3(0.16, 0.2, 0.1), moss.mul(aMat.x.greaterThan(0.8).select(1, 0)));
   const w0 = mix(vertexColor(), weathered, stoneK);
   const lum = w0.x.mul(0.3).add(w0.y.mul(0.55)).add(w0.z.mul(0.15));
@@ -137,7 +138,7 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const eSat = max(mix(vec3(eLum), eRaw, 1.35), vec3(0));
   const eBase = eSat.mul(float(2.2).div(ePeak).min(1));
   // a few dull embers along the broken rim of a wrecked stump (low, not a flame)
-  const rimK = smoothstep(0.45, 0.0, jc.sub(p.y)).mul(sWreck);
+  const rimK = ss(0.45, 0.0, jc.sub(p.y)).mul(sWreck);
   const embers = smoothstep(0.45, 0.8, mx_noise_float(vec3(p.x.mul(4.1), p.y.mul(4.1), p.z.mul(4.1).add(uTime.mul(0.3)))));
   const eSmoulder = vec3(1.0, 0.28, 0.05).mul(rimK.mul(embers)).mul(float(0.45).add(sin(uTime.mul(3.1).add(p.x.mul(5))).mul(0.15)));
   // red-hot vents
@@ -203,7 +204,7 @@ export function ringMaterial(color: THREE.Color, opts: { fill?: number; edge?: n
   const ticks = float(opts.ticks ?? 1);
   const dashN = R.mul(1.1).floor().max(8);
   const dash = step(0.35, fract(ang.div(6.2832).mul(dashN).add(uTime.mul(0.15).mul(ticks))));
-  const fill = pow(d, 4).mul(opts.fill ?? 0.18);
+  const fill = pow(d, 4).mul(opts.fill ?? 0.18).mul(float(1).sub(smoothstep(R.sub(w), R, dw)));
   const a = edge.mul(0.9).add(inner.mul(dash).mul(0.6)).add(fill);
   m.colorNode = uCol.mul(a).mul(uAlpha);
   m.opacityNode = a.mul(uAlpha);

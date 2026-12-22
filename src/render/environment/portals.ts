@@ -146,13 +146,13 @@ export function buildPortals(L: Layout, map: MapData, S: BiomeStyle): PortalPart
   const n1: N = nz(vec2(swirl.mul(3), r.mul(1.2).sub(envTime.mul(0.35))), 1).x;
   const n2: N = nz(vec2(swirl.mul(5).add(0.3), r.mul(2.3).sub(envTime.mul(0.6))), 1, 0).w;
   const arms: N = ss(0.35, 0.85, n1.mul(0.7).add(n2.mul(0.5)));
-  const rim: N = ss(0.6, 0.97, r).mul(ss(1.0, 0.94, r));
+  const rim: N = ss(0.6, 0.97, r).mul(ss(0.97, 0.88, r));
   const core: N = ss(0.55, 0.0, r);
   const glow: N = arms.mul(ss(0.1, 0.75, r)).mul(0.8).add(rim.mul(0.55)).mul(sin(envTime.mul(2.3)).mul(0.15).add(1));
   // dark, deep core: brightness falls off steeply towards the centre so it reads as a hole, not a lamp
   const depth: N = ss(0.15, 0.8, r);
   const c: N = mix(col(S.portalB), col(S.portalA).mul(0.85), pow(glow.clamp(0, 1), float(1.4))).mul(depth.mul(0.9).add(0.1)).mul(float(1).sub(core.mul(0.6)));
-  vm.colorNode = vec4(c, ss(1.0, 0.92, r).mul(mix(float(0.85), float(0.6), ss(0.9, 0.5, r))));
+  vm.colorNode = vec4(c, ss(0.97, 0.86, r).mul(mix(float(0.85), float(0.6), ss(0.9, 0.5, r))));
   const vortex = new THREE.Mesh(vg, vm);
   vortex.name = 'portal-vortex';
   vortex.renderOrder = 8;

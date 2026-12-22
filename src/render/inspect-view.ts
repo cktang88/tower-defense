@@ -3,6 +3,7 @@
 // the selection marker (a turning ground ring and a chevron over the head).
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec4, float, time, sin, length, smoothstep, uniform, renderOutput } from 'three/tsl';
+import { hem, ss, PAD } from './fx/tslutil';
 import type { Engine } from './engine';
 
 export interface Focus { x: number; y: number; z: number; yaw: number; h: number; r: number; lift: number; type?: number }
@@ -61,15 +62,16 @@ export class InspectView {
   constructor(private engine: Engine) {
     // ---- selection marker: double ring with turning ticks (no depth write) ----
     const ringMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
-    const p = uv().sub(0.5).mul(2);
+    const p = uv().sub(0.5).mul(2 * PAD); // the ring runs at the full radius: a little more room around it
     const r = length(p);
     const ang = p.y.atan(p.x);
-    const band = smoothstep(0.78, 0.84, r).mul(smoothstep(1.0, 0.94, r));
-    const inner = smoothstep(0.6, 0.64, r).mul(smoothstep(0.7, 0.66, r)).mul(0.55);
-    const ticks = smoothstep(0.55, 0.95, sin(ang.mul(12).add(time.mul(1.6)))).mul(smoothstep(0.86, 0.9, r)).mul(smoothstep(1.0, 0.95, r));
+    const out = hem(r.div(PAD));
+    const band = smoothstep(0.78, 0.84, r).mul(out);
+    const inner = smoothstep(0.6, 0.64, r).mul(float(1).sub(smoothstep(0.66, 0.7, r))).mul(0.55);
+    const ticks = smoothstep(0.55, 0.95, sin(ang.mul(12).add(time.mul(1.6)))).mul(smoothstep(0.86, 0.9, r)).mul(out);
     const pulse = sin(time.mul(4)).mul(0.15).add(0.85);
     ringMat.colorNode = vec4(this.markColor.mul(pulse), band.add(inner).add(ticks).clamp(0, 1).mul(0.9));
-    this.ring = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ringMat);
+    this.ring = new THREE.Mesh(new THREE.PlaneGeometry(2 * PAD, 2 * PAD), ringMat);
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 5;
     this.ring.frustumCulled = false;
@@ -191,7 +193,7 @@ export class InspectView {
       const m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false });
       const q = uv();
       // soft vignette so the image melts into the frame
-      const v = smoothstep(0.75, 0.32, length(q.sub(0.5)));
+      const v = ss(0.75, 0.32, length(q.sub(0.5)));
       const lit = texture(rt.texture, q).rgb.mul(v.mul(0.5).add(0.5)).mul(this.fade).mul(1.12);
       // tone mapping and sRGB happen here: the renderer's own output pass would squash its full-screen buffer into the rect
       m.fragmentNode = renderOutput(vec4(lit, 1), r.toneMapping, r.outputColorSpace);

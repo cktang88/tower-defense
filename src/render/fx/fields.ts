@@ -8,10 +8,10 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, uniform, uniformArray, instanceIndex, hash, vec3, vec4, float, uv, exp, max, mix, smoothstep,
-  cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionWorld, atan, fract, clamp, renderGroup } from 'three/tsl';
+  cameraPosition, normalize, cross, dot, abs, pow, sin, cos, length, positionLocal, positionGeometry, positionWorld, atan, fract, clamp, varying, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { seen } from './view';
-import { ss } from './tslutil';
+import { ss, rim, hem } from './tslutil';
 import type { Field } from '../../sim/types';
 import { LOOK } from './palette';
 import type { FxPools } from './projectiles';
@@ -107,18 +107,21 @@ export class FieldRenderer {
       const y1 = lp.y.mul(cos(tilt)).sub(lp.z.mul(sin(tilt))), z1 = lp.y.mul(sin(tilt)).add(lp.z.mul(cos(tilt)));
       const x2 = lp.x.mul(cos(yaw)).sub(z1.mul(sin(yaw))), z2 = lp.x.mul(sin(yaw)).add(z1.mul(cos(yaw)));
       mat.positionNode = H.xyz.add(vec3(0, B.w, 0)).add(vec3(x2, y1, z2).mul(H.w).mul(B.x));
+      // seen from the side it would be a hard dashed line: it fades out before that
+      const slant: ReturnType<typeof float> = ss(0.04, 0.3, varying(abs(dot(vec3(sin(tilt).mul(sin(yaw)).negate(), cos(tilt), sin(tilt).mul(cos(yaw))), normalize(cameraPosition.sub(H.xyz))))));
       mat.fragmentNode = Fn(() => {
-        const rN = clamp(length(positionLocal.xz).sub(1.15).div(2.25), 0, 1);
-        const ang = atan(positionLocal.z, positionLocal.x);
+        const rN = clamp(length(positionGeometry.xz).sub(1.15).div(2.25), 0, 1);
+        const ang = atan(positionGeometry.z, positionGeometry.x);
         const spin = t.mul(2.2);
-        const shear = spin.mul(float(1.75).div(float(0.34).add(rN))).sub(rN.mul(6.4));
+        // turns as one: with an inner rim that turns faster the bands wind up ever finer and shimmer within a minute
+        const shear = spin.sub(rN.mul(6.4));
         const a1 = ang.sub(shear);
         const f1 = fnoise(vec3(cos(a1).mul(1.8), sin(a1).mul(1.8), rN.mul(4.4).add(layer.mul(3)).sub(t.mul(0.6))), 3, 2.0, 0.5);
         const band1 = sin(rN.mul(26).add(f1.mul(4.2)).sub(t.mul(2.2))).mul(0.5).add(0.5);
-        const band2 = sin(rN.mul(46).add(a1.mul(2))).mul(0.5).add(0.5);
+        const band2 = sin(rN.mul(34).add(a1.mul(2))).mul(0.5).add(0.5);
         const fil = pow(band1, 1.6).mul(0.8).add(pow(band2, 2.2).mul(0.4));
         const stream = ss(-0.2, 0.5, f1.add(float(1).sub(rN).mul(0.4)));
-        const innerFade = ss(0.0, 0.07, rN);
+        const innerFade = ss(0.035, 0.1, rN);
         const outer = float(1).sub(ss(0.35, 1.0, rN.add(f1.mul(0.15))));
         const dens = innerFade.mul(outer).mul(float(0.1).add(fil.mul(stream))).add(exp(rN.mul(-6)).mul(0.6).mul(innerFade));
         // violet floor -> bright violet filaments; no white-hot mix. Inner filaments stay just above the bloom
@@ -126,7 +129,7 @@ export class FieldRenderer {
         const floorC = vec3(0.025, 0.006, 0.06);
         const glowC = mix(body.mul(1.5), edge.mul(1.1), ss(0.35, 1.0, rN));
         const c = mix(floorC, glowC, clamp(fil.mul(stream).mul(1.4).add(exp(rN.mul(-6)).mul(0.8)), 0, 1));
-        const a = clamp(dens.mul(mix(float(1.6), float(0.9), layer)).add(innerFade.mul(outer).mul(0.25)), 0, 0.92).mul(B.z);
+        const a = clamp(dens.mul(mix(float(1.6), float(0.9), layer)).add(innerFade.mul(outer).mul(0.25)), 0, 0.92).mul(B.z).mul(slant).mul(hem(rN));
         return vec4(c, a);
       })();
       const m = new THREE.Mesh(this.discGeo, mat); m.frustumCulled = false; m.renderOrder = 31;
@@ -166,7 +169,7 @@ export class FieldRenderer {
         mat.fragmentNode = Fn(() => {
           const cc = uv().sub(0.5);
           const x = cc.x.mul(2), y = cc.y.add(0.5);
-          const s = exp(x.mul(x).mul(-8)).mul(pow(y, 1.5));
+          const s = exp(x.mul(x).mul(-8)).mul(rim(abs(x))).mul(pow(y, 1.5)).mul(ss(0.03, 0.2, y)).mul(ss(0.96, 0.8, y));
           const near = pow(ph, 2.5);
           const col = mix(edge, mix(vec3(1, 0.95, 1), body, 0.3), near);
           const fade = ss(0.0, 0.15, ph).mul(ss(1.0, 0.92, ph));

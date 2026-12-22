@@ -5,9 +5,9 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, uniform, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize, cross, dot, abs, pow,
-  length, positionLocal, positionWorld, clamp, Fn, sin, cos, renderGroup } from 'three/tsl';
+  length, positionLocal, positionGeometry, positionWorld, clamp, Fn, sin, cos, renderGroup } from 'three/tsl';
 import { fnoise } from './noise';
-import { ss, addGain, capHDR } from './tslutil';
+import { ss, addGain, capHDR, rim } from './tslutil';
 import type { Projectile } from '../../sim/types';
 import { PSTYLE } from '../../sim/types';
 import { LOOK } from './palette';
@@ -95,13 +95,13 @@ export class ProjectileRenderer {
         const cc = uv().sub(0.5);
         const x = cc.x.mul(2);
         const y = cc.y.add(0.5); // 0 tail .. 1 head
-        const fadeTail = pow(y, 1.6);
+        const fadeTail = pow(y, 1.6).mul(ss(0.03, 0.2, y));
         const core = exp(x.mul(x).mul(-70)).mul(fadeTail).mul(1.6);
         const glow = exp(abs(x).mul(-3.5)).mul(fadeTail).mul(0.7);
-        const tip = exp(length(vec3(x, y.sub(0.93).mul(6), 0)).mul(-3)).mul(1.4);
+        const tip = exp(length(vec3(x, y.sub(0.86).mul(6), 0)).mul(-3)).mul(1.4);
         const col = Cc.xyz;
         const white = mix(col, vec3(1), 0.45);
-        return vec4(white.mul(core.add(tip)).add(col.mul(glow)).mul(Cc.w).mul(ss(1.0, 0.97, y)).mul(addGain), 1);
+        return vec4(white.mul(core.add(tip)).add(col.mul(glow)).mul(Cc.w).mul(ss(0.96, 0.89, y)).mul(rim(abs(x))).mul(addGain), 1);
       })();
       const m = new THREE.Mesh(this.tr.geo, mat); m.frustumCulled = false; m.renderOrder = 36;
       this.group.add(m);
@@ -195,7 +195,7 @@ export class ProjectileRenderer {
     };
     mat.positionNode = A.xyz.add(rot(positionLocal).mul(A.w));
     mat.fragmentNode = Fn(() => {
-      const n0 = normalize(positionLocal); // shell-local: the seams ride with the spin
+      const n0 = normalize(positionGeometry); // shell-local: the seams ride with the spin
       const crack = Cc.w;
       const w = float(0.06).add(crack.mul(0.14));
       // banded mortar shell: equator band + two meridians, plus a rune cap ring near the nose

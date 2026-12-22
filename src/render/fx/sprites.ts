@@ -7,7 +7,7 @@ import {
   cross, sin, cos, length, abs, pow, atan, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { Cover, seen } from './view';
-import { ss, capHDR, addGain } from './tslutil';
+import { ss, capHDR, addGain, rim, hem, pane, PAD } from './tslutil';
 
 export const SPR = { GLOW: 0, STAR: 1, FLAME: 2, LENS: 3, ORB: 4, SPIRIT: 5, CLOUD: 6, RING: 7 } as const;
 
@@ -41,7 +41,8 @@ export class SpritePool {
     const upS = cross(toCam, right);
     const isFlame = sC.x.equal(SPR.FLAME);
     const up = isFlame.select(vec3(0, 1, 0), upS);
-    const c0 = uv().sub(0.5);
+    // the thin ring runs close to its border: a little more room for it
+    const c0 = uv().sub(0.5).mul(sC.x.greaterThan(6.5).select(float(PAD), float(1)));
     // flames are anchored at their base and taller than wide
     const yOff = isFlame.select(c0.y.add(0.5), c0.y);
     const rot = sC.y.mul(isFlame.select(float(0), float(1)));
@@ -51,7 +52,7 @@ export class SpritePool {
     const t = this.uTime;
     mat.fragmentNode = Fn(() => {
       const c = uv().sub(0.5).toVar();
-      const r = length(c).mul(2).toVar();
+      const full = length(c).mul(2), r = full.mul(sC.x.greaterThan(6.5).select(float(PAD), float(1))).toVar();
       const out = vec3(0).toVar();
       const shape = sC.x.toVar();
       const col = sB.xyz.toVar();
@@ -92,7 +93,7 @@ export class SpritePool {
         const arcs = pow(abs(sin(a.add(t.mul(0.8)).add(n))), 6).mul(exp(abs(r.sub(0.75)).mul(-18))).mul(0.9);
         const swirl = sin(a.mul(3).sub(r.mul(14)).add(t.mul(4))).mul(0.5).add(0.5).mul(exp(abs(r.sub(0.7)).mul(-8))).mul(0.35);
         const inner = ss(0.47, 0.5, r);
-        out.assign(col.mul(outer.add(arcs).add(swirl)).add(whiteCore.mul(ring)).mul(inner).mul(ss(1.0, 0.85, r)));
+        out.assign(col.mul(outer.add(arcs).add(swirl)).add(whiteCore.mul(ring)).mul(inner));
       });
       If(shape.greaterThanEqual(3.5).and(shape.lessThan(4.5)), () => {
         // orb head: turbulent plasma disc with a white-hot centre
@@ -121,9 +122,11 @@ export class SpritePool {
       If(shape.greaterThanEqual(6.5), () => {
         // thin ring (vertical shock / halo)
         const band = exp(abs(r.sub(0.85)).mul(-30)).mul(1.5).add(exp(abs(r.sub(0.85)).mul(-8)).mul(0.3));
-        out.assign(col.mul(band).mul(ss(1.0, 0.95, r)));
+        out.assign(col.mul(band));
       });
-      const corner = shape.greaterThanEqual(1.5).and(shape.lessThan(2.5)).select(float(1), ss(1.0, 0.86, r));
+      // nothing reaches the border of the quad: round for glows, along the sides for flames, late for the drawn rings
+      const round = shape.equal(SPR.LENS).or(shape.greaterThan(6.5)).select(hem(full), rim(full));
+      const corner = shape.equal(SPR.FLAME).select(pane(c), round);
       return vec4(capHDR(out.mul(sB.w).mul(corner), 2.2).mul(addGain), 1);
     })();
     this.mesh = new THREE.Mesh(geo, mat);

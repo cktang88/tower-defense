@@ -36,6 +36,41 @@ export interface PropsResult {
 interface Inst { x: number; y: number; z: number; ry: number; s: number; tilt?: number; sy?: number }
 
 
+/** iPos of posAttr: x, y, z, size */
+export function brazierFlameMaterial(S: BiomeStyle, posAttr: THREE.InstancedBufferAttribute): THREE.SpriteNodeMaterial {
+  // normal alpha blending + capped colour: overlapping flames can't stack past ~0.9 (bloom threshold 0.85)
+  const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
+  m.fog = false;
+  const pa: N = instancedBufferAttribute(posAttr);
+  const i: N = instanceIndex.toFloat();
+  const h: N = hash(i);
+  const fl: N = sin(envTime.mul(11).add(h.mul(50))).mul(0.12).add(sin(envTime.mul(23).add(h.mul(20))).mul(0.08)).add(1);
+  m.positionNode = pa.xyz.add(vec3(0, pa.w.mul(0.35), 0));
+  m.scaleNode = vec2(pa.w.mul(0.85).mul(fl), pa.w.mul(1.5).mul(fl));
+  const q: N = uv();
+  const sway: N = sin(envTime.mul(7).add(h.mul(9)).add(q.y.mul(5))).mul(0.06).mul(q.y);
+  const dx: N = q.x.sub(0.5).add(sway).mul(2);
+  const yy: N = q.y;
+  const body: N = ss(1.0, 0.2, length(vec2(dx.mul(float(1.4).add(yy.mul(1.6))), yy.mul(1.3).sub(0.35))));
+  const flick: N = nz(vec2(q.x.mul(0.4).add(h.mul(7)), q.y.mul(0.4).sub(envTime.mul(0.7))), 1.0, 0.0).x; // every fire burns its own way
+  const shape: N = body.mul(ss(0.03, 0.2, yy)).mul(ss(0.95, 0.7, yy)).mul(ss(0.25, 0.75, flick.add(float(1).sub(yy).mul(0.6))));
+  const fcol: N = mix(col(S.torch).mul(0.55), col(0xffa040).mul(0.88), ss(0.45, 1.0, shape));
+  m.colorNode = vec4(fcol.min(vec3(0.9)), shape.mul(1.3).clamp(0, 0.95));
+  return m;
+}
+/** warm light on the ground under a fire: a flat additive disc */
+export function lightPoolMaterial(S: BiomeStyle): THREE.MeshBasicNodeMaterial {
+  const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  pm.fog = false;
+  const r: N = length(uv().sub(0.5)).mul(2);
+  const pi: N = hash(instanceIndex.toFloat().add(3));
+  const pfl: N = sin(envTime.mul(9).add(pi.mul(40))).mul(0.1).add(0.9);
+  pm.colorNode = vec4(col(S.torch).mul(ss(0.94, 0.0, r).pow(2.0)).mul(0.53).mul(pfl), 1);
+  pm.polygonOffset = true;
+  pm.polygonOffsetFactor = -4;
+  return pm;
+}
+
 export function buildProps(L: Layout, map: MapData, S: BiomeStyle, lanterns: THREE.Vector3[], shadows: boolean, MAX_LIGHTS = 5): PropsResult { return runNow(propsJob(L, map, S, lanterns, shadows, MAX_LIGHTS)); }
 
 /** The same in slices: a family of props, or a few hundred tries at placing one, at a time. */
@@ -414,24 +449,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     const posAttr = new THREE.InstancedBufferAttribute(new Float32Array(all.length * 4), 4);
     all.forEach((v, i) => posAttr.setXYZW(i, v.x, v.y, v.z, i < fireSpots.length ? 1 : 0.35));
     if (fireSpots.length) {
-      // normal alpha blending + capped colour: overlapping flames can't stack past ~0.9 (bloom threshold 0.85)
-      const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
-      m.fog = false;
-      const pa: N = instancedBufferAttribute(posAttr);
-      const i: N = instanceIndex.toFloat();
-      const h: N = hash(i);
-      const fl: N = sin(envTime.mul(11).add(h.mul(50))).mul(0.12).add(sin(envTime.mul(23).add(h.mul(20))).mul(0.08)).add(1);
-      m.positionNode = pa.xyz.add(vec3(0, pa.w.mul(0.35), 0));
-      m.scaleNode = vec2(pa.w.mul(0.85).mul(fl), pa.w.mul(1.5).mul(fl));
-      const q: N = uv();
-      const sway: N = sin(envTime.mul(7).add(h.mul(9)).add(q.y.mul(5))).mul(0.06).mul(q.y);
-      const dx: N = q.x.sub(0.5).add(sway).mul(2);
-      const yy: N = q.y;
-      const body: N = ss(1.0, 0.2, length(vec2(dx.mul(float(1.4).add(yy.mul(1.6))), yy.mul(1.3).sub(0.35))));
-      const flick: N = nz(vec2(q.x.mul(2), q.y.sub(envTime.mul(1.8))), 1.0, 0.0).x;
-      const shape: N = body.mul(ss(0.25, 0.75, flick.add(float(1).sub(yy).mul(0.6))));
-      const fcol: N = mix(col(S.torch).mul(0.55), col(0xffa040).mul(0.88), ss(0.45, 1.0, shape));
-      m.colorNode = vec4(fcol.min(vec3(0.9)), shape.mul(1.3).clamp(0, 0.95));
+      const m = brazierFlameMaterial(S, posAttr);
       const spr = new THREE.Sprite(m);
       (spr as any).count = fireSpots.length;
       spr.geometry = spr.geometry.toNonIndexed(); // private non-indexed quad (shared indexed sprite geo caused GL errors)
@@ -444,14 +462,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     }
     // light pools: flat additive discs on the ground
     const pg = poolGeo();
-    const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    pm.fog = false;
-    const r: N = length(uv().sub(0.5)).mul(2);
-    const pi: N = hash(instanceIndex.toFloat().add(3));
-    const pfl: N = sin(envTime.mul(9).add(pi.mul(40))).mul(0.1).add(0.9);
-    pm.colorNode = vec4(col(S.torch).mul(ss(1.0, 0.0, r).pow(2.0)).mul(0.5).mul(pfl), 1);
-    pm.polygonOffset = true;
-    pm.polygonOffsetFactor = -4;
+    const pm = lightPoolMaterial(S);
     const pools = roomy(new THREE.InstancedMesh(pg, pm, roomFor(all.length)), all.length);
     const m4 = new THREE.Matrix4();
     all.forEach((v, i) => {
