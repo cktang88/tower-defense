@@ -269,6 +269,35 @@ export function ruinWallGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   return gb.identity().build();
 }
 
+/** Broken round watchtower: a ring of coursed blocks, half fallen on one side (+z), its foot sunk 4 m for steep ground. ~6.5 m high, 2.4 m radius. */
+export function watchtowerGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed), gb = new GeoBuilder(), R = 2.2, N = 13;
+  const stone = hex(S.id === 'inferno' ? 0xc08f6e : S.id === 'frost' ? 0x7e828c : 0x8a8272), damp = scaleRGB(stone, 0.62);
+  const topAt = (a: number) => 4.1 - 2.7 * Math.sin(a) + Math.sin(a * 5 + seed) * 0.35;
+  for (let y = -4, row = 0; y < 7; row++) {
+    const low = y < -0.6, h = low ? 0.85 : 0.5 + rnd() * 0.12, r = R + (y < 0 ? 0.22 : 0);
+    for (let k = 0; k < N; k++) {
+      const a = ((k + (row % 2) * 0.5) / N) * Math.PI * 2, top = topAt(a);
+      if (y + h > top + (rnd() - 0.5) * 0.5) continue;
+      if (y > 2.4 && y < 3.6 && k % 4 === 1) continue; // arrow slits
+      const loose = y + h * 2 > top ? 0.16 : 0.03;
+      gb.color = scaleRGB(mixRGB(damp, stone, Math.min(1, 0.45 + Math.max(0, y) / 3)), 0.8 + rnd() * 0.3);
+      gb.setMatrix(trs(Math.cos(a) * r, y + h / 2, Math.sin(a) * r, (rnd() - 0.5) * loose, -a + Math.PI / 2 + (rnd() - 0.5) * loose, (rnd() - 0.5) * loose));
+      gb.box((Math.PI * r) / N - 0.02, h / 2 - 0.02, 0.36 + rnd() * 0.06, 0.05, 0.03, rnd);
+    }
+    y += h;
+  }
+  gb.color = scaleRGB(damp, 0.6); // the earth inside
+  gb.setMatrix(trs(0, 0.1, 0)); gb.lathe([[R, -3], [R - 0.2, 0], [0.4, 0.35]], 12, undefined, true);
+  for (let i = 0; i < 9; i++) { // what fell out of it lies down the slope
+    const d = 2.9 + rnd() * 2.2, a = Math.PI / 2 + (rnd() - 0.5) * 1.5;
+    gb.color = scaleRGB(stone, 0.7 + rnd() * 0.35);
+    gb.setMatrix(trs(Math.cos(a) * d, 0.1 - (d - 2.2) * 0.75, Math.sin(a) * d, rnd() * 0.9, rnd() * 6, rnd() * 0.9));
+    gb.box(0.42 + rnd() * 0.15, 0.26, 0.34, 0.06, 0.05, rnd);
+  }
+  return gb.identity().build();
+}
+
 /** Broken gothic pillar on a plinth. ~4 m. */
 export function pillarGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);

@@ -8,7 +8,7 @@ import {
   float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
   vertexColor, cameraPosition, varying, cameraViewMatrix, texture, uniform, dot,
 } from 'three/tsl';
-import { FORTRESS, MAP_HALF, LAYOUTS, roadAt, type MapData } from '../../sim/map';
+import { canBuild, FORTRESS, MAP_HALF, LAYOUTS, roadAt, type MapData } from '../../sim/map';
 import { mulberry32, fbm } from '../../sim/rng';
 import { runNow } from '../../perf/scheduler';
 import type { Layout } from './layout';
@@ -46,7 +46,7 @@ const GROUND_UNDER: [RegExp, number, number, number][] = [
   [/^braziers/, 2.2, WORN, 0.95], [/^ruin-walls/, 5.5, WORN, 0.62], [/^(pillars|standing-stones)/, 1.7, WORN, 0.8], [/^graves/, 3.2, WORN, 0.58],
 ];
 
-interface Inst { x: number; y: number; z: number; ry: number; s: number; tilt?: number; sy?: number }
+interface Inst { x: number; y: number; z: number; ry: number; s: number; tilt?: number; sy?: number; /** how far it reaches to both sides along its x, and round that line, where one point won't do for clearArea */ wide?: number; pad?: number }
 
 
 /** iPos of posAttr: x, y, z, size */
@@ -266,6 +266,30 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   yield;
   addFamily('braziers', G.brazierGeo(S, seed + 2), matStone, braziers);
 
+  // ---------- The Descent's crag: rock ledges in broken bands, scree at its foot, a fallen watchtower beside the tip (the tip is a building site)
+  const ledges: Inst[] = [], scree: Inst[] = [], watch: Inst[] = [];
+  if (map.over && LAYOUTS[map.layout]?.name === 'The Descent') {
+    const r2 = mulberry32(seed * 91 + 5), cx = 0, cz = 47, tip = L.hAt(cx, cz), out = (a: number, y: number) => { // where the slope passes height y, going out at angle a
+      let r = 1; while (r < 24 && L.hAt(cx + Math.cos(a) * r, cz + Math.sin(a) * r) > y) r += 0.25;
+      return { x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r };
+    };
+    const facing = (x: number, z: number) => Math.atan2(L.hAt(x - 1, z) - L.hAt(x + 1, z), L.hAt(x, z - 1) - L.hAt(x, z + 1));
+    for (const [down, n, size] of [[3.4, 3, 0.75], [7, 5, 1], [11, 6, 1.1]]) for (let k = 0; k < n; k++) {
+      if (r2() < 0.16) continue;
+      const p = out(((k + 0.7 * r2() + down * 0.13) / n) * Math.PI * 2, tip - down - (r2() - 0.5) * 1.6);
+      const ry = facing(p.x, p.z) + (r2() - 0.5) * 0.35, s = size * (0.8 + r2() * 0.45), sy = 0.85 + r2() * 0.5;
+      if ([-3, 0, 3].some((t) => canBuild(map, p.x + Math.cos(ry) * t * s, p.z - Math.sin(ry) * t * s))) continue; // only where no tower can stand
+      ledges.push({ x: p.x, z: p.z, y: L.hAt(p.x, p.z), ry, s, sy, wide: 4.5 * s, pad: 1.2 * s - 1 });
+    }
+    for (let k = 0; k < 90; k++) {
+      const p = out((Math.floor(r2() * 7) + r2() * 0.5) / 7 * Math.PI * 2, tip - 9.5 - r2() * 5);
+      scree.push({ x: p.x, z: p.z, y: L.hAt(p.x, p.z), ry: r2() * 6.28, s: 0.16 + r2() * r2() * 0.5, sy: 0.8 });
+    }
+    const w = { x: cx - 5.2, z: cz - 1.5 };
+    watch.push({ ...w, y: L.hAt(w.x, w.z) + 0.6, ry: -0.35, s: 1, pad: 1.4 });
+    for (let a = 0; a < 7; a++) occupied.push({ x: cx + (a - 3) * 4.4, z: cz, r: 7.5 }); // no bushes or graves on the rock
+  }
+
   // ---------- ruins, standing stones, graves (clustered landmarks)
   const ruins: Inst[] = [], pillars: Inst[] = [], stones: Inst[] = [], graves: Inst[] = [];
   const landmark = (minRoad: number, maxRoad: number, r: number) => {
@@ -311,6 +335,8 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   }
   yield;
   addFamily('ruin-walls', G.ruinWallGeo(S, seed + 30), matStone, ruins);
+  yield;
+  addFamily('watchtower', G.watchtowerGeo(S, seed + 34), matStone, watch);
   yield;
   addFamily('pillars', G.pillarGeo(S, seed + 31), matStone, pillars);
   yield;
@@ -402,6 +428,21 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     const sub = boulderList.filter((_, i) => i % BOULDERS.length === j);
     scanned(`boulders-${id}`, sub, 20 + j, false, (sh) => shape(sh, id, 1.25, 1.25 * (id === 'mossy_4' ? 0.7 : 1)));
   }
+  const browned = (g: THREE.BufferGeometry) => { // the hill's own rock, not paler than the slope it comes out of
+    const c = g.getAttribute('color'); if (c) for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * 0.74, c.getY(i) * 0.69, c.getZ(i) * 0.62);
+    return g;
+  };
+  scanned('crag-scree', scree, 60, false, (sh) => { const g = shape(sh, 'rock07', 1.25, 1.1); return g && browned(g); });
+  // a ledge: slabs side by side along x, their backs in the hill, the front (+z) hanging out a little
+  scanned('crag-ledges', ledges, 61, true, (sh) => {
+    const r = mulberry32(seed * 7 + 61), parts: THREE.BufferGeometry[] = [];
+    for (const [id, x, s, sy] of [['slab', 0.2, 3.5, 2.6], ['boulder', -2.8, 2.9, 2.2], ['mossy_1', 2.9, 2.8, 2], ['stone', 5, 2, 1.5], ['boulder', -5, 1.9, 1.4]] as [string, number, number, number][]) {
+      const g = shape(sh, id, s, sy, x, 0.2 - Math.abs(x) * 0.3, r() * 6.28, 0.3); if (g) parts.push(browned(g));
+    }
+    const m = parts.length ? mergeGeometries(parts, false) : null;
+    for (const g of parts) g.dispose();
+    return m;
+  });
   const clusterList = yield* pickN(90, 6000, (x, z) => (okGround(x, z, 6, 1.4) && L.slopeAt(x, z) > 0.25 ? at(x, z, 0.8 + rnd() * 0.8) : null), 2.5);
   for (let j = 0; j < 3; j++) {
     yield;
@@ -547,7 +588,8 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       for (const { mesh, list } of registry) {
         let changed = false;
         list.forEach((p, i) => {
-          if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) { const M = cull.matrices(mesh)!; if (!whole.has(mesh)) whole.set(mesh, M.slice()); M.fill(0, i * 16, i * 16 + 16); changed = true; }
+          const w = p.wide ?? 0, c = Math.cos(p.ry), d = -Math.sin(p.ry), t = w ? Math.max(-w, Math.min(w, (x - p.x) * c + (z - p.z) * d)) : 0, R = r + (p.pad ?? 0);
+          if ((p.x + c * t - x) ** 2 + (p.z + d * t - z) ** 2 < R * R) { const M = cull.matrices(mesh)!; if (!whole.has(mesh)) whole.set(mesh, M.slice()); M.fill(0, i * 16, i * 16 + 16); changed = true; }
         });
         if (changed) cull.touch();
       }
