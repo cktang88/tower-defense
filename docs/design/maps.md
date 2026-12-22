@@ -1,0 +1,78 @@
+# Maps with two storeys
+
+Four of the eight battlefields get roads that cross above each other, go through a hill, or part and meet again. The Three Roads,
+The Serpent, The Funnel and The Ring stay as they are, and the opening levels keep the old versions of the four (`LayoutDef.classic`).
+
+In the game: The Coil. Still to come, in this order: The Braid, The Crossing, The Descent.
+
+## What other games teach
+
+| Game | What it does | What we take, or avoid |
+| --- | --- | --- |
+| Bloons TD 6 | Walls and bridge sides block a tower's sight. *Tunnels* hides the bloons for a while, *Ravine* parts the track, *X Factor* and *Mesa* have so many lanes that players no longer see which is which ([line of sight](https://bloonswiki.com/Line_of_sight), [Ravine](https://bloonswiki.com/Ravine), [Mesa](https://bloonswiki.com/Mesa), [difficulty](https://bloons.fandom.com/wiki/Advanced_Difficulty)) | Blocked sight must show before you pay. Never more than two crossings a map |
+| Kingdom Rush | Hand-made levels: each is one idea, seen in the choke points ([campaign design](https://www.gamedeveloper.com/design/kingdom-rush---the-wonderful-campaign-level-design)) | One question per map |
+| Defense Grid | Block a path and the aliens take another ([design notes](https://en.wikipedia.org/wiki/Defense_Grid:_The_Awakening)) | A barricade steers the horde at a fork, but never locks it out |
+| Rogue Tower | The path keeps splitting; high ground is scarce and worth more ([store page](https://store.steampowered.com/app/1843760)) | High ground beside a deck is the prize |
+
+Nothing useful turned up in print for Sanctum, Dungeon Defenders, Orcs Must Die, GemCraft or Fieldrunners.
+
+## Rules
+
+- **What lights up is what it hits.** Bridges and tunnels are stone. While you hold a tower, the stretches of road it can hit light up. Hills never block.
+- A blast, an ice field or a chain stays on its storey. Stone lies between.
+- What is thrown off a deck falls on the road below, gets hurt and walks on from there. Between the rims of the gorge it is gone.
+- At a fork every foe picks a way at birth, half each. Bar one way (barricade, golem on Hold, broken bridge) and whoever has not passed the fork takes the other. Bar both and they break through.
+- A deck stands at least 8 m clear of the road below, enough for the Abyssal Warlord, and no ramp up to one is steeper than about 17 degrees.
+- Flyers go over everything. The golem uses the ramps like everybody else.
+
+In the sketches the rifts are at the top and the gate is at the bottom. A black outline is a deck, dashes are a tunnel, the red ring is a fork.
+
+## The Coil
+
+![The Coil](maps/coil.svg)
+
+**One tower in the middle, or two at the ends?** The west road winds up round a mound and leaves over its own head, and does it again
+south of the gorge. The east road walks straight in, short and undefended.
+
+- **A**, the mound: sees the whole first winding, both storeys. Everything in the west passes it twice.
+- **B**, the small mound: the same again in a tighter turn, so a short-ranged tower is enough.
+- **C**, between the second winding and the east road: the only spot that serves both hosts, and the worst seat for either.
+
+## The Crossing
+
+![The Crossing](maps/crossing.svg)
+
+**Up or down?** Two roads change places twice. Whoever walks the viaduct at the first crossing walks through the gate at the second.
+
+- **A** and **C**, knolls at deck height beside each crossing: level with the viaduct, and they look down into the cut beyond it. Under the deck itself they see nothing.
+- **B**, inside the last turns: both roads bend round it on the way to the gate. Safe, but late.
+- Gravity towers beside a viaduct drop one host onto the other.
+
+## The Braid
+
+![The Braid](maps/braid.svg)
+
+**Which way do you want them?** Three hosts become one road, which parts round a ravine. The west way is about 13% longer with good
+ground beside it, the east way is short and narrow. A barricade on one sends everybody down the other.
+
+- **C** and **A**, at the fork: they catch the whole horde before it parts.
+- **B**, where the ways meet again: the killing ground for blasts, if anything is left standing that near the gate.
+- The islands between the ways reach both, at long range only.
+
+## The Descent
+
+![The Descent](maps/descent.svg)
+
+**Where will you wait for them?** The switchbacks stay. South of the gorge both roads go into one hill, meet inside it and come out
+together. Nobody can be hit in the dark, so slows and poison have to be laid before it, and the mouth is worth a trap.
+
+- **A**, on the hill: both entrances and the exit are in reach, the inside is not.
+- **B**, beside the mouth: everything comes out of one hole. Mines, novas and cannons.
+- **C**, the high terrace: as before, it outranges everything, but it sees nothing after the gorge.
+
+## How it is built
+
+`src/sim/map.ts`: a control point is `[x, z, rise, storey]`. Points with `storey` 1 leave the ground alone: a deck when they are high,
+a tunnel when they are low. `MapData.over` holds that second surface; it is null on flat maps, and every check is skipped there.
+`floorAt(map, x, z, y)` is the one answer to "what is under this", `World.nearAt` finds foes without stone in between, and
+`World.canHit(tower, foe)` is the sight rule. `tools/maps/sketch.mts` draws the sketches.

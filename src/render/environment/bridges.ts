@@ -8,6 +8,14 @@ import type { Layout, BridgeSpan } from './layout';
 import type { BiomeStyle } from './biomes';
 import { GeoBuilder, hex, mixRGB, scaleRGB, type RGB } from './geo';
 
+/** the dressed stone of each land, for everything built over the roads */
+export const bridgeStone = (S: BiomeStyle) => ({
+  stone: hex(S.id === 'inferno' ? 0xbe8f6f : S.id === 'frost' ? 0x8a8c94 : 0x948a78),
+  stoneDark: hex(S.id === 'inferno' ? 0x7b5b46 : S.id === 'frost' ? 0x50545e : 0x5a5246),
+  trim: hex(S.id === 'inferno' ? 0xc1926a : S.id === 'frost' ? 0xa0a4ac : 0xaa9e88),
+  iron: hex(0x2b2b30), glow: scaleRGB(hex(S.torch), 1.6),
+});
+
 export interface LanternSpot { pos: THREE.Vector3 }
 
 export interface Bridges { geo: THREE.BufferGeometry; lanterns: THREE.Vector3[] }
@@ -17,11 +25,7 @@ export function* bridgesJob(L: Layout, S: BiomeStyle, seed: number): Generator<v
   const gb = new GeoBuilder();
   const lanterns: THREE.Vector3[] = [];
   const rnd = mulberry32(seed * 7 + 3);
-  const stone = hex(S.id === 'inferno' ? 0xbe8f6f : S.id === 'frost' ? 0x8a8c94 : 0x948a78);
-  const stoneDark = hex(S.id === 'inferno' ? 0x7b5b46 : S.id === 'frost' ? 0x50545e : 0x5a5246);
-  const trim = hex(S.id === 'inferno' ? 0xc1926a : S.id === 'frost' ? 0xa0a4ac : 0xaa9e88);
-  const iron = hex(0x2b2b30);
-  const glow = scaleRGB(hex(S.torch), 1.6);
+  const { stone, stoneDark, trim, iron, glow } = bridgeStone(S);
   const sc = (base: RGB, v = 0.22) => scaleRGB(base, 1 - v / 2 + rnd() * v);
 
   const ranges: [number, number][] = [];

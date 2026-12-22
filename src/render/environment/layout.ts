@@ -53,6 +53,7 @@ export function* layoutJob(map: MapData): Generator<void, Layout> {
     const n = p.pts.length / 2;
     for (let i = 0; i < n; i++) {
       if (i % 24 === 23) yield;
+      if (p.lvl[i]) continue; // on a deck or in a tunnel: the ground knows nothing of it
       const px = p.pts[i * 2], pz = p.pts[i * 2 + 1];
       const R = 30;
       const gx0 = Math.max(0, Math.floor((px - R + MAP_HALF) / CELL)), gx1 = Math.min(GRID, Math.ceil((px + R + MAP_HALF) / CELL));
@@ -211,7 +212,7 @@ export function findHubs(map: MapData): Hub[] {
             const j = c[q + 1];
             if (a === b && Math.abs(i - j) < 30) continue; // a loop must have travelled away before it crosses itself
             const dx = pb[j * 2] - x, dz = pb[j * 2 + 1] - z;
-            if (dx * dx + dz * dz < NEAR * NEAR) { on = true; break; }
+            if (dx * dx + dz * dz < NEAR * NEAR && P[a].lvl[i] === 0 && P[b].lvl[j] === 0) { on = true; break; }
           }
         }
       }

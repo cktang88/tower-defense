@@ -1,7 +1,7 @@
 // Map layouts: every layout's roads are valid, buildable, walkable and deterministic. Pure maths, no rendering.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateMap, canBuild, heightAt, pathPoint, LAYOUTS, LAYOUT_NAMES, layoutIndex, FORTRESS, MAP_HALF, type MapData } from '../src/sim/map';
+import { generateMap, canBuild, heightAt, pathPoint, pathSeg, LAYOUTS, LAYOUT_NAMES, layoutIndex, FORTRESS, MAP_HALF, type MapData } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { planWave, launchWave } from '../src/sim/waves';
 import { AFFIX } from '../src/sim/enemies';
@@ -40,7 +40,7 @@ for (let L = 0; L < LAYOUTS.length; L++) for (const seed of SEEDS) {
       }
       assert.ok(Math.max(Math.abs(p.spawn.x), Math.abs(p.spawn.z)) >= 88, 'the rift opens at the map edge');
       assert.ok(Math.hypot(p.pts[n * 2 - 2] - GATE.x, p.pts[n * 2 - 1] - GATE.z) < 1, 'ends at the gate');
-      assert.ok(p.length > 150 && p.length < 520, `length ${p.length.toFixed(0)}`);
+      assert.ok(p.length > 150 && p.length < 560, `length ${p.length.toFixed(0)}`);
     }
   });
 
@@ -51,9 +51,9 @@ for (let L = 0; L < LAYOUTS.length; L++) for (const seed of SEEDS) {
       let prev = heightAt(map, p.spawn.x, p.spawn.z);
       for (let s = 2; s < p.length - 16; s += 2) {
         pathPoint(p, s, P);
-        const h = heightAt(map, P.x, P.z);
+        const h = map.over ? p.y[pathSeg(p, s)] : heightAt(map, P.x, P.z); // of its own storey
         if (h < -10) assert.ok(nearBridge(map, P.x, P.z, 13), `path ${p.id} over the chasm without a bridge at s=${s}`);
-        else if (!nearBridge(map, P.x, P.z)) assert.ok(Math.abs(h - prev) / 2 < 0.45, `path ${p.id} grade ${((h - prev) / 2).toFixed(2)} at s=${s} (${P.x.toFixed(0)},${P.z.toFixed(0)})`);
+        else if (!nearBridge(map, P.x, P.z)) assert.ok(Math.abs(h - prev) / 2 < 0.5, `path ${p.id} grade ${((h - prev) / 2).toFixed(2)} at s=${s} (${P.x.toFixed(0)},${P.z.toFixed(0)})`);
         prev = h;
       }
     }

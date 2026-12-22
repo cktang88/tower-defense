@@ -6,7 +6,7 @@
 //   the link   the wave panel marks its road rows with data-road="<path>". Hovering such a row (or clicking it, which pins
 //              it) brings out that road, and hovering a road on the map gives its row the class `road-lit`
 import * as THREE from 'three/webgpu';
-import { heightAt, roadName, type MapData } from '../../sim/map';
+import { floorAt, roadName, type MapData } from '../../sim/map';
 import type { WavePlan } from '../../sim/waves';
 import type { BridgeSpan } from '../environment/layout';
 import { jobs, PRI, type Task } from '../../perf/scheduler';
@@ -23,7 +23,7 @@ export type RouteSetting = 'build' | 'always' | 'off';
 export interface GuideFrame {
   map: MapData; bridges: readonly BridgeSpan[]; plan: WavePlan; phase: string;
   setting: RouteSetting; /** the board is what the player looks at (no menu, Forge or draft over it) */ open: boolean;
-  /** ground point under a free cursor, or null */ at: { x: number; z: number } | null;
+  /** ground point under a free cursor, or null */ at: { x: number; y: number; z: number } | null;
   camera: THREE.PerspectiveCamera; dt: number; /** interface size */ zoom: number;
 }
 /** `at`: the places it may stand (x, y, z each); it takes the first that is well in view and stays while that one is */
@@ -36,7 +36,7 @@ export function flightSlots(map: MapData, plan: Pick<WavePlan, 'lanes'>): Slot[]
     const len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0) || 1, dx = (s.x1 - s.x0) / len, dz = (s.z1 - s.z0) / len, m = 1 << s.road;
     const a = 0.55 + 0.45 * s.I, first = segs[i - 1]?.road !== s.road, last = segs[i + 1]?.road !== s.road;
     const base = { ax: s.x0, az: s.z0, bx: s.x1, bz: s.z1, adx: dx, adz: dz, bdx: dx, bdz: dz, aa: first ? 0 : a, ba: last ? 0 : a, j: i, ma: m, mb: m, n: 0 };
-    const g0 = heightAt(map, s.x0, s.z0), g1 = heightAt(map, s.x1, s.z1);
+    const g0 = floorAt(map, s.x0, s.z0), g1 = floorAt(map, s.x1, s.z1);
     if (Math.min(g0, g1) > -6) out.push({ ...base, kind: KIND.SHADOW, ay: g0, by: g1, size: 1.3 });
     out.push({ ...base, kind: KIND.WINGS, ay: s.y0, by: s.y1, size: 1.3 + 0.3 * s.I });
   });
@@ -91,7 +91,7 @@ export class RouteGuide {
     this.art.set([...signs.filter((s) => !disc(s)), ...flightSlots(o.map, o.plan), ...signs.filter(disc)]); // numbers on top
     this.main = order[0] ?? -1;
     this.used = order.reduce((m, r) => m | (1 << r), 0) | o.plan.lanes.reduce((m, l) => m | (l.fliers ? 1 << l.path : 0), 0);
-    o.map.paths.forEach((p, i) => {
+    o.map.paths.slice(0, o.map.rifts).forEach((p, i) => {
       const c = ROAD_COLOUR[roadName(p)];
       this.art!.colours[i]?.value.setHex(c);
       this.ui.style.setProperty(`--road-${i}`, `#${c.toString(16)}`); // for the wave panel's rows
@@ -141,7 +141,7 @@ export class RouteGuide {
     // one road picked out: from the panel first, else the one under the cursor (looked up ten times a second)
     const pick = this.hoverRow >= 0 ? 1 << this.hoverRow : this.pinned >= 0 ? 1 << this.pinned : 0;
     this.lookAt -= o.dt;
-    if (this.lookAt <= 0) { this.lookAt = 0.1; this.light(o.at && this.laid ? roadsAt(this.laid.plan, o.at.x, o.at.z) : 0); }
+    if (this.lookAt <= 0) { this.lookAt = 0.1; this.light(o.at && this.laid ? roadsAt(this.laid.plan, o.at.x, o.at.z, undefined, o.at.y) : 0); }
     const mask = (pick || this.litMask) & this.used, some = mask !== 0;
     for (let r = 0; r < 3; r++) this.want[r] = some ? (mask & (1 << r) ? 1 : 0.14) : r === this.main ? CALM_MAIN : CALM;
     const e = 1 - Math.exp(-o.dt * 12);

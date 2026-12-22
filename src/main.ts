@@ -32,6 +32,7 @@ import { BarricadeRenderer } from './render/barricades';
 import { saveMeta } from './game/run';
 import { Heatmap, heatMarkers } from './render/heat';
 import { reportFor, lastWave } from './game/towerstats';
+import { ReachRenderer } from './render/routes/reach';
 import { RouteGuide, type GuideFrame, type RouteSetting } from './render/routes/guide';
 import type { WavePlan } from './sim/waves';
 import { MilitiaRenderer } from './render/militia';
@@ -189,6 +190,7 @@ export class App {
     this.ui = new UI(this.game, document.getElementById('ui')!);
     this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
     this.guide = new RouteGuide(this.engine.scene, this.ui.root, (m) => (this.quick ? null : this.warmer.warm(m)));
+    this.reach = new ReachRenderer(this.engine.scene);
     this.heatmap = new Heatmap(this.engine.scene, (m) => (this.quick ? null : this.warmer.warm(m)));
     this.inspector = new Inspector(this.game, document.getElementById('ui')!);
     this.inspector.onBook = (id) => this.ui.guide(id);
@@ -568,6 +570,33 @@ export class App {
   private dropRoute() { this.endRoute(true); this.ui.state.routing = null; this.ui.render(); }
   /** which way they will come: arrows on the roads, winged arcs for flyers (render/routes) */
   guide!: RouteGuide;
+  /** the stretches of road a tower in the hand would hit (render/routes/reach.ts) */
+  private reach!: ReachRenderer;
+  /** a deck goes see-through while foes are under it and nobody is on it, so the horde is never lost from sight */
+  private decks: number[] = []; private deckGoal: number[] = []; private deckHold: number[] = []; private deckLook = 0;
+  private updateDecks(dt: number) {
+    const spans = this.env?.deckSpans, w = this.game.world;
+    if (!spans?.length) return;
+    if ((this.deckLook -= dt) <= 0) {
+      this.deckLook = 0.15;
+      spans.forEach((s, i) => {
+        let under = false, on = false;
+        for (let k = 0; k < w.eCount && !on; k++) {
+          if (!w.eAlive[k] || w.ePath[k] < 0) continue;
+          const d = Math.hypot(w.eX[k] - s.x, w.eZ[k] - s.z);
+          if (w.eLvl[k]) on = d < s.r + 6; else under ||= d < s.r; // closed again before anybody steps on it
+        }
+        if (on) { this.deckGoal[i] = 0; this.deckHold[i] = 1.2; }
+        else if (under && !(this.deckHold[i] > 0 && !this.deckGoal[i])) { this.deckGoal[i] = 1; this.deckHold[i] = 1.2; }
+      });
+    }
+    spans.forEach((_, i) => {
+      // it stays as it is for a good second after the last foe that wanted it so, then eases over
+      if ((this.deckHold[i] = Math.max(0, (this.deckHold[i] ?? 0) - dt)) === 0) this.deckGoal[i] = 0;
+      const was = this.decks[i] ?? -1, goal = this.deckGoal[i] ?? 0, now = was < 0 ? goal : goal > was ? Math.min(goal, was + dt / 0.7) : Math.max(goal, was - dt / 0.7);
+      if (now !== was) { this.decks[i] = now; this.env!.setDeckClear(i, now * now * (3 - 2 * now)); }
+    });
+  }
   private guideFrame = { open: false } as GuideFrame;
   private updateGuide(dt: number) {
     if (!this.settled || !this.env) return; // its shader is made after the title screen
@@ -824,7 +853,7 @@ export class App {
       const h = heightAt(map, x, z);
       if (map.over !== null) { // the top of a deck is there to click on too
         const q = overAt(map, x, z);
-        if (q > h + 1 && y <= q && y > q - 1.5) { const f = (q - y) / d.y; this.ground.set(x + d.x * f, q, z + d.z * f); this.groundValid = true; return; }
+        if (q > h + 1 && y <= q && y > q - 1.5 && !this.seeThrough(x, z)) { const f = (q - y) / d.y; this.ground.set(x + d.x * f, q, z + d.z * f); this.groundValid = true; return; }
       }
       const above = y > h;
       if (!above && prevAbove) {
@@ -843,6 +872,8 @@ export class App {
       prevAbove = above;
     }
   }
+
+  private seeThrough(x: number, z: number): boolean { return !!this.env?.deckSpans?.some((s, i) => (this.decks[i] ?? 0) > 0.5 && (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r); }
 
   // ------------------------------------------------------------------ music
   private bossAlive = false;
@@ -933,12 +964,17 @@ export class App {
       const r = g.run.blueprints[st.placing];
       const range = g.compile(r).range * heightReach(this.ground.y, r.delivery);
       const at = g.siteAt(this.ground.x, this.ground.z), gx = at?.[0] ?? this.ground.x, gz = at?.[1] ?? this.ground.z; // a level's building spot takes the tower
-      this.towers.showGhost(r, gx, at ? heightAt(g.map, gx, gz) : this.ground.y, gz, g.canPlace(gx, gz), range);
+      const gy = at ? heightAt(g.map, gx, gz) : this.ground.y;
+      this.towers.showGhost(r, gx, gy, gz, g.canPlace(gx, gz), range);
+      this.reach.show(g.map, this.env?.bridges ?? [], g.canPlace(gx, gz) ? { x: gx, y: gy, z: gz } : null, range);
     } else if (st.moving != null && this.groundValid && w.towerById(st.moving)) {
       const t = w.towerById(st.moving)!, G = this.ground;
-      this.towers.showGhost(t.recipe, G.x, G.y, G.z, g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t), t.stats.range * heightReach(G.y, t.recipe.delivery));
-    } else this.towers.showGhost(null, 0, 0, 0, false, 0);
+      const free = g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t), range = t.stats.range * heightReach(G.y, t.recipe.delivery);
+      this.towers.showGhost(t.recipe, G.x, G.y, G.z, free, range);
+      this.reach.show(g.map, this.env?.bridges ?? [], free ? G : null, range);
+    } else { this.towers.showGhost(null, 0, 0, 0, false, 0); this.reach.show(g.map, [], null); }
     this.updateAim(over);
+    this.updateDecks(real);
     const hov = this.groundValid ? this.towerAt(this.ground.x, this.ground.z) : null;
     if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
     this.updateRouting();

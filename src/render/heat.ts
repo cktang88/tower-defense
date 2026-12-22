@@ -5,9 +5,9 @@ import * as THREE from 'three/webgpu';
 import { Fn, attribute, uniform, vec2, vec3, vec4, float, mix, max, floor, min, cameraPosition, cameraWorldMatrix, length, positionGeometry, varying, texture, step, fwidth } from 'three/tsl';
 import { ss } from './fx/tslutil';
 import { DIGITS, curve, line, type P } from './routes/glyphs';
-import { surface } from './routes/plan';
+import { roadTop, surface } from './routes/plan';
 import type { BridgeSpan } from './environment/layout';
-import { pathPoint, type MapData } from '../sim/map';
+import { pathPoint, pathSeg, type MapData } from '../sim/map';
 import { ROAD_BIN, type WaveRecord } from '../sim/ledger';
 import type { Report } from '../game/towerstats';
 import { heatColour } from '../game/heatscale';
@@ -123,7 +123,7 @@ export function heatMarkers(rep: Report, rec: WaveRecord | undefined, by: 'damag
       const path = map.paths[p]; if (!path) return;
       for (let k = 1; k < r.length; k++) if (r[k] >= most * 0.02 && r[k] > 0) {
         pathPoint(path, (k - 0.5) * ROAD_BIN, q);
-        out.push({ x: q.x, y: surface(map, bridges, q.x, q.z) + 0.15, z: q.z, look: 'spot', size: 0.6 + 1.6 * Math.sqrt(r[k] / most), colour: [0.96, 0.96, 0.96], alpha: 0.85 });
+        out.push({ x: q.x, y: roadTop(map, bridges, path, pathSeg(path, (k - 0.5) * ROAD_BIN)) + 0.15, z: q.z, look: 'spot', size: 0.6 + 1.6 * Math.sqrt(r[k] / most), colour: [0.96, 0.96, 0.96], alpha: 0.85 });
       }
       if (r[0] > 0) { pathPoint(path, path.length - 6 - p * 5, q); out.push({ x: q.x, y: surface(map, bridges, q.x, q.z) + 2.5, z: q.z, look: 'badge', size: 0.9, colour: [1, 1, 1], text: String(Math.min(9999, r[0])) }); }
     });

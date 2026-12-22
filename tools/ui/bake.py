@@ -762,6 +762,9 @@ def bake_maps(S=400):
         im = Image.fromarray((np.clip(col * vig[..., None], 0, 1) * 255).astype(np.uint8)).resize((S * 2, S * 2), Image.LANCZOS)
         from PIL import ImageDraw
         dr = ImageDraw.Draw(im)
+        for p in j.get('decks', []):  # a road over another one: dark walls beside it, so it lies on top
+            for w, c in ((52, '#1c100a'), (34, '#fff0c8')):
+                dr.line([(a * 2, b * 2) for a, b in p], fill=c, width=w, joint='curve')
         for p in j['paths']:  # arrowheads down each road
             acc = 0
             for a, b in zip(p, p[1:]):
