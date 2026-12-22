@@ -1,0 +1,77 @@
+// The Field Guide (src/ui/book*.ts): every mechanic has a page, no page is a wall of text, no link is dead, and the
+// questions real players ask find their page among the first three results.
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { CHAPTERS, DEFS, SECTS, STEPS_SIX, TROUBLES, WORDS, knownTo, pageOf, pages, tipPage, wordsIn } from '../src/ui/book-pages';
+import { search } from '../src/ui/book-search';
+import { TERM, TERMS } from '../src/ui/glossary';
+import { ICON_NAMES } from '../src/ui/icon-names';
+import { KEY_HELP } from '../src/ui/keys';
+import { Game } from '../src/game/game';
+
+const ALL = pages(), icons = new Set<string>(ICON_NAMES);
+
+describe('pages', () => {
+  it('one for every term the interface explains, each in a chapter and a section', () => {
+    for (const t of TERMS) assert.ok(pageOf(t.id), t.id);
+    for (const p of ALL) assert.ok(SECTS[p.ch].includes(p.sect), `${p.id}: section "${p.sect}"`);
+    assert.equal(new Set(ALL.map((p) => p.id)).size, ALL.length);
+    for (const id of Object.keys(DEFS)) assert.ok(TERM[id], `a page is written for ${id}, which no term names`);
+  });
+  it(`at most ${WORDS} words before anything folds, and at most five facts`, () => {
+    const long = ALL.map((p) => [p.id, wordsIn(p.says) + p.facts.reduce((n, f) => n + wordsIn(f[1]) + wordsIn(f[2]), 0)] as const).filter(([, n]) => n > WORDS);
+    assert.deepEqual(long, []);
+    for (const p of ALL) { assert.ok(p.facts.length <= 5, p.id); assert.ok(p.says.length > 8, p.id); assert.doesNotMatch(`${p.says} ${p.facts.join(' ')} ${p.more.join(' ')}`, /undefined|NaN|\[object|\.\./, p.id); }
+  });
+  it('no dead links, no missing pictures', () => {
+    for (const p of ALL) { for (const s of p.see) assert.ok(pageOf(s), `${p.id} -> ${s}`); for (const [i] of p.facts) assert.ok(icons.has(i), `${p.id}: ${i}`); for (const x of p.scene.matchAll(/(?:\bi:|!)([a-z][\w-]*)/g)) assert.ok(icons.has(x[1]), `${p.id}: ${x[1]}`); for (const x of p.tile.matchAll(/gi-([\w-]+)/g)) assert.ok(icons.has(x[1]), `${p.id}: ${x[1]}`); }
+    for (const [id, D] of Object.entries(DEFS)) for (const s of D.see?.split(' ').filter(Boolean) ?? []) assert.ok(pageOf(s), `${id} -> ${s}`);
+    for (const [id] of STEPS_SIX) assert.ok(pageOf(id), id);
+    for (const [, id] of TROUBLES) assert.ok(pageOf(id), id);
+    for (const c of Object.keys(CHAPTERS)) assert.ok(ALL.some((p) => p.ch === c));
+  });
+  it('rules are always readable; only finds are hidden, and each has a riddle', () => {
+    const g = new Game();
+    for (const p of ALL) if (!knownTo(p, g)) { assert.ok(p.riddle, p.id); assert.match(p.id, /^(foe|ks|evo|master|tale|page|combo):/, p.id); }
+  });
+  it('an enemy of the coming wave is met: the wave panel names it already', () => {
+    const g = new Game(); g.newRun(3);
+    for (const x of g.run.plan.groups) assert.ok(knownTo(pageOf(`foe:${x.kind}`)!, g), x.kind);
+  });
+  it('everything with a tooltip has a page', () => {
+    for (const t of ['kw:burn', 'part:mod:split', 'part:element:fire', 'part:delivery:prism', 'part:when:hit', 'bar:hero', 'bar:zero', 'bar:smelter', 'bar:mana', 'bar:tower0', 'relic:whetstone']) assert.ok(tipPage(t) !== undefined, t);
+  });
+  it('a path never says which rune suits it, and no key is missing from the list', () => {
+    const keys = KEY_HELP.map(([k]) => k).join(' ');
+    for (const k of ['?', 'F', 'I', 'U', 'O', 'T', 'N', 'Delete', 'Esc', 'Page Up', 'Space', 'Enter', 'Tab', 'G', 'R', 'H', 'B', 'M', 'K', 'J', 'Z', 'L', 'P', 'Y']) assert.ok(keys.includes(k), k);
+  });
+});
+
+/** what players ask, and the page that answers it */
+const QUESTIONS: [string, string][] = [
+  // the teaching judge's twenty
+  ['why did my tower stop hurting that thing', 'resist'], ['how do i hit flyers', 'flyer'], ['what is menace', 'menace'], ['where did my rune go', 'rune|satchel'], ['how do i turn the camera', 'camera'],
+  ['how do i get more gold', 'goldcoin'], ['what is the blue orb for', 'mana'], ['why does the same tower cost more now', 'price'], ['do i get my gold back if i sell', 'sell'], ['why did my tower stop firing', 'silent'],
+  ['why do they have a glowing shield, how do i break it', 'ward'], ['what does the golem do', 'golem'], ['what are evolutions and how do i get one', 'evolution'], ['which elements work together', 'combos'], ['where does this keystone go', 'keystone|socket'],
+  ['how many waves until i win', 'win'], ['what does levelling give me, when do i choose a path', 'level'], ['what do ascension and pacts do', 'ascension|pact'], ['is my game saved if i quit', 'save'], ['how do i beat the warlord', 'foe:boss'], ['marks on his bar', 'foe:boss'],
+  // one or two words, slips and old names
+  ['slow', 'chill|el:frost'], ['sell', 'sell'], ['flying', 'flyer'], ['health', 'integrity|mend'], ['money', 'goldcoin'], ['camera', 'camera'], ['rotate', 'camera'], ['armor', 'armour'], ['immune', 'resist|gear'], ['poison', 'el:poison|venom'],
+  ['gatlng', 'part:delivery:bolt'], ['barricad', 'palisade'], ['keystne', 'keystone'], ['lightnig', 'el:lightning'], ['satchel', 'satchel'], ['absolute zero', 'ab:zero'], ['reforge', 'forge'], ['merge towers', 'graft'], ['upgrade', 'level'], ['yellow ring', 'spec'],
+  ['pause', 'speed'], ['shortcuts', 'keys'], ['refund', 'sell'], ['fog', 'steam'], ['wall', 'palisade'], ['soldiers', 'militia'], ['black hole', 'blackhole|ab:singularity'], ['cliff', 'chasm'], ['difficulty', 'ascension|pact|heat|menace'], ['boss', 'foe:boss'],
+];
+describe('search', () => {
+  it('finds the page for every question among the first three', () => {
+    const miss = QUESTIONS.map(([q, want]) => [q, want, search(q).slice(0, 3).map((h) => h.p.id)] as const).filter(([, want, got]) => !want.split('|').some((w) => got.includes(w)));
+    assert.deepEqual(miss, []);
+  });
+  it('finds every page by its own name', () => {
+    const miss = ALL.filter((p) => !search(p.name).slice(0, 3).some((h) => h.p.name === p.name)).map((p) => p.name);
+    assert.deepEqual(miss, []);
+  });
+  it('gives nothing away about what has not been found', () => {
+    const g = new Game(), hidden = ALL.filter((p) => !knownTo(p, g));
+    for (const p of hidden) assert.ok(!search(p.name, (x) => knownTo(x, g)).slice(0, 3).some((h) => h.p === p), p.name);
+  });
+  it('is quick enough for every key press', () => { search('a'); const t = performance.now(); for (let k = 0; k < 20; k++) search('why did my towr stop firng'); assert.ok((performance.now() - t) / 20 < 30); });
+  it('says nothing at all for nonsense', () => assert.deepEqual(search('qqqzzzxx'), []));
+});

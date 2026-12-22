@@ -36,6 +36,8 @@ export interface MetaProg {
   bestiary: number[];
   inspected: number[];
   homelands: string[];
+  /** finds whose page in the Field Guide has been read; missing until it is first opened */
+  book?: string[];
   // ---- goals (src/game/goals.ts)
   deeds: Deeds; // lifetime totals and best runs
   levels: Record<string, number>; // goal id -> levels won
@@ -187,7 +189,7 @@ export function rewardInfo(r: Reward): { name: string; type: string; text: strin
     case 'title': return { name: TITLES[r.id] ?? r.id, type: 'Title', text: 'Worn under your Master’s name.' };
     case 'banner': return { name: BANNERS[r.id]?.name ?? r.id, type: 'Banner', text: 'Flies from the Foundry’s walls and the militia’s posts.' };
     case 'finish': return { name: FINISHES[r.id]?.name ?? r.id, type: 'Tower finish', text: 'New metal on every tower you build. Looks only.' };
-    case 'page': return { name: PAGES[r.id]?.title ?? r.id, type: 'Codex page', text: 'A short tale for the Codex.' };
+    case 'page': return { name: PAGES[r.id]?.title ?? r.id, type: 'Tale', text: 'A short tale for the Field Guide.' };
     case 'essence': return { name: `${r.id} Essence`, type: 'Essence', text: 'Spend it in the Foundry.' };
   }
 }

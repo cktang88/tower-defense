@@ -45,13 +45,11 @@ import { towerName } from '../game/circuit-text';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ICON_NAMES } from './icon-names';
 import { ASSET_ROOT } from './assets';
-import { howToHTML } from './howto';
-import { KEY_HELP } from './keys';
-import { codexHTML, codexAt, type Chapter } from './codex';
-import './codex.css';
+import { Book } from './book';
+import { tipPage } from './book-pages';
+import './collection.css';
 import './settings.css';
 import { settingsHTML, settingsState, onSlide } from './settings';
-import './howto.css';
 import { speak, inForceHTML, type Voice } from './voice';
 import './voice.css';
 import './edge.css';
@@ -105,8 +103,7 @@ const dpsText = (s: { dps: number; rampMax: number }) => (s.rampMax > 1 ? `${fmt
 
 export interface UIState extends Hand {
   forge: ForgeState | null;
-  screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps' | 'campaign';
-  codexTab: Chapter;
+  screen: 'menu' | 'game' | 'foundry' | 'settings' | 'maps' | 'campaign';
 }
 
 /** what each battlefield is about, in the order of LAYOUTS: at most five words, so that it stays on one line */
@@ -116,7 +113,7 @@ const MAP_LINES = ['Three roads meet at the gate', 'One long road, two short', '
 const BAR = [(v: number) => Math.log10(1 + v) / 3.5, (v: number) => Math.sqrt(v / 25), (v: number) => v / 45];
 
 export class UI {
-  state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null, forge: null, screen: 'menu', codexTab: 'rules' };
+  state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null, forge: null, screen: 'menu' };
   root: HTMLElement;
   private slotOf: number | null = null;
   /** the tower panel shows everything, not just the short view */
@@ -124,7 +121,7 @@ export class UI {
   /** the end screen's second page */
   private endDetails = false;
   /** the menu in the corner, with one of its pages open; the battle waits behind it */
-  private menu: null | 'main' | 'keys' | 'chronicle' = null;
+  private menu: null | 'main' | 'chronicle' = null;
   private wasPaused = false;
   /** the reader has opened the Keystone offer that waits in the wave panel */
   stone = false;
@@ -203,7 +200,9 @@ export class UI {
     });
     for (const ev of ['input', 'change'] as const) root.addEventListener(ev, (e) => onSlide(e, this.game.meta));
     root.addEventListener('mousemove', (e) => this.onHover(e));
-    this.words = new WordTips(root, () => this.game);
+    this.book = new Book(root, () => this.game);
+    this.book.onHome = (id) => showHomeland(id, this.game);
+    this.words = new WordTips(root, () => this.game, (id) => this.guide(id));
     root.addEventListener('mouseleave', () => this.tipFor(null, 0, 0));
     root.addEventListener('focusin', (e) => { const n = (e.target as HTMLElement).closest<HTMLElement>('[data-tip^="bar:"]'); if (n?.matches(':focus-visible')) { const b = n.getBoundingClientRect(); this.tipFor(n, b.left, b.top, true); } });
     root.addEventListener('focusout', () => this.tipFor(null, 0, 0));
@@ -411,7 +410,7 @@ export class UI {
     if (this.saying !== 'tip' && !(g.level && this.state.forge && !this.menuOpen)) tip = null; // a level goes on pointing inside the Forge
 
     if (over || r.phase === 'draft') this.menu = null;
-    this.setLive('help', `<button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button><button class="tog ${g.speed !== 1 ? 'on' : ''}" data-act="nextspeed" data-tip="bar:speed" aria-label="Speed ${g.speed}×">${g.speed === 0.5 ? '½' : g.speed}×</button><button class="tog" data-act="guide" data-tip="bar:guide" aria-label="Codex">${icon('codex')}</button><button class="tog ${this.menu ? 'on' : ''}" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.menuPopHTML()}<span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>`, { pace: !g.paused && r.phase === 'wave' && g.clock.pace < 0.92 && g.clock.pace > 0.05 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '' });
+    this.setLive('help', `<button class="tog ${g.paused ? 'on' : ''}" data-act="pause" data-tip="bar:pause" aria-label="Pause">${icon('pause')}</button><button class="tog ${g.speed !== 1 ? 'on' : ''}" data-act="nextspeed" data-tip="bar:speed" aria-label="Speed ${g.speed}×">${g.speed === 0.5 ? '½' : g.speed}×</button><button class="tog" data-act="book" data-tip="bar:guide" aria-label="Field Guide">${icon('codex')}</button><button class="tog ${this.menu ? 'on' : ''}" data-act="menu" data-tip="bar:menu" aria-label="Menu">${icon('menu')}</button>${this.menuPopHTML()}<span class="pace" title="This computer can't fight the battle at the chosen speed. The picture stays smooth and the outcome is the same; it only takes longer.">⁠<b data-v="pace"></b></span>`, { pace: !g.paused && r.phase === 'wave' && g.clock.pace < 0.92 && g.clock.pace > 0.05 ? `running at ${(g.speed * g.clock.pace).toFixed(1)}×` : '' });
     this.renderModal();
     this.point(tip); // after the modal: it may point at something in the Forge
     this.keepTip();
@@ -424,10 +423,8 @@ export class UI {
     const g = this.game, st = this.state;
     let html = '';
     if (st.screen === 'menu') html = this.menuHTML();
-    else if (st.screen === 'codex') html = codexHTML(g, st.codexTab);
     else if (st.screen === 'foundry') html = foundryHTML(g);
     else if (st.screen === 'settings') html = settingsHTML(this.game.meta, QUALITY_TEXT, campaign.sure);
-    else if (st.screen === 'help') html = this.helpHTML();
     else if (st.screen === 'maps') html = this.mapsHTML();
     else if (st.screen === 'campaign') html = campaignHTML(g);
     else if (this.report.holds) html = ''; // the reward cards wait until the report is read
@@ -465,8 +462,7 @@ export class UI {
         ${!everything(m) ? '' : `<button class="btn" data-act="screen" data-arg="campaign" title="Short battles that show one tool each">${icon('road-ember')} First battles</button>`}
         ${!met(m, 'daily') ? '' : `<button class="btn" data-act="daily">${icon('daily')} Daily Rite <small>${daily.key}${m.daily[daily.key] ? ` · best ${m.daily[daily.key] > TOTAL_WAVES ? 'WON' : 'wave ' + m.daily[daily.key]}` : ''}</small></button>`}
         ${!met(m, 'foundry') ? '' : `<button class="btn" data-act="screen" data-arg="foundry">${icon('foundry')} The Foundry <small style="color:var(--rune)">${m.essence} ${icon('essence')}</small></button>`}
-        <button class="btn" data-act="screen" data-arg="codex">${icon('codex')} Codex</button>
-        <button class="btn" data-act="screen" data-arg="help">${icon('help')} How to Play</button>
+        <button class="btn" data-act="book">${icon('codex')} Field Guide</button>
         <button class="btn" data-act="screen" data-arg="settings">${icon('settings')} Settings</button>
       </div></div>
       <div class="foot">${!met(m, 'goals') ? '' : `Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · `}<a href="./credits.txt" target="_blank" rel="noopener">Credits</a></div>
@@ -484,7 +480,6 @@ export class UI {
       <div class="mapgrid">${maps}${card('random', `<i class="mapimg random">${icon('dice')}</i>`, 'Random', 'Let the dice decide', 'The seed picks the battlefield.', '')}</div></div>`;
   }
 
-  private helpHTML() { return howToHTML(ASSET_ROOT); }
 
   private draftHTML() {
     const g = this.game, r = g.run;
@@ -551,10 +546,7 @@ export class UI {
       case 'open-ask': campaign.sure = !campaign.sure; break;
       case 'open-all': unlockEverything(g.meta); campaign.sure = false; campaign.at = ''; break;
       case 'screen': settingsState.erase = false; if (arg === 'menu') this.back(); else { this.from = st.screen === 'game' ? 'game' : 'menu'; st.screen = arg as UIState['screen']; } break;
-      case 'guide': this.guide(); break;
-      case 'rules': st.screen = 'codex'; st.codexTab = 'rules'; break;
-      case 'codextab': st.codexTab = arg as Chapter; break;
-      case 'codexpick': codexAt[st.codexTab] = arg; break;
+      case 'book': this.guide(arg); break;
       case 'meta': g.buyMetaUnlock(arg, metaCost(arg)); break;
       case 'quality': g.meta.settings.quality = arg; this.saveSettings(); this.onQuality(arg as QualityId); break;
       case 'homeland': showHomeland(arg, g); break;
@@ -564,7 +556,7 @@ export class UI {
       case 'wipe': if (arg === 'yes') { localStorage.clear(); location.reload(); } else { settingsState.erase = arg !== 'no'; this.render(); } break;
       case 'reload': if (this.newBuild) reloadTo(this.newBuild); break;
       case 'wavetab': this.waveOpen = !this.waveOpen; break;
-      case 'keys': case 'chronicle': this.menu = act; break;
+      case 'chronicle': this.menu = act; break;
       case 'menuback': this.menu = 'main'; break;
       case 'menu': this.toggleMenu(); break;
       case 'cam': this.onCam(arg); break;
@@ -622,12 +614,11 @@ export class UI {
     this.render();
   }
 
-  /** the Codex, from the title or in the middle of a battle: opens it, or goes back to where the player was */
-  guide() {
-    const st = this.state;
-    if (st.screen === 'codex') this.back();
-    else if (st.screen === 'menu' || st.screen === 'game') { this.from = st.screen; if (this.menu) this.toggleMenu(false); st.screen = 'codex'; }
-  }
+  /** the Field Guide lies over whatever is on the screen and changes none of it */
+  book!: Book;
+  guide(id = '') { this.tipFor(null, 0, 0); this.words.close(); if (this.menu) this.toggleMenu(false); this.book.show(id); }
+  /** the page about a thing of the interface, if there is one */
+  pageAt(el: Element | null): string | undefined { const n = el?.closest<HTMLElement>('[data-tip]'); return n ? tipPage(n.dataset.tip!) : undefined; }
   /** the screen a page was opened from: its close button and Esc go back there */
   private from: 'menu' | 'game' = 'menu';
   back() { this.state.screen = this.from; this.from = 'menu'; }
@@ -653,13 +644,13 @@ export class UI {
     const g = this.game;
     if (!this.menu) return '';
     if (this.menu === 'chronicle') return chronicleHTML(g);
-    if (this.menu === 'keys') return `<div class="pop slab"><dl class="keys">${KEY_HELP.filter(([, , id]) => !id || open(g, id)).map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl></div>`;
     const row = (act: string, arg: string, ico: string, name: string, tip: string, k = '') => `<button class="btn" data-act="${act}" data-arg="${arg}" title="${tip}">${icon(ico)} ${name}${k ? `<span class="k">${k}</span>` : ''}</button>`;
     const cam = ([['left', '⟲', 'Turn the view to the left (Q)'], ['right', '⟳', 'Turn the view to the right (E)'], ['level', '◣', 'Look along the ground from low down (Page Down)'], ['above', '▣', 'Look down on it from above (Page Up)'], ['in', '+', 'Move the view closer (mouse wheel)'], ['out', '−', 'Move the view further away (mouse wheel)'], ['reset', '⌂', 'Put the view back where it started']] as const).map(([a, t, tip]) => `<button class="tog" data-act="cam" data-arg="${a}" title="${tip}" aria-label="${tip}">${t}</button>`).join('');
     return `<div class="pop slab cmenu">${row('menu', '', 'continue', 'Continue', 'Close the menu and go on fighting', 'Esc')}
       ${row('speed', '0.5', 'early', 'Half speed', 'Run the battle at half speed until you change it', g.speed < 1 ? 'on' : '')}
-      ${row('keys', '', 'help', 'Keys', 'Every key and mouse control of the game')}
-      ${row('chronicle', '', 'codex', 'What happened', 'The last things that happened in this battle')}
+      ${row('book', '', 'codex', 'Field Guide', 'How everything works. You come back to where you were', '?')}
+      ${row('book', 'keys', 'help', 'Keys', 'Every key and mouse control of the game')}
+      ${row('chronicle', '', 'begin', 'What happened', 'The last things that happened in this battle')}
       ${row('screen', 'settings', 'settings', 'Settings', 'Picture, sound and the size of the interface')}
       ${row('tomenu', '', 'menu', 'Leave', g.run.level ? 'Back to the map. This level starts again next time' : 'Save and go to the title screen')}
       <h4>View</h4><div class="view">${cam}</div></div>`;

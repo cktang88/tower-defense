@@ -4,7 +4,7 @@
 //   npx vite --port 5470 --strictPort &   then   node tools/ui/layout.cjs [http://localhost:5470] [screen,screen]
 const { chromium } = require('playwright');
 const base = process.argv[2] || 'http://localhost:5470', only = process.argv[3]?.split(',');
-const SCREENS = { hud: 's=hud', cornermenu: 's=wave', wave: 's=wave', tower: 's=tower', boss: 's=boss', inspect: 's=inspect&kind=boss', forge: 's=forge', draft: 's=draft&at=9', settings: 's=settings', menu: 's=menu', maps: 's=maps', codex: 's=codex', foundry: 's=foundry', goals: 's=foundry&tab=goals&save=veteran', help: 's=help', defeat: 's=defeat&at=9', victory: 's=victory&at=9' };
+const SCREENS = { hud: 's=hud', cornermenu: 's=wave', wave: 's=wave', tower: 's=tower', boss: 's=boss', inspect: 's=inspect&kind=boss', forge: 's=forge', draft: 's=draft&at=9', settings: 's=settings', menu: 's=menu', maps: 's=maps', guide: 's=book', guidelist: 's=book&ch=towers', guidesearch: 's=book&q=how%20do%20i%20hit%20flyers', guidefoe: 's=book&p=foe:boss', foundry: 's=foundry', goals: 's=foundry&tab=goals&save=veteran', defeat: 's=defeat&at=9', victory: 's=victory&at=9' };
 (async () => {
   const b = await chromium.launch(); let bad = 0;
   for (const [name, q] of Object.entries(SCREENS)) {
@@ -26,7 +26,7 @@ const SCREENS = { hud: 's=hud', cornermenu: 's=wave', wave: 's=wave', tower: 's=
             if (clip && clip.height < innerHeight - 4 && (cy < clip.top || cy > clip.bottom)) continue; // scrolled away
             if (x.left < -1 || x.top < -1 || x.right > innerWidth + 1 || x.bottom > innerHeight + 1) { r.push(`off the window  ${id}`); continue; }
             if (Math.min(x.width, x.height) < (window.ui.game.meta.settings.uiScale < 1 ? 23.5 : 27.5) && c.display !== 'inline') r.push(`small ${x.width | 0}x${x.height | 0}  ${id}`);
-            const t = document.elementFromPoint(cx, cy); if (t && !n.contains(t) && !t.contains(n) && !(((o) => o && !o.contains(n))(t.closest('[data-screen], .modal, #forge, .cmenu')))) r.push(`covered by ${(t.id || t.className || t.tagName).toString().slice(0, 24)}  ${id}`);
+            const t = document.elementFromPoint(cx, cy); if (t && !n.contains(t) && !t.contains(n) && !(((o) => o && !o.contains(n))(t.closest('#book, [data-screen], .modal, #forge, .cmenu')))) r.push(`covered by ${(t.id || t.className || t.tagName).toString().slice(0, 24)}  ${id}`);
           }
           return r;
         });

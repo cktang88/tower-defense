@@ -21,9 +21,10 @@ export class WordTips {
   private openTimer = 0; private closeTimer = 0;
   private x = 0; private y = 0; private near = Infinity;
   private touch = false; private byKey = false;
-  private root: HTMLElement; private game: () => Game;
+  private root: HTMLElement; private game: () => Game; private page: (id: string) => void;
 
-  constructor(root: HTMLElement, game: () => Game) {
+  constructor(root: HTMLElement, game: () => Game, page: (id: string) => void) {
+    this.page = page;
     this.root = root; this.game = game;
     this.tips = [0, 1].map((k) => { const d = document.createElement('div'); d.className = `wt hidden${k ? ' sub' : ''}`; d.setAttribute('role', 'tooltip'); d.id = `wt${k}`; return root.appendChild(d); });
     root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'touch') this.over(e.target as HTMLElement, e); });
@@ -90,7 +91,7 @@ export class WordTips {
   }
   private put(level: number, html: string, word: HTMLElement, colour: string) {
     const tip = this.tips[level];
-    tip.innerHTML = html; tip.style.setProperty('--wc', colour);
+    tip.innerHTML = `${html}<div class="wt-go">Click for its page</div>`; tip.style.setProperty('--wc', colour);
     tip.classList.remove('hidden', 'many');
     const at = word.getBoundingClientRect(), W = innerWidth, H = innerHeight;
     // the first reading surface that leaves room beside it; else the word's own block
@@ -131,6 +132,10 @@ export class WordTips {
   }
   private click(e: MouseEvent) {
     const t = e.target as HTMLElement;
-    if (t.closest?.('.wt') || ((e as PointerEvent).pointerType === 'touch' && this.wordAt(t))) { e.stopPropagation(); e.preventDefault(); }
+    const tip = t.closest?.<HTMLElement>('.wt'), w = this.wordAt(t), touch = (e as PointerEvent).pointerType === 'touch';
+    if (!tip && !w || !tip && !touch && w!.closest('button, [data-act], [data-ia]')) return; // a word on a card: the click is the card's
+    e.stopPropagation(); e.preventDefault();
+    const id = w ? w.dataset.tip!.slice(3) : this.keys[tip!.classList.contains('sub') ? 1 : 0];
+    if (id && !(touch && w)) { this.close(); this.page(id); }
   }
 }

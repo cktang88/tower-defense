@@ -8,7 +8,7 @@ import { ENEMY_TYPES, AFFIX, type EnemyKind } from '../sim/enemies';
 import { DELIVERIES, type ElementId } from '../sim/components';
 import { LORE, homelandOf, bestiaryRank, BESTIARY_RANKS, BOSS_RANKS } from '../game/lore';
 import { prog, noteInspected } from '../game/meta';
-import { KIND_ICON, showHomeland, homelandThumb } from './homeland';
+import { KIND_ICON, showHomeland } from './homeland';
 export { showHomeland, hideHomeland, homelandOpen } from './homeland';
 import { saveMeta } from '../game/run';
 import { gloss, glossed } from './glossary';
@@ -23,7 +23,7 @@ const pct = (f: number) => `${Math.round(f * 100)}%`;
 const EL_NAME: Record<ElementId, string> = { fire: 'Fire', frost: 'Frost', lightning: 'Lightning', gravity: 'Gravity', poison: 'Poison', arcane: 'Arcane', gold: 'Gold' };
 const plural = (n: string) => (n.endsWith('y') ? n.slice(0, -1) + 'ies' : n + 's');
 
-export type InspectTab = 'wounds' | 'defences' | 'kin' | 'lore';
+export type InspectTab = 'wounds' | 'defences' | 'kin';
 
 /** Settings key for pausing the game while the inspector is open (generic toggle in the Settings screen). */
 export const PAUSE_KEY = 'pauseInspect';
@@ -130,6 +130,8 @@ export class Inspector {
     return { i, ...this.last, h: v.h, r: v.r, lift: alive && w.eAir[i] ? 0 : v.lift, type: this.type, alive, tone };
   }
 
+  /** its page in the Field Guide (main.ts) */
+  onBook: (id: string) => void = () => {};
   private act(a: string, arg: string) {
     const w = this.w;
     switch (a) {
@@ -163,6 +165,7 @@ export class Inspector {
         break;
       }
       case 'rift': this.onRift?.(w.eRift[this.idx] ?? 0); break;
+      case 'book': this.onBook(`foe:${ENEMY_TYPES[this.type].kind}`); break;
       case 'homeland': showHomeland(LORE[ENEMY_TYPES[this.type].kind].home, this.game); break;
     }
   }
@@ -244,7 +247,7 @@ export class Inspector {
     const elite = affix !== 0, boss = kind === 'boss' || kind === 'juggernaut';
     const name = `${titles.includes('Champion') ? 'Champion ' : ''}${d.name}`;
     const sub = titles.filter((t) => t !== 'Champion');
-    const tabs: [InspectTab, string][] = [['defences', 'Defences'], ['wounds', 'Damage'], ['kin', 'Friends'], ['lore', 'Lore']];
+    const tabs: [InspectTab, string][] = [['defences', 'Defences'], ['wounds', 'Damage'], ['kin', 'Friends']];
     const ph = boss ? `<div class="insp-phase" data-n="phase"></div>` : '';
     const ticks = boss ? '<i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i>' : '';
     return `
@@ -268,7 +271,7 @@ export class Inspector {
         ${ph}
       </div>
       <div class="insp-body panel">
-        <div class="insp-tabs">${tabs.map(([t, label]) => `<button class="tog ${this.tab === t ? 'on' : ''}" data-ia="tab" data-arg="${t}">${label}</button>`).join('')}</div>
+        <div class="insp-tabs">${tabs.map(([t, label]) => `<button class="tog ${this.tab === t ? 'on' : ''}" data-ia="tab" data-arg="${t}">${label}</button>`).join('')}<button class="tog" data-ia="book" title="Its page in the Field Guide">Guide</button></div>
         <div class="insp-tab" data-n="body"></div>
         <div class="insp-foot">
           <button class="tog ${this.follow ? 'on' : ''}" data-ia="follow" title="The camera follows it" ${this.fallen ? 'disabled' : ''}>${icon('follow')}<small>Follow</small></button>
@@ -283,7 +286,6 @@ export class Inspector {
 
   private bodyFor(alive: boolean): string {
     const w = this.w, i = this.idx, kind = ENEMY_TYPES[this.type].kind;
-    if (this.tab === 'lore') return loreHTML(kind, prog(this.game.meta).bestiary[this.type] ?? 0, w.killsByType[this.type]);
     if (this.tab === 'wounds') return this.woundsHTML(alive);
     if (!alive) return `<p class="insp-note">It is beyond help now. ${this.friends().length ? 'Its kin still march: <b>Next</b> finds the nearest.' : 'None of its kind remain on the field.'}</p>`;
     if (this.tab === 'defences') return this.defencesHTML();
@@ -369,16 +371,3 @@ export class Inspector {
   }
 }
 
-// ------------------------------------------------------------------------------------------------ lore and homelands
-function loreHTML(kind: EnemyKind, lifetime: number, thisRun: number): string {
-  const L = LORE[kind], H = homelandOf(kind);
-  const total = lifetime + thisRun;
-  const rank = bestiaryRank(kind, total);
-  const steps = kind === 'boss' || kind === 'juggernaut' ? BOSS_RANKS : BESTIARY_RANKS.map((r) => r.kills);
-  const next = steps.find((s) => s > total);
-  return `<p class="lore insp-line">${esc(L.line)}</p>
-    <p class="insp-entry">${esc(L.entry)}</p>
-    ${rank >= 2 ? `<p class="insp-counsel">${icon('spec')} <b>Counsel:</b> ${glossed(L.counsel)}</p>` : `<p class="insp-counsel sealed">${icon('lock')} Counsel unlocks after ${steps[1].toLocaleString()} kills of its kind.</p>`}
-    <div class="insp-kills">${icon('skull')} Slain: <b>${total.toLocaleString()}</b> <small>(${thisRun.toLocaleString()} this run)</small>${next ? ` · next rank at ${next.toLocaleString()}` : ' · <b>Mastered</b>'}</div>
-    <button class="insp-home" data-ia="homeland" style="--hc:${H.color};--art:${homelandThumb(H.id)}">${icon('h-' + H.id)}<span><small>Homeland</small><b>${esc(H.name)}</b></span>${icon('next')}</button>`;
-}

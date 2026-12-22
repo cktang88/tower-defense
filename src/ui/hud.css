@@ -55,8 +55,6 @@
 /* keys, the run's log and the menu: one corner */
 #help { position: absolute; right: 10px; top: 9px; display: flex; gap: 2px; z-index: 7; }
 #help .pop { position: absolute; right: 0; top: 42px; width: 372px; max-height: calc(60 * var(--vh, 1vh)); overflow: auto; padding: 2px 8px; font-size: 16px; line-height: 1.3; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
-#help .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; align-items: center; margin: 0; }
-#help .keys dt { justify-self: end; white-space: nowrap; } #help .keys dd { margin: 0; }
 
 /* ---------------------------------------------------------------- top-centre column under the ribbon */
 #stack { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 4; }

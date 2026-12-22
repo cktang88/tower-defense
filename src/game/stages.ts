@@ -13,7 +13,7 @@ export type StepId =
   | 'upgrade' | 'move' | 'report' | 'forge' | 'lightning' | 'cannon' | 'tesla' | 'frost' | 'gravity' | 'prism'
   | 'modifier' | 'slots' | 'bonus' | 'aim' | 'overclock' | 'experiments' | 'spec' | 'keystones'
   | 'barricade' | 'militia' | 'smelter' | 'golem' | 'slam' | SpellId
-  | 'siege' | 'drafts' | 'gear' | 'greed' | 'crossroads' | 'goals' | 'foundry' | 'codex' | 'daily' | 'maps';
+  | 'siege' | 'drafts' | 'gear' | 'greed' | 'crossroads' | 'goals' | 'foundry' | 'daily' | 'maps';
 
 /** what the button on the unlock card does */
 export type StepUse = { power: PowerId } | { card: true } | { forge: 'delivery' | 'element' | 'mod' | 'trigger' };
@@ -62,7 +62,7 @@ export const STEPS: Record<StepId, Step> = {
   meteorstorm: { name: 'Meteor Storm', ico: 'a-meteorstorm', field: 'fire', line: 'Twelve meteors on one spot. Together they take 10 to 20% of a Warlord\'s health.' },
   siege: quiet('The Long Siege', 'swords', 'gold'),
   drafts: quiet('Reward cards', 'treasure'), gear: quiet('Gear'), greed: quiet('Greed', 'greed'), crossroads: quiet('Crossroads'), goals: quiet('Goals', 'achievement'),
-  foundry: quiet('The Foundry', 'foundry'), codex: quiet('Codex', 'codex'), daily: quiet('Daily Rite', 'daily'), maps: quiet('Battlefields'),
+  foundry: quiet('The Foundry', 'foundry'), daily: quiet('Daily Rite', 'daily'), maps: quiet('Battlefields'),
 };
 export const ALL_STEPS = Object.keys(STEPS) as StepId[];
 
@@ -73,7 +73,7 @@ export const SIEGE: [before: number, steps: StepId[]][] = [
   [11, ['singularity']], [12, ['prism', 'aim']], [13, ['overclock']], [14, ['experiments']],
 ];
 /** and once it is over, won or lost, everything around the battle */
-const AFTER: StepId[] = ['goals', 'foundry', 'codex', 'maps', 'greed', 'crossroads'];
+const AFTER: StepId[] = ['goals', 'foundry', 'maps', 'greed', 'crossroads'];
 /** sieges after which nothing is held back any more */
 const SIEGES = 2;
 

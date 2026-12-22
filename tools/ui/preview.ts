@@ -1,7 +1,7 @@
 // UI-only harness: the real Game sim + DOM UI over a still of the battlefield, no 3D renderer (rung 2 for the UI).
 //   npx vite --port <p> --strictPort   then   node scripts/shot.mjs "http://localhost:<p>/tools/ui/preview.html?s=hud&scale=1" out.png 800 1280 720
 // ?s= menu | maps | hud | wave | tower | forge | draft | road | keystone | evo | boss | codex | foundry | settings | help | defeat | victory
-//      | inspect (?kind=boss&itab=wounds|defences|kin|lore) | homeland (?home=warrens|tuskhold|barrow|hellgate|anvilwrack) | codex (?ctab=enemies)
+//      | inspect (?kind=boss&itab=wounds|defences|kin) | homeland (?home=warrens|tuskhold|barrow|hellgate|anvilwrack) | book (?p=<page id>&ch=<chapter>&q=<search>, over any other screen too: s=hud&book=1)
 //      | powers (?hand=smelter|b0  ?poor=1  ?press=tempest)
 //      | report (the tower report after a wave: ?view= ?which= ?fold=1 ?heat=1 ?phase=build&sel=0&doing=1)
 //   draft: ?cards=relic:hydra,part:element:frost,relic:whetstone   keystone: ?ks=splinter,echo,hydralaw   ?at=<sec> poses the reveal at that time
@@ -27,7 +27,6 @@ game.newRun(3);
 if (q.get('wave')) { game.newRun(3, { startWave: Number(q.get('wave')) + 1 }); }
 if (q.get('news')) { const { give } = await import('../../src/game/stages'); give(game, q.get('news')!.split(',') as never); }
 const ui = new UI(game, document.getElementById('ui')!);
-if (q.get('ctab')) ui.state.codexTab = q.get('ctab') as 'enemies';
 Object.assign(window, { game, ui });
 if (q.get('at')) ui.fx.manual = true; // deterministic reveal: posed by ui.fx.seek() below
 if (s !== 'evo') ui.fx.evolution = () => {}; // test builds would trigger it
@@ -78,7 +77,7 @@ else if (s === 'level') {
   const e = q.get('end'); if (e) { R.wave = l.waves.length; game.world.lives = e === 'win' ? 17 : 0; R.phase = e === 'win' ? 'victory' : 'defeat'; if (e === 'lost2') game.losses[l.id] = 2; }
   if (!n && !e) ui.levelBegun();
 }
-else if (['codex', 'foundry', 'settings', 'help', 'maps'].includes(s)) ui.state.screen = s as 'codex';
+else if (['foundry', 'settings', 'maps'].includes(s)) ui.state.screen = s as 'maps';
 else {
   build(['hud', 'draft', 'road', 'keystone', 'evo'].includes(s) ? 3 : 8);
   w.gold = 1234; r.mana = 95;
@@ -174,4 +173,10 @@ if (q.get('news')) r.news.push({ kind: 'goal', id: q.get('news')!, level: Number
 if (q.get('banner')) ui.banner(q.get('banner')!, 'Ogres and shamans', 'boss');
 ui.render();
 if (q.get('at')) { await new Promise((r) => setTimeout(r, 300)); ui.fx.seek(Number(q.get('at'))); }
+if (s === 'book' || q.get('book')) { // the Field Guide, a third of the enemies met
+  if (q.get('met') !== '0') { const { prog } = await import('../../src/game/meta'), P = prog(game.meta); P.book = []; P.bestiary = [412, 60, 0, 31, 4]; P.seenKeystones = ['split', 'echo']; }
+  ui.guide(q.get('p') ?? '');
+  if (q.get('ch')) document.querySelector<HTMLElement>(`#book [data-bk="ch"][data-arg="${q.get('ch')}"]`)!.click();
+  if (q.get('q')) { const f = document.querySelector<HTMLInputElement>('#book input')!; f.value = q.get('q')!; f.dispatchEvent(new Event('input', { bubbles: true })); }
+}
 (window as unknown as { __ready: boolean }).__ready = true;

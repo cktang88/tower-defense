@@ -31,7 +31,8 @@ A thing never lies on its own colour. A brown icon gets a coloured field (`.art.
 - Never rank the player's choices for them. Lists keep a fixed order, and resting on a choice shows what changes on the tower's own bars.
 - Text at the cursor is not repeated elsewhere.
 - The battlefield has one voice: `#say` under the ribbon (`src/ui/voice.ts`). A thing to do comes before a warning, then a tip, then news; the rest waits. Nothing new may put its own note over the battlefield. It is quiet while a report, a card or the Forge is open.
-- Collections (Codex, Foundry) have one shape: chapters on the left, pictures in the middle, one entry large on the right with its one button.
+- The Field Guide (`src/ui/book.ts`) is the one place that explains: it lies over any screen, opens with ? or a right click on a thing, and returns to where the player was. A page is one idea: name and picture, one answer, a small scene, facts as icon and number, links; at most 40 words before "More" (`tests/book.test.ts`). Write a page in `src/ui/book-pages.ts`, with the words players search for in `ask`; numbers come from the sim.
+- Collections (Foundry, Goals) have one shape: chapters on the left, pictures in the middle, one entry large on the right with its one button.
 
 ## Checks
 - `tests/readable.test.ts`: the palette, the smallest letters, and rules that set both letter and ground. No browser.

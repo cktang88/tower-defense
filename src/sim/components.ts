@@ -67,7 +67,7 @@ export const DELIVERIES: Record<DeliveryId, Part & {
   prism:  { id: 'prism',  name: 'Prism',     icon: '◇', cost: 85,  rarity: 1, damage: 0,   rate: 0,    range: 18, speed: 0,  size: 0.3,  aoe: 0,   blurb: 'Never fires. Send the shots of a Gatling, Siege Orb, Tesla or Focus Lens through it: they take its element and modifiers, gain +20% damage and fly on to the Prism\'s target or the next Prism.' },
 };
 
-export const ELEMENTS: Record<ElementId, Part & { /** what the Codex says the rune is made of; everywhere else it is just the element */ lore: string; color: number; glow: number; dmgMul: number }> = {
+export const ELEMENTS: Record<ElementId, Part & { /** what the Field Guide says the rune is made of; everywhere else it is just the element */ lore: string; color: number; glow: number; dmgMul: number }> = {
   fire:      { id: 'fire',      name: 'Fire', lore: 'Ember Core', icon: '🜂', cost: 30, rarity: 0, color: 0xff6a1f, glow: 0xffb347, dmgMul: 1.2,  blurb: 'Sets the ground alight. Enemies stop at the flames or run back from them. Undead, heavy enemies and flyers ignore them.' },
   frost:     { id: 'frost',     name: 'Frost', lore: 'Rime Shard', icon: '❄', cost: 30, rarity: 0, color: 0x7fd8ff, glow: 0xd6f4ff, dmgMul: 0.85, blurb: 'Ices the road and freezes enemies into statues that block it. Blasts, knockback or gravity shatter the statues.' },
   lightning: { id: 'lightning', name: 'Lightning', lore: 'Storm Filament', icon: 'ϟ', cost: 35, rarity: 0, color: 0x9fb8ff, glow: 0xe8ecff, dmgMul: 0.9,  blurb: '+1 chain on every hit, more in crowds. Ignores armour and speeds up your towers it passes.' },

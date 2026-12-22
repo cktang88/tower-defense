@@ -1,6 +1,6 @@
 // "Can it hit flyers?" in the interface: the badge, the lines and the table. The answers come from src/sim/air.ts.
 // Three icons, always with words: a wing (hits flyers), a crossed wing (ground only), a wing over a line (partly).
-import { AIR_SHORT, AIR_TABLE, AIR_WORD, THING_AIR, airReach, coverAll, coverText, flyerRoads, nearFlight, recipeAir, type Air, type AirLevel } from '../sim/air';
+import { AIR_SHORT, AIR_WORD, THING_AIR, airReach, coverAll, coverText, flyerRoads, nearFlight, recipeAir, type Air, type AirLevel } from '../sim/air';
 import { ALL_MODS, MODS, type Recipe } from '../sim/components';
 import { compileRecipe, type TowerStats } from '../sim/recipe';
 import { roadName } from '../sim/map';
@@ -59,5 +59,3 @@ export function ghostAir(g: Game, r: Recipe, x: number, y: number, z: number): s
   return `<span class="air ${a.level}">${airIcon(a.level)}${AIR_WORD[a.level]}</span>${where ? `<br>${where}` : ''}`;
 }
 
-/** the short table for the Codex and How to Play */
-export const airTableHTML = () => `<table class="air-table">${(['yes', 'part', 'no'] as const).map((l) => `<tr><th class="air ${l}">${airIcon(l)}${AIR_WORD[l]}</th><td>${esc(AIR_TABLE[l])}</td></tr>`).join('')}</table>`;

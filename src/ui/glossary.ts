@@ -110,7 +110,7 @@ const HAND: Term[] = [
   t('integrity', 'The Heart', 'lives|life|Foundry Heart|the Heart|Heart|Hearts', 'Resource', 'heart', C.heart, 'What you defend. Every enemy that gets through the gate costs it lives. At zero lives the run is over.', (l) => `The Heart has ${n0(Math.max(0, l.lives))} of ${n0(l.maxLives)} lives.`),
   t('essence', 'Essence', 'essence', 'Resource', 'essence', C.meta, 'Kept when a run ends. Spend it in the Foundry, between runs, on starting runes and Keepsakes.', (l) => `You have saved ${n0(l.essence)}.`),
   t('greed', 'Greed', 'greed', 'Your choice', 'greed', C.money, 'More enemies in the next wave for more gold: each point adds 25% more enemies and pays 50% more gold. It goes back to zero after the wave.', (l) => l.greed ? `Now ${l.greed}: +${l.greed * 25}% enemies, +${l.greed * 50}% gold.` : 'Now 0.'),
-  t('menace', 'Menace', 'menace', 'The horde', 'skull', C.foe, `The horde's answer when you win too easily. From wave ${MENACE.from}, each wave cleared without a leak raises it by 1: ${Math.round((MENACE.step - 1) * 100)}% more ogres and champions a point. It pays Essence, from ${MENACE.card} also a fourth reward card, and from ${MENACE.reroll} a free reroll. It falls only when a wave costs a fifth of the Heart.`, (l) => `Now ${l.menace}.`),
+  t('menace', 'Menace', 'menace', 'The horde', 'skull', C.foe, `Win a wave without a leak and the horde sends ${Math.round((MENACE.step - 1) * 100)}% more ogres and champions a point. It pays Essence, then an extra card. It falls when a wave costs a fifth of the Heart.`, (l) => `Now ${l.menace}.`),
   t('leak', 'Leak', 'leak|leaks', 'The horde', 'warning', C.heart, 'An enemy that reaches the gate. It costs the Heart lives: big enemies cost more, champions twice as much.'),
 
   // ---- the four spells
@@ -151,7 +151,7 @@ const HAND: Term[] = [
     const g = ELEMENT_GUIDE[e], word: Record<ElementId, string> = {
       fire: 'Fire|fire tower|fire towers|fire damage|Ember', frost: 'frost|cold', lightning: 'lightning', gravity: 'gravity', poison: 'poisoned|poison', arcane: 'arcane', gold: 'Midas|gold tower|gold hit|forged of gold',
     };
-    return t(`el:${e}`, cap(e), `${word[e]}|${ELEMENTS[e].lore}`, 'Element', `e-${e}`, EL[e], `The ${ELEMENTS[e].name} rune. ${g.does}. ${g.spot} Weak spot: ${g.weak.charAt(0).toLowerCase()}${g.weak.slice(1)}`);
+    return t(`el:${e}`, cap(e), `${word[e]}|${ELEMENTS[e].lore}`, 'Element', `e-${e}`, EL[e], `${g.does}.`);
   }),
 
   // ---- prizes

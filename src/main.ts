@@ -190,6 +190,7 @@ export class App {
     this.guide = new RouteGuide(this.engine.scene, this.ui.root, (m) => (this.quick ? null : this.warmer.warm(m)));
     this.heatmap = new Heatmap(this.engine.scene, (m) => (this.quick ? null : this.warmer.warm(m)));
     this.inspector = new Inspector(this.game, document.getElementById('ui')!);
+    this.inspector.onBook = (id) => this.ui.guide(id);
     this.inspectView = new InspectView(this.engine);
     if (flags.fast) this.inspectView.prewarm = false; else this.horde.warm = (m) => this.inspectView.warm(m);
     this.inspector.onJump = (x, z) => { this.rig.glide = { x, z }; };
@@ -408,14 +409,14 @@ export class App {
       this.sfx.unlock();
     });
     addEventListener('pointermove', (e) => { this.onField = e.target === dom; this.cx = e.clientX; this.cy = e.clientY; });
-    this.ui.root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (holding(this.ui.state)) this.cancel(); });
+    this.ui.root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (holding(this.ui.state)) { this.cancel(); return; } const id = this.ui.pageAt(e.target as Element); if (id !== undefined) this.ui.guide(id); });
     addEventListener('pointerup', (e) => {
       const d = this.drag;
       this.drag = null;
       if (d?.moved && d.route !== null && this.ui.state.routing === d.route) { this.dropRoute(); return; }
       if (!d || d.moved) return;
       if (d.button === 0 && e.target === dom) this.click();
-      if (d.button === 2) this.cancel();
+      if (d.button === 2) { const id = holding(this.ui.state) || this.ui.state.screen !== 'game' ? undefined : this.pageUnder(dom); if (id) this.ui.guide(id); else this.cancel(); }
     });
     dom.addEventListener('pointermove', (e) => {
       this.mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -451,7 +452,7 @@ export class App {
       this.rig.keys.add(k);
       if (e.repeat) { if (k === ' ' || k === 'tab') e.preventDefault(); return; } // a held key moves the view; it does not flick a power on and off
       const g = this.game, st = this.ui.state;
-      if (k === '?' || k === '/' || k === 'f1') { e.preventDefault(); this.rig.keys.delete(k); this.ui.guide(); this.ui.render(); return; }
+      if (k === '?' || k === '/' || k === 'f1') { e.preventDefault(); this.rig.keys.delete(k); this.ui.guide(this.pageUnder(document.elementFromPoint(this.cx, this.cy))); this.ui.render(); return; }
       if (this.ui.campaignKey(k)) { this.rig.keys.delete(k); return; }
       if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { this.ui.back(); this.ui.render(); } return; }
       if (this.ui.report.key(k)) { this.rig.keys.delete(k); e.preventDefault(); this.ui.render(); return; }
@@ -686,6 +687,12 @@ export class App {
   }
 
   /** the enemy under the cursor (or -1): stops at the ground so nothing behind a ridge is picked */
+  /** the Field Guide's page about what is under the cursor: a piece of the interface, an enemy, a tower; '' for none */
+  private pageUnder(el: Element | null): string {
+    const ui = this.ui.pageAt(el); if (ui !== undefined || !this.onField || this.ui.state.screen !== 'game') return ui ?? '';
+    const i = this.pickFoe(); if (i >= 0) return `foe:${ENEMY_TYPES[this.game.world.eType[i]].kind}`;
+    const t = this.towerUnder(); return t ? t.recipe.delivery === 'prism' ? 'prism' : `part:delivery:${t.recipe.delivery}` : '';
+  }
   pickFoe(): number {
     const rc = new THREE.Raycaster();
     rc.setFromCamera(this.mouse, this.engine.camera);

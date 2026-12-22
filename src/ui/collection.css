@@ -1,4 +1,4 @@
-/* The Codex (codex.ts): chapters, pictures, one entry */
+/* Collections (Foundry, Goals): chapters on the left, pictures in the middle, one entry on the right */
 .codex { width: 1200px; height: 650px; display: grid; grid-template-columns: 190px minmax(0, 1fr) 380px; gap: 16px; overflow: hidden; }
 .cx-nav { display: flex; flex-direction: column; gap: 2px; } .cx-nav h1 { margin: 0 0 8px; text-align: left; font-size: 30px; background: none; } .cx-nav h1::after { display: none; }
 .cx-nav button { padding: 0 12px; min-height: 42px; text-align: left; font: 700 18px 'Alegreya Sans'; color: var(--txt); background: none; border: 0; border-left: 4px solid transparent; border-radius: 0 6px 6px 0; cursor: inherit; }
@@ -10,7 +10,6 @@
 .cx-tile:hover { background: #ffffff1c; } .cx-tile.on { border-color: var(--goldel); background: #ffffff14; }
 .cx-tile > .art, .cx-tile > .fp { width: 64px; height: 64px; flex: none; } .cx-tile .art .gi { width: 42px; height: 42px; }
 .art.two { display: flex; align-items: center; justify-content: center; } .cx-tile .art.two .gi { width: 30px; height: 30px; }
-.cx-shade { flex: none; overflow: hidden; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #a9b6c2, #56626e); } .cx-shade .fp { width: 100% !important; height: 100% !important; background-image: var(--foes) !important; box-shadow: none; border-radius: 0; filter: brightness(0); } .cx-tile .cx-shade { width: 64px; height: 64px; } .cx-pic .cx-shade { width: 140px; height: 140px; }
 .unknown > .art .gi, .unknown .cx-pic .gi { filter: brightness(0) opacity(0.75); }
 .cx-tile.unknown span { color: var(--dis); }
 .cx-one { padding: 16px 18px; font-size: 18px; line-height: 1.35; } .codex > :last-child { margin-top: 44px; }
@@ -18,5 +17,3 @@
 .cx-pic .fp { background-image: url("/assets/ui/foes@2x.webp"), radial-gradient(circle at 50% 40%, var(--f, #6a7480), var(--f2, #22282f)); } .cx-pic .art .tw { width: 138px; height: 138px; background-image: url("/assets/ui/towers@2x.webp"); }
 .cx-one h2 { margin: 0; font-size: 25px; text-align: center; color: var(--gold-hi); } .cx-one > small { display: block; text-align: center; font-size: 16px; color: var(--txt2); }
 .cx-one p { margin: 10px 0; } .cx-one p > b { color: var(--gold-hi); }
-.cx-facts { list-style: none; margin: 10px 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; } .cx-facts li { display: flex; justify-content: space-between; color: var(--txt2); } .cx-facts b { color: var(--txt); }
-.cx-one .air-table { font-size: 16px; }
