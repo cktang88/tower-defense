@@ -74,3 +74,14 @@ test('"Don\'t show automatically" is kept, and a loaded run starts quietly', () 
   S.act('rp-open', ''); assert.ok(S.open, 'the button still opens it');
   delete G.meta.settings.quietReport; G.world.led = Object.create(G.world.led); S.render(true); assert.equal(S.open, false);
 });
+
+test('it opens in a real run too, where the panels are redrawn whenever the game has news', () => {
+  store.clear();
+  for (const wait of [false, true]) {
+    const G = new Game() as Any, S = new Summary(G, el()) as Any; G.on(() => S.render(true)); G.newRun(3); S.render(true); G.world.gold = 1e5;
+    let n = 0; for (let z = -30; z < 40 && n < 10; z += 7) for (let x = -36; x < 36 && n < 10; x += 9) if (G.canPlace(x, z) && G.placeTower(G.run.blueprints[n % 6], x, z)) n++;
+    if (wait) S.render(true);
+    G.startWave(); G.speed = 1; for (let k = 0; k < 8000 && G.run.phase === 'wave'; k++) G.update(0.05);
+    S.render(true); assert.equal(G.run.phase, 'draft'); assert.ok(S.open); assert.equal(S.which, 1);
+  }
+});

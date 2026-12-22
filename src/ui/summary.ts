@@ -62,7 +62,7 @@ export class Summary {
     const led = this.g.world?.led, wave = lastWave(this.g), p = this.g.run?.phase;
     if (led !== this.seen.led) { this.seen = { led, wave }; this.open = this.peek = this.heat = false; return; }
     if (p !== 'draft') this.peek = false;
-    if (p === 'wave') this.open = false;
+    if (p === 'wave') { this.open = false; return; } // a wave called early goes on into the next: no report between
     if (wave === this.seen.wave) return;
     this.seen.wave = wave;
     if ((p === 'draft' || p === 'build') && !this.quiet && this.g.world.towers.length) this.show(wave);
