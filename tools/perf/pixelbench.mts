@@ -101,6 +101,13 @@ for (let z = 0; z < zooms.length; z++) {
     for (const [k, f] of Object.entries(names)) { const hid: any[] = []; scene.traverse((o: any) => { if (f(o) && o.visible) { o.visible = false; hid.push(o); } }); await cost(1); line += `\n    ${k} ${(noMap - await cost()).toFixed(0)}`; hid.forEach((o) => { o.visible = true; }); }
     const kids = scene.children.filter((o: any) => o.visible && !o.isLight && o.name !== 'light-rig'); kids.forEach((o: any) => { o.visible = false; }); await cost(1);
     const empty = await cost(); line += `\n    everything drawn ${(noMap - empty).toFixed(0)}\n    post and an empty scene ${empty.toFixed(0)}`; kids.forEach((o: any) => { o.visible = true; });
+    const P = (engine as any).post; // contact shading over bare ground: in the full view it drowns in the noise of everything else
+    if (P?.setAO) {
+      const hid: any[] = []; scene.traverse((o: any) => { if ((o.isMesh || o.isSprite || o.isPoints) && o.visible && !/^terrain/.test(o.name)) { o.visible = false; hid.push(o); } });
+      const on: number[] = [], off: number[] = []; for (let k = 0; k < 5; k++) for (const ao of [true, false]) { P.setAO(ao); await cost(1); (ao ? on : off).push(await cost(2)); }
+      const mid = (v: number[]): number => v.sort((a, b) => a - b)[v.length >> 1]; P.setAO(true); hid.forEach((o) => { o.visible = true; });
+      line += `\n    bare ground ${mid(on).toFixed(0)}, of it contact shading ${(mid(on) - mid(off)).toFixed(0)} (five times on ${on.map((v) => v.toFixed(0)).join(' ')}, off ${off.map((v) => v.toFixed(0)).join(' ')})`;
+    }
     sun.shadow.autoUpdate = true;
   }
   if (process.env.SHADOWS) {
