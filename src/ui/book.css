@@ -82,3 +82,4 @@
 .bk-down.l { left: 1px; right: 511px; background: linear-gradient(#0f0c0a00, #0f0c0a 85%); } .bk-down.r { right: 1px; width: 498px; background: linear-gradient(#dcc69600, #dcc696 80%); }
 .bk-down::after { content: ''; width: 13px; height: 13px; margin-bottom: 9px; border: solid var(--gold-hi); border-width: 0 4px 4px 0; transform: rotate(45deg); } .bk-down.r::after { border-color: #6b1703; }
 .bk-page { padding-bottom: 30px; } .bk-page .now .gi { width: 20px; height: 20px; vertical-align: -3px; }
+.bk .f-golem .gi-target, .bk-facts .gi-target { filter: brightness(1.9) saturate(.6); }
