@@ -42,6 +42,8 @@ export class CameraRig {
   yawGoal: number | null = null;
   /** where the camera is gliding to (inspector jumps and follow); any manual pan cancels it */
   glide: { x: number; z: number } | null = null;
+  /** the player's own angle, kept while the title screen turns the camera */
+  private own: { yaw: number; pitch: number } | null = null;
   /** a pan by key or drag this frame: the inspector drops its follow */
   panned = false;
   /** look-at height above the ground (title screen raises it to frame the spires) */
@@ -52,6 +54,17 @@ export class CameraRig {
   private vx = 0; private vz = 0; private vyaw = 0;
   private vtilt = 0; private rise = new Follow(); private pull = new Follow(); private t = 0;
   constructor(public cam: THREE.PerspectiveCamera) {}
+
+  /** the title's slow turn: borrows the angle, giveBack() returns it */
+  drift(dt: number, pitch: number): void {
+    this.own ??= { yaw: this.yawGoal ?? this.yaw, pitch: this.pitch };
+    this.yawGoal = null; this.yaw += dt * 0.03; this.pitch += (pitch - this.pitch) * Math.min(1, dt * 2);
+  }
+  /** a battle starts: seen from the angle the player last chose, or the usual one */
+  giveBack(): void {
+    if (!this.own) return;
+    this.yaw = this.own.yaw; this.pitch = this.own.pitch; this.own = null; this.yawGoal = null; this.vyaw = this.vtilt = 0;
+  }
 
   /** one wheel notch or button press: factor < 1 zooms in, towards `at` when given */
   zoom(factor: number, at: { x: number; z: number } | null = null): void {

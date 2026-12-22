@@ -243,9 +243,9 @@ export class App {
     this.nextSeed = flags.seed || rollSeed();
     this.enterWorld();
     if (this.quick) this.towers.prewarmBlueprints(g.run.blueprints); else blueprints(this);
-    this.rig.target.set(0, 0, -10);
-    this.rig.wantDist = 62;
+    this.rig.giveBack();
     this.rig.target.set(0, 0, -2);
+    this.rig.wantDist = 62;
     const look = g.level?.look; if (look) { this.rig.target.set(look[0], 0, look[1]); this.rig.wantDist = look[2]; }
     if (flags.demo) {
       this.demo(flags.demo);
@@ -887,11 +887,11 @@ export class App {
     this.rig.yOff = st.screen === 'menu' ? 9 : 0;
     if (st.screen === 'menu') {
       // title backdrop: a slow orbit around the fortress, framed to the right of the menu column
-      this.rig.yaw += dt * 0.03;
+      this.rig.drift(dt, 0.4);
       const right = this.tmpV.setFromMatrixColumn(this.engine.camera.matrixWorld, 0);
       right.y = 0; right.normalize();
       this.rig.target.lerp(right.multiplyScalar(-20).add({ x: FORTRESS.x, y: 4, z: FORTRESS.z + 10 } as THREE.Vector3), Math.min(1, dt * 2));
-      this.rig.wantDist = 104; this.rig.pitch += (0.4 - this.rig.pitch) * Math.min(1, dt * 2);
+      this.rig.wantDist = 104;
     }
     // biome change between acts
     this.turnLand();

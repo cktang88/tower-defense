@@ -65,3 +65,12 @@ test('on open ground the picture has exactly the tilt that was asked for, down t
     assert.ok(Math.abs(Math.asin(-dir.y) - pitch) < 0.01, `asked ${pitch}, got ${Math.asin(-dir.y).toFixed(2)} at zoom ${dist}`);
   }
 });
+
+test('the title may turn the camera, but a battle starts from the angle the player chose', () => {
+  const r = new CameraRig(new THREE.PerspectiveCamera());
+  const minute = () => { for (let k = 0; k < 3600; k++) { r.drift(1 / 60, 0.4); r.update(1 / 60); } };
+  minute(); assert.ok(r.yaw > 1 && r.pitch < 0.5, 'the title turned it');
+  r.giveBack(); assert.deepEqual([r.yaw, r.pitch], [0, 0.98], 'first battle: the usual angle');
+  r.yaw = 0.7; r.pitch = 0.2; r.giveBack(); assert.deepEqual([r.yaw, r.pitch], [0.7, 0.2], 'a retry changes nothing');
+  minute(); r.giveBack(); assert.deepEqual([r.yaw, r.pitch], [0.7, 0.2], 'back from the title: the angle the player had');
+});
