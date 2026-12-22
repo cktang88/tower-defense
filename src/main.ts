@@ -57,7 +57,7 @@ import { ghostAir } from './ui/air';
 import { absorbCard, aimLabel, handTag, placeLabel } from './ui/powerbar';
 import { previewAbsorb } from './game/absorb';
 import { towerName } from './game/circuit-text';
-import { drop, handKey, handLine, handThrow, handWays, holding, stepBack, takePower, turnWay, useAt, useOn } from './game/hand';
+import { drop, handKey, handLine, handThrow, handWays, holding, needWhy, stepBack, takePower, turnWay, useAt, useOn } from './game/hand';
 import { aimAt, type Aim } from './game/powers';
 import { enrol, open, firstView } from './game/stages';
 import { OPENING, openingCamera, sightOf } from './render/opening';
@@ -1005,11 +1005,11 @@ export class App {
       const range = g.compile(r).range * heightReach(this.ground.y, r.delivery);
       const at = g.siteAt(this.ground.x, this.ground.z), gx = at?.[0] ?? this.ground.x, gz = at?.[1] ?? this.ground.z; // a level's building spot takes the tower
       const gy = at ? heightAt(g.map, gx, gz) : this.ground.y;
-      this.towers.showGhost(r, gx, gy, gz, g.canPlace(gx, gz), range);
+      this.towers.showGhost(r, gx, gy, gz, g.canPlace(gx, gz) && !needWhy(g, st, gx, gz), range);
       this.reach.show(g.map, this.env?.bridges ?? [], g.canPlace(gx, gz) && r.delivery !== 'spring' && r.delivery !== 'wrecker' ? { x: gx, y: gy, z: gz } : null, range, handWays(g, st, gx, gy, gz) ?? undefined);
     } else if (st.moving != null && this.groundValid && w.towerById(st.moving)) {
       const t = w.towerById(st.moving)!, G = this.ground;
-      const free = g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t), range = t.stats.range * heightReach(G.y, t.recipe.delivery);
+      const free = g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t) && !needWhy(g, st, G.x, G.z), range = t.stats.range * heightReach(G.y, t.recipe.delivery);
       this.towers.showGhost(t.recipe, G.x, G.y, G.z, free, range);
       this.reach.show(g.map, this.env?.bridges ?? [], free && t.recipe.delivery !== 'spring' && t.recipe.delivery !== 'wrecker' ? G : null, range, handWays(g, st, G.x, G.y, G.z) ?? undefined);
     } else if (st.selected !== null && w.towerById(st.selected)?.recipe.delivery === 'boulder') { // the road of the cradle that is looked at

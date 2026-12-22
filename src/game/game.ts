@@ -26,6 +26,7 @@ import { COMBO_TEXT } from './combos';
 import { LEVEL_BY_ID, levelPlan, winLevel, type LevelDef } from './levels';
 import { PLAIN_RELICS, closedParts, firstRoads, gentle, give, everything, noticeSteps, open, siegeOver, siegeSteps, startParts, startRack, type StepId } from './stages';
 import type { PowerId } from './powers';
+import { needWhy } from './hand';
 import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
 import {
   RELIC_BY_ID, RELICS, rollDraft, addSeconds, CARDS, spoilOf, CHAMPION_KEYSTONE, LAW_WAVES, rollRoads, ROADS, loadMeta, saveMeta, store, evolutionOf, ABILITIES, partKey, partCategory,
@@ -890,6 +891,8 @@ export class Game {
   reforge(id: number, recipe: Recipe): boolean {
     const t = this.world.towerById(id);
     if (!t) return false;
+    const why = recipe.delivery !== t.recipe.delivery && needWhy(this, { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: id }, t.x, t.z, recipe);
+    if (why) { this.toast(why, 'bad'); return false; }
     const cost = this.reforgePrice(t, recipe), back = this.reforgeBack(t, recipe);
     if (this.world.gold + back < cost) { this.toast('Not enough gold to reforge', 'bad'); return false; }
     // half the parts taken off come back, and come off what a sale pays: buying, reworking and selling never earns
@@ -899,7 +902,8 @@ export class Game {
     t.recipe = { ...recipe, mods: [...recipe.mods], element2: keep2 };
     if (recipe.target) t.targetMode = toAim(recipe.target); // the forge's targeting stage
     (t as Tower & { invested?: number }).invested = Math.max(0, this.invested(t) + cost - REFORGE_FEE - back);
-    if (redelivered) { t.link = -1; this.world.pruneRoutes(); this.world.autoRoute(t); if (recipe.delivery === 'prism') t.overclock = false; }
+    if (redelivered) { t.link = -1; t.way = undefined; t.held = 0; // which way a cradle's boulders go says nothing about how a plate throws
+      this.world.pruneRoutes(); this.world.autoRoute(t); if (recipe.delivery === 'prism') t.overclock = false; }
     this.refit(t);
     this.world.recompileAll();
     this.discover(t);

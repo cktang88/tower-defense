@@ -2,6 +2,7 @@
 // and clicks on the ground all come through here (main.ts, ui.ts), so they follow the same rules; no DOM and no renderer.
 import type { Game } from './game';
 import type { Tower } from '../sim/types';
+import type { Recipe } from '../sim/components';
 import { isRoutable } from '../sim/refraction';
 import { heightAt } from '../sim/map';
 import { heightReach, type TowerStats } from '../sim/recipe';
@@ -107,26 +108,42 @@ export function takeMove(g: Game, h: Hand): Outcome {
   return { did: 'took' };
 }
 
+/** the tower in the hand; `as`: the one in `moving`, reforged to that recipe */
+function inHand(g: Game, h: Hand, as?: Recipe) {
+  const m = h.moving != null ? g.world.towerById(h.moving) : undefined, r = as ?? (h.placing !== null ? g.run.blueprints[h.placing] : m?.recipe), own = as || h.placing !== null ? undefined : m?.stats;
+  return { m, r, get s() { return own ?? g.compile(r!); } };
+}
 /** the ways a cradle in the hand could send its boulders from (x, y, z), and the one it would take; null: no cradle in the hand */
-export function handWays(g: Game, h: Hand, x: number, y: number, z: number): { all: Course[]; on: Course | null } | null {
-  const w = g.world, m = h.moving != null ? w.towerById(h.moving) : undefined, r = h.placing !== null ? g.run.blueprints[h.placing] : m?.recipe;
+export function handWays(g: Game, h: Hand, x: number, y: number, z: number, as?: Recipe): { all: Course[]; on: Course | null } | null {
+  const w = g.world, held = inHand(g, h, as), { m, r } = held;
   if (r?.delivery !== 'boulder') return null;
-  const s = m ? m.stats : g.compile(r), all = w.boulders.waysAt(-1, x, y, z, s.range, s.speed, s.accel);
-  return { all, on: pick(all, h.way ?? m?.way) };
+  const s = held.s;
+  const all = w.boulders.waysAt(-1, x, y, z, s.range * heightReach(y, 'boulder'), s.speed, s.accel);
+  return { all, on: pick(all, h.way ?? (as ? undefined : m?.way)) };
 }
 /** the ways a Spring Plate in the hand could throw from (x, y, z), the one it would take, and the plate itself; null: no such tower in the hand */
-export function handThrow(g: Game, h: Hand, x: number, y: number, z: number): { all: readonly Throw[]; on: Throw | null; reach: number; plates: Plate[]; throws: Throw[] } | null {
-  const w = g.world, m = h.moving != null ? w.towerById(h.moving) : undefined, r = h.placing !== null ? g.run.blueprints[h.placing] : m?.recipe;
+export function handThrow(g: Game, h: Hand, x: number, y: number, z: number, as?: Recipe): { all: readonly Throw[]; on: Throw | null; reach: number; plates: Plate[]; throws: Throw[] } | null {
+  const w = g.world, held = inHand(g, h, as), { m, r } = held;
   if (r?.delivery !== 'spring') return null;
-  const s = m ? m.stats : g.compile(r), reach = reachOf(s), all = w.plates.waysAt(m ? m.id : -1, x, y, z, s.range * heightReach(y, 'spring'), reach), on = pickThrow(all, h.way ?? m?.way);
+  const s = held.s;
+  const reach = reachOf(s), all = w.plates.waysAt(m ? m.id : -1, x, y, z, s.range * heightReach(y, 'spring'), reach), on = pickThrow(all, h.way ?? (as ? undefined : m?.way));
   return { all, on, reach, ...(on ? w.plates.row(m ? m.id : -1, on, s) : { plates: [], throws: [] }) };
 }
 /** the lines a Wrecking Ball in the hand could swing along from (x, y, z), and the one it would take; null: no such tower in the hand */
-export function handLine(g: Game, h: Hand, x: number, y: number, z: number): { all: Line[]; on: Line | null; stats: TowerStats } | null {
-  const w = g.world, m = h.moving != null ? w.towerById(h.moving) : undefined, r = h.placing !== null ? g.run.blueprints[h.placing] : m?.recipe;
+export function handLine(g: Game, h: Hand, x: number, y: number, z: number, as?: Recipe): { all: Line[]; on: Line | null; stats: TowerStats } | null {
+  const w = g.world, held = inHand(g, h, as), { m, r } = held;
   if (r?.delivery !== 'wrecker') return null;
-  const s = m ? m.stats : g.compile(r), all = w.wreckers.linesAt(m ? m.id : -1, x, y, z, s.range * heightReach(y, 'wrecker'), s);
-  return { all, on: pickLine(all, h.way ?? m?.way), stats: s };
+  const s = held.s;
+  const all = w.wreckers.linesAt(m ? m.id : -1, x, y, z, s.range * heightReach(y, 'wrecker'), s);
+  return { all, on: pickLine(all, h.way ?? (as ? undefined : m?.way)), stats: s };
+}
+/** a cradle, a plate and a crane need a road beside them, or they never do anything: what is missing at (x, z), or '' */
+export function needWhy(g: Game, h: Hand, x: number, z: number, as?: Recipe): string {
+  [x, z] = g.siteAt(x, z) ?? [x, z];
+  const y = heightAt(g.map, x, z);
+  return handWays(g, h, x, y, z, as)?.on === null ? 'No road in reach for its boulders'
+    : handThrow(g, h, x, y, z, as)?.on === null ? 'No free road beside it for the plate'
+      : handLine(g, h, x, y, z, as)?.on === null ? 'No room beside it for the ball to swing over a road' : '';
 }
 /** T with a cradle, a plate or a crane in the hand: the next way from there. False when it is not one, or there is only one way. */
 export function turnWay(g: Game, h: Hand, x: number, y: number, z: number): boolean {
@@ -176,7 +193,7 @@ export function tidy(g: Game, h: Hand, covered: boolean): Outcome | null {
 /** A click on the ground with a tower or a power in hand. A spot that does not work keeps it in hand and costs nothing. */
 export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean, y?: number): Outcome | null {
   if (h.placing !== null) {
-    const slot = h.placing, b = g.run.blueprints[slot], why = towerWhy(g, slot) || buildWhy(g, x, z) || (handThrow(g, h, x, heightAt(g.map, x, z), z)?.on === null ? 'No free road beside it for the plate' : '') || (handLine(g, h, x, heightAt(g.map, x, z), z)?.on === null ? 'No room beside it for the ball to swing over a road' : '');
+    const slot = h.placing, b = g.run.blueprints[slot], why = towerWhy(g, slot) || buildWhy(g, x, z) || needWhy(g, h, x, z);
     if (why) return { did: 'refused', slot, why };
     h.placing = null; // paying redraws the panels: an empty hand has nothing to complain about
     const t: Tower | null = g.placeTower(b, x, z);
@@ -187,10 +204,9 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean, y?:
     return t ? { did: 'built', slot, at: { x: t.x, z: t.z, r: 3.2 } } : { did: 'refused', slot, why: 'Not here' };
   }
   if (h.moving != null) {
-    const t = w0(g, h.moving), why = !t ? 'Not here' : g.moveBlock(t) || (g.canPlace(x, z, t.id) ? '' : buildWhy(g, x, z) || 'Not here');
+    const t = w0(g, h.moving), why = !t ? 'Not here' : g.moveBlock(t) || (g.canPlace(x, z, t.id) ? '' : buildWhy(g, x, z) || 'Not here') || needWhy(g, h, x, z);
     if (!t || why) return { did: 'refused', why };
     const hung = handLine(g, h, x, heightAt(g.map, x, z), z);
-    if (hung && !hung.on) return { did: 'refused', why: 'No room beside it for the ball to swing over a road' };
     const at = (handThrow(g, h, x, heightAt(g.map, x, z), z)?.on ?? hung?.on) as { key?: number } | null | undefined;
     h.moving = null;
     g.moveTower(t.id, x, z);
