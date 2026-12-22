@@ -27,6 +27,18 @@ Nothing useful turned up in print for Sanctum, Dungeon Defenders, Orcs Must Die,
 
 In the sketches the rifts are at the top and the gate is at the bottom. A black outline is a deck, the red ring is a fork.
 
+## Which two come next
+
+![All eight maps before the rework, zoom 120](../screenshots/maps-side-by-side.jpg)
+
+The Three Roads and The Funnel are the same picture: three bridges side by side on flat ground. The Serpent is flat as well, its folded legs are all it has.
+The Three Roads stays plain on purpose: it is the first siege of every new player, and five opening levels are played on it. So the other two are rebuilt:
+
+- **The Funnel becomes a quarry.** Both hosts start at the rim and wind down two ramps into the pit, one crossing over the way out. You build
+  on rims and terraces and look down; the pit floor sees everybody, but only for a moment.
+- **The Serpent becomes a road with a gate that swings.** One way through a deep street, one over the ramparts. After every wave the gate opens the other way;
+  for gold you swing it back. Every wave you know which way they come, and a tower that sees both is worth two.
+
 ## The Coil
 
 ![The Coil](maps/coil.svg)
