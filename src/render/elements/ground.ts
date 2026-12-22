@@ -16,6 +16,7 @@ import { MAP_HALF, CHASM_FLOOR } from '../../sim/map';
 import { getNoiseTexture } from '../environment/noiseTex';
 import { ss } from '../fx/tslutil';
 import { hex } from '../fx/palette';
+import { fxNoiseTexture } from '../fx/noise';
 import type { Bend } from '../fx/air';
 
 type N = any;
@@ -126,27 +127,28 @@ function smoothGrid(tex: THREE.Texture, g: N): N {
 }
 
 /** where every metre of the board looks in the grid: `warp` of the ground shader below, worked out once on the CPU for what floats above it */
-let bent: Bend | null = null;
-export function groundBend(): Bend {
-  if (bent) return bent;
+const bent: (Bend | undefined)[] = [];
+/** straight: without the warp, for the layers that are read so (plague) */
+export function groundBend(straight = false): Bend {
+  const had = bent[+straight]; if (had) return had;
   const tex = getNoiseTexture(), D = tex.image.data as Uint16Array, W = tex.image.width, half = THREE.DataUtils.fromHalfFloat, S = 200;
   const nz = (x: number, z: number, s: number, rot: number, c: number): number => {
     const co = Math.cos(rot), si = Math.sin(rot), u = ((co * x + si * z) / s) * W - 0.5, v = ((co * z - si * x) / s) * W - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
     const at = (p: number, q: number): number => half(D[(((q % W) + W) % W * W + ((p % W) + W) % W) * 4 + c]);
     return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
   };
-  const x = new Float32Array(S * S), z = new Float32Array(S * S), from = new Uint32Array(CELLS + 1), cell = new Int32Array(S * S);
+  const bendBy = straight ? 0 : 5.2, x = new Float32Array(S * S), z = new Float32Array(S * S), from = new Uint32Array(CELLS + 1), cell = new Int32Array(S * S);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const f = j * S + i, px = i + 0.5 - MAP_HALF, pz = j + 0.5 - MAP_HALF;
-    x[f] = (px + (nz(px, pz, 13, 0.4, 0) + nz(px, pz, 4.6, 1.1, 3) * 0.5 - 0.75) * 5.2 + MAP_HALF) / 2;
-    z[f] = (pz + (nz(px + 7.7, pz + 3.1, 13, 2, 0) + nz(px, pz, 4.6, 1.1, 0) * 0.5 - 0.75) * 5.2 + MAP_HALF) / 2;
+    x[f] = (px + (nz(px, pz, 13, 0.4, 0) + nz(px, pz, 4.6, 1.1, 3) * 0.5 - 0.75) * bendBy + MAP_HALF) / 2;
+    z[f] = (pz + (nz(px + 7.7, pz + 3.1, 13, 2, 0) + nz(px, pz, 4.6, 1.1, 0) * 0.5 - 0.75) * bendBy + MAP_HALF) / 2;
     const cx = Math.floor(x[f]), cz = Math.floor(z[f]); cell[f] = cx < 0 || cz < 0 || cx >= SURF_N || cz >= SURF_N ? -1 : cz * SURF_N + cx;
     if (cell[f] >= 0) from[cell[f] + 1]++;
   }
   for (let k = 0; k < CELLS; k++) from[k + 1] += from[k];
   const list = new Uint32Array(from[CELLS]), at = from.slice();
   for (let f = 0; f < S * S; f++) if (cell[f] >= 0) list[at[cell[f]]++] = f;
-  return (bent = { x, z, from, list });
+  return (bent[+straight] = { x, z, from, list });
 }
 
 export interface GroundIn {
@@ -200,15 +202,19 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
       });
 
       // ---- plague: a boiling pool like the towers' (fx/patches.ts): moving light on its bed, a wet shine, foam along the shore
-      If(A.w.greaterThan(0.01), () => {
-        const m = mask(A.w).toVar(), v = ragged(A.w).toVar(), deep = ss(0.25, 0.75, v).toVar();
-        const r1 = float(1).sub(abs(nz(xz.add(vec2(T.mul(0.31), T.mul(0.17))), 8.3, 1.4).x.sub(0.5).mul(3.2))), r2 = float(1).sub(abs(nz(xz.sub(vec2(T.mul(0.23), T.mul(-0.28))), 6.1, 0.5).x.sub(0.5).mul(3.2)));
-        const web = pow(saturate(r1).mul(saturate(r2)), 6), foam = nz(xz, 2.1).y, froth = ss(0.42, 0.24, v).mul(ss(0.12, 0.5, foam));
-        const pool = mix(vec3(0.05, 0.095, 0.006), vec3(0.012, 0.034, 0.003), deep);
-        col.assign(mix(col, mix(pool, vec3(0.4, 0.5, 0.15).mul(foam.mul(0.8).add(0.3)), froth.mul(0.8)), m.mul(mix(float(0.92), float(0.8), rd))));
-        emi.addAssign(vec3(0.42, 0.78, 0.05).mul(web).mul(deep.mul(0.6).add(0.25)).mul(m));
-        rough.assign(mix(rough, float(0.16), m));
-        nrm.assign(nrm.add(vec3(r1.sub(r2), 0, mid.w.sub(0.5)).mul(0.35).mul(m)).normalize());
+      // read straight, not through the ragged warp: slime creeps in round, slow lobes
+      const sick = smoothGrid(texA, xz.add(MAP_HALF).div((MAP_HALF * 2) / SURF_N)).w.toVar();
+      If(sick.greaterThan(0.01), () => {
+        const sn = (p: N): N => texture(fxNoiseTexture(), p.div(16)).level(0).mul(2).sub(1);
+        const l1 = sn(xz.mul(0.62).add(vec2(T.mul(0.05), T.mul(-0.03)))).toVar(), l2 = sn(xz.mul(1.5).sub(vec2(T.mul(0.06), T.mul(0.04)))).toVar();
+        const v = sick.add(l1.x.mul(0.3).add(l2.x.mul(0.09)).mul(ss(0.02, 0.25, sick))).toVar(), m = ss(0.24, 0.29, v).mul(up).toVar(), deep = ss(0.3, 0.7, v).toVar();
+        const lip = ss(0.24, 0.3, v).mul(ss(0.42, 0.32, v)); // it stands a little proud of the ground: a fat, bright lip
+        const r1 = float(1).sub(abs(sn(xz.mul(0.75).add(vec2(T.mul(0.13), l1.y.mul(0.5)))).x)), r2 = float(1).sub(abs(sn(xz.mul(1.1).sub(vec2(T.mul(0.1), T.mul(0.12)))).x));
+        const web = pow(saturate(r1.mul(r2)), 9);
+        col.assign(mix(col, mix(vec3(0.03, 0.06, 0.006), vec3(0.004, 0.012, 0.003), deep), m.mul(0.96)));
+        emi.addAssign(vec3(0.5, 0.95, 0.03).mul(web.mul(0.6).add(pow(lip, 2).mul(0.3))).mul(m));
+        rough.assign(mix(rough, float(0.08), m));
+        nrm.assign(nrm.add(vec3(l1.y.mul(0.22).add(l2.y.mul(0.22)), 0, l1.x.mul(0.22).add(l2.x.mul(0.22))).mul(m)).normalize());
       });
 
       // ---- water: a dark, rippling sheet that holds the sky

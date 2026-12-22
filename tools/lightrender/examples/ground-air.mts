@@ -1,5 +1,5 @@
 // Ground effects with monsters in them, on the real battlefield: two fields that touch, one alone, and element ground of the same kind.
-//   KIND=venom LR_ACES=1 LR_BIOME=barrows LR_TARGET=-12,-28 DIST=40,62 node --import tsx tools/lightrender/shot.mts tools/lightrender/examples/ground-air.mts out.png 640 420
+//   KIND=venom [KIND2=burn] LR_ACES=1 LR_BIOME=barrows LR_TARGET=-12,-28 DIST=40,62 node --import tsx tools/lightrender/shot.mts tools/lightrender/examples/ground-air.mts out.png 640 420
 // KIND=burn|ice|static|singularity|venom|arcane|gold  DIST: camera distances, one after another  AT: seconds after the fields start (they last 5)
 // PLAIN=1: a level board of grass, snow and sand instead of the battlefield (fast)
 // MIGHT=2: the wild version  STACK=1..8: stacks on the monsters  FOES=0: none  BARE=1: no effects at all
@@ -11,6 +11,7 @@ export default async (THREE: typeof T) => {
   g.document.createElement = mk; g.document.body = mk(); g.getComputedStyle = () => ({ position: 'relative' });
   let rs = 7; Math.random = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
   const kind = process.env.KIND ?? 'venom', EL: Record<string, string> = { burn: 'fire', ice: 'frost', static: 'lightning', singularity: 'gravity', venom: 'poison', arcane: 'arcane', gold: 'gold' };
+  const second = process.env.KIND2 ?? kind; // of the two fields that touch, the second is of this kind
   const [tx, tz] = (process.env.LR_TARGET ??= '-12,-28').split(',').map(Number), stack = Number(process.env.STACK ?? 4);
   const { map, scene, camera, env } = process.env.PLAIN ? await plain(THREE) : await ((await import('./environment.mts')).default as any)(THREE);
   const { heightAt } = await import('../../../src/sim/map.ts'), { World } = await import('../../../src/sim/world.ts'), { ENEMY_TYPES } = await import('../../../src/sim/enemies.ts');
@@ -33,7 +34,7 @@ export default async (THREE: typeof T) => {
   let t = START - 1;
   const step = (dt: number) => {
     t += dt; const age = t - START;
-    if (age >= 0 && !fields.length) for (const [x, z, r] of spots) fields.push({ active: true, kind, element: EL[kind], x: tx + x, z: tz + z, y: y(tx + x, tz + z) + (kind === 'singularity' ? 2.2 : 0), radius: r, life: 5, maxLife: 5, towerId: 1 });
+    if (age >= 0 && !fields.length) for (const [i, [x, z, r]] of spots.entries()) fields.push({ active: true, kind: i === 1 ? second : kind, element: EL[i === 1 ? second : kind], x: tx + x, z: tz + z, y: y(tx + x, tz + z) + (kind === 'singularity' ? 2.2 : 0), radius: r, life: 5, maxLife: 5, towerId: 1 });
     for (const f of fields) { f.life = 5 - age; f.active = f.life > 0; }
     if (age >= 0) {
       for (let i = 0; i < w.eCount; i++) for (const [k, v] of STATUS[kind]) w[k][i] = v;

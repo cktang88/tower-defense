@@ -134,7 +134,7 @@ export class GroundFx {
     this.group.name = 'element-ground';
     this.sprites.mesh.renderOrder = 5;
     this.group.add(this.sprites.mesh, this.crystals.mesh, this.boil.pool.mesh);
-    groundAir.add = (a) => { for (const [kind, layer] of WEATHER) if (ground.live.length) a.cells(kind, ground.v[layer], SURF_N, ground.live, (k) => this.floor(k), groundBend()); };
+    groundAir.add = (a) => { for (const [kind, layer] of WEATHER) if (ground.live.length) a.cells(kind, ground.v[layer], SURF_N, ground.live, (k) => this.floor(k), groundBend(layer === PLAGUE)); };
     scene.add(this.group);
   }
   setMap(map: MapData) { this.map = map; this.y.fill(NaN); }

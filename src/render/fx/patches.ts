@@ -179,10 +179,12 @@ export class PatchRenderer {
           const deep = ss(0, 1.5, he) as N, r1 = float(1).sub(abs(noise(vec3(w.mul(0.95).add(n.mul(0.35)), t.mul(0.21))))) as N, r2 = float(1).sub(abs(noise(vec3(w.mul(1.45).sub(n.mul(0.3)), t.mul(-0.17).add(4))))) as N;
           const web = pow(r1.mul(r2), 7) as N, swell = fnoise(vec3(w.mul(0.8), t.mul(0.33))) as N, slope = swell.sub(fnoise(vec3((w as N).add(vec2(-0.16, -0.12)).mul(0.8), t.mul(0.33)))) as N;
           const foam = (tex(getNoiseTexture(), w.div(2.1)) as N).level(0).y.toVar(), froth = ss(0.62, 0.12, he.add(n.mul(0.22))).mul(ss(-0.02, 0.05, he)).mul(ss(0.12, 0.5, foam)) as N;
-          col.assign(mix(vec3(0.055, 0.1, 0.006), vec3(0.012, 0.034, 0.003), deep.mul(swell.mul(0.35).add(0.75))).add(vec3(0.05, 0.085, 0.004).mul(slope.mul(4).clamp(-0.6, 1.5).add(0.5))));
-          col.assign(mix(col, vec3(0.42, 0.52, 0.16).mul(foam.mul(0.8).add(0.3)), froth.mul(0.85)));
-          a.assign(mix(float(0.72), float(0.93), deep).add(froth.mul(0.1)));
-          g.assign(vec3(0.42, 0.78, 0.05).mul(web).mul(deep.mul(0.6).add(0.25)).add(vec3(0.8, 0.95, 0.6).mul(pow(ss(0.02, 0.4, slope), 3).mul(0.5))));
+          // nearly black, slick; only the light in its cracks, the foam and the lip along the shore are acid yellow
+          const lip = ss(-0.02, 0.06, he).mul(ss(0.34, 0.1, he)) as N, sky = pow(ss(0.03, 0.34, slope), 2) as N;
+          col.assign(mix(vec3(0.022, 0.05, 0.005), vec3(0.003, 0.01, 0.002), deep.mul(swell.mul(0.35).add(0.8))));
+          col.assign(mix(col, vec3(0.34, 0.46, 0.07).mul(foam.mul(0.8).add(0.3)), froth.mul(0.75)));
+          a.assign(mix(float(0.86), float(0.96), deep));
+          g.assign(vec3(0.5, 0.95, 0.03).mul(pow(web, 1.35).mul(0.9).add(lip.mul(0.22))).add(vec3(0.4, 0.55, 0.42).mul(sky.mul(0.42))));
         }).ElseIf(k.equal(5), () => { // dust that settles in lines
           col.assign(vec3(0.014, 0.005, 0.028).mul(relief.add(1))); a.assign(0.5);
           g.assign(C.mul(pow(ridge, 30).mul(0.2).add(band.mul(ss(0.1, 0.5, fine)).mul(0.55))));

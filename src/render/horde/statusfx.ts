@@ -169,7 +169,7 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       const lamp = crowdSun.sun.mul(day.mul(1.1)).add(mix(crowdSun.earth, crowdSun.sky, n.y.mul(0.5).add(0.5))).mul(fold.mul(0.6).add(0.4)).div(Math.PI);
       a.assign(dens.mul(0.72).mul(k));
       const smoke = ss(1.5, 1.6, prm), cold = ss(0.5, 0.6, prm).mul(smoke.oneMinus()); // prm 0 poison, 1 cold, 2 smoke
-      rgb.assign(mix(mix(mix(vec3(0.03, 0.1, 0.004), vec3(0.3, 0.42, 0.52), cold), vec3(0.008, 0.006, 0.005), smoke), mix(mix(vec3(0.5, 0.66, 0.06), vec3(0.85, 0.93, 1), cold), vec3(0.1, 0.09, 0.085), smoke), fold).mul(lamp).mul(a));
+      rgb.assign(mix(mix(mix(vec3(0.008, 0.02, 0.004), vec3(0.3, 0.42, 0.52), cold), vec3(0.008, 0.006, 0.005), smoke), mix(mix(vec3(0.2, 0.26, 0.08), vec3(0.85, 0.93, 1), cold), vec3(0.1, 0.09, 0.085), smoke), fold).mul(lamp).mul(a));
     });
     If(isK(SFX.SMOKE, SFX.BREATH), () => {
       const isB = isK(SFX.BREATH);
@@ -191,7 +191,7 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       const inside = ss(1, 0.8, d);
       const hl = exp(length(c.sub(vec2(-0.1, 0.05))).mul(length(c.sub(vec2(-0.1, 0.05)))).mul(-120));
       a.assign(inside.mul(0.92).mul(ss(1, 0.9, ph)).mul(k));
-      rgb.assign(mix(vec3(0.2, 0.5, 0.04), vec3(0.85, 0.015, 0.02), blood).add(hl.mul(0.8)).mul(a).add(mix(vec3(0.05, 0.16, 0), vec3(0.14, 0, 0), blood).mul(inside)));
+      rgb.assign(mix(vec3(0.09, 0.26, 0.01), vec3(0.85, 0.015, 0.02), blood).add(hl.mul(0.8)).mul(a).add(mix(vec3(0.05, 0.16, 0), vec3(0.14, 0, 0), blood).mul(inside)));
     });
     If(isK(SFX.ARC), () => {
       const u = c.y.add(0.5), v = c.x;
@@ -228,10 +228,11 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       const n = noise(vec3(c.x.mul(7), c.y.mul(7), seed.mul(29)));
       const n2 = noise(vec3(c.x.mul(19), c.y.mul(19), seed.mul(11)));
       const fr = step(0.5, prm).mul(step(prm, 1.5)), ve = step(1.5, prm);
-      const m = ss(0.8, 0.62, r.add(n.mul(0.55)).add(n2.mul(0.25).mul(fr)));
+      const slow = noise(vec3(c.x.mul(3.2), c.y.mul(3.2), seed.mul(23))); // slime runs in round lobes
+      const m = ss(0.8, 0.62, r.add(mix(n.mul(0.55), slow.mul(0.5), ve)).add(n2.mul(0.25).mul(fr)));
       a.assign(m.mul(0.85).mul(k));
       const frost = mix(vec3(0.3, 0.55, 0.75), vec3(0.85, 0.95, 1.0), ss(-0.2, 0.3, n2.add(r.sub(0.5))));
-      const goo = mix(vec3(0.03, 0.06, 0.01), vec3(0.42, 0.7, 0.04), ss(0.05, 0.3, n2.add(r.mul(0.35)).sub(0.15)));
+      const goo = mix(vec3(0.004, 0.012, 0.003), vec3(0.3, 0.55, 0.02), ss(0.58, 0.8, r.add(slow.mul(0.5))).mul(0.8));
       rgb.assign(mix(mix(vec3(0.24, 0.005, 0.008), frost, fr), goo, ve).mul(a));
     });
     If(isK(SFX.CRYSTAL), () => {
@@ -241,7 +242,7 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       const e = abs(v).div(wid);
       const inside = ss(1, 0.9, e);
       const facet = ss(-0.04, 0.04, v.add(seed.sub(0.5).mul(0.3)));
-      const body = mix(vec3(0.5, 0.8, 1.0), vec3(0.1, 0.32, 0.55), facet).mul(u.mul(0.5).add(0.7));
+      const body = mix(vec3(0.5, 0.82, 1.05), vec3(0.06, 0.26, 0.55), facet).mul(u.mul(0.5).add(0.7));
       const ridge = ss(0.09, 0.02, abs(v.add(seed.sub(0.5).mul(0.3))));
       const col = mix(mix(body, vec3(1.1, 1.25, 1.35), ridge.mul(0.8)), vec3(0.03, 0.1, 0.18), ss(0.78, 0.92, e).mul(0.75));
       a.assign(inside.mul(0.95).mul(k));
@@ -433,10 +434,10 @@ export class StatusFx {
       }
       if (!frozen) {
         // ice spikes grow out of the legs and climb to the chest as the chill stacks: count and reach are the gauge
-        const cn = full ? Math.round((5 + big * 1.8) * (0.35 + 0.65 * rime)) : rich ? 4 : 2;
-        const cl = Math.max(mn * 1.3, 0.7 + Hh * 0.16) * (0.55 + 0.45 * rime) * boom, cw = Math.max(mn * 0.55, cl * 0.36);
+        const cn = full ? Math.round((7 + big * 2) * (0.35 + 0.65 * rime)) : rich ? 6 : 2;
+        const cl = Math.max(mn * 1.3, 0.7 + Hh * 0.16) * (0.55 + 0.45 * rime) * boom, cw = Math.max(mn * 0.55, cl * 0.3);
         for (let g = 0; g < cn; g++) {
-          const hf = full ? 0.12 + 0.72 * rime * ((g + hash2(i, 140 + g)) / cn) : 0.2 + 0.22 * g;
+          const hf = full ? 0.1 + 0.86 * rime * ((g + hash2(i, 140 + g)) / cn) : 0.1 + 0.15 * g;
           at(150 + g, hf, 1.05);
           let dx = pt[0] - x, dz = pt[2] - z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
           const lift = 0.55 + 0.9 * hash2(i, 170 + g), q = 1 / Math.hypot(1, lift), ls = cl * (0.7 + 0.6 * hash2(i, 190 + g));
@@ -445,7 +446,7 @@ export class StatusFx {
         this.put(SFX.SPLAT, x, v.eY[i] + 0.06, z, sd(200), Math.max(mn * 2, R * (1.5 + 1.1 * rime)), 0, 0.9, 0, 0, 0, 1);
       }
       // cold pours off it and along the ground
-      if (rich && hash2(i, 129) < (Hh < 4.5 ? crowd.share(x, z, 3) : 1)) for (let d = 0, m = full ? Math.min(4, Math.round(1 + big * 0.35)) : 1; d < m; d++) { at(130 + d, 0.12 + 0.3 * hash2(i, 134 + d), 1.2); this.put(SFX.VAPOUR, pt[0], pt[1], pt[2], sd(130 + d), Math.max(mn, 0.9 + Hh * 0.22) * boom, 0.5 + Hh * 0.1, 0.45 + 0.4 * rime, (pt[0] - x) * 2 - Math.sin(yaw) * 1.4, -0.3, (pt[2] - z) * 2 - Math.cos(yaw) * 1.4, 1); }
+      if (rich && hash2(i, 129) < (Hh < 4.5 ? crowd.share(x, z, 3) : 1)) for (let d = 0, m = full ? Math.min(4, Math.round(1 + big * 0.35)) : 1; d < m; d++) { at(130 + d, 0.12 + 0.3 * hash2(i, 134 + d), 1.2); this.put(SFX.VAPOUR, pt[0], pt[1], pt[2], sd(130 + d), Math.max(mn, 0.9 + Hh * 0.22) * boom, 0.5 + Hh * 0.1, 0.3 + 0.3 * rime, (pt[0] - x) * 2 - Math.sin(yaw) * 1.4, -0.3, (pt[2] - z) * 2 - Math.cos(yaw) * 1.4, 1); }
       const top = frozen ? 0.95 : Math.max(0.1, rime * 0.74);
       const n = full ? Math.round(2 + big * 0.9 * top) : 1;
       for (let g = 0; g < n; g++) { at(90 + g, top * hash2(i, 120 + g), 1.15); this.put(SFX.GLINT, pt[0], pt[1], pt[2], sd(90 + g), Math.max(mn * 0.8, 0.25 + Hh * 0.03), 0, 1); }
@@ -484,7 +485,7 @@ export class StatusFx {
       for (let d = 0, m = full ? 3 : 1; d < m; d++) { at(400 + d, 0.3 + 0.35 * hash2(i, 410 + d), 1.1); this.put(SFX.DRIP, pt[0], pt[1], pt[2], sd(400 + d), Math.max(mn * 0.5, 0.2 + Hh * 0.03), pt[1] - v.eY[i], k); }
       // in a crowd every third one carries the cloud of its neighbours, and a wider one
       const share = crowd.share(x, z, 3), nv = full ? Math.min(5, Math.round(1 + big * 0.4)) : 1, w = (0.9 + Hh * 0.28) * (1 + 0.45 * (1 - share)) * (0.7 + 0.3 * wild);
-      if (Hh > 4.5 || hash2(i, 459) < share) for (let d = 0; d < nv; d++) { at(460 + d, 0.35 + 0.4 * hash2(i, 470 + d), 0.8); this.put(SFX.VAPOUR, pt[0], pt[1], pt[2], sd(460 + d), Math.max(mn * 1.6, w), 1 + Hh * 0.5 * wild, k, -Math.sin(yaw) * 1.6, 0, -Math.cos(yaw) * 1.6); }
+      if (Hh > 4.5 || hash2(i, 459) < share) for (let d = 0; d < nv; d++) { at(460 + d, 0.05 + 0.25 * hash2(i, 470 + d), 1.1); this.put(SFX.VAPOUR, pt[0], pt[1], pt[2], sd(460 + d), Math.max(mn * 1.6, w), 0.6 + Hh * 0.25 * wild, 0.8 * k, -Math.sin(yaw) * 1.6, 0, -Math.cos(yaw) * 1.6); }
       this.put(SFX.SPLAT, x, v.eY[i] + 0.06, z, sd(480), Math.max(mn * 2, R * (1.5 + 0.8 * lv)), 0, 0.9, 0, 0, 0, 2);
     }
 

@@ -70,14 +70,15 @@ export function boilMaterial(time: N): THREE.NodeMaterial {
   })();
   m.fragmentNode = Fn(() => {
     const V: N = normalize(cameraPosition.sub(at)).toVar(), n0: N = normalize(vN), n: N = n0.mul(dot(n0, V).lessThan(0).select(-1, 1)).toVar();
-    const sun: N = crowdSun.dir, nv = clamp(dot(n, V), 0, 1).toVar(), fres = pow(float(1).sub(nv), 2).toVar(), ball = step(info.x, 0.5);
+    const sun: N = crowdSun.dir, nv = clamp(dot(n, V), 0, 1).toVar(), ball = step(info.x, 0.5);
     const day = clamp(dot(n, sun).mul(0.6).add(0.4), 0, 1), light = crowdSun.sun.mul(day).add(mix(crowdSun.earth, crowdSun.sky, n.y.mul(0.5).add(0.5))).div(Math.PI);
-    // a dark, clear heart; the skin is thick and bright where one looks along it
-    const col = mix(vec3(0.16, 0.36, 0.01), vec3(0.72, 1, 0.07), fres.mul(0.8).add(clamp(n.y, 0, 1).mul(0.35))).mul(light).toVar();
-    col.addAssign(vec3(0.2, 0.46, 0.02).mul(mix(0.55, ss(0.6, -0.4, info.w).mul(0.5).add(0.06), ball))); // light from the pool below
-    const shine = pow(clamp(dot(reflect(V.negate(), n), sun), 0, 1), 36).mul(1.7).add(pow(clamp(dot(reflect(V.negate(), n), normalize(vec3(0.5, 0.75, 0.6))), 0, 1), 60).mul(0.7));
-    const a = mix(float(0.96), mix(float(0.74), float(0.98), fres).mul(info.y.oneMinus()), ball).mul(info.z.min(1)).toVar();
-    return vec4(capHDR(col.mul(a).add(vec3(0.9, 1, 0.75).mul(shine).mul(info.y.oneMinus())), 2), a.max(shine.mul(0.5).min(1)));
+    // a clear skin: one looks through its middle, its rim catches the light, and light from the pool gathers in its foot
+    const rim = pow(float(1).sub(nv), 2.6).toVar(), foot = ss(0.1, -0.75, info.w), crown = ball.oneMinus();
+    const col = mix(vec3(0.05, 0.14, 0.004), vec3(0.62, 0.95, 0.05), rim.mul(0.9).add(crown.mul(0.6)).min(1)).mul(light).toVar();
+    col.addAssign(vec3(0.5, 0.95, 0.04).mul(rim.mul(0.55).add(foot.mul(0.32)).mul(ball).add(crown.mul(0.14))));
+    const shine = pow(clamp(dot(reflect(V.negate(), n), sun), 0, 1), 50).mul(2.2).add(pow(clamp(dot(reflect(V.negate(), n), normalize(vec3(0.5, 0.75, 0.6))), 0, 1), 110).mul(0.4)).mul(ball.mul(0.8).add(0.2));
+    const a = mix(float(0.95), mix(float(0.24), float(0.95), rim.mul(1.3).add(foot.mul(0.35)).min(1)).mul(info.y.oneMinus()), ball).mul(info.z.min(1)).toVar();
+    return vec4(capHDR(col.mul(a).add(vec3(0.92, 1, 0.8).mul(shine).mul(info.y.oneMinus())), 2), a.max(shine.mul(0.5).min(1)));
   })();
   void varying;
   return m;
