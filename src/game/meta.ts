@@ -7,7 +7,7 @@
 // Before a run the player picks a Master (an alternate start with its own rule and ban), Keepsakes and
 // any number of Pacts of Ruin (heat: harder runs for more Essence and goals that need heat).
 import type { Meta } from './run';
-import { RELIC_BY_ID, ALL_PART_IDS, partInfo, EVOLUTIONS } from './run';
+import { RELIC_BY_ID, ALL_PART_IDS, partInfo, EVOLUTIONS, filled } from './run';
 import { KEYSTONE_STARTER, CORE_BY_ID, CORES } from '../sim/cores';
 import type { Recipe } from '../sim/components';
 import {
@@ -70,7 +70,7 @@ export function prog(m: Meta): MetaProg {
   const mm = m as Meta & { prog?: MetaProg };
   if (mm.prog && READY.has(mm.prog)) return mm.prog;
   const old = !mm.prog?.deeds;
-  mm.prog = mm.prog ? { ...base, ...mm.prog, best: { ...base.best, ...(mm.prog.best ?? {}) }, deeds: { ...base.deeds, ...(mm.prog.deeds ?? {}) }, worn: { ...base.worn, ...(mm.prog.worn ?? {}) } } : base; // fill fields added since the save
+  mm.prog = mm.prog ? { ...base, ...filled(mm.prog), best: { ...base.best, ...filled(mm.prog.best) }, deeds: { ...base.deeds, ...filled(mm.prog.deeds) }, worn: { ...base.worn, ...filled(mm.prog.worn) } } : base; // fill fields added since the save
   READY.add(mm.prog);
   if (old) { adoptOldSave(m, mm.prog); mm.prog.openings = mm.prog.waiting.length ? 1 : 0; }
   return mm.prog;

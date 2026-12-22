@@ -1158,10 +1158,12 @@ export class Game {
       const raw = store.get(SAVE_KEY);
       if (!raw) return false;
       const s = JSON.parse(raw);
+      // a hole in these would spread: gold or Essence that is no number stays that way for good
+      if (![s.seed, s.wave, s.mana, s.essence, s.gold, s.lives, s.maxLives, s.world ? s.world.time : 0].every(Number.isFinite) || ![s.unlocked, s.relics, s.blueprints, s.towers].every(Array.isArray)) throw new Error('parts missing');
       this.newRun(s.seed, { ascension: s.ascension ?? 0, daily: s.daily ?? undefined, layout: s.layout ?? undefined, idle: true, loadout: { master: s.master ?? 'engineer', pacts: s.pacts ?? [], keepsakes: s.keepsakes ?? [] } });
       const r = this.run, w = this.world;
       r.wave = s.wave; r.unlocked = new Set(s.unlocked); r.relics = s.relics; r.blueprints = s.blueprints;
-      r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase; r.draft = s.draft;
+      r.cores = s.cores ?? {}; r.road = s.road ?? null; r.mana = s.mana; r.essence = s.essence; r.endless = s.endless; r.phase = s.phase === 'draft' && s.draft ? 'draft' : 'build'; r.draft = r.phase === 'draft' ? s.draft : null;
       r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0; r.sworn = s.sworn ?? 0; r.gearSeen = s.gearSeen ?? false; r.menace = s.menace ?? 0; r.menacePay = s.menacePay ?? 0;
       r.deed = { ...newDeeds(), ...(s.deed ?? {}) };
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
@@ -1181,7 +1183,7 @@ export class Game {
       if ((s.rev ?? 0) !== this.map.rev) this.newGround(s);
       for (const tt of s.towers) {
         const t = w.placeTower(tt.recipe, tt.x, tt.z);
-        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode; t.specs = tt.specs; t.dmgMul = tt.dmgMul; t.cores = tt.cores;
+        t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = tt.targetMode ?? t.targetMode; t.specs = tt.specs; t.dmgMul = tt.dmgMul; t.cores = tt.cores;
         (t as Tower & { invested?: number }).invested = tt.invested;
         w.recompile(t);
         if (tt.hp !== undefined) { t.maxHp = w.towerMaxHp(t); t.hp = tt.hp; }

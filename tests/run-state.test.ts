@@ -6,6 +6,7 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
 const { Game } = await import('../src/game/game');
 const { prog } = await import('../src/game/meta');
+const { saveMeta } = await import('../src/game/run');
 type G = InstanceType<typeof Game>;
 
 const fresh = (seed = 5) => { for (const k in store) delete store[k]; const g = new Game(); g.newRun(seed); return g; };
@@ -107,4 +108,21 @@ test('the Pact of the Horde is kept: its Greed cannot be taken off after the man
   g.setGreed(6); assert.equal(g.run.greed, 6, 'and more on top is still a choice');
   g.startWave(); g.world.lives = 1e6; clear(g);
   g.run.phase = 'build'; g.setGreed(0); assert.equal(g.run.greed, 0);
+});
+
+test('a damaged save is refused or mended, never half loaded', (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const RUN = 'cataclysm-foundry-run-v1', META = 'cataclysm-foundry-meta-v1';
+  const g = fresh(); g.world.gold = 500; g.autosave(); const good = JSON.parse(store[RUN]);
+  for (const k of ['wave', 'mana', 'essence', 'gold', 'lives', 'maxLives', 'towers', 'unlocked', 'relics', 'blueprints']) for (const v of [undefined, null]) {
+    store[RUN] = JSON.stringify({ ...good, [k]: v });
+    assert.equal(new Game().loadSave(), false, `${k} ${v}`);
+  }
+  store[RUN] = JSON.stringify({ ...good, phase: 'draft', draft: null });
+  assert.equal(reload().run.phase, 'build', 'no cards to choose: on with the run');
+  saveMeta(g.meta); const m = JSON.parse(store[META]);
+  for (const k of Object.keys(m)) { store[META] = JSON.stringify({ ...m, [k]: null }); new Game().newRun(5); }
+  for (const k of Object.keys(m.prog)) { store[META] = JSON.stringify({ ...m, prog: { ...m.prog, [k]: null } }); new Game().newRun(5); }
+  store[META] = JSON.stringify({ ...m, essence: null });
+  assert.equal(new Game().meta.essence, 0);
 });

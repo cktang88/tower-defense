@@ -123,6 +123,8 @@ export const store = {
 };
 const META_KEY = 'cataclysm-foundry-meta-v1';
 
+/** a save's fields, without those that hold nothing: they must not replace what a new player starts with */
+export const filled = <T extends object>(o: T | null | undefined): Partial<T> => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== null && v !== undefined)) as Partial<T>;
 export function loadMeta(): Meta {
   const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, music: 0.6, shake: true, numbers: true, quality: 'auto', uiScale: 1, gfx: 2 }, ascension: 0, asc: 0, daily: {} };
   try {
@@ -130,7 +132,7 @@ export function loadMeta(): Meta {
     if (!raw) return base;
     const m = JSON.parse(raw);
     // starter parts added since the save join it
-    return { ...base, ...m, unlocked: [...new Set([...STARTER_PARTS, ...(m.unlocked ?? [])])], settings: { ...base.settings, ...(m.settings || {}), ...(m.settings?.gfx === 2 ? {} : { quality: 'auto', gfx: 2 }) } };
+    return { ...base, ...filled(m), unlocked: [...new Set([...STARTER_PARTS, ...(m.unlocked ?? [])])], settings: { ...base.settings, ...(m.settings || {}), ...(m.settings?.gfx === 2 ? {} : { quality: 'auto', gfx: 2 }) } };
   } catch { return base; }
 }
 
