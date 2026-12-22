@@ -212,7 +212,8 @@ await part('put the won rune in a tower that glows, by a click', async () => {
 });
 await part('lose the next wave', async () => {
   await run(() => { const a = window.app, g = a.game; g.fresh = null; a.ui.state.selected = null; a.ui.state.placing = null; g.world.lives = 1; for (const t of [...g.world.towers]) g.sellTower(t.id); a.ui.render(); });
-  await page.mouse.move(480, 200); await press('[data-act="start"]'); must((await state()).phase === 'wave', 'The second wave did not start');
+  await page.mouse.move(480, 200); await press('[data-act="start"]'); must((await state()).phase === 'build', 'Nothing warned that no tower stands');
+  await press('[data-act="start"]'); must((await state()).phase === 'wave', 'The second wave did not start'); // the second press means it
   await run(() => { const w = window.app.game.world; w.lives = 1; }); for (let i = 0; i < 60 && (await state()).phase === 'wave'; i++) { await run(() => window.app.advance(10)); await frames(1); }
   must((await state()).phase === 'defeat', `Without towers and with one life left the game is at "${(await state()).phase}"`);
 });

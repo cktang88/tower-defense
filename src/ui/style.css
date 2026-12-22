@@ -211,6 +211,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 @container ui (max-height: 620px) { #towerpanel:has(.tp-ask) { width: 428px; } #towerpanel:has(.tp-ask, .tp-body.open) .tp-head { display: block; } #towerpanel:has(.tp-ask, .tp-body.open) .tp-head > .art { display: none; }
   #towerpanel:has(.tp-ask, .tp-body.open) .tp-bars { grid-template-columns: repeat(3, auto minmax(12px, 1fr) auto); gap: 3px 5px; }
   .spec-card { grid-template-columns: 34px 1fr; padding: 1px 8px 2px 4px; margin-bottom: 2px; } .spec-card .sp-ico, .spec-card.sig .sp-ico { width: 34px; height: 34px; margin: 0; } .spec-card .sp-ico .gi { width: 28px; height: 28px; } .spec-card.sig .sp-ico .gi { width: 20px; height: 20px; } .spec-pick { margin: 0; }
+  #wavepanel .ts-go .btn { min-width: 0; padding-inline: 6px; letter-spacing: 0; }
   #towerpanel:has(.tp-ask) .tp-acts .btn { min-height: 34px; } #towerpanel.above { --under: 50px; } }
 .tp-acts.one { display: flex; gap: 6px; } .tp-acts.one .up { flex: 1; } .tp-acts.one .row { margin: 0; width: 92px; }
 
