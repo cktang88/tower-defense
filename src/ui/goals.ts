@@ -6,7 +6,7 @@ import type { Meta } from '../game/run';
 import { partCategory } from '../game/run';
 import { MASTER_BY_ID, KEEPSAKE_BY_ID, prog, rewardInfo, standings, titleOf, wear, type Recap } from '../game/meta';
 import {
-  GOAL_BY_ID, GOALS, NUMERAL, TITLES, BANNERS, FINISHES, PAGES, giftChoices, goalText, isLadder, isTool, markText, openGift, owned, rewardKey, rewardOf, standing,
+  GOAL_BY_ID, GOALS, NUMERAL, TITLES, BANNERS, FINISHES, giftChoices, goalText, isLadder, isTool, markText, openGift, owned, rewardKey, rewardOf, standing,
   type Goal, type Reward, type Standing,
 } from '../game/goals';
 import { CORE_BY_ID } from '../sim/cores';
@@ -156,12 +156,6 @@ export function goalPlaqueHTML(g: Game, now: number): string {
 }
 
 // ------------------------------------------------------------------------------------------------ codex and clicks
-export function pagesHTML(m: Meta): string {
-  const p = prog(m);
-  return Object.entries(PAGES).map(([id, x]) => { const g = GOALS.find((q) => q.rewards.some((r) => r.kind === 'page' && r.id === id));
-    return p.looks.includes(`page:${id}`) ? `<div class="codex-item"><b>${icon('codex')} ${esc(x.title)}</b><br><span class="lore">${esc(x.text)}</span></div>`
-      : `<div class="codex-item unknown"><b>${icon('lock')} ???</b><br><span class="lore">Won with the goal ${esc(g?.name ?? '')}.</span></div>`; }).join('');
-}
 export const titleHTML = (m: Meta) => { const t = titleOf(m); return t ? `<small class="gm-title">${esc(t)}</small>` : ''; };
 
 /** the player has looked at the wall: nothing on it is new any more */

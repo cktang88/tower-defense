@@ -3,15 +3,15 @@
 // String rendering with data-act clicks, like ui.ts; ui.ts only hooks these in.
 import './meta.css';
 import type { Game } from '../game/game';
-import { CORES, CORE_BY_ID, type Core } from '../sim/cores';
+import { CORE_BY_ID, type Core } from '../sim/cores';
 import { RELIC_BY_ID, partInfo, metaCost, ALL_PART_IDS, CAT_LABEL, partCategory } from '../game/run';
 import {
-  prog, MASTERS, MASTER_BY_ID, PACTS, PACT_BY_ID, KEEPSAKES, KEEPSAKE_BY_ID, LORE, heatOf, HEAT_ESSENCE, keepsakeSlots,
-  pactsOpen, partKnown, sealedBy, keystonePool, chooseMaster, togglePact, buyKeepsake, toggleKeepsake, keepsakeAvailable, nextGoals,
+  prog, MASTERS, MASTER_BY_ID, PACTS, PACT_BY_ID, KEEPSAKES, KEEPSAKE_BY_ID, heatOf, HEAT_ESSENCE, keepsakeSlots,
+  pactsOpen, partKnown, sealedBy, chooseMaster, togglePact, buyKeepsake, toggleKeepsake, keepsakeAvailable, nextGoals,
 } from '../game/meta';
 import { saveMeta } from '../game/run';
 import { gloss, glossed } from './glossary';
-import { goalsTabHTML, goalTip, handleGoalAct, goalsSeen, pagesHTML, titleHTML } from './goals';
+import { goalsTabHTML, goalTip, handleGoalAct, goalsSeen, titleHTML } from './goals';
 import { rewardCardsHTML, type RewardCard, type Tier } from './reward';
 
 const icon = (name: string, cls = '') => `<i class="gi gi-${name}${cls ? ' ' + cls : ''}"></i>`;
@@ -136,24 +136,6 @@ export function foundryHTML(g: Game): string {
     <h1>${icon('foundry')} The Foundry <small class="mt-ess">${icon('essence')} ${m.essence}</small></h1>
     <div class="tabs">${tabs}</div>
     ${intro ? `<p class="lore" style="text-align:center">${gloss(intro)}</p>` : ''}${body}</div>`;
-}
-
-// ================================================================================== codex tabs
-export const META_CODEX_TABS = ['keystones', 'masters', 'chronicle', 'tales'] as const;
-export function codexBodyHTML(g: Game, tab: string): string {
-  const m = g.meta, p = prog(m);
-  if (tab === 'keystones') {
-    const pool = keystonePool(m);
-    return CORES.map((k) => {
-      const seen = p.seenKeystones.includes(k.id), inPool = pool.includes(k.id);
-      if (!seen) return `<div class="codex-item unknown"><b>${icon('lock')} ???</b> <small>${k.kind === 'law' ? 'Rules the whole run' : 'Goes into one tower'}</small><br><span class="lore">${inPool ? 'Can appear. Not found yet.' : `Sealed: ${esc(sealedBy(k.id)?.split(':')[0] ?? '')}`}</span></div>`;
-      return `<div class="codex-item"><b>${icon(k.ico)} ${esc(k.name)}</b> <small>${k.kind === 'law' ? 'Rules the whole run' : 'Goes into one tower'} · ${RAR[k.rarity]}</small><br>${glossed(k.blurb)}<br><small style="color:#ff9a8a">${glossed(k.price)}</small></div>`;
-    }).join('');
-  }
-  if (tab === 'masters') return MASTERS.map((ms) => { const own = p.masters.includes(ms.id); return `<div class="codex-item ${own ? '' : 'unknown'}"><b>${icon(own ? ms.ico : 'lock')} ${esc(ms.name)}</b> <small>${esc(ms.title)}</small><br>${own ? glossed(ms.rule) : `<span class="lore">${esc(sealedBy(ms.id) ?? '')}</span>`}</div>`; }).join('');
-  if (tab === 'tales') return pagesHTML(m);
-  if (tab === 'chronicle') return LORE.map((l, i) => i < p.lore ? `<div class="codex-item"><b>${icon('codex')} ${esc(l.title)}</b><br><span class="lore">${esc(l.text)}</span></div>` : `<div class="codex-item unknown"><b>${icon('lock')} ${esc(l.title.split('·')[0])}· ???</b><br><span class="lore">${i === LORE.length - 1 ? 'Win a run to read the last page.' : 'One page is revealed each time a run ends.'}</span></div>`).join('');
-  return '';
 }
 
 // ================================================================================== clicks

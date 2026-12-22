@@ -10,7 +10,7 @@ import type { Tower } from '../sim/types';
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
 import { goalPlaqueHTML } from './goals';
 import { cardFitHTML, cardPrice, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
-import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, META_CODEX_TABS, codexBodyHTML, handleMetaAct, metaState } from './meta';
+import { toastsHTML, noticeChipsHTML, keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct, metaState } from './meta';
 import { SPEC_BY_ID, SPEC_LEVELS, pendingSpecTier, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
@@ -25,20 +25,22 @@ import './end.css';
 import './goals.css';
 import { WordTips } from './gloss-tip';
 import { gloss, glossed } from './glossary';
-import { bestiaryHTML, showHomeland, PAUSE_KEY } from './inspector';
+import { showHomeland, PAUSE_KEY } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
-import { partLine, inertReason, whenInertReason, KEYWORDS, ELEMENT_GUIDE, REACTIONS } from './forge-explain';
-import { ENEMY_TYPES, ENEMY_INDEX, AFFIX_NAMES, type EnemyKind } from '../sim/enemies';
+import { partLine, inertReason, whenInertReason, KEYWORDS } from './forge-explain';
+import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
 import { ASCENSIONS, MAX_ASCENSION, dailySeed, EVENTS, ROADS } from '../game/run';
 import { roadName } from '../sim/map';
-import { RELIC_BY_ID, RELICS, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, ALL_PART_IDS, CAT_LABEL, partCategory } from '../game/run';
+import { RELIC_BY_ID, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, CAT_LABEL, partCategory } from '../game/run';
 import { TOTAL_WAVES, LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll, answersTo } from '../sim/waves';
 import { TRAITS, ELEMENT_WORD, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ASSET_ROOT } from './assets';
-import { howToHTML, rulesHTML } from './howto';
+import { howToHTML } from './howto';
+import { codexHTML, codexAt, type Chapter } from './codex';
+import './codex.css';
 import './howto.css';
-import { airBadge, airIcon, airLine, airTag, airTableHTML, flyerLines } from './air';
+import { airIcon, airLine, airTag, flyerLines } from './air';
 import { MOD_JOB, foePic, partTile, towerPic } from './art';
 import { Summary, doingHTML, toggleDoing } from './summary';
 import { AIR_WORD, partAir, recipeAir } from '../sim/air';
@@ -89,7 +91,7 @@ const dpsText = (s: { dps: number; rampMax: number }) => (s.rampMax > 1 ? `${fmt
 export interface UIState extends Hand {
   forge: ForgeState | null;
   screen: 'menu' | 'game' | 'codex' | 'foundry' | 'settings' | 'help' | 'maps';
-  codexTab: 'rules' | 'elements' | 'evolutions' | 'enemies' | 'relics' | 'runes' | 'achievements' | (typeof META_CODEX_TABS)[number];
+  codexTab: Chapter;
 }
 
 /** what each battlefield is about, in the order of LAYOUTS: at most five words, so that it stays on one line */
@@ -99,7 +101,7 @@ const MAP_LINES = ['Three roads meet at the gate', 'One long road, two short', '
 const BAR = [(v: number) => Math.log10(1 + v) / 3.5, (v: number) => Math.sqrt(v / 25), (v: number) => v / 45];
 
 export class UI {
-  state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null, forge: null, screen: 'menu', codexTab: 'elements' };
+  state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null, forge: null, screen: 'menu', codexTab: 'rules' };
   root: HTMLElement;
   private keysOpen = false;
   private slotOf: number | null = null;
@@ -435,7 +437,7 @@ export class UI {
     const g = this.game, st = this.state;
     let html = '';
     if (st.screen === 'menu') html = this.menuHTML();
-    else if (st.screen === 'codex') html = this.codexHTML();
+    else if (st.screen === 'codex') html = codexHTML(g, st.codexTab);
     else if (st.screen === 'foundry') html = foundryHTML(g);
     else if (st.screen === 'settings') html = this.settingsHTML();
     else if (st.screen === 'help') html = this.helpHTML();
@@ -512,27 +514,6 @@ export class UI {
       <div class="btnrow"><button class="btn danger small" data-act="wipe">Erase all progress</button></div></div>`;
   }
 
-  private codexHTML() {
-    const g = this.game, m = g.meta, tab = this.state.codexTab;
-    let body = '';
-    if (tab === 'rules') body = rulesHTML();
-    if (tab === 'elements') body = elementsCodexHTML();
-    if (tab === 'evolutions') body = EVOLUTIONS.map((e) => { const k = m.evolutions.includes(e.id); return `<div class="codex-item ${k ? '' : 'unknown'}"><b>${icon(k ? 'evolution' : 'lock')} ${k ? esc(e.name) : '??? Undiscovered'}</b><br>${k ? glossed(e.blurb) : '<span class="lore">Combine the right runes to reveal this evolution.</span>'}</div>`; }).join('');
-    if (tab === 'enemies') body = bestiaryHTML(g)
-      + `<div class="codex-item"><b>Champion traits</b><br>${Object.values(AFFIX_NAMES).join(' · ')}</div>`;
-    if (tab === 'relics') body = RELICS.map((r) => `<div class="codex-item"><b>${icon('r-' + r.id)} ${esc(r.name)}</b><br>${glossed(r.blurb)}</div>`).join('');
-    if (tab === 'runes') body = ALL_PART_IDS.map((k) => { const p = partInfo(k)!; return `<div class="codex-item"><b>${partIcon(k)} ${esc(p.name)}</b> <small>${CAT_LABEL[partCategory(k)]}</small> ${airBadge(partAir(k.split(':')[0], k.split(':')[1]))}<br>${glossed(p.blurb)}</div>`; }).join('');
-    if (tab === 'achievements') {
-      const all = ['Thousand Cuts', 'Ten Thousand Graves', 'Mind the Gap', 'Brittle Bones', 'Recursion Depth Exceeded', 'Overkill', 'Horde Compression', 'Mad Engineer', 'Cataclysm Averted'];
-      body = all.map((a) => `<div class="codex-item ${m.achievements.includes(a) ? '' : 'unknown'}"><b>${icon('achievement')} ${a}</b></div>`).join('');
-    }
-    if ((META_CODEX_TABS as readonly string[]).includes(tab)) body = codexBodyHTML(g, tab);
-    return `<div class="panel" data-screen style="width:860px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
-      <h1>Codex</h1>
-      <div class="tabs">${(['rules', 'elements', 'evolutions', 'enemies', 'relics', 'runes', 'achievements', ...META_CODEX_TABS] as const).map((t) => `<button class="btn small ${tab === t ? 'on' : ''}" data-act="codextab" data-arg="${t}">${t}</button>`).join('')}</div>
-      <div class="codex-grid" style="max-height:62vh;overflow:auto">${body}</div></div>`;
-  }
-
   private draftHTML() {
     const g = this.game, r = g.run;
     const cards: RewardCard[] = r.draft!.map((c, i) => {
@@ -591,7 +572,8 @@ export class UI {
       case 'tomenu': case 'menu': st.screen = 'menu'; this.onMenu?.(); break;
       case 'screen': st.screen = arg as UIState['screen']; break;
       case 'rules': st.screen = 'codex'; st.codexTab = 'rules'; break;
-      case 'codextab': st.codexTab = arg as UIState['codexTab']; break;
+      case 'codextab': st.codexTab = arg as Chapter; break;
+      case 'codexpick': codexAt[st.codexTab] = arg; break;
       case 'meta': g.buyMetaUnlock(arg, metaCost(arg)); break;
       case 'quality': g.meta.settings.quality = arg; this.saveSettings(); this.onQuality(arg as QualityId); break;
       case 'homeland': showHomeland(arg, g); break;
@@ -802,15 +784,4 @@ export class UI {
     tip.style.left = Math.max(4, x) / z + 'px';
     tip.style.top = y / z + 'px';
   }
-}
-
-/** Codex: what each element does and where to build it, the reactions, the horde's counter-gear */
-function elementsCodexHTML(): string {
-  const sentence = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
-  const item = (ico: string, name: string, small: string, body: string) => `<div class="codex-item"><b>${ico} ${esc(name)}</b> <small>${esc(small)}</small><br>${body}</div>`;
-  return `<div class="codex-item wide"><b>${icon('air-yes')} What hits flyers</b> <small>Imps and wraiths fly straight at the gate and ignore the road.</small>${airTableHTML()}</div>`
-    + ALL_ELEMENTS.map((e) => { const x = ELEMENT_GUIDE[e]; return item(icon('e-' + e), `${ELEMENT_WORD[e]}`, ELEMENTS[e].name, `${glossed(x.does)}.<br><b>Where:</b> ${glossed(x.spot)}<br><b>Weak spot:</b> ${glossed(x.weak)}`); }).join('')
-    + REACTIONS.map((q) => item(icon('e-' + q.els[0]) + icon('e-' + q.els[1]), KEYWORDS[q.kw].name, q.how, glossed(KEYWORDS[q.kw].text, { self: q.kw }))).join('')
-    + ALL_ELEMENTS.map((e) => item(icon('e-' + e), TRAITS[e].name, `Gear against ${ELEMENT_WORD[e].toLowerCase()}`, `Takes ${Math.round(VERB.traitResist * 100)}% less damage from it. ${esc(sentence(TRAITS[e].text))}.`)).join('')
-    + item(icon('warning'), KEYWORDS.furious.name, 'Every enemy', glossed(KEYWORDS.furious.text, { self: 'furious' }));
 }

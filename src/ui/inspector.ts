@@ -6,7 +6,7 @@ import type { Game } from '../game/game';
 import type { World } from '../sim/world';
 import { ENEMY_TYPES, AFFIX, type EnemyKind } from '../sim/enemies';
 import { DELIVERIES, type ElementId } from '../sim/components';
-import { LORE, HOMELANDS, HOMELAND_ORDER, homelandOf, bestiaryRank, BESTIARY_RANKS, BOSS_RANKS } from '../game/lore';
+import { LORE, homelandOf, bestiaryRank, BESTIARY_RANKS, BOSS_RANKS } from '../game/lore';
 import { prog, noteInspected } from '../game/meta';
 import { KIND_ICON, showHomeland, homelandThumb } from './homeland';
 export { showHomeland, hideHomeland, homelandOpen } from './homeland';
@@ -381,27 +381,4 @@ function loreHTML(kind: EnemyKind, lifetime: number, thisRun: number): string {
     ${rank >= 2 ? `<p class="insp-counsel">${icon('spec')} <b>Counsel:</b> ${glossed(L.counsel)}</p>` : `<p class="insp-counsel sealed">${icon('lock')} Counsel unlocks after ${steps[1].toLocaleString()} kills of its kind.</p>`}
     <div class="insp-kills">${icon('skull')} Slain: <b>${total.toLocaleString()}</b> <small>(${thisRun.toLocaleString()} this run)</small>${next ? ` · next rank at ${next.toLocaleString()}` : ' · <b>Mastered</b>'}</div>
     <button class="insp-home" data-ia="homeland" style="--hc:${H.color};--art:${homelandThumb(H.id)}">${icon('h-' + H.id)}<span><small>Homeland</small><b>${esc(H.name)}</b></span>${icon('next')}</button>`;
-}
-
-/** Codex "enemies" page: the Bestiary grouped by homeland, entries revealed by kills. */
-export function bestiaryHTML(game: Game): string {
-  const p = prog(game.meta);
-  return HOMELAND_ORDER.map((h) => {
-    const H = HOMELANDS[h];
-    const visited = p.homelands.includes(h);
-    const entries = H.kinds.map((k) => {
-      const t = ENEMY_TYPES.findIndex((d) => d.kind === k), d = ENEMY_TYPES[t], L = LORE[k];
-      const n = (p.bestiary[t] ?? 0) + (game.world?.killsByType?.[t] ?? 0);
-      const rank = bestiaryRank(k, n);
-      if (rank === 0 && !p.inspected.includes(t)) return `<div class="codex-item unknown"><b>${icon('lock')} Unknown enemy</b><br><small>Slay one to learn its name.</small></div>`;
-      const res = Object.entries(d.resist).map(([e, v]) => `${icon('e-' + e)}${pct(v ?? 0)}`).join(' ') || 'no resistances';
-      return `<div class="codex-item best"><b>${icon(KIND_ICON[k])} ${esc(d.name)}</b> <small>${esc(L.title)}</small>
-        <div class="lore">${esc(L.line)}</div>
-        ${rank >= 1 ? `<div>${esc(L.entry)}</div>` : ''}
-        <small>${d.hp} hp · ${d.speed} m/s · armour ${d.armor} · ${res}${d.flying ? ' · flying' : ''}${d.burrows ? ' · burrows' : ''}</small>
-        ${rank >= 2 ? `<div class="best-counsel">${icon('spec')} ${glossed(L.counsel)}</div>` : ''}
-        <small class="best-kills">${icon('skull')} ${n.toLocaleString()} slain · ${['Unseen', ...BESTIARY_RANKS.map((r) => r.name)][rank]}</small></div>`;
-    }).join('');
-    return `<div class="best-home" style="--hc:${H.color}"><button class="best-head" style="--art:${homelandThumb(h)}" data-act="homeland" data-arg="${h}">${icon('h-' + h)}<b>${esc(H.name)}</b><small>${visited ? 'Visit again' : 'Visit'} ${icon('next')}</small></button>${entries}</div>`;
-  }).join('');
 }
