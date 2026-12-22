@@ -64,6 +64,14 @@ describe('search', () => {
     const miss = QUESTIONS.map(([q, want]) => [q, want, search(q).slice(0, 3).map((h) => h.p.id)] as const).filter(([, want, got]) => !want.split('|').some((w) => got.includes(w)));
     assert.deepEqual(miss, []);
   });
+  it('opens the right page at once for one word or a short question', () => {
+    const miss: string[] = [], seen = new Map<string, string>();
+    for (const p of ALL) for (const q of p.first.split('|').filter(Boolean)) {
+      if (seen.has(q)) miss.push(`${q}: both ${seen.get(q)} and ${p.id}`); seen.set(q, p.id);
+      const got = search(q)[0]?.p.id; if (got !== p.id) miss.push(`${q}: ${got}, not ${p.id}`);
+    }
+    assert.deepEqual(miss, []); assert.ok(seen.size > 120, String(seen.size));
+  });
   it('finds every page by its own name', () => {
     const miss = ALL.filter((p) => !search(p.name).slice(0, 3).some((h) => h.p.name === p.name)).map((p) => p.name);
     assert.deepEqual(miss, []);

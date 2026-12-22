@@ -63,6 +63,8 @@ export class Book {
   }
   close() {
     if (!this.isOpen) return;
+    const P = prog(this.game().meta), met = pages().filter((x) => x.known && this.knows(x)).map((x) => x.id);
+    if (met.some((x) => !P.book?.includes(x))) { P.book = met; saveMeta(this.game().meta); } // 'New' is what was met since the guide was last open
     this.isOpen = false; this.el!.classList.remove('open'); this.input.blur();
     if (this.froze) this.game().paused = false;
     this.onToggle(false);
@@ -85,7 +87,8 @@ export class Book {
     d.innerHTML = `<div class="panel bk"><header class="bk-head"><button class="btn small" data-bk="back" aria-label="Back" title="Back (Alt and left arrow)">${gi('prev')}</button><button class="btn small" data-bk="fwd" aria-label="Forward" title="Forward (Alt and right arrow)">${gi('next')}</button>
       <label class="bk-find">${gi('inspect')}<input type="text" spellcheck="false" autocomplete="off" placeholder="Ask or search: flyers, more gold, slow" aria-label="Search the Field Guide" aria-controls="bk-list"><button data-bk="wipe" aria-label="Clear the search" title="Clear">${gi('close')}</button></label>
       <button class="btn" data-bk="close">Close <kbd>Esc</kbd></button></header>
-      <nav class="bk-nav" aria-label="Chapters"></nav><div class="bk-body"><div class="bk-list" id="bk-list"></div><article class="bk-page" tabindex="-1" aria-live="polite"></article><div class="bk-start"></div></div></div>`;
+      <nav class="bk-nav" aria-label="Chapters"></nav><div class="bk-body"><div class="bk-list" id="bk-list"></div><article class="bk-page" tabindex="-1" aria-live="polite"></article><div class="bk-start"></div><span class="bk-down l"></span><span class="bk-down r"></span></div></div>`;
+    for (const n of ['list', 'page', 'start']) this.part(n).addEventListener('scroll', () => this.ends(), { passive: true });
     for (const ev of ['pointerdown', 'pointerup', 'wheel', 'mousemove']) d.addEventListener(ev, (e) => e.stopPropagation());
     d.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
     d.addEventListener('input', (e) => { e.stopPropagation(); if (e.target === this.input) this.ask(this.input.value); });
@@ -140,7 +143,10 @@ export class Book {
     this.put('page', front ? '' : cur ? this.pageHTML(cur) : '');
     if (cur && !front && this.isNew(cur) && (v.id || v.q)) { (P.book ??= []).push(cur.id); saveMeta(g.meta); }
     if (scroll) { this.part('page').scrollTop = 0; this.part('start').scrollTop = 0; this.part('list').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }); }
+    this.ends();
   }
+  /** a shade and an arrow where a column goes on below its edge */
+  private ends() { for (const [n, c] of [['list', 'l'], ['page', 'r']] as const) { const d = this.part(n); this.el!.querySelector(`.bk-down.${c}`)!.classList.toggle('on', d.scrollHeight - d.scrollTop - d.clientHeight > 14); } }
   private put(n: string, html: string) { const d = this.part(n) as HTMLElement & { was?: string }; if (d.was !== html) { d.was = html; const y = d.scrollTop; d.innerHTML = html; d.scrollTop = y; } }
 
   private frontHTML() {
@@ -180,6 +186,7 @@ export class Book {
       <div class="scene ${kind ? 'big' : ''}">${sceneHTML(p.scene)}</div>
       <p class="says">${glossed(p.says, { self, seen })}</p>
       ${p.facts.length ? `<ul class="bk-facts ${p.facts.length > 2 && p.facts.every((f) => f[2].length < 21 && f[1].length < 9) ? 'two' : ''}">${p.facts.map(([i, val, label]) => `<li>${gi(i)}<b>${esc(val)}</b><span>${esc(label)}</span></li>`).join('')}</ul>` : ''}
+      ${g.run && p.step && !allowed(g, p.step) ? `<p class="now">${gi('lock')} Not open yet. The battles ahead will give it to you.</p>` : ''}
       ${now ? `<p class="now">${glossed(now, { self, seen })}</p>` : ''}
       ${self === 'keys' ? `<dl class="bk-keys">${KEY_HELP.filter(([, , id]) => !id || !g.run || allowed(g, id)).map(([k, t]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(t)}</dd>`).join('')}</dl>` : ''}
       ${kind && LORE[kind].line ? `<p class="line">${esc(LORE[kind].line)}</p>` : ''}
@@ -187,8 +194,8 @@ export class Book {
       ${more.length || p.home ? `<button class="btn small" data-bk="more" aria-expanded="${this.more}">${this.more ? 'Less' : 'More'}</button>${this.more ? `<div class="bk-more">${more.map((x) => `<p>${glossed(x, { self, seen })}</p>`).join('')}${p.home ? `<button class="btn small" data-bk="land" data-arg="${p.home}">${gi('homeland')} See the homeland</button>` : ''}</div>` : ''}` : ''}`;
   }
   private seeHTML(ids: string[]) {
-    const ps = ids.map(pageOf).filter((x): x is Page => !!x);
-    return ps.length ? `<div class="bk-see"><span>See also</span>${ps.map((p) => { const k = this.knows(p); return `<button data-bk="page" data-arg="${esc(p.id)}" class="${k ? '' : 'unknown'}">${pic(p, k)}${k ? esc(p.name) : 'Not found'}</button>`; }).join('')}</div>` : '';
+    const ps = ids.map(pageOf).filter((x): x is Page => !!x && this.knows(x));
+    return ps.length ? `<div class="bk-see"><span>See also</span>${ps.map((p) => `<button data-bk="page" data-arg="${esc(p.id)}">${p.tile}${esc(p.name)}</button>`).join('')}</div>` : '';
   }
 
   // ------------------------------------------------------------------------------------------------ keys

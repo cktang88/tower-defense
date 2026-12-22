@@ -174,7 +174,7 @@ if (q.get('banner')) ui.banner(q.get('banner')!, 'Ogres and shamans', 'boss');
 ui.render();
 if (q.get('at')) { await new Promise((r) => setTimeout(r, 300)); ui.fx.seek(Number(q.get('at'))); }
 if (s === 'book' || q.get('book')) { // the Field Guide, a third of the enemies met
-  if (q.get('met') !== '0') { const { prog } = await import('../../src/game/meta'), P = prog(game.meta); P.book = []; P.bestiary = [412, 60, 0, 31, 4]; P.seenKeystones = ['split', 'echo']; }
+  if (q.get('met') !== '0') { const { prog } = await import('../../src/game/meta'), P = prog(game.meta); P.book = ['foe:goblin', 'foe:orc', 'foe:boss', 'ks:echo', 'ks:split', 'master:engineer']; P.bestiary = [412, 60, 0, 31, 4]; P.seenKeystones = ['split', 'echo']; }
   ui.guide(q.get('p') ?? '');
   if (q.get('ch')) document.querySelector<HTMLElement>(`#book [data-bk="ch"][data-arg="${q.get('ch')}"]`)!.click();
   if (q.get('q')) { const f = document.querySelector<HTMLInputElement>('#book input')!; f.value = q.get('q')!; f.dispatchEvent(new Event('input', { bubbles: true })); }

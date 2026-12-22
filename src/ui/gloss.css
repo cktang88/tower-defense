@@ -20,3 +20,4 @@
 @keyframes wt-in { from { opacity: 0; transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .wt { animation: none; } }
 /* notices let clicks through to the battlefield, except on their underlined words */
+.wt { cursor: pointer; } .wt-go { margin-top: 5px; font-size: 15px; color: #b9c6d2; } .wt-go::before { content: '›'; margin-right: 6px; color: var(--wc, #8fc4ff); font-weight: 800; } .gl { cursor: pointer; } button .gl { cursor: help; }
