@@ -337,7 +337,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   const DD: N = flatOnly(S.id === 'barrows' ? mix(vec3(dot(tD.c, LUMA).div(MEAN[sDirt.id][0] * 0.2126 + MEAN[sDirt.id][1] * 0.7152 + MEAN[sDirt.id][2] * 0.0722)), ratio(sDirt, tD.c, 1), 0.3).mul(0.6).add(0.4) : ratio(sDirt, tD.c, 0.6));
   // road spec: at gameplay distance the road reads as a low-frequency band (texture contrast ~0.08 of mean)
   // the painting is made from above, so its grain is stretched on steep faces: weaker there, and close up the frame lays its own over it (buildBakedMaterial)
-  const DK: N = paint ? ratio(sRock, tK.c, flatK.mul(0.3).add(0.5)) : ratio(sRock, tK.c, 0.8), DS: N = flatOnly(ratio(sSnow, tS.c, 0.7));
+  const DK: N = paint ? ratio(sRock, tK.c, flatK.mul(0.65).add(0.15)) : ratio(sRock, tK.c, 0.8), DS: N = flatOnly(ratio(sSnow, tS.c, 0.7));
 
   // ---- grass / earth
   const meadowN = meadowGround(S, SS, xz, cav, macro, macro2, cover, paint, flatK), ground: N = meadowN.color, dirtMask: N = meadowN.bare;
@@ -351,14 +351,14 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   const strataAA: N = float(1).sub(ss(0.12, 0.45, fwidth(P.y.div(1.7))));
   // strata contrast also fades with camera distance: far gorge walls read as soft rock, not stair-steps
   const strataNear: N = ss(150, 55, camDist).mul(0.65).add(0.35);
-  const cliff: N = ss(0.4, 0.7, slope).mul(strataAA).mul(strataNear);
+  const cliff: N = ss(0.45, 0.75, slope).mul(strataAA).mul(strataNear);
   const strataPhase: N = P.y.add(rt.x.sub(0.5).mul(6)).add(rt2.x.mul(0.6)).div(1.7);
   const layerId: N = strataPhase.floor();
   const lf: N = strataPhase.fract();
   const tint: N = hash(layerId.add(seed * 7.0));
   const tint2: N = hash(layerId.add(91.0 + seed));
   const crevice: N = ss(0.0, 0.35, lf).mul(ss(1.0, 0.75, lf));
-  let rock: N = mix(col(S.rockDark), col(S.rock), mix(float(0.5), tint, strataAA).mul(0.55).add(rt2.x.mul(0.45)));
+  let rock: N = mix(col(S.rockDark), col(S.rock), mix(float(0.5), tint, strataAA.mul(ss(0.35, 0.65, slope).mul(0.75).add(0.25))).mul(0.55).add(rt2.x.mul(0.45)));
   rock = mix(rock, col(S.rockWarm), ss(0.6, 0.9, tint2).mul(0.6).mul(strataAA));
   // the canyon's sandstone lies in beds: cream, ochre and rust
   if (S.lava) rock = mix(rock, mix(mix(col(S.rockWarm), col(0xd2b083), ss(0.45, 0.7, tint)), col(0x9f6e4e), ss(0.72, 0.8, tint2)).mul(rt2.x.mul(0.3).add(0.8)), strataAA.mul(0.75));
@@ -370,6 +370,16 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   rock = rock.mul(ss(0.5, 0.75, lf).mul(ss(1.0, 0.8, lf)).mul(cliff).mul(0.1).add(1));
   // moss in the hollows of the stone, wherever it is not too steep to hold water
   if (S.id === 'barrows') rock = mix(rock, col(S.moss).mul(tK.h.mul(0.7).add(0.75)), ss(0.1, 0.3, nz(xz, 9, 1.4).x.sub(0.4).add(ss(0.62, 0.9, nrm.y).mul(0.3)).sub(tK.h.mul(0.45))).mul(0.8));
+  // broken into blocks: some three metres across, half of them split again, each leaning its own way, so the sun picks out faces.
+  // Without them bare slopes were one smooth sheet with fine lines in it, like cloth or planed wood
+  const b1: N = nz(xz.add(vec2(det.sub(0.5), det2.sub(0.5)).mul(0.9)), 27, 0.6).toVar(), b2: N = nz(xz.add(det2.sub(0.5).mul(0.35)), 11, 1.9).toVar();
+  const rnd = (v: N, k: number): N => fract(v.mul(k).add(0.37)), blocky: N = ss(0.08, 0.3, nrm.y).toVar(), split: N = step(0.45, rnd(b1.z, 9.3)).toVar();
+  const joint: N = min(b1.y.mul(1.3), mix(float(1), b2.y, split)).add(tK.h.sub(0.5).mul(flatK).mul(0.06)).toVar();
+  const lean: N = vec2(rnd(b1.z, 7.31), rnd(b1.z, 23.7)).sub(0.5).mul(1.3).add(vec2(rnd(b2.z, 7.31), rnd(b2.z, 23.7)).sub(0.5).mul(split.mul(0.9))).mul(blocky).toVar();
+  const blockTone: N = rnd(b1.z, 41.3).mul(0.34).add(rnd(b2.z, 17.9).mul(split).mul(0.2)).add(0.76).mul(ss(0.02, 0.15, joint).mul(0.62).add(0.38)).mul(ss(0.13, 0.2, joint).mul(ss(0.42, 0.24, joint)).mul(0.22).add(1));
+  rock = rock.mul(mix(vec3(1), mix(vec3(1.05, 1, 0.92), vec3(0.9, 1, 1.12), rnd(b1.z, 57.1)).mul(blockTone), blocky));
+  if (S.id === 'barrows') rock = mix(rock, col(S.moss).mul(0.8), ss(0.16, 0.05, joint).mul(ss(0.35, 0.6, rt2.x)).mul(blocky).mul(0.7)); // moss in the joints
+  const worn: N = ss(0, 0.3, joint), bevel: N = paint ? vec3(dFdx(worn).div(dFdx(xz.x)), 0, dFdy(worn).div(dFdy(xz.y))).mul(-0.3).clamp(-0.7, 0.7).mul(blocky) : vec3(0); // every block rounded at its edge
   const band: N = tint;
   // depth darkening into the gorge
   rock = rock.mul(mix(float(1), float(S.lava ? 0.85 : 0.4), ss(-2, CHASM_FLOOR, P.y)));
@@ -468,7 +478,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   let dn: N = tn(meadowN.t);
   dn = mix(dn, road.t.mul(flatK), roadW);
   dn = mix(dn, tn(tK.dn.xz.mul(vec2(1, -1))).mul(0.7), court.max(plaza)); // flagstones: rock, not the road's setts
-  dn = mix(dn, tK.dn, rockAmt);
+  dn = mix(dn, (paint ? tK.dn.mul(flatK.mul(0.85).add(0.15)) : tK.dn).add(vec3(lean.x, 0, lean.y)).add(bevel), rockAmt);
   dn = mix(dn, tn(tS.t).mul(0.6).add(S.snow > 0 && paint ? vec3(dFdx(drift).div(dFdx(xz.x)), 0, dFdy(drift).div(dFdy(xz.y))).mul(-0.5).clamp(-0.25, 0.25) : vec3(0)), snowAmt);
   const nStr: N = float(1).sub(pixW.sub(0.03).div(0.12).clamp(0, 1).mul(0.7)).mul(float(1).sub(ss(40, 140, camDist).mul(0.6)));
   const nW: N = nrm.add(dn.mul(nStr).mul(0.9)).normalize();
@@ -604,15 +614,16 @@ export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: numb
     });
     If(face.greaterThan(0.01), () => {
       const size = SS.rock[1], at: N = abs(n.x).div(abs(n.x).add(abs(n.z)).add(1e-3)), side: N = ss(0.4, 0.6, at).toVar(), k: N = float(0).toVar();
+      const beds: N = ss(0.6, 0.3, up).mul(0.7).add(0.3).toVar(); // the scan lies in beds: right on a cliff, wood grain on a slope
       If(side.lessThan(0.99), () => {
         const r: N = (texture(b.grain.rock, vec2(P.x, P.y.negate()).div(size)) as N).grad(vec2(dx.x, dx.y.negate()).div(size), vec2(dy.x, dy.y.negate()).div(size)).toVar();
-        k.addAssign(r.z.mul(side.oneMinus())); bump.addAssign(vec3(r.x.mul(2).sub(1), r.y.mul(2).sub(1), 0).mul(side.oneMinus().mul(face)));
+        k.addAssign(r.z.mul(side.oneMinus())); bump.addAssign(vec3(r.x.mul(2).sub(1), r.y.mul(2).sub(1), 0).mul(side.oneMinus().mul(face).mul(beds)));
       });
       If(side.greaterThan(0.01), () => {
         const r: N = (texture(b.grain.rock, vec2(P.z, P.y.negate()).div(size)) as N).grad(vec2(dx.z, dx.y.negate()).div(size), vec2(dy.z, dy.y.negate()).div(size)).toVar();
-        k.addAssign(r.z.mul(side)); bump.addAssign(vec3(0, r.y.mul(2).sub(1), r.x.mul(2).sub(1)).mul(side.mul(face)));
+        k.addAssign(r.z.mul(side)); bump.addAssign(vec3(0, r.y.mul(2).sub(1), r.x.mul(2).sub(1)).mul(side.mul(face).mul(beds)));
       });
-      c.mulAssign(mix(float(1), k.mul(2.5), face.mul(0.8)));
+      c.mulAssign(mix(float(1), k.mul(2.5), face.mul(beds).mul(0.8)));
     });
     n.assign(n.add(bump).normalize());
     return c;
