@@ -179,7 +179,8 @@ export interface LayoutDef {
   lift?: (x: number, z: number) => number;
   /**
    * Enemy health multiplier that evens out coverage between layouts. Set from the metres of the worst-covered
-   * road inside 16 m of a tower, for the dozen best spots: The Ring ~60, The Funnel ~35, most maps 16-25, The
+   * road inside 16 m of a tower, for the dozen best spots: The Ring ~60, The Funnel ~35, The
+   * Descent between the two, most maps 16-25, The
    * Coil and The Serpent 9-14.
    */
   hpMul: number;
@@ -195,13 +196,13 @@ const DESCENT: Pt[] = [[-99, 86], [-84, 86], [-44, 86], ...arc(-36, 78, 8, 90, -
 
 // The Descent: a mountain with one road wound round it. Both hosts come over viaducts to its top and go down together, under both viaducts.
 /** its summit, how much wider than deep it is, and the height the hosts arrive at */
-const PEAK = { x: 0, z: 48, wide: 1.22, top: 17 };
+const PEAK = { x: 0, z: 48, wide: 1.35, top: 17 };
 /** a point of the winding road: `f` 0 where the east viaduct comes in .. 1 where it leaves for the gorge. Clockwise from above, ever wider and lower */
 const wound = (f: number): Pt => {
-  const a = ((30 - 390 * f) * Math.PI) / 180, r = 13 + 17 * smoothstep(0.12, 0.8, f);
+  const a = ((30 - 390 * f) * Math.PI) / 180, r = 17 + 14 * smoothstep(0, 0.8, f);
   return [PEAK.x + Math.cos(a) * r * PEAK.wide, PEAK.z + Math.sin(a) * r, PEAK.top * (1 - Math.min(1, f / 0.93))];
 };
-const WOUND: Pt[] = [...Array.from({ length: 14 }, (_, i) => wound(i / 13)), [37, 36, 0], [36, 14], [33, -10, 0], [20, -20], [-2, -20], [-18, -27], [-20, -39], [-9, -46], ...GATE];
+const WOUND: Pt[] = [...Array.from({ length: 14 }, (_, i) => wound(i / 13)), [41, 36, 0], [39, 14], [35, -12, 0], [21, -22], [-2, -21], [-18, -27], [-20, -39], [-9, -46], ...GATE];
 const TOP = PEAK.top;
 
 // The Braid: three rifts, one road, two ways round the ravine
@@ -295,14 +296,14 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Descent',
     blurb: 'Both hosts cross to a mountain top on viaducts, then wind down round it together, under their own bridges.',
-    rev: 1, jitter: 0.25, hpMul: 1, sharedRoad: true, deckHalf: 3.2,
+    rev: 1, jitter: 0.25, hpMul: 1.2, sharedRoad: true, deckHalf: 3.2,
     // the mountain and the two shoulders the viaducts spring from; a knoll in the last bend
     // low ground first between the camera and the lowest turn
-    hills: [{ x: 0, z: 88, h: 2, top: 15, foot: 28, squeeze: 0.45 }, { x: PEAK.x, z: PEAK.z, h: TOP + 2, top: 6, foot: 34, squeeze: 1 / PEAK.wide }, { x: -67, z: 78, h: TOP, top: 14, foot: 27 }, { x: 67, z: 80, h: TOP, top: 14, foot: 27 }, { x: 53, z: 57, h: 6, top: 6, foot: 13 }, { x: -6, z: -33, h: 3, top: 5, foot: 10 }],
-    chasm: { z0: 6, a1: 4 },
+    hills: [{ x: 0, z: 88, h: 2, top: 15, foot: 28, squeeze: 0.45 }, { x: PEAK.x, z: PEAK.z, h: TOP + 1, top: 6, foot: 34, squeeze: 1 / PEAK.wide }, { x: PEAK.x, z: PEAK.z - 1, h: TOP + 15, top: 1.5, foot: 13, squeeze: 0.62 }, { x: -67, z: 78, h: TOP, top: 14, foot: 27 }, { x: 67, z: 80, h: TOP, top: 14, foot: 27 }, { x: 53, z: 57, h: 6, top: 6, foot: 13 }, { x: -6, z: -33, h: 3, top: 5, foot: 10 }],
+    chasm: { z0: 4, a1: 3.5 },
     roads: [
-      [[-97, 84, TOP], [-84, 83, TOP], [-68, 78, TOP], [-50, 69, TOP, 1], [-40, 64, TOP, 1], [-25, 59, TOP, 1], [-19.5, 59, TOP, 1], [-13, 60, TOP], [-6, 61, TOP], [4, 60.5, TOP], ...WOUND],
-      [[97, 84, TOP], [84, 83, TOP], [68, 80, TOP], [50, 72.5, TOP, 1], [40, 68, TOP, 1], [25, 61, TOP, 1], ...WOUND],
+      [[-97, 84, TOP], [-84, 83, TOP], [-68, 78, TOP], [-50, 69, TOP, 1], [-40, 64, TOP, 1], [-29, 59.5, TOP, 1], [-23, 59, TOP, 1], [-16, 61, TOP], [-7, 64, TOP], [5, 64, TOP], [13, 61.5, TOP], ...WOUND],
+      [[97, 84, TOP], [84, 83, TOP], [68, 80, TOP], [52, 73, TOP, 1], [40, 67, TOP, 1], [28, 60.5, TOP, 1], ...WOUND],
     ],
     classic: {
       jitter: 0.4, hpMul: 1, lift: (x, z) => 16 * smoothstep(38, 92, z) * (0.85 + 0.15 * smoothstep(0, 60, Math.abs(x))),
