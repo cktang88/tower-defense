@@ -255,7 +255,7 @@ export class UI {
           <div class="bar heatbar"><div style="width:${t.heat}%"></div></div>`}
           ${s.spinup ? `<div class="meta-line" title="${esc(KEYWORDS.spin.text)}">Barrels ${Math.round((t.spin ?? 0) * 100)}% spun · ${(t.vent ?? 0) > 0 ? 'VENTING' : `heat ${Math.round(t.spinHeat ?? 0)}%`}</div><div class="bar heatbar"><div style="width:${(t.vent ?? 0) > 0 ? 100 : Math.round(t.spinHeat ?? 0)}%"></div></div>` : ''}
           ${t.wrecked ? `<div class="evo-hint" style="color:#ff7a5a">${icon('wrecked')} Wrecked by the siege: silent until the golems rebuild it after this wave</div>` : t.hp !== undefined && t.maxHp && t.hp < t.maxHp ? `<div class="meta-line">Structure ${Math.ceil(t.hp)} / ${t.maxHp}</div><div class="bar hpbar"><div style="width:${(t.hp / t.maxHp) * 100}%"></div></div>` : ''}
-          ${t.blindT !== undefined && w.time - t.blindT < 1 ? `<div class="evo-hint" style="color:#d8c8e8">${icon('warning')} Holding fire: censer smoke hides every foe in range beyond ${VERB.fogSight} m</div>` : ''}
+          ${t.blindT !== undefined && w.time - t.blindT < 1 ? `<div class="evo-hint" style="color:#d8c8e8">${icon('warning')} Holding fire: censer smoke hides every foe in range beyond ${VERB.fogSight} m</div>` : t.murkT !== undefined && w.time - t.murkT < 1 ? `<div class="evo-hint" style="color:#d8c8e8">${icon('warning')} Searching through censer smoke: fires much slower</div>` : ''}
           ${t.resonance ? `<div class="evo-hint" style="color:#c9a8ff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ""}
           ${this.coreHTML(t)}
           <div class="btnrow">

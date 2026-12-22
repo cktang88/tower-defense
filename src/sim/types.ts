@@ -55,6 +55,8 @@ export interface Tower {
   aimTarget?: number;
   /** world time this tower last held its fire because censer smoke hid every foe in range (tower panel) */
   blindT?: number;
+  /** world time it last had to search for a target through censer smoke, at VERB.murkRate of its pace */
+  murkT?: number;
   firing: number; // 0..1 recoil/flash pulse, decays
   orbitAngle: number;
   shotCounter: number;

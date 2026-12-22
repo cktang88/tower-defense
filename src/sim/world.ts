@@ -2009,10 +2009,12 @@ export class World implements HordeView {
   private pickTarget(t: Tower, range: number, mode: Tower['targetMode'] = t.targetMode): number {
     const tx = t.x, tz = t.z;
     this.near(tx, tz, range);
-    let best = -1, bestScore = -1e18, smoked = false;
+    let best = -1, bestScore = -1e18, smoked = 0, plain = false;
+    const smoky = this.surface.smokeCells > 0;
     for (const i of this.query) {
       let score: number;
-      if (this.unseen(i, tx, tz)) { smoked ||= this.smoked(i, tx, tz); continue; }
+      if (this.unseen(i, tx, tz)) { if (this.smoked(i, tx, tz)) smoked++; continue; }
+      if (smoky && !plain) plain = (this.eX[i] - tx) ** 2 + (this.eZ[i] - tz) ** 2 < VERB.fogSight * VERB.fogSight;
       switch (mode) {
         case 'strong': score = this.eHp[i]; break;
         case 'last': score = -this.eS[i]; break;
@@ -2031,6 +2033,8 @@ export class World implements HordeView {
       if (score > bestScore) { bestScore = score; best = i; }
     }
     if (smoked && best < 0) t.blindT = this.time;
+    // a third or more of what is in range is smoke and nobody stands in plain sight: a target has to be searched for
+    if (smoked * 3 > this.query.length && best >= 0 && !plain) t.murkT = this.time;
     return best;
   }
 
@@ -2117,6 +2121,7 @@ export class World implements HordeView {
           t.aimPitch = Math.atan2(this.hitY(target) - my, hypot2(dx, dz));
         }
       }
+      if (t.murkT === this.time) fireRate *= VERB.murkRate;
       t.cooldown = Math.max(t.cooldown, -dt) + 1 / fireRate; // carry the frame overshoot: fire rate no longer snaps to whole frames
       // one shot a tick at most: a gun faster than that puts the shots it owes into the one it fires
       this.salvo = Math.max(1, fireRate * dt);

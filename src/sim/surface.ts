@@ -38,7 +38,7 @@ export const VERB = {
   /** a verb kill (shatter, ledge fall, flashfire) pays this share of the foe's bounty on top, whatever the element */
   spectacle: 1,
   // adaptation: carriers of a counter-trait
-  traitResist: 0.97, smokeR: 4, wallSoak: 0.35, wallSelf: 0.6, wallDepth: 3.5, wallHalf: 1.8, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4, anchorSoak: 0.4,
+  traitResist: 0.97, smokeR: 4, murkRate: 0.4, wallSoak: 0.35, wallSelf: 0.6, wallDepth: 3.5, wallHalf: 1.8, cureR: 4, cureEvery: 3, dragR: 3, guardR: 4, anchorSoak: 0.4,
   // the shared delay limit (World.delay): 8 s of delay inside 20 s makes a foe Furious for 4 s
   delayMax: 8, delayWindow: 20, furyTime: 4,
 } as const;
@@ -62,7 +62,7 @@ export const TRAIT_BULWARK = 8;
 /** and one that answers range: a smoking censer */
 export const TRAIT_CENSER = 9;
 /** TRAIT_CENSER's entry (drawn by render/elements) */
-export const CENSER_TRAIT = { name: 'Censer-bearer', text: `walks in smoke that hides everyone within ${VERB.smokeR}m of it from towers more than ${VERB.fogSight}m away, until it dies` };
+export const CENSER_TRAIT = { name: 'Censer-bearer', text: `walks in smoke that hides everyone within ${VERB.smokeR}m of it from towers more than ${VERB.fogSight}m away; a far gun that still finds someone fires much slower, until the bearer dies` };
 /** World.eTrait -> what the foe wears (0 = nothing; 1..7 follow ALL_ELEMENTS; 8 = TRAIT_BULWARK, 9 = TRAIT_CENSER) */
 export const TRAIT_BY_ID: ({ name: string; text: string } | undefined)[] = [undefined, ...ALL_ELEMENTS.map((e) => TRAITS[e]),
   { name: 'Shield-wall', text: 'a blast from the front barely hurts it or the foes behind it, and cannot throw them' }, CENSER_TRAIT];

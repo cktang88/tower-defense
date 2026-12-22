@@ -72,7 +72,7 @@ test('in a real Smoke Host wave a far gun says when it is blind, and smoke never
     const t = w.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, P.x - P.tz * off, P.z + P.tx * off);
     launchWave(w, p);
     let held = 0;
-    for (let k = 0; k < 60 * 20; k++) { w.tick(1 / 20); w.drain(); if (t.blindT === w.time) held++; }
+    for (let k = 0; k < 60 * 40; k++) { w.tick(1 / 40); w.drain(); if (t.blindT === w.time) held++; }
     return { held, dealt: t.damageDealt };
   };
   // one gun's damage swings by a quarter with who happens to stand where, so add up four spots along the road
@@ -84,7 +84,8 @@ test('in a real Smoke Host wave a far gun says when it is blind, and smoke never
   assert.ok(far.held > 0, 'the far gun reports it is blind');
   assert.equal(farClear.held, 0);
   const kept = (a: { dealt: number }, b: { dealt: number }) => a.dealt / b.dealt;
-  // No upper limit: now that the horde stands spread out, a gun that loses sight of one foe usually finds another, and
-  // over 12 runs neither gun lost damage beyond the noise (about 7%). Put one back once Smoke Host is retuned for that.
-  for (const [name, k] of [['far', kept(far, farClear)], ['near', kept(near, nearClear)]] as const) assert.ok(k > 0.4, `smoke does not shut the ${name} gun off: keeps ${k.toFixed(2)}`);
+  // stragglers always show themselves somewhere, so losing sight alone costs a far gun nothing: searching for them does
+  const f = kept(far, farClear), n = kept(near, nearClear);
+  assert.ok(f > 0.25 && f < 0.67, `a far gun loses at least a third on a smoked road: keeps ${f.toFixed(2)}`);
+  assert.ok(n > 0.5 && n < 1.1, `a gun by the road still works its 8 m: keeps ${n.toFixed(2)}`);
 });
