@@ -364,7 +364,7 @@ export class Inspector {
     const notes: string[] = [];
     if (w.eArmor[i] > 0.005) {
       const t = this.picked?.();
-      notes.push(`${icon('armour')} <b>Armour stops ${pct(w.eArmor[i])} of each hit.</b> Lightning, Longshot${RUNES.sear ? ' and the Focus Lens ignore it; it stops burn, poison and bleed half as well.' : ', the Focus Lens, burn, poison and bleed ignore it.'}${t ? ` The tower you picked (${esc(DELIVERIES[t.recipe.delivery].name)}) gets <b>${pct(w.getsThrough(t, i))}</b> through.` : ''}`);
+      notes.push(`${icon('armour')} <b>Armour stops ${pct(w.eArmor[i])} of each hit.</b> Lightning, Longshot, the Harpoon Gun${RUNES.sear ? ' and the Focus Lens ignore it; it stops burn, poison and bleed half as well.' : ', the Focus Lens, burn, poison and bleed ignore it.'}${t ? ` The tower you picked (${esc(DELIVERIES[t.recipe.delivery].name)}) gets <b>${pct(w.getsThrough(t, i))}</b> through.` : ''}`);
     }
     if (d.kind === 'wraith') notes.push(`${icon('e-frost')} <b>Phasing</b>: about a third of direct hits pass straight through it.`);
     if (d.flying) notes.push(`${icon('air-yes')} <b>Flying</b>: ignores the road, cliffs, barricades and militia. Every tower can hit it unless its shots circle low (Halo).`);
