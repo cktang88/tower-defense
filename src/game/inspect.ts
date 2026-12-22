@@ -91,7 +91,7 @@ export const AFFIX_TEXT: Record<number, string> = {
   4: 'Heals when an enemy dies beside it, by 10% of that enemy’s health.',
   8: 'Bursts into four goblins when it dies.',
   16: 'Moves 60% faster.',
-  32: 'Cannot be chilled, slowed or frozen.',
+  32: 'Slowed and frozen only a fifth as much.',
   64: 'Jumps 9m along the road every few seconds.',
   128: 'Bursts into flame when it dies.',
 };
@@ -137,7 +137,7 @@ export function statuses(w: World, i: number): Status[] {
 /** Current ground speed (chill applied), lives it costs at the gate, and a bounty estimate. */
 export function vitals(w: World, i: number): { speed: number; base: number; threat: number; gold: number } {
   const d = ENEMY_TYPES[w.eType[i]];
-  const slow = Math.min(0.65, w.eChill[i] * 0.13) * (w.eAffix[i] & AFFIX.frozenSoul ? 0 : 1);
+  const slow = Math.min(0.65, w.eChill[i] * 0.13) * (w.eAffix[i] & AFFIX.frozenSoul ? 1 - MAX_RESIST : 1);
   const halted = w.eFrozen[i] > 0 || w.eStun[i] > 0;
   const threat = Math.ceil(d.lives * (w.eAffix[i] & AFFIX.champion ? 2 : 1) * w.diff.leak);
   const base = d.gold * w.waveGoldMul;

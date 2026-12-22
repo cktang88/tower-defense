@@ -37,6 +37,10 @@ const MAX_FAMILIARS = 500;
 const BRIDGE_GRACE = 5;
 /** seconds a heavy (mass >= 6) can be pinned by singularities before it shrugs them off for HEAVY_BREAK seconds */
 const HEAVY_HOLD = 4, HEAVY_BREAK = 2.5;
+/** each freeze or pin in a row lasts half as long as the one before, until the foe has had this many free seconds */
+const HOLD_REST = 4;
+/** seconds between two shoves of a foe too heavy to throw, so that small shoves never add up to a wall */
+const HEAVY_SHOVE = 3;
 
 export interface Proj extends Projectile {
   element2?: ElementId;
@@ -210,6 +214,8 @@ export class World implements HordeView {
   ePhase = new Uint8Array(MAX_ENEMIES); // boss phase 0..2
   /** heavies pinned by black holes: world time before which they can't be held again, and the tick last counted */
   eNextHold = new Float64Array(MAX_ENEMIES);
+  /** freezes and pins in a row, and the world time at which the count starts over */
+  private eHolds = new Float32Array(MAX_ENEMIES); private eRested = new Float64Array(MAX_ENEMIES);
   private eHoldTick = new Float64Array(MAX_ENEMIES);
   eNextFreeze = new Float32Array(MAX_ENEMIES); // world time before which the enemy can't be frozen again // 'Steam' reaction: +30% damage taken while > 0
   // ---- element verbs (docs/design/elements.md; tuning in VERB, src/sim/surface.ts) ----
@@ -412,7 +418,7 @@ export class World implements HordeView {
     this.eBuried[i] = def.burrows ? 1 : 0;
     this.eDying[i] = 0;
     this.eS[i] = s;
-    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0; this.eNextFreeze[i] = 0; this.eNextHold[i] = 0; this.eHoldTick[i] = -1; this.eResistT[i] = 0;
+    this.eStuck[i] = 0; this.eBestS[i] = s; this.ePhase[i] = 0; this.eNextFreeze[i] = 0; this.eNextHold[i] = 0; this.eHolds[i] = 0; this.eRested[i] = 0; this.eHoldTick[i] = -1; this.eResistT[i] = 0;
     this.ePath[i] = def.flying ? -1 : path % this.map.paths.length;
     this.eLane[i] = lane;
     this.eStun[i] = 0;
@@ -513,7 +519,7 @@ export class World implements HordeView {
       if (this.eStun[i] > 0) { this.eStun[i] -= dt; continue; }
 
       // ---- marching ----
-      const slow = Math.min(0.65, this.eChill[i] * 0.13) * (aff & AFFIX.frozenSoul ? 0 : 1);
+      const slow = Math.min(0.65, this.eChill[i] * 0.13) * (aff & AFFIX.frozenSoul ? 1 - MAX_RESIST : 1);
       let spd = this.eSpeed[i] * (1 - slow) * (this.eGround[i] > 0 ? 0.5 : 1); // a dragged-down flyer trudges
       if (this.strata.on && this.strata.rush[i] > 0) { this.strata.rush[i] -= dt; spd *= STRATA.flood; }
       let tx: number, tz: number;
@@ -1029,7 +1035,7 @@ export class World implements HordeView {
       if (this.eAlive[i]) this.applyStatus(i, el, dmg, 0, 5);
       if (!this.eAlive[i]) { this.deed('kills'); continue; }
       if (this.eStatue[i]) continue; // frozen solid: it stands in the way of the rest
-      if (el === 'lightning') this.eStun[i] = Math.max(this.eStun[i], def.kind === 'boss' ? 0 : 2);
+      if (el === 'lightning') this.eStun[i] = Math.max(this.eStun[i], def.kind === 'boss' ? 2 * (1 - MAX_RESIST) : 2);
       if (this.eAir[i] || this.ePath[i] < 0) continue;
       this.deed('thrown');
       this.golemThrow(i, def, el === 'gravity' ? 20 : 12);
@@ -1683,15 +1689,19 @@ export class World implements HordeView {
   }
 
   // ---- frost: Entomb ----
+  /** the share a hold keeps after those just before it; `lasts` seconds from now the foe is free to rest */
+  private holdFade(i: number) { if (this.time >= this.eRested[i]) this.eHolds[i] = 0; return Math.pow(0.5, this.eHolds[i]); }
+  private held(i: number, lasts: number) { this.eHolds[i]++; this.eRested[i] = this.time + lasts + HOLD_REST; }
   private freeze(i: number, def: (typeof ENEMY_TYPES)[number], by: number) {
     this.eChill[i] = 0;
     const heavy = def.mass >= 8, p = this.ePath[i], S = this.surface;
     const k = S.cell(this.eX[i], this.eZ[i]);
-    const statue = !this.off(1) && !heavy && p >= 0 && !this.eAir[i] && k >= 0 && this.eTrait[i] !== TRAIT_GRIT && S.statues[k] === 0
+    const statue = !this.off(1) && !heavy && p >= 0 && !this.eAir[i] && k >= 0 && this.eTrait[i] !== TRAIT_GRIT && !(this.eAffix[i] & AFFIX.frozenSoul) && S.statues[k] === 0
       && this.laneStatues[p] < Math.max(VERB.statuesPerLane, this.laneCrowd[p] * VERB.statuesPerCrowd);
-    const t = heavy ? 0.8 : statue ? VERB.statueTime : 1.8;
+    const tough = def.kind === 'boss' || this.eTrait[i] === TRAIT_GRIT || (this.eAffix[i] & AFFIX.frozenSoul) !== 0; // feels only what MAX_RESIST leaves
+    const t = (tough ? 1.8 * (1 - MAX_RESIST) : heavy ? 0.8 : statue ? VERB.statueTime : 1.8) * this.holdFade(i);
     if (!this.delay(i, t)) return;
-    this.eFrozen[i] = t; this.touched(i, 1); this.led.iceBy[i] = by; this.led.count(by, COL.frozen);
+    this.eFrozen[i] = t; this.held(i, t); this.touched(i, 1); this.led.iceBy[i] = by; this.led.count(by, COL.frozen);
     // diminishing returns: a thaw window so nothing can be frozen forever
     this.eNextFreeze[i] = this.time + t + (heavy ? 2.5 : 1.0);
     if (statue) { this.eStatue[i] = 1; this.eIce[i] = 0; this.eVx[i] = this.eVz[i] = 0; this.eLure[i] = -1; S.statues[k]++; this.laneStatues[p]++; this.groundLive = true; }
@@ -1754,7 +1764,8 @@ export class World implements HordeView {
   private throwBack(i: number, def: (typeof ENEMY_TYPES)[number], power: number, by: number) {
     if (this.off(3)) return;
     if (this.eStatue[i]) { this.shatterStatue(i, this.eLastTower[i], 1, by); return; }
-    if (def.mass >= 6 || this.eAir[i] || this.eBuried[i]) return;
+    if (this.eAir[i] || this.eBuried[i]) return;
+    if (def.mass >= 6) { this.nudge(i, def, VERB.shove * power, by); return; }
     const chained = this.eTrait[i] === TRAIT_CHAINED;
     if (this.ePath[i] < 0) {
       if (chained) return;
@@ -1779,9 +1790,9 @@ export class World implements HordeView {
         return;
       }
     }
-    if (chained || !this.delay(i, 0.6)) return;
+    if (!this.delay(i, chained ? 0.6 * (1 - MAX_RESIST) : 0.6)) return;
     // up the road it came; on ice nothing stops the slide
-    const v = (VERB.shove * power) / Math.sqrt(Math.max(1, def.mass));
+    const v = ((VERB.shove * power) / Math.sqrt(Math.max(1, def.mass))) * (chained ? 0.4 : 1); // at 0.4 of the speed a chained foe slides about a fifth as far
     this.eVx[i] = -tx * v; this.eVz[i] = -tz * v;
     this.eShoved[i] = 0.5; this.ePanic[i] = 0; this.touched(i, 3); this.led.shove(i, by);
   }
@@ -1939,18 +1950,19 @@ export class World implements HordeView {
         break;
       case 'frost':
         this.markGround(i, 'frost', dmg * power, by);
-        if (this.eAffix[i] & AFFIX.frozenSoul || this.eStatue[i]) break;
+        if (this.eStatue[i]) break;
         if (this.eChill[i] <= 0) this.led.count(by, COL.slowed);
         this.led.chillBy[i] = by;
         this.eChill[i] += 1 * power;
         this.eFx[i] |= 2;
-        if (this.eChill[i] >= 5 && this.eFrozen[i] <= 0 && def.kind !== 'boss' && this.time >= this.eNextFreeze[i]) this.freeze(i, def, by);
+        if (this.eChill[i] >= 5 && this.eFrozen[i] <= 0 && this.time >= this.eNextFreeze[i]) this.freeze(i, def, by);
         break;
       case 'lightning':
-        if (def.mass < 20) { // the time each zap adds counts as delay: volleys used to stun-lock whole ranks
+        if (def.mass >= 20) { if (this.eShock[i] <= 0 && this.delay(i, 0.02)) this.eStun[i] = Math.max(this.eStun[i], 0.02); } // a fifth of the jolt, twice a second at most: rapid arcs once stun-locked them
+        else { // the time each zap adds counts as delay: volleys used to stun-lock whole ranks
           const t = def.mass >= 8 ? 0.02 : 0.1;
           if (this.eStun[i] < t && this.delay(i, t - Math.max(0, this.eStun[i]))) this.eStun[i] = t;
-        } // bosses and juggernauts shrug off the jolt (rapid arcs stun-locked them)
+        }
         this.eFx[i] |= 4;
         this.eShock[i] = 0.45;
         break;
@@ -3417,12 +3429,23 @@ export class World implements HordeView {
   /** the first soaked blast of a run explains itself */
   wallSeen = false;
 
+  /** what is too heavy to throw still gives a step: a fifth of the shove at least, back up its road (never off a bridge), and not again for a while */
+  private nudge(i: number, def: (typeof ENEMY_TYPES)[number], v: number, by: number) {
+    if (this.ePath[i] < 0 || this.eAir[i] || this.eBuried[i] || this.time < this.eNextShove[i] || !this.delay(i, 0.6 * (1 - MAX_RESIST))) return;
+    this.eNextShove[i] = this.time + HEAVY_SHOVE;
+    const k = v * Math.max(1 - MAX_RESIST, 1 / def.mass), P = this.tmpP;
+    pathPoint(this.map.paths[this.ePath[i]], this.eS[i], P);
+    this.eVx[i] = -P.tx * k; this.eVz[i] = -P.tz * k;
+    this.eShoved[i] = 0.5; this.touched(i, 3); this.led.shove(i, by);
+  }
   private knock(i: number, dx: number, dz: number, power: number, by: number) {
     const def = ENEMY_TYPES[this.eType[i]];
     if (this.eStatue[i]) { this.shatterStatue(i, this.eLastTower[i], 1, by); return; }
-    if (def.mass >= 6 || this.aloft(i) || !this.delay(i, 0.4)) return;
-    this.led.shove(i, by);
+    if (this.aloft(i)) return;
     const d = hypot2(dx, dz) || 1;
+    if (def.mass >= 6) { this.nudge(i, def, power * 3, by); return; }
+    if (!this.delay(i, 0.4)) return;
+    this.led.shove(i, by);
     const k = this.surface.cell(this.eX[i], this.eZ[i]);
     const ice = k >= 0 && this.surface.kind[k] === SURF.ICE && this.eTrait[i] !== TRAIT_GRIT;
     const imp = (power * 3 * (ice ? VERB.iceKnock : 1)) / def.mass;
@@ -3549,7 +3572,7 @@ export class World implements HordeView {
             if (this.time >= this.eNextHold[i]) {
               this.eStun[i] = Math.max(this.eStun[i], 0.05);
               if (this.eHoldTick[i] !== this.time) { this.eHoldTick[i] = this.time; this.eHeld[i] += dt; }
-              if (this.eHeld[i] >= HEAVY_HOLD) { this.eHeld[i] = 0; this.eNextHold[i] = this.time + HEAVY_BREAK; }
+              if (this.eHeld[i] >= HEAVY_HOLD * this.holdFade(i)) { this.eHeld[i] = 0; this.eNextHold[i] = this.time + HEAVY_BREAK; this.held(i, HEAVY_BREAK); }
             }
             continue;
           }

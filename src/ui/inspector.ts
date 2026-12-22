@@ -344,8 +344,8 @@ export class Inspector {
     if (d.kind === 'wraith') notes.push(`${icon('e-frost')} <b>Phasing</b>: about a third of direct hits pass straight through it.`);
     if (d.flying) notes.push(`${icon('air-yes')} <b>Flying</b>: ignores the road, cliffs, the golem and militia. Every tower can hit it unless its shots circle low (Halo).`);
     if (d.burrows) notes.push(`${icon('h-warrens')} <b>Burrows</b>: cannot be hit while underground.`);
-    if (d.mass >= 6) notes.push(`${icon('e-gravity')} <b>Massive</b>: too heavy to be lifted or thrown.`);
-    if (w.eAffix[i] & AFFIX.frozenSoul) notes.push(`${icon('c-frozenSoul')} <b>Frozen Soul</b>: cannot be chilled or frozen.`);
+    if (d.mass >= 6) notes.push(`${icon('e-gravity')} <b>Massive</b>: too heavy to be thrown; a knock-back only moves it a step.`);
+    if (w.eAffix[i] & AFFIX.frozenSoul) notes.push(`${icon('c-frozenSoul')} <b>Frozen Soul</b>: chills and freezes work only a fifth as well.`);
     for (const bit of Object.values(AFFIX)) if (w.eAffix[i] & bit && bit !== AFFIX.frozenSoul) notes.push(`${icon(AFFIX_ICON[bit])} <b>${esc(affixTitles(bit)[0])}</b>: ${esc(AFFIX_TEXT[bit])}`);
     const adapt = res.some((r) => r.adapt > 0.001) ? '<p class="insp-note">Highlighted bonuses are <b>adaptive</b>: the horde grows resistant to the elements you used most last wave.</p>' : '';
     return `<div class="insp-res">${grid}</div>${adapt}<div class="insp-notes">${notes.map((n) => `<div>${gloss(n)}</div>`).join('')}</div>`;

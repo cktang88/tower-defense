@@ -57,7 +57,7 @@ export const AFFIX = {
   vampiric: 4, // heals from nearby deaths
   splitter: 8, // splits into 4 goblins on death
   hasted: 16, // +60% speed
-  frozenSoul: 32, // immune to slow/freeze
+  frozenSoul: 32, // slows and freezes work a fifth as well
   teleporter: 64, // blinks forward every 5s
   molten: 128, // leaves fire trail, explodes on death (hurts nothing of yours, but it looks scary)
 } as const;

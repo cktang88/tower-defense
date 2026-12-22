@@ -46,9 +46,9 @@ export const VERB = {
 /** what the horde wears against each element once it has adapted (World.eTrait = ELEMENT_INDEX + 1) */
 export const TRAITS: Record<ElementId, { name: string; text: string }> = {
   fire: { name: 'Wet hide', text: 'is not stopped by fire and puts out the flames it walks on' },
-  frost: { name: 'Grit boots', text: 'cannot be frozen, and leaves grit that melts your ice' },
+  frost: { name: 'Grit boots', text: 'freezes for a fifth of the time, and leaves grit that melts your ice' },
   lightning: { name: 'Insulated', text: 'ends any chain that reaches it' },
-  gravity: { name: 'Chained', text: `cannot be knocked back, but if it falls into the chasm it drags everyone within ${VERB.dragR}m down with it` },
+  gravity: { name: 'Chained', text: `knocked back only a fifth as far, but if it falls into the chasm it drags everyone within ${VERB.dragR}m down with it` },
   poison: { name: 'Plague doctor', text: `cures the sickest enemy within ${VERB.cureR}m every ${VERB.cureEvery}s` },
   arcane: { name: 'Anchored', text: `heals the arcane damage it takes, and most of what enemies take within ${VERB.guardR}m; none of them can be rewound` },
   gold: { name: 'Coin-taker', text: 'takes a whole coin pile without slowing down' },
