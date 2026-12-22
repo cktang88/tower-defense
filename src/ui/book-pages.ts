@@ -78,7 +78,7 @@ export const STEPS_SIX: [string, string, string, string][] = [
 /** what players come here with: [question, page] */
 export const TROUBLES: [string, string][] = [
   ['Why does it take no damage?', 'resist'], ['How do I hit flyers?', 'flyer'], ['How do I get more gold?', 'goldcoin'], ['Why did my tower stop?', 'silent'],
-  ['What did I just win?', 'draft'], ['How do I win?', 'win'], ['How do I make towers stronger?', 'level'], ['Keys and camera', 'keys'],
+  ['What did I just win?', 'draft'], ['How do I win?', 'win'], ['How do I stop them getting through?', 'leak'], ['Keys and camera', 'keys'],
 ];
 
 // ------------------------------------------------------------------------------------------------ pages written by hand
@@ -97,7 +97,7 @@ export const DEFS: Record<string, Def> = {
     act: { says: 'A run has three acts, each in its own land. A Warlord ends each one.', ask: 'stage chapter level biome land', scene: 'f:boss', facts: [['begin', `${WAVES_PER_ACT}`, 'waves each']], see: 'road wave foe:boss' },
     road: { says: `At the end of an act you choose an oath: one gift and one price for the next ${WAVES_PER_ACT} waves.`, ask: 'oath choose path crossroads road choice', see: 'act', scene: 'i:road-forge i:road-blood i:road-ember' },
     early: { says: 'Once a whole wave has arrived, you may start the next on top of it, and get gold at once.', ask: 'skip faster call next wave sooner extra gold', facts: [['gold', '30', 'gold, and 8 more for each wave so far'], ['mana', '+15', 'mana']], scene: 'i:early > i:gold', see: 'goldcoin greed wave' },
-    leak: { says: 'An enemy that gets through costs lives. Big ones cost more.', ask: 'get through reach the gate escaped passed', scene: 'f:ogre > i:heart', facts: (['goblin', 'ogre', 'boss'] as const).map(foeType).map((d): Fact => ['heart', `${d.lives}`, `${d.lives > 1 ? 'lives' : 'life'}: ${d.name}`]), see: 'integrity palisade golem champion' },
+    leak: { says: 'Each enemy that gets through costs lives. Hold them under your towers with a barricade, militia or the Golem.', ask: 'get getting through reach the gate escaped passed they leak through how to stop them', scene: 'f:ogre > i:heart', facts: (['goblin', 'ogre', 'boss'] as const).map(foeType).map((d): Fact => ['heart', `${d.lives}`, `${d.lives > 1 ? 'lives' : 'life'}: ${d.name}`]), see: 'palisade militia golem ab:zero mend' },
     mend: { says: 'The Heart wins back a few lives after every wave. Some reward cards give more.', ask: 'repair restore lives more regain recover healing health back heart', facts: [['repair', `+${MEND}`, 'lives after each wave']], scene: 'i:repair > i:heart', see: 'integrity draft' },
     laststand: { says: 'Once a run, when few lives are left, the Heart erupts and throws everyone back.', ask: 'erupts explosion heart saves comeback', scene: 'i:heart > f:goblin*2', facts: [['heart', '35%', 'of its lives sets it off'], ['speed', '+60%', 'fire rate for 15s']], see: 'integrity' },
     menace: { says: 'Win a wave without a leak and Menace rises: more ogres and champions come, and they pay more.', facts: [['skull', '+20%', 'ogres and champions a point'], ['heart', '1/5', 'of the Heart lost: it falls']], ask: 'harder difficulty why too many stronger skull number what is menace', see: 'greed champion essence', also: `It can rise from wave ${MENACE.from} on. At ${MENACE.card} it brings a fourth reward card, at ${MENACE.reroll} a free reroll.` },
