@@ -17,18 +17,27 @@ export interface Spec {
 
 export const SPEC_LEVELS = [3, 6, 9] as const;
 
+/** a Cataclysm shot, as a multiple of the tower's hit */
+export const CATACLYSM_HIT = 4;
+/** the rule both stream paths share */
+const stream = (pct: number) => `Every shot adds ${pct}% damage to the shots after it. That bonus loses a third every second.`;
+
+/**
+ * No path names a part. Each does something modest for any tower, and feeds on something the tower may already make:
+ * shots in a volley, shots in a stream, metres flown, ailments, critical hits, blast size, jumps, the wait between shots.
+ */
 export const SPECS: Spec[] = [
-  { id: 'sharpshooter', tier: 0, name: 'Sharpshooter', icon: '◎', blurb: '+35% range, +20% critical hit chance, critical hits deal ×3 damage.',
-    apply: (s) => { s.range *= 1.35; s.crit += 0.2; s.critMult = Math.max(s.critMult, 3); } },
-  { id: 'barrage', tier: 0, name: 'Barrage', icon: '⁂', blurb: '+2 shots at once in a wider fan, −15% damage each.',
-    apply: (s) => { s.projectiles += 2; s.spread = Math.max(s.spread, 0.35) + 0.15; s.damage *= 0.85; } },
-  { id: 'ruin', tier: 1, name: 'Ruin', icon: '✺', blurb: 'Shots split once more, into one more copy, and blasts are 40% wider.',
-    apply: (s) => { s.splitDepth += 1; s.split = Math.max(2, s.split + 1); s.aoe = Math.max(s.aoe, 1.5) * 1.4; } },
-  { id: 'tempest', tier: 1, name: 'Squall', icon: '≋', blurb: '+60% fire rate, chains to 1 more enemy and pierces 1 more.',
-    apply: (s) => { s.rate *= 1.6; s.chain += 1; s.pierce += 1; } },
-  { id: 'apotheosis', tier: 2, name: 'Apotheosis', icon: '☀', blurb: 'Triggers fire twice as often and are ready again in half the time; +30% damage.',
-    apply: (s) => { s.trigger.chance = Math.min(1, s.trigger.chance * 2); s.trigger.cd *= 0.5; s.damage *= 1.3; } },
-  { id: 'cataclysm', tier: 2, name: 'Cataclysm Engine', icon: '☄', blurb: 'Every 12th shot calls down a meteor of the tower’s element (×6 damage).',
+  { id: 'sharpshooter', tier: 0, name: 'Sharpshooter', icon: '◎', blurb: '+35% range. Hits deal 3% more damage for every metre to the enemy.',
+    apply: (s) => { s.range *= 1.35; s.far += 0.03; } },
+  { id: 'barrage', tier: 0, name: 'Barrage', icon: '⁂', blurb: '+10% fire rate. Every extra shot at once makes all of them deal 30% more damage.',
+    apply: (s) => { s.rate *= 1.1; s.salvo += 0.3; } },
+  { id: 'ruin', tier: 1, name: 'Ruin', icon: '✺', blurb: '+10% damage and 20% wider explosions. Hits deal 35% more damage for each burn, poison, chill, freeze, bleed and curse on the enemy.',
+    apply: (s) => { s.damage *= 1.1; s.aoe *= 1.2; s.ail += 0.35; } },
+  { id: 'tempest', tier: 1, name: 'Squall', icon: '≋', blurb: `+20% fire rate. ${stream(0.8)}`,
+    apply: (s) => { s.rate *= 1.2; s.streak += 0.008; } },
+  { id: 'apotheosis', tier: 2, name: 'Apotheosis', icon: '☀', blurb: 'Triggers fire twice as often. +10% critical hit chance, and every 10% of that chance adds ×0.3 to critical damage.',
+    apply: (s) => { s.trigger.chance = Math.min(1, s.trigger.chance * 2); s.trigger.cd *= 0.5; s.crit = Math.min(0.95, s.crit + 0.1); s.keen += 3; } },
+  { id: 'cataclysm', tier: 2, name: 'Cataclysm Engine', icon: '☄', blurb: `Every 12th shot calls down a meteor of the tower’s element (×${CATACLYSM_HIT} damage).`,
     apply: (s) => { s.cataclysmEvery = 12; } },
 ];
 
@@ -36,30 +45,30 @@ export const SPECS: Spec[] = [
 const SIG = (delivery: DeliveryId, tier: 0 | 1 | 2, id: string, name: string, icon: string, blurb: string, apply: (s: TowerStats) => void): Spec =>
   ({ id, tier, name, icon, blurb, apply, delivery });
 export const SIGNATURE_SPECS: Spec[] = [
-  SIG('bolt', 0, 'beltfed', 'Belt-Fed', '⛓', '+50% fire rate, −10% damage.', (s) => { s.rate *= 1.5; s.damage *= 0.9; }),
-  SIG('bolt', 1, 'ricochet', 'Ricochet Rounds', '↯', 'Bolts bounce +2 times and pierce +1.', (s) => { s.bounce += 2; s.pierce += 1; }),
-  SIG('bolt', 2, 'steelstorm', 'Storm of Steel', '☷', '+3 bolts per burst in a wide fan, +30% fire rate.', (s) => { s.projectiles += 3; s.spread = Math.max(s.spread, 0.3) + 0.2; s.rate *= 1.3; }),
-  SIG('cannon', 0, 'heavyshot', 'Heavy Shot', '⬤', 'Blasts 50% wider; impacts knock enemies back hard.', (s) => { s.aoe = Math.max(s.aoe, 1.5) * 1.5; s.knockback += 3; }),
+  SIG('bolt', 0, 'beltfed', 'Belt-Fed', '⛓', `+20% fire rate. ${stream(0.8)}`, (s) => { s.rate *= 1.2; s.streak += 0.008; }),
+  SIG('bolt', 1, 'ricochet', 'Ricochet Rounds', '↯', 'Shots pierce 1 more enemy and bounce 2 more times. They keep 94% of their damage after each enemy instead of 75%.', (s) => { s.bounce += 2; s.pierce += 1; s.keep = 0.94; }),
+  SIG('bolt', 2, 'steelstorm', 'Storm of Steel', '☷', '+10% fire rate, and 2% more damage for every shot a second it fires.', (s) => { s.rate *= 1.1; s.quick += 0.02; }),
+  SIG('cannon', 0, 'heavyshot', 'Heavy Shot', '⬤', 'Explosions 20% wider that knock enemies back hard, and 12% more damage for every metre of radius.', (s) => { s.aoe *= 1.2; s.knockback += 3; s.mass += 0.12; }),
   SIG('cannon', 1, 'clustershell', 'Cluster Shells', '✲', 'Shells split into 3 more bombs.', (s) => { s.split += 3; s.splitDepth = Math.max(1, s.splitDepth); }),
-  SIG('cannon', 2, 'siegebreaker', 'Siege Breaker', '⚒', '×2.2 damage, critical hits deal ×4 damage, −20% fire rate.', (s) => { s.damage *= 2.2; s.crit += 0.1; s.critMult = Math.max(s.critMult, 4); s.rate *= 0.8; }),
-  SIG('beam', 0, 'lens', 'Focusing Lens', '◉', '+30% range, +25% damage.', (s) => { s.range *= 1.3; s.damage *= 1.25; }),
-  SIG('beam', 1, 'prism', 'Prism Split', '◇', 'The beam forks to 2 more enemies.', (s) => { s.chain += 2; s.chainFalloff = Math.max(s.chainFalloff, 0.7); }),
-  SIG('beam', 2, 'solarlance', 'Solar Lance', '☀', '×2 damage and the beam pierces 5 enemies.', (s) => { s.damage *= 2; s.pierce += 5; }),
+  SIG('cannon', 2, 'siegebreaker', 'Siege Breaker', '⚒', '+20% damage, and 30% more for every second between its shots.', (s) => { s.damage *= 1.2; s.slow += 0.3; }),
+  SIG('beam', 0, 'lens', 'Focusing Lens', '◉', '+20% range. Hits deal 5% more damage for every metre to the enemy.', (s) => { s.range *= 1.2; s.far += 0.05; }),
+  SIG('beam', 1, 'prism', 'Prism Split', '◇', 'The beam chains to 2 more enemies. Every extra beam makes all of them deal 35% more damage.', (s) => { s.chain += 2; s.chainFalloff = Math.max(s.chainFalloff, 0.7); s.salvo += 0.35; }),
+  SIG('beam', 2, 'solarlance', 'Solar Lance', '☀', 'The beam burns through every enemy on its line, with 5% more damage for each time a second it burns.', (s) => { s.pierce += 5; s.quick += 0.05; }),
   SIG('arc', 0, 'overvolt', 'Overvolt', '⚡', 'Chains to 2 more enemies.', (s) => { s.chain += 2; }),
-  SIG('arc', 1, 'conductor', 'Conductor Grid', '⌁', 'Chains keep 90% of their damage with each jump, and jump once more.', (s) => { s.chainFalloff = Math.max(s.chainFalloff, 0.9); s.chain += 1; }),
-  SIG('arc', 2, 'thunderhead', 'Thunderhead', '☈', '+50% fire rate and chains to 3 more enemies.', (s) => { s.rate *= 1.5; s.chain += 3; }),
-  SIG('nova', 0, 'widepulse', 'Wide Pulse', '◌', 'Pulses reach 30% further.', (s) => { s.range *= 1.3; s.aoe *= 1.3; }),
-  SIG('nova', 1, 'resonantpulse', 'Resonant Pulse', '≈', '+50% pulse rate.', (s) => { s.rate *= 1.5; }),
-  SIG('nova', 2, 'heartquake', 'Heartquake', '♁', '×2 damage; every pulse knocks enemies back.', (s) => { s.damage *= 2; s.knockback += 4; }),
-  SIG('mine', 0, 'shapedcharge', 'Shaped Charge', '▼', '+40% mine damage, +30% blast.', (s) => { s.damage *= 1.4; s.aoe = Math.max(s.aoe, 1) * 1.3; }),
+  SIG('arc', 1, 'conductor', 'Conductor Grid', '⌁', 'One more jump, and the first jump keeps 90% of the damage instead of 60%.', (s) => { s.chainFalloff = Math.max(s.chainFalloff, 0.9); s.chain += 1; }),
+  SIG('arc', 2, 'thunderhead', 'Thunderhead', '☈', '+2 jumps, and 10% more damage for every jump it can make.', (s) => { s.chain += 2; s.jumpy += 0.1; }),
+  SIG('nova', 0, 'widepulse', 'Wide Pulse', '◌', 'Pulses reach 20% further and deal 6% more damage per metre of reach.', (s) => { s.range *= 1.2; s.aoe *= 1.2; s.mass += 0.06; }),
+  SIG('nova', 1, 'resonantpulse', 'Resonant Pulse', '≈', `+20% pulse rate. ${stream(15).replaceAll('shot', 'pulse')}`, (s) => { s.rate *= 1.2; s.streak += 0.15; }),
+  SIG('nova', 2, 'heartquake', 'Heartquake', '♁', 'Every pulse knocks enemies back and deals 30% more damage for every second between its pulses.', (s) => { s.knockback += 4; s.slow += 0.3; }),
+  SIG('mine', 0, 'shapedcharge', 'Shaped Charge', '▼', 'Explosions 20% wider, with 12% more damage per metre of radius.', (s) => { s.aoe *= 1.2; s.mass += 0.12; }),
   SIG('mine', 1, 'clustermine', 'Cluster Mines', '✣', 'Mines split into 3 small bombs.', (s) => { s.split += 3; s.splitDepth = Math.max(1, s.splitDepth); }),
-  SIG('mine', 2, 'minefield', 'Minefield', '▦', 'Lays mines twice as fast; blasts leave 3s of burning ground.', (s) => { s.rate *= 2; s.lingering += 3; }),
+  SIG('mine', 2, 'minefield', 'Minefield', '▦', 'Lays mines 40% faster; blasts leave 3s of the tower’s element on the ground.', (s) => { s.rate *= 1.4; s.lingering += 3; }),
   SIG('summon', 0, 'pack', 'The Pack', '⚘', '+1 familiar each time.', (s) => { s.projectiles += 1; }),
-  SIG('summon', 1, 'brood', 'Brood Mother', '⧉', 'Familiars split on kills 35% more often.', (s) => { s.duplicate = Math.min(1, s.duplicate + 0.35); }),
-  SIG('summon', 2, 'alpha', 'Alpha', '♛', 'Familiars grow huge: ×1.8 damage, +50% size, +3 pierce.', (s) => { s.damage *= 1.8; s.size *= 1.5; s.pierce += 3; }),
+  SIG('summon', 1, 'brood', 'Brood Mother', '⧉', 'Familiars split on kills 35% more often. Every extra familiar at once makes all of them deal 15% more damage.', (s) => { s.duplicate = Math.min(1, s.duplicate + 0.35); s.salvo += 0.15; }),
+  SIG('summon', 2, 'alpha', 'Alpha', '♛', 'Familiars grow 50% larger, last 3 more hits and deal 15% more damage for every second between two of them.', (s) => { s.size *= 1.5; s.pierce += 3; s.slow += 0.15; }),
   SIG('meteor', 0, 'starfall', 'Starfall', '✦', '+1 meteor each time.', (s) => { s.projectiles += 1; }),
-  SIG('meteor', 1, 'crater', 'Impact Crater', '◍', 'Impacts 30% wider and leave ground of its element for 4s.', (s) => { s.aoe *= 1.3; s.lingering += 4; }),
-  SIG('meteor', 2, 'extinction', 'Extinction Event', '☄', '+50% damage; every 6th shot calls one more meteor for ×6 damage.', (s) => { s.damage *= 1.5; s.cataclysmEvery = 6; }),
+  SIG('meteor', 1, 'crater', 'Impact Crater', '◍', 'Impacts 20% wider that leave ground of its element for 4s, and 6% more damage for every metre of radius.', (s) => { s.aoe *= 1.2; s.lingering += 4; s.mass += 0.06; }),
+  SIG('meteor', 2, 'extinction', 'Extinction Event', '☄', `Every 6th shot calls one more meteor for ×${CATACLYSM_HIT} damage, and hits deal 15% more for every second between its shots.`, (s) => { s.cataclysmEvery = 6; s.slow += 0.15; }),
   // a Prism fires nothing, so the generic paths would do nothing for it: it has six of its own (World.recompile applies them to the lens)
   SIG('prism', 0, 'beamsplitter', 'Beamsplitter', '⋔', 'Half of all shots leave with a full-strength copy for a second enemy.', () => {}),
   SIG('prism', 0, 'longfocus', 'Long Focus', '◎', '+35% range.', (s) => { s.range *= 1.35; }),

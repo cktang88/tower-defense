@@ -123,6 +123,16 @@ const BOSS_HP = 1.1; // bosses keep their own hp curve (about the old one, +10%)
  * 1.24x/wave across waves 7-12 (act 2 is where a build has to come together), then 1.13x/wave in
  * act 3, where broken combos are meant to catch up and break the horde back.
  */
+/**
+ * How hard each wave leans on top of that curve: act 1 opens gently, every act builds up, peaks at its fifth wave,
+ * takes a breath and ends on its boss, and the next one starts a notch above where the last began, not at its peak.
+ */
+const RAMP = [
+  0.75, 0.8, 0.9, 1, 1.15, 1, 1.1,
+  1.2, 1.4, 1.5, 1.7, 1.9, 1.6, 1.8,
+  1.6, 1.6, 1.7, 1.8, 2, 1.8, 1.9,
+];
+const lean = (n: number) => RAMP[Math.min(n, RAMP.length) - 1];
 function hpGrowth(n: number) {
   const a = Math.min(n, 6) - 1, b = Math.max(0, Math.min(n, 12) - 6), c = Math.max(0, n - 12);
   return Math.pow(1.11, a) * Math.pow(1.24, b) * Math.pow(1.13, c);
@@ -163,7 +173,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const weightSum = roster.reduce((s, r) => s + r[1], 0);
   const groups: WavePlan['groups'] = [];
   // seconds over which the wave arrives: tight early (a swarm, not a trickle), longer for the big hordes
-  const duration = 18 + Math.min(90, Math.sqrt(total) * 1.3);
+  const duration = 16 + Math.min(40, Math.sqrt(total) * 0.8);
   let elites = 0;
   // the main thrust: one road carries half of the horde, so an evenly spread defence springs a leak
   const main = Math.floor(rnd() * roads);
@@ -281,10 +291,10 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   }
   if (boss) {
     const bp = Math.floor(rnd() * roads);
-    const at = duration * 0.5;
+    const at = duration * 0.25;
     // the Twin Warlords carry a champion's 3x hp but not its double leak cost: one leaked warlord is
     // 40 lives, a grievous wound rather than an instant loss at the end of a 21-wave run
-    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP * (act === 3 ? 3 : 1) });
+    groups.push({ kind: act === 2 ? 'juggernaut' : 'boss', count: act === 3 ? 2 : 1, affix: 0, path: bp, start: at, interval: 6, hpMul: BOSS_HP * [0.8, 1.4, 3.6][act - 1] });
     // the honour guard: champions march in step with the warlord, a wraith flock screams overhead
     // (no shamans: a ward is 30% of max hp, which on a warlord is a second health bar every 4 s)
     groups.push({ kind: 'wraith', count: 6 + act * 6, affix: 0, path: bp, start: at + 4, interval: 0.25 });
@@ -306,10 +316,12 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   for (const p of allRoads) if (laneTheme[p] === 'wall') shield(p, ['skeleton'], 1 / 4);
   for (const p of allRoads) if (laneTheme[p] === 'smoke') shield(p, ['goblin'], 1 / 10, TRAIT_CENSER);
   if ((n === 8 || n === 15) && !laneTheme.includes('wall')) shield(main, ['skeleton'], 1 / 3);
+  // the slow ones set out early, so that a wave ends with a fight and not with a long wait for them
+  for (const g of groups) if (ENEMY_TYPES[ENEMY_INDEX[g.kind]].speed < 2.2) { g.start *= 0.3; g.interval *= 0.6; }
   total = groups.reduce((s, g) => s + g.count, 0);
   // per-enemy hp: growth, discounted as the crowd swells (big hordes are many weak bodies, not walls)
   const thin = thinOf(n), crowd = Math.pow(classicCount(n) / classicCount(1), 0.42);
-  const hpMul = (hpGrowth(n) / crowd) * thin;
+  const hpMul = (hpGrowth(n) / crowd) * thin * lean(n);
   // a champion is no crowd: with the full discount (÷8.8 by wave 21) splash meant for goblins killed it too
   // and they are as many as ever, so thinning the crowd does not thicken them
   const heavyMul = Math.pow(crowd, HEAVY_KEEP) / thin;
@@ -398,15 +410,18 @@ export function launchWave(world: World, plan: WavePlan) {
  * split in two so equipped and plain foes march mixed; champions, bosses and lone foes stay plain.
  */
 export function equipWave(plan: WavePlan, element: ElementId, share: number, path: number) {
-  const roads = plan.lanes.length, out: WavePlan['groups'] = [];
+  const roads = plan.lanes.length;
   // a road carries gear against one element only: a second one takes the next free road, or waits
   const taken = (p: number) => plan.groups.some((g) => g.path % roads === p && g.equip);
   for (let n = 0; n < roads && taken(path); n++) path = (path + 1) % roads;
-  if (taken(path)) return;
+  if (!taken(path)) arm(plan, ELEMENT_INDEX[element] + 1, share, path);
+}
+function arm(plan: WavePlan, trait: number, share: number, path: number) {
+  const roads = plan.lanes.length, out: WavePlan['groups'] = [];
   for (const g of plan.groups) {
     const n = g.kind === 'boss' || g.kind === 'juggernaut' || g.count < 2 || g.equip || g.path % roads !== path ? 0 : Math.round(g.count * share);
     if (n > 0) {
-      out.push({ ...g, count: n, interval: (g.interval * g.count) / n, equip: ELEMENT_INDEX[element] + 1 });
+      out.push({ ...g, count: n, interval: (g.interval * g.count) / n, equip: trait });
       if (n < g.count) out.push({ ...g, count: g.count - n, interval: (g.interval * g.count) / (g.count - n) });
     } else out.push(g);
   }
@@ -417,6 +432,19 @@ export function equipWave(plan: WavePlan, element: ElementId, share: number, pat
  * most), act 2 asks for a second element (30-40%), act 3 insists (35-50%).
  */
 export const equipShare = (adapted: number, act = 3) => (act <= 1 ? Math.min(0.2, 0.1 + adapted * 0.5) : act === 2 ? Math.min(0.4, 0.2 + adapted) : Math.min(0.5, 0.25 + adapted));
+/** one road wears the gear; from act 2 on a second does too when one element did 70% of all damage */
+export const equipRoads = (lean: number, act: number, roads: number) => (act <= 1 || lean < 0.7 ? 1 : Math.min(2, roads));
+/** arm the wave against an element, on as many roads as its dominance has earned; `first` is where it worked best */
+export function equipHorde(plan: WavePlan, element: ElementId, adapted: number, lean: number, first: number) {
+  const roads = plan.lanes.length, share = equipShare(adapted, plan.act), n = equipRoads(lean, plan.act, roads), own = ELEMENT_INDEX[element] + 1;
+  equipWave(plan, element, share, first);
+  for (let p = 0; p < roads; p++) {
+    const armed = new Set(plan.groups.filter((g) => g.equip === own).map((g) => g.path % roads));
+    if (armed.size >= n) return;
+    // a road that already carries another element's gear keeps it; shields and censers march beside this one
+    if (!armed.has(p) && !plan.groups.some((g) => g.path % roads === p && g.equip && g.equip <= ALL_ELEMENTS.length)) arm(plan, own, share, p);
+  }
+}
 
 /** what to build beside a geared road: elements you hold that nothing in this wave is geared against, those its theme does not shrug off first */
 export function answersTo(plan: WavePlan, lane: LanePlan, has: (e: ElementId) => boolean): ElementId[] {
@@ -439,6 +467,7 @@ export function adaptResistances(world: World): ElementId | null {
     for (let p = 0; p < 8; p++) { const n = world.roadTouched[k * 8 + p]; touched += n; if (n > best) { best = n; world.equipRoad[k] = p; } }
     const share = Math.max(total > 0 ? dealt(e) / total : 0, touched / Math.max(1, world.waveBodies));
     if (share > top) { top = share; adapted = e; }
+    world.lean[k] = total > 0 ? dealt(e) / total : 0;
     world.waveDamage[e] = 0;
   }
   if (adapted && world.waveNo < WAVES_PER_ACT && ALL_ELEMENTS.some((e) => e !== adapted && world.adaptive[ELEMENT_INDEX[e]] > 0)) adapted = null;

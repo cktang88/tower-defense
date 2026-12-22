@@ -139,7 +139,7 @@ export class UI {
       return have + (next ? `<div class="meta-line">Next specialisation at level ${next}</div>` : '');
     }
     const reach = this.game.world.effectiveRange(t) / t.stats.range || 1;
-    const tries = (sp: { apply: (s: Tower['stats']) => void }) => { const c = structuredClone(t.stats); sp.apply(c); return ` data-try="${c.damage},${c.rate},${c.range * reach}"`; };
+    const tries = (sp: { id: string }) => { const c = this.game.world.withPath(t, sp.id); return ` data-try="${c.damage},${c.rate},${c.range * reach}"`; };
     return have + `<div class="spec-pick">${specsForTier(tier, t.recipe.delivery).map((sp) =>
       `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"${tries(sp)}><span class="sp-ico">${specIcon(sp.id)}</span><b>${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${glossed(sp.blurb)}</small></button>`).join('')}</div>`;
   }
@@ -304,7 +304,7 @@ export class UI {
         const need = w.xpNeeded(t.level);
         const prism = t.recipe.delivery === 'prism', reach = w.effectiveRange(t), short = (e: ElementId) => ELEMENTS[e].name;
         // where each waiting path would take a bar: a tick in the path's own colour
-        const tier = specTier(g, t), paths = tier < 0 || this.more || runeState.slot ? [] : specsForTier(tier, t.recipe.delivery).map((sp) => { const c = structuredClone(s); sp.apply(c); return c; });
+        const tier = specTier(g, t), paths = tier < 0 || this.more || runeState.slot ? [] : specsForTier(tier, t.recipe.delivery).map((sp) => w.withPath(t, sp.id));
         const bar = (label: string, colour: string, of: (x: typeof s) => number, frac: (v: number) => number, value: string) => {
           const at = (v: number) => Math.max(0.02, Math.min(1, frac(v))).toFixed(3), v0 = of(s);
           return `<span>${label}</span><i data-now="${v0}" style="--v:${at(v0)};--bc:${colour}">${paths.map((c, k) => Math.abs(of(c) / v0 - 1) > 0.005 ? `<u class="p${k}" style="--v:${at(of(c))}"></u>` : '').join('')}</i><b>${value}</b>`;

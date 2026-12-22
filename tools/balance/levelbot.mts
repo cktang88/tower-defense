@@ -10,7 +10,7 @@ import { pendingSpecTier } from '../../src/sim/specs';
 
 /** what the level teaches: without it the bot leaves these alone */
 export const TOOL: Record<string, string> = { light: 'upgrade', wings: 'lightning', shelf: 'barricade', hand: 'golem', tide: 'modifier', lean: 'smelter', winter: 'frost', fronts: 'militia', drop: 'gravity', warlord: 'meteorstorm' };
-const RUNE = (process.env.RUNE ?? 'split') as 'split';
+const RUNE = (process.env.RUNE ?? 'multishot') as 'multishot';
 export interface Result { win: boolean; lives: number; share: number; seconds: number; after: number[]; note: string }
 
 export function playLevel(l: LevelDef, dice0: number, o: { tool: boolean; hp?: number; help?: number } = { tool: true }): Result {

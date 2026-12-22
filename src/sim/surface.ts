@@ -54,6 +54,7 @@ export const TRAITS: Record<ElementId, { name: string; text: string }> = {
   gold: { name: 'Coin-taker', text: 'takes a whole coin pile without slowing down' },
 };
 
+
 /** the plain word for each element, for warnings */
 export const ELEMENT_WORD: Record<ElementId, string> = { fire: 'Fire', frost: 'Frost', lightning: 'Lightning', gravity: 'Gravity', poison: 'Poison', arcane: 'Arcane', gold: 'Gold' };
 

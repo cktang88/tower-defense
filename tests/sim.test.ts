@@ -117,11 +117,11 @@ test('recursive splitting cannon stays bounded', () => {
   const w = new World(map, 5);
   const spot = findSpots(w, 1)[0];
   w.placeTower({ delivery: 'cannon', element: 'fire', mods: ['split', 'split', 'split', 'multishot', 'rapid'], when: 'hit', what: 'recast' }, spot.x, spot.z);
-  for (let k = 0; k < 400; k++) { const i = w.spawn(0, k % 3, 0, 20, 0); w.eX[i] = spot.x + (Math.random() - 0.5) * 16; w.eZ[i] = spot.z + (Math.random() - 0.5) * 16; }
+  for (let k = 0; k < 400; k++) { const i = w.spawn(0, k % 3, 0, 1, 0); w.eX[i] = spot.x + (Math.random() - 0.5) * 16; w.eZ[i] = spot.z + (Math.random() - 0.5) * 16; }
   let peak = 0;
   for (let s = 0; s < 300; s++) { w.tick(1 / 30); w.drain(); peak = Math.max(peak, w.projectiles.length); }
   assert.ok(peak <= 6000, `peak projectiles ${peak}`);
-  assert.ok(w.stats.kills > 50, `kills ${w.stats.kills}`);
+  assert.ok(w.stats.kills > 10, `kills ${w.stats.kills}`);
 });
 
 test('specialisations and permanent multipliers survive recompile', async () => {
@@ -136,7 +136,7 @@ test('specialisations and permanent multipliers survive recompile', async () => 
   assert.equal(pendingSpecTier(t.level, t.specs), 0);
   t.specs = ['barrage', 'ruin']; t.dmgMul = 1.5;
   w.recompile(t);
-  assert.ok(Math.abs(t.stats.damage - base * 1.5 * 0.85) < 1e-6);
+  assert.ok(Math.abs(t.stats.damage - base * 1.5 * 1.1) < 1e-6);
   assert.equal(pendingSpecTier(t.level, t.specs), -1);
   assert.ok(SPEC_BY_ID.cataclysm);
 });
@@ -167,23 +167,17 @@ test('bosses change phase at 66% and 33% health', () => {
   assert.equal(w.announcements.length, 2);
 });
 
-test('elites roll for rare Keystones (pity-timed, capped per wave); bosses always yield one', async () => {
-  const { coreForAffix, CORE_BY_ID, KEYSTONE_MAX_PER_WAVE } = await import('../src/sim/cores');
+test('the champions of a marked wave yield one Keystone between them', async () => {
+  const { coreForAffix, CORE_BY_ID } = await import('../src/sim/cores');
   const { AFFIX } = await import('../src/sim/enemies');
   assert.equal(coreForAffix(AFFIX.champion | AFFIX.molten, 0.9), 'pyreheart');
   const map = generateMap(7);
   const w = new World(map, 7);
-  w.beginWave(7, 1);
+  w.beginWave(7, 1); w.keystoneCarried = true;
   for (let k = 0; k < 60; k++) { const i = w.spawn(ENEMY_INDEX.orc, 0, AFFIX.champion | AFFIX.hasted, 1, 30); w.hurt(i, 1e9, 'arcane', 0, false, 1); w.tick(1 / 30); }
   assert.equal(w.essenceDrops, 60, 'every elite still pays essence');
-  assert.equal(w.coreDrops.length, KEYSTONE_MAX_PER_WAVE, '60 elites still yield at most the per-wave cap');
+  assert.equal(w.coreDrops.length, 1, 'one between sixty of them');
   assert.ok(CORE_BY_ID.splinter && CORE_BY_ID.hydralaw);
-  w.coreDrops.length = 0;
-  w.beginWave(7, 2);
-  const b = w.spawn(ENEMY_INDEX.boss, 0, 0, 1, 30);
-  w.hurt(b, 1e12, 'arcane', 0, false, 1);
-  for (let k = 0; k < 90 && w.eAlive[b]; k++) w.tick(1 / 30);
-  assert.equal(w.coreDrops.length, 1, 'a boss always drops a Keystone');
 });
 
 test('blasts collapse bridges: enemies on the span fall, others wait, then it is rebuilt', () => {

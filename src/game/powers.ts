@@ -33,7 +33,7 @@ export const SMELTER_R = 2.8;
 /** each strike of a Meteor Storm lands within the spell's radius and blasts this far; the last falls after `METEOR_LAST` seconds */
 export const METEOR_BLAST = 4.5, METEORS = 12, METEOR_LAST = 0.6 + (METEORS - 1) * 0.15;
 /** a meteor takes at least this share of the full health of what it hits, so that a boss feels it: a storm takes 16% if every meteor hits, about 11% as a rule, and the burning ground a little more */
-export const METEOR_SHARE = 0.16 / METEORS;
+export const METEOR_SHARE = 0.13 / METEORS;
 export const COLLAPSE_TIME = 5, FREEZE_TIME = 4, TEMPEST_MAX = 120;
 
 // ------------------------------------------------------------------ can it be used?

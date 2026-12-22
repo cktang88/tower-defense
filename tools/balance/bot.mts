@@ -1,11 +1,12 @@
 // Bot players for balance runs:  node --import tsx tools/balance/bot.mts <seed> <mode> [ascension] [layout]
-//   smart   best spots on the map, evolutions, specs, relic-first drafts
-//   naive   the same omniscient spots, levelling and relics as smart, but only the six starter blueprints
+//   smart   a careful player: the three best different pairings it owns, every part, path and Keystone well chosen (spammer.mts)
+//   naive   the best spots, but only the six starter blueprints, no paths and no Keystones worth the name
 //   novice  a first run: towers beside whichever road, starter blueprints, random draft cards and upgrades
-//   mix     naive's play, but each new tower takes the element the horde is least geared against: a sensible player
+//   mix     a varied player: one tower of each shape it owns, bought and placed with smart's care
 //   mono-<element>  naive's play and tower shapes, but every tower carries that one element (unlocked if need be);
 //           naive itself is the fire/frost/lightning mix to compare with
 //   spam-<delivery>-<element>  one recipe, the best damage it can own, again and again (tools/balance/spammer.mts)
+//   duo-<delivery>-<element>-<element>  the same weapon in two elements
 //   max, max-2, ...  the same with the pairing that has the best (second best, ...) paper damage per gold
 // Env: STRATA=1 switches the Corpse Strata prototype on; PILES=manage torches the hill the undead would raise most from,
 // and blows any hill just before it bursts
@@ -41,19 +42,26 @@ if (mode.startsWith('mono-')) {
   for (const b of g.run.blueprints) b.element = el;
 }
 const { Spammer } = await import('./spammer.mts');
-const spam = mode.startsWith('spam-') || mode.startsWith('max') ? new Spammer(g, mode) : null;
-if (spam) console.log('SPAM', spam.d, spam.e);
+const spam = /^(spam-|duo-|max|smart$|mix$)/.test(mode) ? new Spammer(g, mode) : null;
+if (spam) console.log('KINDS', spam.kinds.map((k) => `${k.d}/${k.e}`).join(' '));
 // candidate spots scored by path coverage
 const { DELIVERIES } = await import('../../src/sim/components');
-const reach2 = (spam ? Math.min(15, DELIVERIES[spam.d].range * 0.9) : 15) ** 2;
-const spots: { x: number; z: number; s: number }[] = [];
-for (let x = -90; x <= 90; x += 3) for (let z = -90; z <= 90; z += 3) {
-  if (!g.canPlace(x, z)) continue;
-  let s = 0;
-  for (const p of g.map.paths) for (let k = 0; k < p.pts.length; k += 6) { const d = (p.pts[k]-x)**2 + (p.pts[k+1]-z)**2; if (d < reach2 && d > 16) s++; }
-  if (s > 0) spots.push({ x, z, s });
-}
-spots.sort((a, b) => b.s - a.s);
+type Spot = { x: number; z: number; s: number };
+const byReach = new Map<number, Spot[]>();
+const spotsFor = (reach: number) => {
+  if (!byReach.has(reach)) {
+    const out: Spot[] = [];
+    for (let x = -90; x <= 90; x += 3) for (let z = -90; z <= 90; z += 3) {
+      if (!g.canPlace(x, z)) continue;
+      let s = 0;
+      for (const p of g.map.paths) for (let k = 0; k < p.pts.length; k += 6) { const d = (p.pts[k]-x)**2 + (p.pts[k+1]-z)**2; if (d < reach * reach && d > 16) s++; }
+      if (s > 0) out.push({ x, z, s });
+    }
+    byReach.set(reach, out.sort((a, b) => b.s - a.s));
+  }
+  return byReach.get(reach)!;
+};
+const spots = spotsFor(15);
 const { mulberry32 } = await import('../../src/sim/rng');
 const dice = mulberry32(seed * 7717 + 5);
 if (mode === 'novice') {
@@ -90,6 +98,24 @@ const lostAll: Record<string, number> = {};
   const w = g.world as any, leak = w.leak.bind(w);
   w.leak = (i: number) => { const k = ENEMY_TYPES[w.eType[i]].kind, b = w.lives; leak(i); lost[k] = (lost[k] ?? 0) + b - w.lives; lostAll[k] = (lostAll[k] ?? 0) + b - w.lives; };
 }
+/** up to three barricades across the road the most towers see, once there is gold to spare */
+function walls() {
+  const w = g.world, r = g.run, lane = r.plan.lanes.find((q) => q.main)?.path ?? 0, pts = g.map.paths[lane].pts, n = pts.length / 2;
+  const at: { x: number; z: number; s: number }[] = [];
+  for (let k = Math.floor(n * 0.2); k < n * 0.9; k += 2) { const x = pts[k * 2], z = pts[k * 2 + 1]; at.push({ x, z, s: w.towers.filter((t) => { const q = Math.hypot(t.x - x, t.z - z); return q > 7 && q < w.effectiveRange(t); }).length }); }
+  at.sort((a, b) => b.s - a.s);
+  for (const p of at.slice(0, 40)) { if (w.barricades.length >= 3 || g.barricadeCost() * 6 > w.gold) break; g.placeBarricade(p.x, p.z); }
+}
+/** a power on the thickest crowd, once the mana is there and the crowd is worth it or already near the gate */
+function cast() {
+  const w = g.world as any, r = g.run;
+  for (const a of g.abilities) {
+    if (r.mana < a.cost) continue;
+    let best = { m: 0, x: 0, z: 0 };
+    for (let i = 0; i < w.eCount; i += 5) if (w.eAlive[i] && w.ePath[i] >= 0) { const far = w.eS[i] / g.map.paths[w.ePath[i]].length; if (far < 0.45) continue; const m = w.near(w.eX[i], w.eZ[i], a.radius).length * (far > 0.8 ? 3 : 1); if (m > best.m) best = { m, x: w.eX[i], z: w.eZ[i] }; }
+    if (best.m >= 40) { g.castAbility(a, best.x, best.z); return; }
+  }
+}
 let steps = 0;
 while (steps++ < 5e6) {
   const r = g.run;
@@ -97,51 +123,16 @@ while (steps++ < 5e6) {
   if (spam && r.phase === 'build' && r.keystoneOffer) { spam.keystone(); continue; }
   if (spam && r.phase === 'draft') { spam.draft(); continue; }
   if (r.phase === 'build' && (r as any).keystoneOffer) { (g as any).chooseKeystone(0); continue; }
-  if (r.phase === 'draft' && mode === 'smart') {
-    const d = r.draft!;
-    const score = (c: any) => c.kind === 'relic' ? 3 : c.kind === 'part' ? 2.5 : c.kind === 'event' ? (c.id === 'tithe' || c.id === 'bounty' ? 2.8 : 0) : c.kind === 'gold' ? 1 : 0.5;
-    let best = 0; d.forEach((c, i) => { if (score(c) > score(d[best])) best = i; });
-    g.chooseDraft(best); continue;
-  }
   if (r.phase === 'draft' && mode === 'novice') { g.chooseDraft(Math.floor(dice() * r.draft!.length)); continue; }
   if (r.phase === 'draft') { const d = r.draft!; let i = d.findIndex(c => c.kind === 'relic'); if (i < 0) i = d.findIndex(c => c.kind === 'gold'); g.chooseDraft(Math.max(0, i)); continue; }
-  if (r.phase === 'build' && mode === 'smart') {
-    // upgrade blueprints to the best unlocked evolution recipes
-    const evo = [
-      { delivery: 'bolt', element: 'fire', mods: ['longshot', 'pierce'], when: 'none', what: 'nova' },
-      { delivery: 'cannon', element: 'fire', mods: ['split', 'split', 'explosive'], when: 'hit', what: 'recast' },
-      { delivery: 'bolt', element: 'lightning', mods: ['chain', 'rapid', 'bounce'], when: 'kill', what: 'chain' },
-      { delivery: 'bolt', element: 'gravity', mods: ['vortex', 'rapid'], when: 'kill', what: 'singularity' },
-      { delivery: 'nova', element: 'frost', mods: ['shatter', 'explosive'], when: 'shatter', what: 'nova' },
-      { delivery: 'beam', element: 'arcane', mods: ['orbit', 'multishot'], when: 'crit', what: 'shards' },
-      { delivery: 'arc', element: 'lightning', mods: ['multishot', 'chain'], when: 'hit', what: 'chain' },
-      { delivery: 'cannon', element: 'fire', mods: ['split', 'multishot', 'explosive'], when: 'none', what: 'nova' },
-      { delivery: 'bolt', element: 'fire', mods: ['split', 'rapid', 'explosive'], when: 'kill', what: 'nova' },
-    ] as any[];
-    let k = 0;
-    for (const e of evo) if (g.recipeUnlocked(e) && k < 4) { if (e.mods.length <= 3) r.blueprints[k++] = e; }
-    for (const t of g.world.towers) {
-      const tier = (await import('../../src/sim/specs')).pendingSpecTier(t.level, t.specs);
-      if (tier >= 0) g.chooseSpec(t.id, ['barrage', 'tempest', 'cataclysm'][tier]);
-    }
-    const top = [...g.world.towers].sort((a, b) => b.level - a.level);
-    for (const [id, n] of Object.entries(r.cores)) for (let c = 0; c < (n as number); c++) { const t = top.find((t) => (t.cores?.length ?? 0) < 2); if (t) g.socketCore(t.id, id); }
-  }
   if (r.phase === 'build') {
     // spend
-    if (spam) spam.build(spots);
+    if (spam) spam.build((d) => spotsFor(Math.min(15, DELIVERIES[d].range * 0.9)));
     for (let guard = 0; guard < 50 && !spam; guard++) {
       // a Prism only bends other towers' shots, and no bot draws routes: as a first buy it is a run with no guns
       const bps = r.blueprints.filter(b => g.recipeUnlocked(b) && b.delivery !== 'prism');
       const affordable = bps.filter((b) => price(b) <= g.world.gold).sort((a, b) => price(b) - price(a));
-      // mix: the starter shapes, but each new tower takes the element the horde is least geared against
-      if (mode === 'mix') {
-        const els = (['fire', 'frost', 'lightning', 'poison', 'arcane', 'gravity'] as const).filter((e) => g.run.unlocked.has(`element:${e}`));
-        const load = (e: (typeof els)[number]) => g.world.adaptive[ELEMENT_INDEX[e]] * 10 + g.world.towers.filter((t) => t.recipe.element === e).length;
-        const el = [...els].sort((x, y) => load(x) - load(y))[0];
-        for (const b of r.blueprints) if (b.delivery !== 'prism') b.element = el;
-      }
-      const bp = mode === 'smart' ? (affordable[0] ?? bps[0]) : bps[(g.world.towers.length) % bps.length];
+      const bp = bps[(g.world.towers.length) % bps.length];
       const cost = price(bp);
       const lowest = mode === 'novice' ? g.world.towers[Math.floor(dice() * g.world.towers.length)] : [...g.world.towers].sort((a, b) => a.level - b.level)[0];
       const wantTower = g.world.towers.length < 4 + r.wave * 0.6 || !lowest || g.levelCost(lowest) > cost * 1.5;
@@ -156,6 +147,8 @@ while (steps++ < 5e6) {
       const S = g.world.strata, n = (h: { path: number }) => { const l = g.run.plan.lanes[h.path]; return l && l.theme && LANE_THEMES[l.theme].cls === 'undead' ? S.willRaise(h.path, g.nextWaveNumber, l.bodies - l.fliers) * 100 : 0; };
       const h = S.hills().sort((a, b) => n(b) + b.h - n(a) - a.h)[0]; if (h && n(h) > 0) S.torch(h.path);
     }
+    const tools = mode === 'smart' || !!process.env.TOOLS; // a careful player uses the walls and powers too
+    if (tools) walls();
     g.startWave();
     g.world.diff.hp *= HP; g.world.diff.speed *= SPEED;
     let t = 0;
@@ -165,6 +158,7 @@ while (steps++ < 5e6) {
     while (g.run.phase === 'wave' && t < 900) {
       // SANDBAG: hold fire until the wave has cost a fifth of the Heart, to talk the Menace down
       if (sulk) { const lost = livesBefore - g.world.lives >= g.world.maxLives * 0.2 || t > 200; for (const w of g.world.towers) w.disabled = lost ? 0 : 1; if (lost) sulk = false; }
+      if (tools && tick % 40 === 0) cast();
       if (process.env.GOLEM === 'active') drive(g.world, STEP);
       g.update(STEP); t += STEP;
       if (process.env.PILES === 'manage') for (const d of g.world.strata.dams) if (d.held >= 5 && d.t > d.hold * 0.85) { const h = g.world.strata.hills(d.path).find((q) => q.k0 <= d.k && q.k1 >= d.k); if (h) g.world.strata.blow(h); break; }

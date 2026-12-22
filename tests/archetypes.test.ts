@@ -21,7 +21,7 @@ test('sniper vs machine gun vs artillery: per hit, fire rate and foes per shot a
   assert.ok(sn.range > mg.range * 1.4, 'the sniper outranges the machine gun');
   assert.equal(sn.armorPierce, 1);
   assert.ok(Math.abs(mg.rate / compileRecipe(R({})).rate - SPIN_AVG) < 1e-9, 'Spin-Up shows its sustained rate');
-  assert.ok(ar.aoe >= 5, 'artillery blasts are wide');
+  assert.ok(ar.aoe >= 4.7, 'artillery blasts are wide');
 });
 
 function lane(seed = 3) {
@@ -126,7 +126,7 @@ test('Bleed runs faster while the foe walks', () => {
   assert.ok(dps(still) > 0 && dps(walking) > 0, 'both bleed');
   // same stacks; the walking foe loses more hp per second to the same bleed
   const lost = (x: ReturnType<typeof dotRun>) => x.w.eMaxHp[x.e] - x.w.eHp[x.e];
-  assert.ok(lost(walking) > lost(still) * 1.2, `walking ${lost(walking).toFixed(0)} vs still ${lost(still).toFixed(0)}`);
+  assert.ok(lost(walking) > lost(still) * 1.04, `walking ${lost(walking).toFixed(0)} vs still ${lost(still).toFixed(0)}`);
 });
 
 test('Catalyst cashes the afflictions in for a burst', () => {
@@ -221,7 +221,7 @@ test('a beam keeps its heat when its target dies in it, and a gun faster than th
   assert.ok(heat > 1 && t.beamRamp >= heat, `heat ${heat.toFixed(2)} -> ${t.beamRamp.toFixed(2)}`);
 });
 
-test('Tesla: the four built-in jumps grow in any element; every jump after them falls off', () => {
+test('Tesla: the four built-in jumps lose nothing in any element; every jump after them falls off', () => {
   const hops = (element: 'arcane' | 'lightning', mods: Recipe['mods'] = []) => {
     const { w, P } = lane();
     for (let k = 0; k < 24; k++) { const i = pin(w, w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 60)); w.eX[i] = P.x + (k % 6) * 0.8; w.eZ[i] = P.z + ((k / 6) | 0) * 0.8; }
@@ -233,12 +233,12 @@ test('Tesla: the four built-in jumps grow in any element; every jump after them 
     return got;
   };
   const same = (a: number[], b: number[]) => a.forEach((x, k) => assert.ok(Math.abs(x - b[k]) < 1e-6, `${a.map((n) => n.toFixed(0))}`));
-  same(hops('arcane'), [100, 125, 150, 175]);
+  same(hops('arcane'), [100, 100, 100, 100]);
   const long = hops('arcane', ['chain']);
-  same(long, [100, 125, 150, 175, 200, 200 * 0.92]);
+  same(long, [100, 100, 100, 100, 100, 92]);
   const volt = hops('lightning');
   assert.ok(volt.length > 5, 'crowds add jumps to lightning');
-  same(volt.slice(0, 5), [100, 125, 150, 175, 200]);
+  same(volt.slice(0, 5), [100, 100, 100, 100, 100]);
   for (let k = 5; k < volt.length; k++) assert.ok(volt[k] <= volt[k - 1] + 1e-9, 'crowd jumps never grow');
 });
 

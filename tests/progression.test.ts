@@ -6,44 +6,29 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; }, clear: () => { for (const k in store) delete store[k]; } };
 (globalThis as any).performance ??= { now: () => Date.now() };
 
-const { rollKeystoneDrop, rollKeystoneOffer, KEYSTONE_MAX_PER_WAVE, KEYSTONE_STARTER, CORE_BY_ID, CORES, keystoneTouches, turnRecipe } = await import('../src/sim/cores');
+const { rollKeystoneDrop, rollKeystoneOffer, KEYSTONE_STARTER, CORE_BY_ID, CORES, keystoneTouches, turnRecipe } = await import('../src/sim/cores');
 const { mulberry32 } = await import('../src/sim/rng');
 const { Notifier, TOAST_GAP_MS, MAX_VISIBLE, classifyAnnouncement } = await import('../src/game/notify');
-const { loadMeta, saveMeta } = await import('../src/game/run');
+const { loadMeta, saveMeta, SPOILS, CHAMPION_KEYSTONE, LAW_WAVES } = await import('../src/game/run');
 const { openGift } = await import('../src/game/goals');
 const meta = await import('../src/game/meta');
 const { Game } = await import('../src/game/game');
 
-test('Keystones: at most the cap per wave from elites, however many elites die', () => {
-  const rnd = mulberry32(5);
-  const st = { keystonePity: 0, keystonesThisWave: 0 };
-  for (const elites of [5, 30, 150, 400]) {
-    st.keystonesThisWave = 0;
-    let n = 0;
-    for (let k = 0; k < elites; k++) if (rollKeystoneDrop(st, rnd(), false)) n++;
-    assert.ok(n <= KEYSTONE_MAX_PER_WAVE, `${elites} elites gave ${n}`);
-  }
+test('Keystones: five offers in a run and at most two carried by champions, never two waves in a row', () => {
+  const offers = Object.keys(SPOILS).map(Number).filter((n) => SPOILS[n] === 'keystone'), all = [...offers, ...CHAMPION_KEYSTONE].sort((a, b) => a - b);
+  assert.equal(offers.length, 5); assert.ok(all.length <= 7);
+  for (let k = 1; k < all.length; k++) assert.ok(all[k] - all[k - 1] >= 2, `waves ${all[k - 1]} and ${all[k]}`);
+  for (const n of LAW_WAVES) assert.equal(SPOILS[n], 'keystone');
+  for (const kind of ['relic', 'rune'] as const) assert.equal(Object.values(SPOILS).filter((x) => x === kind).length, 6);
 });
 
-test('Keystones: the pity timer guarantees a find within a bounded number of elite kills', () => {
-  // the chance ramps linearly, so even the worst roll succeeds once BASE + STEP*k >= 1
-  const st = { keystonePity: 0, keystonesThisWave: 0 };
-  let k = 0;
-  while (!rollKeystoneDrop(st, 0.999999, false)) k++;
-  assert.ok(k < 260, `worst case ${k} kills`);
-  assert.equal(st.keystonePity, 0, 'pity resets on a find');
-  // a boss always yields one, even above the elite cap
-  st.keystonesThisWave = KEYSTONE_MAX_PER_WAVE;
-  assert.equal(rollKeystoneDrop(st, 0.999, true), true);
-});
-
-test('Keystones: about one find per wave over a typical run (was 10-60 cores a wave)', () => {
-  const rnd = mulberry32(11);
-  const st = { keystonePity: 0, keystonesThisWave: 0 };
-  let total = 0;
-  const elitesPerWave = [3, 5, 8, 10, 14, 18, 25, 30, 40, 50, 60, 80, 100, 120, 140, 150, 160, 170, 180, 190, 200];
-  for (const e of elitesPerWave) { st.keystonesThisWave = 0; for (let k = 0; k < e; k++) if (rollKeystoneDrop(st, rnd(), false)) total++; }
-  assert.ok(total >= 10 && total <= 21, `found ${total} over ${elitesPerWave.length} waves`);
+test('Keystones: a marked wave gives exactly one, within ten champions; other waves give none', () => {
+  const st = { keystonePity: 0, keystoneCarried: false };
+  for (let k = 0; k < 400; k++) assert.equal(rollKeystoneDrop(st, 0), false);
+  st.keystoneCarried = true;
+  let k = 0; while (!rollKeystoneDrop(st, 0.999999)) k++;
+  assert.ok(k < 10, `worst case ${k} kills`);
+  for (let q = 0; q < 400; q++) assert.equal(rollKeystoneDrop(st, 0), false);
 });
 
 test('Keystone offers: distinct, from the pool, at most one Law, never a Law already sworn', () => {

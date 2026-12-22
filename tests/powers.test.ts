@@ -201,6 +201,7 @@ test('the golem ends where the preview says, also when a chasm is in the way', (
   for (const seed of [3, 8, 21, 40]) for (const [x, z] of [[-60, -40], [60, 30], [0, -60], [-70, 60], [30, 0]]) {
     const g = fight(make(5000, seed)), h = hand(), a = aimAt(g, 'hero', x, z), w = g.world;
     takePower(g, h, 'hero'); assert.equal(useAt(g, h, x, z, false)!.did, 'ordered');
+    w.spawnQueue.length = 0; // nobody to fight on the way
     for (let k = 0; k < 30 * 40; k++) w.tick(1 / 30);
     assert.ok(Math.hypot(w.hero.x - a.x, w.hero.z - a.z) < 1.6, `seed ${seed} to ${x},${z}: stands ${Math.hypot(w.hero.x - a.x, w.hero.z - a.z).toFixed(1)} m off`);
     assert.ok(w.groundH(a.x, a.z) > CHASM_FLOOR + 10);

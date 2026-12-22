@@ -2,7 +2,7 @@
 //   node --import tsx tools/balance/maxed.mts steps            the winning void gatling, one part at a time
 //   node --import tsx tools/balance/maxed.mts table [level] [slots] [weapons]   every weapon with every element, best parts for its price
 //   node --import tsx tools/balance/maxed.mts same             each modifier taken once, twice, three times
-// "one" is a lone foe, "crowd" 160 goblins on 30 m of road beside the tower. Shares of a foe's own health (Longshot, crush, venom's cap) are left out.
+// "one" is a lone juggernaut without its armour, "crowd" 100 goblins on 20 m of road beside the tower. Shares of a foe's own health (Longshot, crush, venom's cap) are left out.
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem() {}, removeItem() {} };
 import { Game } from '../../src/game/game';
@@ -26,13 +26,16 @@ const at = (() => { // open ground 7 m from the road
 export function measure(b: Build, crowd: boolean, secs = 8, warm = 4) {
   const w = new World(map, 3) as any, p = { x: 0, z: 0, tx: 0, tz: 0 };
   for (const id of b.relics ?? []) RELIC_BY_ID[id].apply(w);
-  const n = crowd ? 160 : 1, home: [number, number, number][] = [];
-  for (let k = 0; k < n; k++) {
-    const s = crowd ? at.s - 15 + (30 * k) / n : at.s, i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, s);
-    pathPoint(path, s, p); const off = crowd ? (((k * 7) % 11) / 11) * 5 - 2.5 : 0;
-    w.eX[i] = p.x - p.tz * off; w.eZ[i] = p.z + p.tx * off; w.eSpeed[i] = 0; w.eHp[i] = 1e15; w.eMaxHp[i] = 1; home.push([w.eX[i], w.eZ[i], w.eY[i]]);
-  }
   const t = w.placeTower(b.r, at.x, at.z); t.level = b.level; t.specs = b.specs; t.cores = b.cores; t.hp = t.maxHp = 1e12; w.recompile(t);
+  // the fight is at two thirds of the tower's range, as near as the road allows
+  let mid = at.s, gap = 1e9; const reach = (b.r.delivery === 'nova' ? 0.5 : 0.67) * w.effectiveRange(t);
+  for (let s = 20; s < path.length - 20; s += 1) { pathPoint(path, s, p); const g = Math.abs(Math.hypot(p.x - at.x, p.z - at.z) - reach); if (g < gap) { gap = g; mid = s; } }
+  const n = crowd ? 100 : 1, home: [number, number, number][] = [];
+  for (let k = 0; k < n; k++) {
+    const s = crowd ? mid - 10 + (20 * k) / n : mid, i = w.spawn(crowd ? ENEMY_INDEX.goblin : ENEMY_INDEX.juggernaut, 0, 0, 1, s); // a goblin alone is blown out of the next blast
+    pathPoint(path, s, p); const off = crowd ? (((k * 7) % 11) / 11) * 5 - 2.5 : 0;
+    w.eX[i] = p.x - p.tz * off; w.eZ[i] = p.z + p.tx * off; w.eSpeed[i] = 0; w.eHp[i] = 1e15; w.eMaxHp[i] = 1; w.eArmor[i] = 0; home.push([w.eX[i], w.eZ[i], w.eY[i]]);
+  }
   let d0 = 0;
   for (let k = 0; k < (warm + secs) / STEP; k++) {
     if (k === Math.round(warm / STEP)) d0 = t.damageDealt;
@@ -41,7 +44,7 @@ export function measure(b: Build, crowd: boolean, secs = 8, warm = 4) {
   }
   return (t.damageDealt - d0) / secs;
 }
-export const levelsCost = (n: number) => { let c = 0; for (let l = 1; l < n; l++) c += Math.round(40 * Math.pow(l, 1.45)); return c; };
+export const levelsCost = (n: number) => { let c = 0; for (let l = 1; l < n; l++) c += Math.round(36 * Math.pow(l, 1.3)); return c; };
 const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(0) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : n.toFixed(0));
 const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'gravity', mods: [], when: 'none', what: 'nova', ...o });
 

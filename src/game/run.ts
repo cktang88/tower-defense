@@ -12,6 +12,9 @@ import { mulberry32, shuffle } from '../sim/rng';
 // ---------------------------------------------------------------------------------------------
 export interface RelicDef { id: string; name: string; icon: string; rarity: 0 | 1 | 2 | 3; blurb: string; apply(w: World): void }
 
+/** how much of a relic's bonus its next copy brings: all of it, then half, then a quarter */
+export const nextCopy = (w: World, id: string) => { const n = w.relicCopies.get(id) ?? 0; w.relicCopies.set(id, n + 1); return Math.pow(0.5, n); };
+
 export const RELICS: RelicDef[] = [
   { id: 'capitalism', name: 'Ledger of Ruin', icon: '⚖', rarity: 2, blurb: '+1% damage for every 10 gold you hold.', apply: (w) => { w.relics.capitalism = true; } },
   { id: 'recursion', name: 'Recursive Grimoire', icon: '↻', rarity: 2, blurb: 'Triggers fire 50% more often, and bonus effects can set each other off 2 steps deeper.', apply: (w) => { w.relics.recursion += 2; w.bonuses.triggerChanceMul *= 1.5; } },
@@ -23,16 +26,16 @@ export const RELICS: RelicDef[] = [
   { id: 'horizon', name: 'Singularity Glass', icon: '◎', rarity: 2, blurb: 'Black holes are 50% bigger and last 50% longer.', apply: (w) => { w.relics.eventHorizon = true; } },
   { id: 'pyre', name: 'Eternal Pyre', icon: '🜂', rarity: 1, blurb: 'Burning enemies ignite everything within 5m when they die.', apply: (w) => { w.relics.pyre = true; } },
   { id: 'midas', name: 'Midas Gauntlet', icon: '✋', rarity: 1, blurb: '+60% gold from every kill.', apply: (w) => { w.relics.midas = true; } },
-  { id: 'leyline', name: 'Leyline Spike', icon: '⟟', rarity: 0, blurb: '+20% range on every tower.', apply: (w) => { w.bonuses.rangeMul *= 1.2; } },
-  { id: 'whetstone', name: 'Runic Whetstone', icon: '⚔', rarity: 0, blurb: '+25% damage on every tower.', apply: (w) => { w.bonuses.damageMul *= 1.25; } },
-  { id: 'clockwork', name: 'Clockwork Heart', icon: '⚙', rarity: 0, blurb: '+20% fire rate on every tower.', apply: (w) => { w.bonuses.rateMul *= 1.2; } },
+  { id: 'leyline', name: 'Leyline Spike', icon: '⟟', rarity: 0, blurb: '+20% range on every tower. Another one adds half as much.', apply: (w) => { w.bonuses.rangeMul *= 1 + 0.2 * nextCopy(w, 'leyline'); } },
+  { id: 'whetstone', name: 'Runic Whetstone', icon: '⚔', rarity: 0, blurb: '+25% damage on every tower. Another one adds half as much.', apply: (w) => { w.bonuses.damageMul *= 1 + 0.25 * nextCopy(w, 'whetstone'); } },
+  { id: 'clockwork', name: 'Clockwork Heart', icon: '⚙', rarity: 0, blurb: '+20% fire rate on every tower. Another one adds half as much.', apply: (w) => { w.bonuses.rateMul *= 1 + 0.2 * nextCopy(w, 'clockwork'); } },
   { id: 'conductor', name: 'Storm Conductor', icon: 'ϟ', rarity: 1, blurb: 'Every chain jumps to 2 more enemies.', apply: (w) => { w.bonuses.extraChain += 2; } },
   { id: 'sunder', name: 'Sundering Rounds', icon: '➶', rarity: 1, blurb: 'All shots pierce 2 more enemies.', apply: (w) => { w.bonuses.extraPierce += 2; } },
   { id: 'hydra', name: 'Hydra Core', icon: '✣', rarity: 3, blurb: 'Shots that split do it one more time.', apply: (w) => { w.bonuses.extraSplitDepth += 1; } },
   { id: 'overgrowth', name: 'Overgrowth', icon: '❖', rarity: 3, blurb: '+1 modifier slot on every tower.', apply: (w) => { w.bonuses.extraSlots += 1; } },
   { id: 'eye', name: 'Eye of the Storm', icon: '✷', rarity: 1, blurb: '+12% critical hit chance on every tower.', apply: (w) => { w.bonuses.critBonus += 0.12; } },
-  { id: 'bloodmoon', name: 'Bloodmoon Pact', icon: '☾', rarity: 2, blurb: '+40% damage on every tower, ×1.5 Essence, but enemies have 25% more health.', apply: (w) => { w.relics.bloodmoon = true; w.bonuses.damageMul *= 1.4; } },
-  { id: 'glasscannon', name: 'Glass Foundry', icon: '◇', rarity: 2, blurb: '+70% damage on every tower, but the Heart holds 30 fewer lives.', apply: (w) => { w.bonuses.damageMul *= 1.7; w.maxLives -= 30; w.lives = Math.min(w.lives, w.maxLives); } },
+  { id: 'bloodmoon', name: 'Bloodmoon Pact', icon: '☾', rarity: 2, blurb: '+30% damage on every tower, ×1.5 Essence, but enemies have 25% more health.', apply: (w) => { w.relics.bloodmoon = true; w.bonuses.damageMul *= 1.3; } },
+  { id: 'glasscannon', name: 'Glass Foundry', icon: '◇', rarity: 2, blurb: '+40% damage on every tower, but the Heart holds 30 fewer lives.', apply: (w) => { w.bonuses.damageMul *= 1.4; w.maxLives -= 30; w.lives = Math.min(w.lives, w.maxLives); } },
   { id: 'heartstone', name: 'Heartstone Mortar', icon: '♥', rarity: 0, blurb: '+30 lives now, and the Heart can hold 20 more.', apply: (w) => { w.maxLives += 20; w.lives = Math.min(w.maxLives, w.lives + 30); } },
 ];
 export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r])) as Record<string, RelicDef>;
@@ -164,6 +167,22 @@ export const ALL_PART_IDS: string[] = [
 // ---------------------------------------------------------------------------------------------
 // Drafts
 // ---------------------------------------------------------------------------------------------
+/**
+ * What each wave pays when it is cleared: one choice at most, so a run is about twenty picks and not forty. The only
+ * place offer timing lives. Waves missing here offer nothing.
+ */
+export type Spoil = 'relic' | 'rune' | 'keystone' | 'road';
+export const SPOILS: Readonly<Record<number, Spoil>> = {
+  2: 'relic', 3: 'rune', 4: 'rune', 5: 'keystone', 6: 'relic', 7: 'road',
+  8: 'keystone', 9: 'rune', 10: 'relic', 11: 'keystone', 12: 'rune', 13: 'relic', 14: 'road',
+  15: 'keystone', 16: 'rune', 17: 'relic', 18: 'keystone', 19: 'rune', 20: 'relic',
+};
+/** beyond the last act the same three take turns */
+export const spoilOf = (wave: number): Spoil | undefined => (wave <= 21 ? SPOILS[wave] : (['rune', 'relic', 'keystone'] as const)[wave % 3]);
+/** waves in which one champion carries a Keystone, and the offers that may hold a Law, the kind that rules the whole run */
+export const CHAMPION_KEYSTONE: readonly number[] = [13, 20];
+export const LAW_WAVES: readonly number[] = [8, 15];
+
 export type DraftCard =
   | { kind: 'part'; id: string }
   | { kind: 'relic'; id: string }
@@ -197,7 +216,7 @@ export const EVENTS: Record<string, { name: string; icon: string; blurb: string;
   pact: { name: 'Pact of the Horde', icon: '⛧', blurb: 'Next wave: Greed +3 for free (more enemies, +150% gold). Gain 100 mana.', color: '#c46bff' },
 };
 
-export function rollDraft(seed: number, wave: number, unlocked: Set<string>, relics: string[], rerolls: number, extra = 0): DraftCard[] {
+export function rollDraft(seed: number, wave: number, unlocked: Set<string>, relics: string[], rerolls: number, extra = 0, only?: Spoil): DraftCard[] {
   const rnd = mulberry32(seed * 7 + wave * 131 + rerolls * 17);
   const lockedParts = ALL_PART_IDS.filter((id) => !unlocked.has(id));
   const relicPool = RELICS.filter((r) => !relics.includes(r.id) || r.id === 'heartstone' || r.id === 'whetstone' || r.id === 'leyline' || r.id === 'clockwork');
@@ -213,7 +232,7 @@ export function rollDraft(seed: number, wave: number, unlocked: Set<string>, rel
   const used = new Set<string>();
   for (let k = 0; k < n * 4 && cards.length < n; k++) {
     const r = rnd();
-    if (r < 0.5 && lockedParts.length) {
+    if (r < (only === 'relic' ? 0 : only === 'rune' ? 0.85 : 0.5) && lockedParts.length) {
       const id = pickWeighted(lockedParts.filter((p) => !used.has(p)), (p) => weightRarity(partInfo(p)?.rarity ?? 0));
       if (id) { used.add(id); cards.push({ kind: 'part', id }); }
     } else if (r < 0.85 && relicPool.length) {

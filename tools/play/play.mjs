@@ -244,7 +244,7 @@ for (const [id, power, spot, spell, did] of TOOLS) await part(`level "${id}" and
   if (power) {
     await page.keyboard.press(power); await frames(2); await ground(...spot);
     must(spell ? await run((m) => window.app.game.run.mana < m - 40, mana) : await run(`(${did})(window.app.game.world)`), `The tool did nothing: ${clicked}`);
-  } else await run(() => { const g = window.app.game; for (const t of [...g.world.towers]) g.reforge(t.id, { ...t.recipe, mods: ['split'] }); });
+  } else await run(() => { const g = window.app.game; for (const t of [...g.world.towers]) g.reforge(t.id, { ...t.recipe, mods: ['multishot'] }); });
   if (!spell) { await run(() => { window.app.game.run.opened = []; window.app.ui.render(); }); await press('[data-act="start"]'); await run(() => window.app.advance(18)); }
   await look(`level-${id}`);
 });

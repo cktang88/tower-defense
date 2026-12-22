@@ -43,7 +43,7 @@ test('no mesh, texture or shader until the heatmap is asked for, and nothing dra
 });
 
 const fought = () => {
-  const G = new Game() as Any; G.newRun(3); G.world.gold = 1e5;
+  const G = new Game() as Any; G.newRun(3); G.world.gold = 1e5; G.run.wave = 1; G.run.plan = G.planFor(2, 3); // the first wave pays no cards
   const S = new Summary(G, el()) as Any; S.render(true);
   const put: Any[] = [];
   for (let z = -40; z < 40 && put.length < 3; z += 6) for (let x = -40; x < 40 && put.length < 3; x += 6) if (G.canPlace(x, z)) put.push(G.placeTower(G.run.blueprints[0], x, z));
@@ -56,7 +56,7 @@ const fought = () => {
 test('the report opens when a wave ends, before the reward, and Enter goes on to the cards', () => {
   const { G, S, put, end } = fought(); assert.equal(S.open, false); end();
   assert.equal(G.run.phase, 'draft'); assert.ok(S.open && S.holds);
-  assert.match(S.el.innerHTML, /Wave 1/); assert.equal((S.el.innerHTML.match(/data-act="rp-tower"/g) ?? []).length, 3);
+  assert.match(S.el.innerHTML, /Wave 2/); assert.equal((S.el.innerHTML.match(/data-act="rp-tower"/g) ?? []).length, 3);
   for (const v of ['value', 'blueprint', 'damage']) { S.act('rp-view', v); S.render(true); assert.ok(!/NaN|undefined|Infinity/.test(S.el.innerHTML), v); }
   assert.ok(S.key('1') && S.open, 'number keys do not pick a card behind it');
   assert.ok(S.key('enter')); S.render(true); assert.ok(!S.open && !S.holds); assert.equal(S.key('enter'), false);
@@ -78,10 +78,10 @@ test('"Don\'t show automatically" is kept, and a loaded run starts quietly', () 
 test('it opens in a real run too, where the panels are redrawn whenever the game has news', () => {
   store.clear();
   for (const wait of [false, true]) {
-    const G = new Game() as Any, S = new Summary(G, el()) as Any; G.on(() => S.render(true)); G.newRun(3); S.render(true); G.world.gold = 1e5;
+    const G = new Game() as Any, S = new Summary(G, el()) as Any; G.on(() => S.render(true)); G.newRun(3); S.render(true); G.world.gold = 1e5; G.run.wave = 1; G.run.plan = G.planFor(2, 3);
     let n = 0; for (let z = -30; z < 40 && n < 10; z += 7) for (let x = -36; x < 36 && n < 10; x += 9) if (G.canPlace(x, z) && G.placeTower(G.run.blueprints[n % 6], x, z)) n++;
     if (wait) S.render(true);
     G.startWave(); G.speed = 1; for (let k = 0; k < 8000 && G.run.phase === 'wave'; k++) G.update(0.05);
-    S.render(true); assert.equal(G.run.phase, 'draft'); assert.ok(S.open); assert.equal(S.which, 1);
+    S.render(true); assert.equal(G.run.phase, 'draft'); assert.ok(S.open); assert.equal(S.which, 2);
   }
 });

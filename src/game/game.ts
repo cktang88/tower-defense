@@ -1,7 +1,7 @@
 // Game controller: owns the World and the run, exposes actions for the UI and input.
 import { SPEC_BY_ID, pendingSpecTier } from '../sim/specs';
 import { mergeTowers } from './absorb';
-import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe, KEYSTONE_DRY_WAVES } from '../sim/cores';
+import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe } from '../sim/cores';
 import { Blend, StepClock, STEP } from './clock';
 import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
 import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, bankAbandoned, rewardInfo, type Recap } from './meta';
@@ -9,11 +9,11 @@ import { ACT_ONE, FEAT, GOALS, midRunGift, withTally, type Tally } from './goals
 import { World } from '../sim/world';
 import { blockText, towerName } from './circuit-text';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
-import { planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipWave, equipShare, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, LANE_THEMES, type WavePlan } from '../sim/waves';
+import { planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipHorde, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, LANE_THEMES, type WavePlan } from '../sim/waves';
 import { STRATA } from '../sim/strata';
 import { recipeCost, compileRecipe } from '../sim/recipe';
 import { ELEMENT_WORD, TRAITS } from '../sim/surface';
-import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ALL_TARGETS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
+import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ELEMENT_INDEX, ALL_TARGETS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
 import { ENEMY_INDEX, ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
@@ -23,7 +23,7 @@ import { PLAIN_RELICS, closedParts, firstRoads, gentle, give, everything, notice
 import type { PowerId } from './powers';
 import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
 import {
-  RELIC_BY_ID, RELICS, rollDraft, rollRoads, ROADS, loadMeta, saveMeta, store, evolutionOf, ABILITIES, partKey, partCategory,
+  RELIC_BY_ID, RELICS, rollDraft, spoilOf, CHAMPION_KEYSTONE, LAW_WAVES, rollRoads, ROADS, loadMeta, saveMeta, store, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
   ascensionDiff, ASCENSIONS, MAX_ASCENSION, partInfo } from './run';
 
@@ -71,7 +71,6 @@ export interface RunState {
   keystoneFinds: number; // finds not yet turned into an offer
   keystoneOffer: string[] | null; // the 1-of-N choice on screen
   keystonesTaken: number;
-  ksDry: number; // waves in a row without a find (pity)
   master: string;
   pacts: string[];
   keepsakes: string[];
@@ -187,7 +186,7 @@ export class Game {
       mana: 40, draft: null, rerolls: 0, greed: 0, menace: 0, menacePay: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed, 0, this.map.paths.length, LAYOUTS[this.map.layout].sharedRoad), waveTime: 0, callEarlyBonus: 0, log: [],
       ascension: Math.max(0, Math.min(opts.ascension ?? 0, MAX_ASCENSION)), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
-      laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0, ksDry: 0,
+      laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0,
       master: lo.master, pacts: lo.pacts, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
       level: null, steps: [], opened: [], free: [], cast: false, bought: false, handed: [],
     };
@@ -265,7 +264,11 @@ export class Game {
     // counter-units against whatever the horde has adapted to
     const w = this.world;
     let equipped = false;
-    if (w && n > 1) ALL_ELEMENTS.forEach((e, k) => { if (w.adaptive[k] > 0 && this.hasAnswer(e)) { equipWave(plan, e, equipShare(w.adaptive[k], plan.act), w.equipRoad[k]); equipped = true; } });
+    // the element that did most is answered first, so a fading one never keeps the roads it no longer earns
+    if (w && n > 1) for (const e of [...ALL_ELEMENTS].sort((a, b) => w.lean[ELEMENT_INDEX[b]] - w.lean[ELEMENT_INDEX[a]])) {
+      const k = ELEMENT_INDEX[e];
+      if (w.adaptive[k] > 0 && this.hasAnswer(e)) { equipHorde(plan, e, w.adaptive[k], w.lean[k], w.equipRoad[k]); equipped = true; }
+    }
     const menace = this.run?.menace ?? 0;
     provoke(plan, menace, this.dominantGear());
     if (bounty > 0 || c !== 1 || equipped || menace > 0) refreshLanes(plan);
@@ -306,6 +309,7 @@ export class Game {
     this.waveFrom = { lives: this.world.lives, leaked: this.world.stats.leaked };
     this.noteTowers();
     this.world.beginWave(r.seed, n); // after the save: a loaded run replays this wave identically
+    this.world.keystoneCarried = CHAMPION_KEYSTONE.includes(n) && plan.elites > 0 && open(this, 'keystones');
     launchWave(this.world, plan);
     this.world.strata.beginWave(n, this.world.spawnQueue);
     if (r.road === 'ember') this.world.waveGoldMul *= 1.4;
@@ -460,8 +464,8 @@ export class Game {
       this.toast(first ? `The horde adapts: ${ELEMENT_WORD[adapted].toLowerCase()} barely hurts some of the next enemies. Build a second element` : `The horde adapts: ${TRAITS[adapted].name} enemies march next wave`, 'bad', first ? 2 : 0, first ? 'gear' : undefined);
     }
     r.menacePay = faced;
-    r.essence += faced;
-    r.essence += 4 + Math.floor(r.wave / 3) + this.world.essenceDrops * 2 + (r.plan.boss ? 30 : 0);
+    r.essence += Math.ceil(faced / 2);
+    r.essence += 2 + (r.plan.boss ? 10 : 0); // with half the Menace faced and 50 for the win: about 150 a run
     r.elitesKilled += this.world.essenceDrops;
     this.world.essenceDrops = 0;
     this.world.strata.endWave();
@@ -495,18 +499,19 @@ export class Game {
       this.toast(`Act ${r.wave / WAVES_PER_ACT + 1}: the land turns to ${this.biome === 'frost' ? 'the Frostbitten Wastes' : 'the Infernal Rift'}`, 'epic', 2);
     }
     if (!silent) {
-      const actEnd = r.wave % WAVES_PER_ACT === 0 && r.wave < TOTAL_WAVES;
       r.rerolls = 0;
-      if (actEnd) { r.phase = 'draft'; r.draft = rollRoads(r.seed, r.wave, pactEffects(r.pacts, r.keepsakes).roads); }
-      else if (r.road === 'hollow') { const gg = 40 + r.wave * 12; this.world.gold += gg; r.phase = 'build'; this.toast(`The Hollow Road gives no reward cards: +${gg} gold`, 'info'); }
-      else if (!open(this, 'drafts')) r.phase = 'build';
-      else { r.phase = 'draft'; r.draft = this.rollSpoils(0); }
-      // Keystone pity: a run never goes more than KEYSTONE_DRY_WAVES waves without a find
-      if (!open(this, 'keystones')) r.ksDry = KEYSTONE_DRY_WAVES;
-      else if (this.world.keystonesThisWave > 0) r.ksDry = 0;
-      else if (++r.ksDry >= KEYSTONE_DRY_WAVES && r.wave >= 2) { r.ksDry = 0; r.keystoneFinds++; this.toast('The Foundry distils a Keystone from the fallen', 'epic', 3, 'keystone'); }
-      if (r.keystoneFinds > 0 && !r.keystoneOffer) this.offerKeystone();
+      const spoil = spoilOf(r.wave);
+      if (spoil === 'road') { r.phase = 'draft'; r.draft = rollRoads(r.seed, r.wave, pactEffects(r.pacts, r.keepsakes).roads); }
+      else {
+        const hollow = r.road === 'hollow';
+        if (hollow) { const gg = 40 + r.wave * 12; this.world.gold += gg; this.toast(`The Hollow Road gives no reward cards: +${gg} gold`, 'info'); }
+        // before Keystones open, their waves pay in cards
+        const cards = !hollow && open(this, 'drafts') && (spoil === 'relic' || spoil === 'rune' || (spoil === 'keystone' && !open(this, 'keystones')));
+        r.phase = cards ? 'draft' : 'build'; r.draft = cards ? this.rollSpoils(0) : null;
+      }
     }
+    if (spoilOf(r.wave) === 'keystone' && !r.level && open(this, 'keystones')) r.keystoneFinds++; // also when the next wave was called early
+    if (!silent && r.keystoneFinds > 0 && !r.keystoneOffer) this.offerKeystone();
     r.plan = this.planFor(this.nextWaveNumber, r.seed);
     this.autosave();
   }
@@ -603,11 +608,11 @@ export class Game {
     for (const k of SEALED_PARTS) if (!partKnown(this.meta, k)) hidden.add(k);
     for (const k of closedParts(this)) hidden.add(k);
     const extra = ascensionDiff(r.ascension).draftCards + pactEffects(r.pacts).draftCards + menaceCards(r.menacePay);
-    let cards = rollDraft(r.seed, r.wave, hidden, r.relics, rerolls, extra);
+    let cards = rollDraft(r.seed, r.wave, hidden, r.relics, rerolls, extra, spoilOf(r.wave));
     if (!open(this, 'crossroads')) { // a first siege: no bargains, and before runes only relics that explain themselves
       const fits = (c: DraftCard) => c.kind !== 'event' && c.kind !== 'ability' && (c.kind !== 'relic' || open(this, 'modifier') || PLAIN_RELICS.includes(c.id));
       const key = (c: DraftCard) => c.kind + ('id' in c ? c.id : ''), want = cards.length, out: DraftCard[] = [];
-      for (let k = 0; k < 40 && out.length < want; k++) for (const c of k ? rollDraft(r.seed + k * 1009, r.wave, hidden, r.relics, rerolls, extra) : cards) if (out.length < want && fits(c) && !out.some((o) => key(o) === key(c))) out.push(c);
+      for (let k = 0; k < 40 && out.length < want; k++) for (const c of k ? rollDraft(r.seed + k * 1009, r.wave, hidden, r.relics, rerolls, extra, spoilOf(r.wave)) : cards) if (out.length < want && fits(c) && !out.some((o) => key(o) === key(c))) out.push(c);
       cards = out;
     }
     // down to one element (Laws and Masters can forbid the rest): every draft offers a second until one is taken
@@ -746,7 +751,7 @@ export class Game {
     this.emit();
   }
 
-  levelCost(t: Tower) { return Math.round(40 * Math.pow(t.level, 1.45) * (this.run.road === 'forge' ? 0.65 : 1)); }
+  levelCost(t: Tower) { return Math.round(36 * Math.pow(t.level, 1.3) * (this.run.road === 'forge' ? 0.65 : 1)); }
   buyLevel(id: number) {
     const t = this.world.towerById(id);
     if (!t || t.level >= 10) return;
@@ -1038,7 +1043,7 @@ export class Game {
 
   private endRun(win: boolean) {
     const r = this.run;
-    const bonus = win ? 100 : 0;
+    const bonus = win ? 50 : 0;
     const mul = (r.relics.includes('bloodmoon') ? 1.5 : 1) * ascensionDiff(r.ascension).essence * (1 + HEAT_ESSENCE * heatOf(r.pacts));
     const earned = Math.round((r.essence + bonus) * mul);
     if (win && r.ascension >= this.meta.ascension && r.ascension < MAX_ASCENSION) {
@@ -1089,14 +1094,14 @@ export class Game {
       store.set(SAVE_KEY, JSON.stringify({
         v: 1, seed: r.seed, layout: r.layout, wave: r.wave, unlocked: [...r.unlocked], relics: r.relics, blueprints: r.blueprints,
         mana: r.mana, essence: r.essence, endless: r.endless, gold: w.gold, lives: w.lives, maxLives: w.maxLives, lastStand: w.lastStandUsed,
-        gearSeen: r.gearSeen, adaptive: [...w.adaptive], equipRoad: [...w.equipRoad], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
+        gearSeen: r.gearSeen, adaptive: [...w.adaptive], lean: [...w.lean], equipRoad: [...w.equipRoad], biome: this.biome, phase: r.phase === 'draft' ? 'draft' : 'build', draft: r.draft,
         towers: w.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, xp: t.xp, kills: t.kills, mutation: t.mutation, targetMode: t.targetMode, invested: this.invested(t), specs: t.specs, dmgMul: t.dmgMul, cores: t.cores, hp: t.hp, wrecked: t.wrecked })),
         barricades: w.barricades.map((b) => ({ x: b.x, z: b.z, hp: b.maxHp })),
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
         posts: w.posts.map((p) => ({ x: p.x, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
         stats: w.stats, ascension: r.ascension, daily: r.daily, cores: r.cores, road: r.road,
         bounty: r.bounty, greed: r.greed, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
-        laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken, ksDry: r.ksDry, ksPity: w.keystonePity,
+        laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken,
         master: r.master, pacts: r.pacts, keepsakes: r.keepsakes, deed: r.deed, free: r.free,
       }));
     } catch { /* ignore */ }
@@ -1122,11 +1127,12 @@ export class Game {
       r.deed = { ...newDeeds(), ...(s.deed ?? {}) };
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
       r.laws = s.laws ?? []; r.banned = s.banned ?? []; r.keystoneFinds = s.keystoneFinds ?? 0; r.keystoneOffer = s.keystoneOffer ?? null;
-      r.keystonesTaken = s.keystonesTaken ?? 0; r.ksDry = s.ksDry ?? 0; w.keystonePity = s.ksPity ?? 0;
+      r.keystonesTaken = s.keystonesTaken ?? 0;
       w.laws = [...r.laws];
       for (const id of r.laws) CORE_BY_ID[id]?.swear?.(w);
       w.gold = s.gold; w.lives = s.lives; w.maxLives = s.maxLives; w.lastStandUsed = !!s.lastStand;
       s.adaptive.forEach((v: number, i: number) => (w.adaptive[i] = v));
+      (s.lean ?? []).forEach((v: number, i: number) => (w.lean[i] = v)); // absent in older saves
       (s.equipRoad ?? []).forEach((v: number, i: number) => (w.equipRoad[i] = v));
       this.biome = s.biome;
       w.surface.setBiome(this.map, this.biome);
@@ -1164,7 +1170,7 @@ export class Game {
     const r = this.run;
     if (r.keystoneFinds <= 0 || r.keystoneOffer) return;
     const rnd = mulberry32(r.seed * 31 + r.wave * 7717 + r.keystonesTaken * 131 + r.keystoneFinds);
-    r.keystoneOffer = rollKeystoneOffer(rnd, keystonePool(this.meta).filter((id) => { const to = CORE_BY_ID[id]?.turns?.[1]; return !to || !r.banned.includes(to); }), r.laws, pactEffects(r.pacts, r.keepsakes).keystoneChoices, this.world.towers.map((t) => t.recipe));
+    r.keystoneOffer = rollKeystoneOffer(rnd, keystonePool(this.meta).filter((id) => { if (CORE_BY_ID[id]?.kind === 'law' && !LAW_WAVES.includes(r.wave)) return false; const to = CORE_BY_ID[id]?.turns?.[1]; return !to || !r.banned.includes(to); }), r.laws, pactEffects(r.pacts, r.keepsakes).keystoneChoices, this.world.towers.map((t) => t.recipe));
     const pm = prog(this.meta);
     const fresh = r.daily ? undefined : pm.fresh.find((x) => CORE_BY_ID[x] && !r.laws.includes(x));
     if (fresh) { pm.fresh = pm.fresh.filter((x) => x !== fresh); if (!r.keystoneOffer.includes(fresh)) r.keystoneOffer[0] = fresh; }
@@ -1180,7 +1186,7 @@ export class Game {
     r.keystoneOffer = null;
     r.keystoneFinds = Math.max(0, r.keystoneFinds - 1);
     const ks = id ? CORE_BY_ID[id] : undefined;
-    if (!ks) { r.essence += 6; this.toast('The Keystone melts into Essence', 'info', 0); }
+    if (!ks) { r.essence += 3; this.toast('The Keystone melts into Essence', 'info', 0); }
     else {
       r.keystonesTaken++;
       if (ks.kind === 'socket') { r.cores[id!] = (r.cores[id!] ?? 0) + 1; this.fresh = `core:${id}`; this.unseen.add(this.fresh); }

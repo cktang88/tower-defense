@@ -101,7 +101,8 @@ test('bonus casts reach flyers, all but shards from a kill', () => {
       const w = field(seed), t = w.placeTower(R({ when: 'kill', what }), AT.x - 15, AT.z);
       const v = put(w, 'goblin', 0, 0), f = put(w, 'imp', 2.5, 0);
       t.stats.rate = 1e-6; t.cooldown = 99;
-      w.tick(1 / 30); w.hurt(v, 1e9, 'arcane', t.id, false, 0);
+      w.tick(1 / 30); t.force = 0; w.hurt(v, 1e9, 'arcane', t.id, false, 0); // a sure kill: no share of what the tower can spread
+     
       for (let k = 0; k < 90; k++) { got += hold(w, f, 2.5, 0); w.tick(1 / 30); w.drain(); }
     }
     assert.equal(got > 0, lvl === 'yes', `on kill, ${what}: declared ${lvl}, dealt ${got}`);
@@ -129,7 +130,7 @@ test('parts whose own effect misses flyers', () => {
     for (let seed = 1; seed < 6; seed++) {
       const w = field(seed), t = w.placeTower(R({ element: 'frost', mods: ['shatter'] }), AT.x - 15, AT.z), v = put(w, 'goblin', 0, 0), f = put(w, kind, 2.5, 0);
       t.stats.rate = 1e-6; t.cooldown = 99; w.tick(1 / 30); hold(w, f, 2.5, 0);
-      w.hurt(v, 1e9, 'frost', t.id, false, 0);
+      t.force = 0; w.hurt(v, 1e9, 'frost', t.id, false, 0);
       for (let k = 0; k < 40; k++) { got += hold(w, f, 2.5, 0); w.tick(1 / 30); w.drain(); }
     }
     assert.equal(got > 0, kind === 'goblin', `Brittle Hex shards against a ${kind}: ${got}`);

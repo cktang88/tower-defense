@@ -56,12 +56,14 @@ or it's numerically indistinct), **Missing** (no parts express it).
 |---|---|---|---|---|---|
 | Burn | Ember | no, the strongest wins | 35% of the hit per second | 3 s | any fire hit |
 | Venom | Blight | up to a cap that grows with the foe's health | per stack, per second | 5 s | any venom hit |
-| Bleed | Serrated | 10 per foe | 25% of the hardest hit per second per stack, ×2.5 while the foe walks | 4 s | any Serrated hit |
-| Curse | Hex | 10 per foe | +6% damage taken from everything per stack | 6 s | any Hex hit |
+| Bleed | Serrated | 10 per foe | 8% of the hit that opened it per second per stack, ×1.5 while the foe walks | 4 s | any Serrated hit |
+| Curse | Hex | 10 per foe | +4% damage taken from everything per stack | 6 s | any Hex hit |
 | Armour chip | Spin-Up | until no armour is left | 1 per hit | for good | - |
 | Detonate | Catalyst, every 4th hit | - | everything still to come from burn, venom and bleed at ×1.5, +10% per Curse stack, all of it again within 3.5 m | instant | clears all four |
 
-- Two towers with Serrated share one pile of 10 stacks, and the harder hitter sets the strength.
+- Two towers with Serrated share one pile of 10 stacks; a new wound replaces an old one.
+- A tower's reach (`World.spread`): 3 times its own hit counts in full (1.5 for a gun or a beam); what it spreads over a crowd beyond that still adds, but only by its logarithm. Paths lift the hit itself and are never thinned.
+- A second copy of a modifier gives half, a third a quarter (`fade`).
 - A beam counts as four hits a second, each a quarter-second of its damage.
 - Afflictions tick through armour. Curse multiplies them too.
 

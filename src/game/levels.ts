@@ -90,7 +90,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 20, 1, 0, 8]], pay: 100, hp: 1 },
       { foes: [['imp', 14, 0, 0, 8], ['goblin', 10, 1, 0, 8]], pay: 140, hp: 0.7 },
-      { foes: [['imp', 54, 0, 0, 14], ['goblin', 14, 1, 0, 8]], pay: 90, hp: 0.8 },
+      { foes: [['imp', 54, 0, 0, 14], ['goblin', 14, 1, 0, 8]], pay: 90, hp: 0.9 },
     ],
     hints: [
       { when: 'forge', text: 'Click <b>Lightning</b>. It hits what fire cannot burn.', at: '#modal [data-arg="element:lightning"]' },
@@ -108,10 +108,10 @@ export const LEVELS: LevelDef[] = [
     layout: 0, seed: 7, roads: [2], biome: 'barrows', sites: [[0, -38], [8, -36], [-8, -54]], hearts: 20, gold: 330, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB, BOLT],
     look: [1, -44, 62],
     waves: [
-      { foes: [['skeleton', 12, 0, 0, 6, RUNS]], pay: 90, hp: 9 },
-      { foes: [['skeleton', 28, 0, 0, 6, RUNS]], pay: 90, hp: 12 },
-      { foes: [['skeleton', 36, 0, 0, 6, RUNS], ['orc', 8, 0, 2, 6]], pay: 90, hp: 15, gives: ['barricade'] },
-      { foes: [['skeleton', 60, 0, 0, 8, RUNS], ['orc', 14, 0, 3, 6]], pay: 90, hp: 16 },
+      { foes: [['skeleton', 12, 0, 0, 6, RUNS]], pay: 90, hp: 6 },
+      { foes: [['skeleton', 28, 0, 0, 6, RUNS]], pay: 90, hp: 8 },
+      { foes: [['skeleton', 36, 0, 0, 6, RUNS], ['orc', 8, 0, 2, 6]], pay: 90, hp: 8.5, gives: ['barricade'] },
+      { foes: [['skeleton', 60, 0, 0, 8, RUNS], ['orc', 14, 0, 3, 6]], pay: 90, hp: 9 },
     ],
     hints: [
       { when: 'aim:barricade', text: 'Click the road where your towers can see it: the <b>glowing spot</b>.', spot: [-4, -43] },
@@ -149,25 +149,25 @@ export const LEVELS: LevelDef[] = [
     layout: 3, seed: 7, roads: [2], biome: 'barrows', sites: [[-6, -40], [-6, -54], [-8, -30], [6, -52]], hearts: 20, gold: 330, open: ['upgrade', 'forge', 'lightning', 'cannon'], parts: P('element:lightning'), rack: [STORM],
     look: [0, -36, 68],
     waves: [
-      { foes: [['goblin', 50, 0, 0, 10]], pay: 120, hp: 2 },
-      { foes: [['goblin', 110, 0, 0, 12]], pay: 120, hp: 5, gives: ['modifier'] },
-      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 10 },
-      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 14 },
+      { foes: [['goblin', 50, 0, 0, 10]], pay: 120, hp: 1.4 },
+      { foes: [['goblin', 110, 0, 0, 12]], pay: 120, hp: 3.5, gives: ['modifier'] },
+      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 5.8 },
+      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: 7.2 },
     ],
     hints: [
       { when: 'empty', text: 'Build on the <b>glowing spots</b>. The goblins come up this road.', at: '[data-act="bp"]' },
       { when: 'rich', text: 'You have gold for another spot.', at: '[data-act="bp"]' },
-      { when: 'plain', text: 'Click a <b>tower</b> and fit a <b>rune</b>: Fracture splits every shot in three.' },
+      { when: 'plain', text: 'Click a <b>tower</b> and fit a <b>rune</b>: Volley fires three shots at once.' },
       { when: 'upgrade', wave: 1, text: 'Spend what is left: click a <b>tower</b>, then <b>Upgrade</b>.' },
     ],
-    lost: 'A <b>rune</b> changes how a tower shoots: fit <b>Fracture</b> to every tower. Click a tower, then its empty slot.',
+    lost: 'A <b>rune</b> changes how a tower shoots: fit <b>Volley</b> to every tower. Click a tower, then its empty slot.',
     gives: ['modifier'],
   },
   {
     id: 'lean', name: 'Lean Years', line: 'The dead carry no gold, and the last waves are heavy.',
     layout: 4, seed: 7, roads: [1], biome: 'barrows', hearts: 20, gold: 420, depth: 9, open: ['upgrade', 'forge', 'lightning', 'cannon'], parts: P('element:lightning', 'delivery:cannon'), rack: [ORB, STORM],
     look: [40, -36, 70],
-    waves: [[20, 7], [26, 11], [34, 16], [44, 22], [56, 32], [80, 50]].map(([n, hp], k) => ({ foes: [['skeleton', n, 0, 0, 8], ['orc', Math.round(n / 3), 0, 2, 8]] as Foes[], pay: 60, hp, ...(k ? {} : { gives: ['smelter'] as StepId[] }) })),
+    waves: [[20, 3], [26, 4.5], [34, 6.5], [44, 9], [56, 11.5], [80, 16]].map(([n, hp], k) => ({ foes: [['skeleton', n, 0, 0, 8], ['orc', Math.round(n / 3), 0, 2, 8]] as Foes[], pay: 60, hp, ...(k ? {} : { gives: ['smelter'] as StepId[] }) })),
     hints: [
       { when: 'aim:smelter', text: 'Click open ground, away from the road. It needs no view.' },
       { when: 'use:smelter', wave: 1, text: 'A <b>Smelter</b> costs 180 gold now and pays about 130 after every wave. Build it first: press <kbd>K</kbd>.', at: '[data-act="power"][data-arg="smelter"]' },
@@ -182,10 +182,10 @@ export const LEVELS: LevelDef[] = [
     layout: 0, seed: 7, roads: [2], biome: 'barrows', sites: [[0, -38], [8, -36], [-8, -54]], hearts: 20, gold: 330, open: ['upgrade', 'cannon'], parts: P('delivery:cannon'), rack: [ORB],
     look: [1, -44, 62],
     waves: [
-      { foes: [['orc', 10, 0, 0, 8, RUNS]], pay: 120, hp: 3, gives: ['frost'] },
-      { foes: [['orc', 24, 0, 0, 4, RUNS]], pay: 120, hp: 6, gives: ['zero'], mana: 180 },
-      { foes: [['orc', 34, 0, 0, 4, RUNS]], pay: 120, hp: 9, mana: 180 },
-      { foes: [['orc', 50, 0, 0, 5, RUNS]], pay: 120, hp: 11, mana: 180 },
+      { foes: [['orc', 10, 0, 0, 8, RUNS]], pay: 120, hp: 1.6, gives: ['frost'] },
+      { foes: [['orc', 24, 0, 0, 4, RUNS]], pay: 120, hp: 3.3, gives: ['zero'], mana: 180 },
+      { foes: [['orc', 34, 0, 0, 4, RUNS]], pay: 120, hp: 4.9, mana: 180 },
+      { foes: [['orc', 50, 0, 0, 5, RUNS]], pay: 120, hp: 6, mana: 180 },
     ],
     hints: [
       { when: 'aim:zero', text: 'Click the middle of the crowd.' },
@@ -224,9 +224,9 @@ export const LEVELS: LevelDef[] = [
     look: [0, 18, 62],
     waves: [
       { foes: [['goblin', 12, 0, 0, 12]], pay: 160, hp: 2, gives: ['gravity'] },
-      { foes: [['goblin', 32, 0, 0, 8]], pay: 160, hp: 40, gives: ['singularity'], mana: 140 },
-      { foes: [['goblin', 50, 0, 0, 10]], pay: 160, hp: 72, mana: 280 },
-      { foes: [['goblin', 80, 0, 0, 12]], pay: 160, hp: 96, mana: 280 },
+      { foes: [['goblin', 32, 0, 0, 8]], pay: 160, hp: 31, gives: ['singularity'], mana: 140 },
+      { foes: [['goblin', 50, 0, 0, 10]], pay: 160, hp: 56, mana: 280 },
+      { foes: [['goblin', 80, 0, 0, 12]], pay: 160, hp: 69, mana: 280 },
     ],
     hints: [
       { when: 'aim:singularity', text: 'Click the middle of the <b>bridge</b> while they cross.', spot: [1, 18] },
@@ -244,7 +244,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 4 },
       { foes: [['orc', 20, 1, 0, 8], ['goblin', 50, 0, 0, 8]], pay: 260, hp: 7 },
-      { foes: [['boss', 1, 0, 0, 1, RUNS, 8.3], ['goblin', 40, 1, 0, 14], ['orc', 10, 0, 8, 8]], pay: 260, hp: 7, gives: ['meteorstorm'], mana: 300 },
+      { foes: [['boss', 1, 0, 0, 1, 0, 5], ['goblin', 40, 1, 0, 14], ['orc', 10, 0, 8, 8]], pay: 260, hp: 7, gives: ['meteorstorm'], mana: 300 },
     ],
     hints: [
       { when: 'aim:meteorstorm', text: 'Click a little ahead of the <b>Warlord</b>: the meteors take a moment to fall.' },

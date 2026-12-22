@@ -60,21 +60,21 @@ export const CORES: Core[] = [
     fits: (r) => armed(r) && el(r, 'frost'), fitsText: 'Frost towers only',
     apply: (s) => { s.shatter = true; s.critMult = Math.max(s.critMult, 4); s.range *= 0.85; } },
   { id: 'overdrive', kind: 'socket', name: 'Overdrive Coil', ico: 'm-rapid', icon: '»', color: '#e8f0ff', rarity: 1,
-    blurb: 'Fires 2.5 times as fast.', price: '35% less range.',
+    blurb: 'Fires 50% faster.', price: '35% less range.',
     fits: armed, fitsText: 'Any weapon',
-    apply: (s) => { s.rate *= 2.5; s.range *= 0.65; } },
+    apply: (s) => { s.rate *= 1.5; s.range *= 0.65; } },
   { id: 'farsight', kind: 'socket', name: 'Farsight Prism', ico: 'm-homing', icon: '◎', color: '#8fd3ff', rarity: 1,
     blurb: '+80% range, +60% damage and +15% critical hit chance; critical hits deal ×3 damage.', price: 'One shot at a time, and fires 25% slower.',
     fits: (r) => armed(r) && r.delivery !== 'nova' && !r.mods.includes('multishot'), fitsText: 'Weapons without Volley, Pulse Obelisk excepted',
     apply: (s) => { s.range *= 1.8; s.damage *= 1.6; s.crit = Math.min(0.95, s.crit + 0.15); s.critMult = Math.max(s.critMult, 3); s.projectiles = 1; s.spread = 0; s.rate *= 0.75; } },
   { id: 'conduit', kind: 'socket', name: 'Living Conduit', ico: 'm-chain', icon: '⛓', color: '#a8b8ff', rarity: 2,
-    blurb: 'Every hit chains to 6 more enemies and does not weaken on the first jump.', price: 'Loses all pierce.',
+    blurb: 'Every hit chains to 4 more enemies at 80% damage.', price: 'Loses all pierce.',
     fits: armed, fitsText: 'Any weapon',
-    apply: (s) => { s.chain += 6; s.chainFalloff = 1; s.pierce = 0; } },
+    apply: (s) => { s.chain += 4; s.chainFalloff = Math.max(s.chainFalloff, 0.8); s.pierce = 0; } },
   { id: 'monolith', kind: 'socket', name: 'Monolith Seal', ico: 'm-giant', icon: '▲', color: '#e8dcc0', rarity: 2,
-    blurb: 'With one modifier or none: ×5 damage and 50% bigger shots.', price: 'With two or more modifiers: 20% less damage.',
+    blurb: 'With one modifier or none: ×3 damage and 50% bigger shots.', price: 'With two or more modifiers: 20% less damage.',
     fits: (r) => armed(r) && r.mods.length <= 1, fitsText: 'Towers with one modifier or none',
-    apply: (s, r) => { if (r.mods.length <= 1) { s.damage *= 5; s.size *= 1.5; } else s.damage *= 0.8; } },
+    apply: (s, r) => { if (r.mods.length <= 1) { s.damage *= 3; s.size *= 1.5; } else s.damage *= 0.8; } },
   { id: 'echo', kind: 'socket', name: 'Echo Chamber', ico: 'w-hit', icon: '✦', color: '#c58bff', rarity: 2,
     blurb: 'Bonus effects fire three times as often, and are ready again 70% sooner.', price: 'The main shot deals 20% less.',
     fits: (r) => armed(r) && r.when !== 'none', fitsText: 'Towers with a Trigger',
@@ -88,9 +88,9 @@ export const CORES: Core[] = [
     fits: (r) => ['bolt', 'cannon', 'arc', 'beam', 'meteor'].includes(r.delivery), fitsText: 'Gatling, Siege Orb, Tesla, Focus Lens or Sky Anchor',
     apply: (s) => { s.vortexEvery = s.vortexEvery ? Math.min(s.vortexEvery, 3) : 3; s.rate *= 0.6; } },
   { id: 'gambler', kind: 'socket', name: 'Gambler’s Eye', ico: 'e-arcane', icon: '✧', color: '#ff4df0', rarity: 2, sealed: true,
-    blurb: '+30% critical hit chance and critical hits deal ×7.5 damage.', price: 'Hits that are not critical deal a quarter less.',
+    blurb: '+25% critical hit chance and critical hits deal 1.6 times as much.', price: 'Hits that are not critical deal a quarter less.',
     fits: armed, fitsText: 'Any weapon',
-    apply: (s) => { s.crit = Math.min(0.95, s.crit + 0.3); s.critMult = Math.max(s.critMult, 5) * 2; s.damage *= 0.75; } },
+    apply: (s) => { s.crit = Math.min(0.95, s.crit + 0.25); s.critMult *= 1.6; s.damage *= 0.75; } },
   { id: 'homeward', kind: 'socket', name: 'Homeward Seal', ico: 'm-return', icon: '⟲', color: '#ffcf5a', rarity: 1, sealed: true,
     blurb: 'Shots pierce 8 more enemies, then fly back through the horde.', price: 'Shots fly 30% slower.',
     fits: (r) => r.delivery === 'bolt', fitsText: 'Gatling towers only',
@@ -110,13 +110,13 @@ export const CORES: Core[] = [
     bans: ['element:fire'], turns: ['element:fire', 'element:frost'], swear: (w) => { w.relics.shatterglass = true; },
     apply: (s, r) => { if (el(r, 'frost')) s.shatter = true; } },
   { id: 'pyrelaw', kind: 'law', name: 'Oath of the Pyre', ico: 'r-pyre', icon: '🜂', color: '#ff7a2a', rarity: 2,
-    blurb: 'Burning deaths ignite everything within 5m; fire towers deal +50%.', price: 'The Frost rune is forbidden: your frost towers turn to fire.',
+    blurb: 'Burning deaths ignite everything within 5m; fire towers deal +30%.', price: 'The Frost rune is forbidden: your frost towers turn to fire.',
     bans: ['element:frost'], turns: ['element:frost', 'element:fire'], swear: (w) => { w.relics.pyre = true; },
-    apply: (s, r) => { if (el(r, 'fire')) s.damage *= 1.5; } },
+    apply: (s, r) => { if (el(r, 'fire')) s.damage *= 1.3; } },
   { id: 'silence', kind: 'law', name: 'Vow of Silence', ico: 'w-none', icon: '·', color: '#e8dcc0', rarity: 3,
-    blurb: 'Every tower gains a modifier slot and +35% damage.', price: 'Triggers do nothing: no bonus effects, ever.',
+    blurb: 'Every tower gains a modifier slot and +20% damage.', price: 'Triggers do nothing: no bonus effects, ever.',
     bans: ['when:hit', 'when:kill', 'when:crit', 'when:timer', 'when:shatter'],
-    swear: (w) => { w.bonuses.extraSlots += 1; w.bonuses.damageMul *= 1.35; },
+    swear: (w) => { w.bonuses.extraSlots += 1; w.bonuses.damageMul *= 1.2; },
     apply: (s) => { s.trigger.chance = 0; } },
   { id: 'glasslaw', kind: 'law', name: 'Glass Arsenal', ico: 'r-glasscannon', icon: '◇', color: '#ff4df0', rarity: 2,
     blurb: 'Every tower: +15% critical hit chance and critical hits deal ×5 damage.', price: 'Every tower has one fewer modifier slot.',
@@ -127,9 +127,9 @@ export const CORES: Core[] = [
     swear: (w) => { w.relics.recursion += 3; w.bonuses.triggerChanceMul *= 2; },
     apply: (s, r) => { if (r.when === 'none') s.damage *= 0.6; } },
   { id: 'purist', kind: 'law', name: 'Purist’s Creed', ico: 'e-arcane', icon: '✧', color: '#ffb3f7', rarity: 2, sealed: true,
-    blurb: 'Towers with a single element deal +60% damage.', price: 'Towers cannot absorb others.',
+    blurb: 'Towers with a single element deal +30% damage.', price: 'Towers cannot absorb others.',
     bans: ['act:graft'],
-    apply: (s, r) => { if (!r.element2) s.damage *= 1.6; } },
+    apply: (s, r) => { if (!r.element2) s.damage *= 1.3; } },
   { id: 'broodlaw', kind: 'law', name: 'Brood Law', ico: 'd-summon', icon: '♞', color: '#9be36a', rarity: 3, sealed: true,
     blurb: 'Familiars that kill may split in two; every Kiln makes one more familiar.', price: 'Focus Lenses are forbidden: the ones you own become Familiar Kilns.',
     bans: ['delivery:beam'], turns: ['delivery:beam', 'delivery:summon'], swear: (w) => { w.relics.twinSouls = true; },
@@ -149,27 +149,17 @@ export const CORE_SLOTS = 2;
 export const KEYSTONE_STARTER = CORES.filter((c) => !c.sealed).map((c) => c.id);
 
 // ------------------------------------------------------------------------------------------------ drops
-/** at most this many Keystone finds per wave from elites (a boss kill always adds one on top) */
-export const KEYSTONE_MAX_PER_WAVE = 1;
-/** chance per elite kill = BASE + STEP × elites since the last find (the pity timer) */
-export const KEYSTONE_BASE = 0.01;
-export const KEYSTONE_STEP = 0.004;
-/** a wave without a find after this many dry waves grants one at the wave's end */
-export const KEYSTONE_DRY_WAVES = 2;
+/** the champion that carries a Keystone (run.ts CHAMPION_KEYSTONE) is the first of its wave to roll it: BASE + STEP × those slain before */
+export const KEYSTONE_BASE = 0.1;
+export const KEYSTONE_STEP = 0.1;
 
-export interface KeystoneDropState { keystonePity: number; keystonesThisWave: number }
+export interface KeystoneDropState { /** a champion of this wave carries one */ keystoneCarried: boolean; keystonePity: number }
 
-/** Roll for a Keystone when an elite (or boss) dies. Always consumes exactly one roll for determinism. */
-export function rollKeystoneDrop(st: KeystoneDropState, roll: number, boss: boolean): boolean {
-  if (boss) { st.keystonesThisWave++; return true; }
-  if (st.keystonesThisWave >= KEYSTONE_MAX_PER_WAVE) return false;
-  st.keystonePity++;
-  if (roll < KEYSTONE_BASE + KEYSTONE_STEP * st.keystonePity) {
-    st.keystonePity = 0;
-    st.keystonesThisWave++;
-    return true;
-  }
-  return false;
+/** Does this fallen champion carry the wave's Keystone? Always consumes exactly one roll for determinism. */
+export function rollKeystoneDrop(st: KeystoneDropState, roll: number): boolean {
+  if (!st.keystoneCarried || roll >= KEYSTONE_BASE + KEYSTONE_STEP * st.keystonePity++) return false;
+  st.keystoneCarried = false; st.keystonePity = 0;
+  return true;
 }
 
 /**

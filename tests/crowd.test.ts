@@ -55,7 +55,7 @@ test('goblins part round an ogre: they pass it, never through it, and it barely 
   const ogre = put(w, 'ogre', 0, 46, 0);
   const gang = Array.from({ length: 40 }, (_, k) => put(w, 'goblin', 0, 24 + (k >> 2) * 1.6, (k & 3) * 1.3 - 2));
   let closest = 9, drift = 0;
-  run(w, 12, () => {
+  run(w, 14, () => {
     for (const i of gang) if (w.eAlive[i]) closest = Math.min(closest, Math.hypot(w.eX[i] - w.eX[ogre], w.eZ[i] - w.eZ[ogre]) / (1.2 * w.eScale[ogre] + 0.6 * w.eScale[i]));
     drift = Math.max(drift, lateral(w, ogre));
   });

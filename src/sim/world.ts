@@ -1,13 +1,13 @@
 // The horde simulation. Pure TypeScript, deterministic per seed, no three.js.
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
-import { SPEC_BY_ID } from './specs';
+import { SPEC_BY_ID, CATACLYSM_HIT } from './specs';
 import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { type Hero, type GolemDeeds, newHero, noDeeds, HERO_SPAWN, HERO_SPEED, heroDamage, heroMaxHp, PUNCH, SLAM_REACH, ARMS, GRIP, KIN, SHATTER_CD, HOLD_CD, HOLD_TIME, HOLD_RADIUS } from './hero';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, defaultTarget, type ElementId, type Recipe } from './components';
-import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, beamRampCap, TESLA } from './recipe';
+import { compileRecipe, refreshDps, NO_BONUS, AFFLICT, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, beamRampCap, TESLA, HOMEWARD, STREAM, fade, settle } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, heightAt, pathPoint, pathPointHint, roadAt, FORTRESS, CHASM_FLOOR, MAP_HALF } from './map';
 import { mulberry32, clamp } from './rng';
@@ -33,6 +33,13 @@ const MAX_PROJECTILES = 6000;
 const SWEEP_SIDE = 0.8;
 const MAX_FIELDS = 400;
 const MAX_FAMILIARS = 500;
+/**
+ * A tower's shots deal this many times their own hit in full. What they spread beyond it still adds, by its logarithm:
+ * every doubling is worth about a third of that reach. A gun or a beam is made for one enemy at a time and has half the reach.
+ */
+const REACH = 3, REACH_ONE = 1.5, SPREAD = 0.5, SPREAD_ONE = 0.2;
+/** the last tenth of a wave marches this much faster */
+const HURRY = 1.8;
 /** without it, towers shelling a horde waiting at a broken span re-collapse it the tick it is rebuilt: the wave never ends */
 const BRIDGE_GRACE = 5;
 /** seconds a heavy (mass >= 6) can be pinned by singularities before it shrugs them off for HEAVY_BREAK seconds */
@@ -355,17 +362,23 @@ export class World implements HordeView {
   frenzyT = 0;
   maxLives = 100;
   bonuses: GlobalBonuses = { ...NO_BONUS };
+  /** copies of each stacking relic taken so far (game/run.ts nextCopy) */
+  relicCopies = new Map<string, number>();
   relics: RelicFlags = { ...DEFAULT_RELICS };
+  /** share of the last wave's damage each element did: near 1, the next wave wears gear on every road (waves.ts equipHorde) */
+  lean = new Float32Array(7);
   adaptive = new Float32Array(7); // extra resistance per element from adaptive waves
   stats: RunStats = { kills: 0, leaked: 0, damage: 0, damageByElement: newDmgRecord(), biggestHit: 0, maxOnScreen: 0, fellToDeath: 0, shatters: 0, triggers: 0, combos: 0, goldEarned: 0, refractions: 0 };
   waveDamage = newDmgRecord();
   spawnQueue: SpawnOrder[] = []; // sorted by `at` descending
+  /** how many the wave had at its fullest, and whether its last tenth now runs: nobody waits for one ogre */
+  private host = 0; hurry = false;
   spawnClock = 0;
   essenceDrops = 0; // elites slain this wave (essence for the meta layer)
   coreDrops: { id: string; x: number; z: number }[] = []; // Keystone finds for the game layer (rare, pity-timed)
   /** elite kills since the last Keystone find (pity timer; carried across waves) */
   keystonePity = 0;
-  keystonesThisWave = 0;
+  keystoneCarried = false;
   /** sworn Keystone Laws: per-tower effects applied in recompile */
   laws: string[] = [];
 
@@ -524,7 +537,7 @@ export class World implements HordeView {
 
       // ---- marching ----
       const slow = Math.min(0.65, this.eChill[i] * 0.13) * slowFelt(def.kind, aff);
-      let spd = this.eSpeed[i] * (1 - slow) * (this.eGround[i] > 0 ? 0.5 : 1); // a dragged-down flyer trudges
+      let spd = this.eSpeed[i] * (1 - slow) * (this.eGround[i] > 0 ? 0.5 : 1) * (this.hurry && def.kind !== 'boss' ? HURRY : 1); // a dragged-down flyer trudges
       if (this.strata.on && this.strata.rush[i] > 0) { this.strata.rush[i] -= dt; spd *= STRATA.flood; }
       let tx: number, tz: number;
       if (this.ePath[i] < 0) {
@@ -1371,7 +1384,8 @@ export class World implements HordeView {
       this.eLastTower[i] = towerId; this.eLastEl[i] = ELEMENT_INDEX[element];
       return 0;
     }
-    let dmg = amount;
+    const reach = tower ? this.spread(tower, amount) * this.fed(tower, i) : 1;
+    let dmg = amount * reach;
     const geared = this.eTrait[i] === k + 1, aimed = amount < hp ? amount : hp;
     L.aimed(by, aimed);
     if (geared && !dot && this.resistFx < 6 && this.time >= this.eResistT[i]) {
@@ -1385,8 +1399,9 @@ export class World implements HordeView {
       if (!dot && element !== 'lightning') dmg -= this.eArmor[i] * (tower ? 1 - tower.stats.armorPierce : 1); // Longshot ignores armour
     } else if (geared) { dmg *= 1 - VERB.traitResist; L.resisted(by, k, aimed, VERB.traitResist, GEAR); } // Arcane breaks every rule but time: its wounds close on an Anchored foe...
     else if (this.surface.stillCells > 0 && this.eCell[i] >= 0 && this.surface.still[this.eCell[i]] === this.surface.smokeTick) dmg *= VERB.anchorSoak; // ...and mostly on those beside it, until another element breaks the anchor
-    dmg = Math.max(dmg, whole * (1 - MAX_RESIST));
-    const phase = Math.min(0.3, 1 - ((1 - MAX_RESIST) * whole) / dmg); // a wraith dodges less of what it already resists
+    const least = whole * reach * (1 - MAX_RESIST);
+    dmg = Math.max(dmg, least);
+    const phase = Math.min(0.3, 1 - least / dmg); // a wraith dodges less of what it already resists
     if (this.eFrozen[i] > 0 && element !== 'frost') dmg *= 1.5;
     if (this.eAir[i]) dmg *= 1.25;
     if (tower && tower.stats.execute > 0 && this.eHp[i] * 3 < this.eMaxHp[i]) dmg *= 1 + tower.stats.execute; // Longshot finishes the wounded
@@ -1444,7 +1459,8 @@ export class World implements HordeView {
       if (this.eBleedT[i] <= 0) { this.eBleedN[i] = 0; this.eBleedPer[i] = 0; }
       this.eBleedN[i] = Math.min(AFFLICT.bleedMax, this.eBleedN[i] + 1);
       if (hit * bleed >= this.eBleedPer[i]) this.led.bleedBy[i] = this.led.row(t.id);
-      this.eBleedPer[i] = Math.max(this.eBleedPer[i], hit * bleed);
+      // each stack bleeds for the hit that opened it; on a full foe a new wound takes the place of one of the ten
+      this.eBleedPer[i] += (hit * bleed - this.eBleedPer[i]) / this.eBleedN[i];
       this.eBleedT[i] = AFFLICT.bleedTime;
       this.eBleedEl[i] = ELEMENT_INDEX[t.recipe.element];
     }
@@ -2040,7 +2056,7 @@ export class World implements HordeView {
     const boss = def.kind === 'boss';
     if (champion || boss) {
       if (champion) this.essenceDrops++;
-      if (rollKeystoneDrop(this, this.rnd(), boss)) { this.coreDrops.push({ id: 'keystone', x, z }); this.events.push({ t: 'gold', x, y, z, amount: 0 }); }
+      if (rollKeystoneDrop(this, this.rnd())) { this.coreDrops.push({ id: 'keystone', x, z }); this.events.push({ t: 'gold', x, y, z, amount: 0 }); }
     }
     // flush damage number
     if (this.eDmgAcc[i] > 0 && this.numbers.length < 300) {
@@ -2200,7 +2216,7 @@ export class World implements HordeView {
     for (const id of this.laws) CORE_BY_ID[id]?.apply?.(t.stats, t.recipe);
     const own = t.recipe.mods.filter((m) => m === 'resonator').length;
     if (own) t.stats.damage *= Math.pow(0.75, own);
-    const res = this.resonance(t);
+    const res = fade(this.resonance(t)); // the second crystal in reach gives half, the third a quarter
     t.resonance = res;
     if (res) { t.stats.damage *= 1 + 0.2 * res; t.stats.rate *= 1 + 0.1 * res; }
     // Law of Refraction: lenses focus twice; towers that could be routed but are not deal 25% less
@@ -2216,7 +2232,16 @@ export class World implements HordeView {
       L.damageMul *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1) * (res ? 1 + 0.2 * res : 1);
       this.lensCache.set(t.id, L);
     }
+    settle(t.stats);
     refreshDps(t.stats, t.recipe.delivery); // paper DPS after specs, cores and auras
+  }
+
+  /** the whole tower as it would be with one more path */
+  withPath(t: Tower, id: string): TowerStats {
+    const c = { ...t, specs: [...(t.specs ?? []), id] };
+    this.recompile(c);
+    if (t.recipe.delivery === 'prism') this.recompile(t); // the lens is kept by the tower's id
+    return c.stats;
   }
 
   recompileAll() { for (const t of this.towers) this.recompile(t); }
@@ -2286,6 +2311,13 @@ export class World implements HordeView {
     for (const t of this.towers) {
       this.salvo = 1;
       t.firing = Math.max(0, t.firing - dt * 4);
+      if (t.stream) t.stream *= 1 - dt / STREAM;
+      { // the tower's own output over its last two shots (at least a second), and what it has really dealt in that time (spread)
+        const q = t.stats, fast = (t.overclock ? 2 : 1) * (this.frenzyT > 0 ? 1.6 : 1) * (t.bank! > 0 ? 2 : 1), beam = t.recipe.delivery === 'beam';
+        const span = beam ? 1 : Math.max(1, 2 / Math.max(0.05, q.rate));
+        t.force = q.damage * Math.max(1, q.rate * span) * fast * (beam ? 0.1 * (1 + t.beamRamp) : 1) * (1 + q.crit * (q.critMult - 1)) * (beam || t.recipe.delivery === 'nova' ? 1 : q.projectiles * (t.recipe.delivery === 'summon' ? FAMILIAR.bites / 10 : 1));
+        if (t.dealt) t.dealt *= 1 - dt / span;
+      }
       if (t.disabled > 0) { t.disabled -= dt; t.beamTarget = -1; continue; }
       if (!t.overclock) t.heat = Math.max(0, t.heat - dt * 20);
       const s = t.stats;
@@ -2363,11 +2395,11 @@ export class World implements HordeView {
       const vortex = s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0;
       if (s.cataclysmEvery > 0 && t.shotCounter % s.cataclysmEvery === 0) {
         const ti = target >= 0 ? target : this.pickTarget(t, range);
-        if (ti >= 0) this.meteor(t, this.eX[ti], this.eZ[ti], Math.max(4, s.aoe * 1.5), s.damage * 6, 1);
+        if (ti >= 0) this.meteor(t, this.eX[ti], this.eZ[ti], Math.max(4, s.aoe * 1.5), s.damage * CATACLYSM_HIT, 1);
       }
       switch (t.recipe.delivery) {
         case 'bolt': case 'cannon':
-          if (vortex) { this.singularity(this.eX[target], this.hitY(target), this.eZ[target], 5.5, 3, s.damage * 0.8, t.id); break; }
+          if (vortex) { this.singularity(this.eX[target], this.hitY(target), this.eZ[target], 5.5, 3, s.damage * 0.35, t.id); break; }
           // shots leave the barrel tip; a Mitosis twin leaves the twin barrel beside it
           this.insideBarrel(target);
           if (s.rail > 0 || s.hitscan) this.railShot(t, target);
@@ -2401,7 +2433,7 @@ export class World implements HordeView {
                 this.fireTrigger(t, this.eX[tgt], this.hitY(tgt), this.eZ[tgt], 0, tgt);
               }
             }
-            if (vortex) this.singularity(this.eX[tgt], this.hitY(tgt), this.eZ[tgt], 5.5, 3, s.damage * 0.8, t.id);
+            if (vortex) this.singularity(this.eX[tgt], this.hitY(tgt), this.eZ[tgt], 5.5, 3, s.damage * 0.35, t.id);
           }
           break;
         }
@@ -2624,7 +2656,7 @@ export class World implements HordeView {
     }
     // shot-count parts land on the circuit's target
     const tg = R.target;
-    if (s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0) this.singularity(this.eX[tg], this.hitY(tg), this.eZ[tg], 5.5, 3, s.damage * 0.8, t.id);
+    if (s.vortexEvery > 0 && t.shotCounter % s.vortexEvery === 0) this.singularity(this.eX[tg], this.hitY(tg), this.eZ[tg], 5.5, 3, s.damage * 0.35, t.id);
     if (s.cataclysmEvery > 0 && t.shotCounter % s.cataclysmEvery === 0) this.meteor(t, this.eX[tg], this.eZ[tg], Math.max(4, s.aoe * 1.5), s.damage * 6, 1);
     return true;
   }
@@ -2817,8 +2849,26 @@ export class World implements HordeView {
     this.led.lens = 0;
   }
 
+  /**
+   * How far one tower's force goes. Its shots deal REACH times their own hit in full, over whatever they strike, pass,
+   * jump to, splash, burn or call down; past that more spread still adds, but never in full, so parts that spread a shot
+   * over a crowd do not multiply without end. Paths (`fed`, settle) lift the hit itself and are never thinned.
+   */
+  private spread(t: Tower, amount: number): number {
+    const own = t.force ?? 0;
+    if (own <= 0) return 1;
+    t.dealt = (t.dealt ?? 0) + amount;
+    const gun = t.recipe.delivery === 'bolt' || t.recipe.delivery === 'beam', reach = gun ? REACH_ONE : REACH, a = t.dealt / own; // hits' worth dealt lately, this one included
+    return a <= reach ? 1 : (reach / a) * (1 + (gun ? SPREAD_ONE : SPREAD) * Math.log(a / reach));
+  }
+  /** what a path adds to one hit: distance flown, ailments on the foe, the stream behind the shot */
+  private fed(t: Tower, i: number): number {
+    const s = t.stats;
+    return (s.far ? 1 + s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z) : 1) * (s.ail ? 1 + s.ail * this.afflictions(i) : 1) * (s.streak ? 1 + s.streak * (t.stream ?? 0) : 1);
+  }
   private shotFired(t: Tower, gen: number, tip?: { x: number; y: number; z: number; dx: number; dy: number; dz: number }) {
     t.firing = 1;
+    if (gen === 0) t.stream = (t.stream ?? 0) + this.salvo;
     if (gen === 0 && tip) {
       this.events.push({ t: 'muzzle', towerId: t.id, x: tip.x, y: tip.y, z: tip.z, element: t.recipe.element, delivery: t.recipe.delivery, dx: tip.dx, dy: tip.dy, dz: tip.dz, size: t.stats.size });
     } else if (gen === 0) {
@@ -2974,7 +3024,7 @@ export class World implements HordeView {
         if (!this.eAlive[j]) continue;
         p.x = this.eX[j]; p.y = this.hitY(j); p.z = this.eZ[j];
         const hp = this.eHp[j] + this.eShield[j];
-        const grow = p.aoe > 0 ? Math.pow(s.rail > 0 ? CROWD.railBlunt : 1, passed) : s.rail > 0 ? Math.pow(s.rail, Math.min(CROWD.lanceMax, passed)) : 1 + CROWD.lance * Math.min(CROWD.lanceMax, passed);
+        const grow = Math.pow(s.keep, passed);
         this.impact(p, t, j, p.damage * grow * share);
         passed++; end = along[q]; share = 1;
         // overkill: what the kill did not need carries on to the next foe in line without using up a hit
@@ -3038,7 +3088,7 @@ export class World implements HordeView {
       const t = this.towerById(p.towerId);
       if (!t) { this.killProj(p); continue; }
       if (p.age > p.life) {
-        if (p.returns && !p.returning && p.kind !== 'mine') { p.returning = true; p.life += p.life; p.hitN = 0; }
+        if (p.returns && !p.returning && p.kind !== 'mine') { p.returning = true; p.life += p.life; p.hitN = 0; p.damage *= HOMEWARD; p.passed = 0; }
         else {
           if (p.lobbed || p.kind === 'orb') this.impact(p, t, -1);
           this.killProj(p); continue;
@@ -3136,12 +3186,11 @@ export class World implements HordeView {
       p.hit[p.hitN % p.hit.length] = hitIdx;
       p.hitN++;
       const speedMul = p.accel > 0 && p.speed0 > 0 ? Math.min(6, hypot3(p.vx, p.vy, p.vz) / p.speed0) * (this.relics.kineticBattery ? 2 : 1) : 1;
-      const runs = p.kind === 'familiar' ? Math.min(FAMILIAR.frenzyMax, p.passed) * FAMILIAR.frenzy : p.aoe > 0 ? 0 : Math.min(CROWD.lanceMax, p.passed) * (t.stats.pierce > 0 ? CROWD.lance : CROWD.bounce)
-        + (p.pierce > 0 && !p.returning && !p.orbit ? CROWD.lanceRun * hypot2(p.x - p.ox, p.z - p.oz) : 0); // a lance gathers force as it flies
-      const dmg = p.damage * grow * Math.max(1, speedMul) * (1 + runs);
+      const runs = p.kind === 'familiar' ? 1 + Math.min(FAMILIAR.frenzyMax, p.passed) * FAMILIAR.frenzy : Math.pow(t.stats.keep, p.passed);
+      const dmg = p.damage * grow * clamp(speedMul, 1, 3) * runs;
       this.impact(p, t, hitIdx, dmg);
       if (!p.active) break;
-      if (p.orbit || p.returning) break; // orbiters and boomerangs keep going
+      if (p.orbit || p.returning) { p.passed++; break; } // orbiters and boomerangs keep going
       if (p.kind === 'familiar') {
         // Frenzy: every bite makes the next one harder, and a kill is a meal (no bite spent, life back)
         p.passed++;
@@ -3170,8 +3219,8 @@ export class World implements HordeView {
       }
       if (p.returns && !p.returning) {
         // Boomerang: it turns on the foe it struck last and cuts it again as it leaves, then everything on the way home
-        p.returning = true; p.hitN = 0;
-        if (this.eAlive[hitIdx]) { this.impact(p, t, hitIdx, dmg); p.hit[p.hitN++] = hitIdx; }
+        p.returning = true; p.hitN = 0; p.damage *= HOMEWARD; p.passed = 0;
+        if (this.eAlive[hitIdx]) { this.impact(p, t, hitIdx, dmg * HOMEWARD); p.hit[p.hitN++] = hitIdx; }
         break;
       }
       this.killProj(p);
@@ -3202,10 +3251,13 @@ export class World implements HordeView {
     const crit = this.rnd() < p.crit + (idx >= 0 && t.stats.eliteCrit > 0 && this.isElite(idx) ? t.stats.eliteCrit : 0);
     const d = crit ? dmg * p.critMult : dmg;
     const el = p.element2 && this.rnd() < 0.5 ? p.element2 : p.element;
+    // Detonator on a bolt or a familiar: the foe it strikes takes the hit, everything round it a share of it
+    const sting = idx >= 0 && (t.recipe.delivery === 'bolt' || t.recipe.delivery === 'summon');
     if (p.aoe > 0) {
       const e2 = p.element2;
       const both = e2 !== undefined && el !== e2;
-      const hits = this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), d, el, t.id, p.gen, p.knock, crit, both);
+      const hits = this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), sting ? d * CROWD.splash : d, el, t.id, p.gen, p.knock, crit, both);
+      if (sting && this.eAlive[idx]) this.hurt(idx, d * (1 - CROWD.splash), el, t.id, crit, p.gen);
       if (both) for (const j of hits) this.applyStatus(j, e2, d * 0.5, this.led.row(t.id));
       // Conductor / Storm on a blast: the arc leaps on from the foe at the heart of the burst
       if (p.chain > 0) {
@@ -3226,7 +3278,8 @@ export class World implements HordeView {
         const sp = Math.max(10, p.speed0 * 0.6);
         const c = this.newProj(t, x, y + 0.4, z, Math.sin(a) * sp, p.lobbed ? 7 + this.rnd() * 5 : (this.rnd() - 0.3) * 4, Math.cos(a) * sp, p.gen + 1);
         c.size = p.size * 0.6;
-        c.damage = p.damage * 0.5;
+        // a fragment breaks off what the shot still had, and strikes one foe: only what comes after Fracture rides on in it
+        c.damage = dmg * CROWD.fragment; c.pierce = 0; c.bounce = 0; c.homing = 0;
         c.aoe = p.aoe * 0.7;
         c.splitDepth = p.splitDepth - 1;
         c.bleed = p.bleed; c.curse = p.curse; c.catalyst = p.catalyst; c.lensBy = p.lensBy; c.lensMul = p.lensMul;
@@ -3268,7 +3321,8 @@ export class World implements HordeView {
     this.applyStatus(idx, element, d, this.led.row(t.id));
     if (t.recipe.element2) this.applyStatus(idx, t.recipe.element2, d * 0.5, this.led.row(t.id));
     const giant = t.stats.giantslayer > 0 && gen === 0 ? t.stats.giantslayer * this.eMaxHp[idx] * (ENEMY_TYPES[this.eType[idx]].kind === 'boss' ? CROWD.bossShare / CROWD.giantShare : 1) : 0;
-    this.hurt(idx, d + giant, element, t.id, crit, gen);
+    this.hurt(idx, d, element, t.id, crit, gen);
+    if (giant > 0) { const own = t.force; t.force = 0; this.hurt(idx, giant, element, t.id, crit, gen, true); t.force = own; } // a share of its health, not of the shot
     if (chain > 0) this.chainFrom(t, x, y, z, idx, chain, d * t.stats.chainFalloff, element, gen);
   }
 
@@ -3289,7 +3343,7 @@ export class World implements HordeView {
       }
     }
     let cx = x, cy = y, cz = z;
-    const coil = t.recipe.delivery === 'arc', first = dmg;
+    const coil = t.recipe.delivery === 'arc';
     for (let j = 0; j < jumps + bonus && vn < cap; j++) {
       const nxt = this.nearestExcept(cx, cz, volt ? (wire ? VERB.wireHop : VERB.hop) : 7.5, visited, vn);
       if (nxt < 0) break;
@@ -3310,9 +3364,8 @@ export class World implements HordeView {
       this.hurt(nxt, dmg, element, t.id, false, gen + 1);
       if (last) break;
       cx = nx; cy = ny; cz = nz;
-      // a Tesla's built-in jumps gain on every body, in any element; crowd, Conductor and other jumps fall off
-      if (coil && j < TESLA.jumps) dmg += first * TESLA.gain;
-      else if (!wire) dmg *= 0.92;
+      // a Tesla's built-in jumps lose nothing, in any element; crowd, Conductor and other jumps fall off
+      if (!wire && !(coil && j < TESLA.jumps)) dmg *= 0.92;
     }
   }
 
@@ -3486,7 +3539,7 @@ export class World implements HordeView {
       }
       if (crit && t.stats.trigger.when === 'crit') this.fireTrigger(t, x, y, z, gen, -1);
     }
-    if (t.stats.split > 0 && gen < 3) this.ringShards(x, y, z, t.stats.split * 2 * t.stats.splitDepth, dmg * 0.5, t.recipe.element, t.id, gen + 1, true);
+    if (t.stats.split > 0 && gen < 3) this.ringShards(x, y, z, t.stats.split * 2 * t.stats.splitDepth, dmg * CROWD.fragment, t.recipe.element, t.id, gen + 1, true);
     this.dropQuery();
   }
 
@@ -3512,7 +3565,7 @@ export class World implements HordeView {
       this.events.push({ t: 'cast', spell: 'meteor', element: t.recipe.element, x0: o.x, y0: o.y, z0: o.z, x1: x, y1: y + 1, z1: z, power: 1 });
     }
     this.pending.push({ x, z, t: 0.9, damage: dmg, radius, element: t.recipe.element, towerId: t.id, gen });
-    if (vortex) this.singularity(x, y + 1.5, z, radius, 3, dmg * 0.3, t.id);
+    if (vortex) this.singularity(x, y + 1.5, z, radius, 3, dmg * 0.2, t.id);
   }
 
   /** delayed explosion (meteors, player abilities) — respects pause and game speed */
@@ -3654,7 +3707,7 @@ export class World implements HordeView {
         // meteor fragments: scatter smaller meteors around the crater
         for (let s = 0; s < t.stats.split; s++) {
           const a = this.rnd() * Math.PI * 2, r = m.radius * (1.2 + this.rnd());
-          const q = { x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r, t: 0.35 + this.rnd() * 0.3, damage: m.damage * 0.5, radius: m.radius * 0.6, element: m.element, towerId: m.towerId, gen: m.gen + 1 + (t.stats.splitDepth > m.gen + 1 ? 0 : 5) };
+          const q = { x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r, t: 0.35 + this.rnd() * 0.3, damage: m.damage * CROWD.fragment, radius: m.radius * 0.6, element: m.element, towerId: m.towerId, gen: m.gen + 1 + (t.stats.splitDepth > m.gen + 1 ? 0 : 5) };
           this.pending.push(q);
           // visual only: the fragment is flung out of the parent crater along a hop
           this.events.push({ t: 'meteorWarn', x: q.x, y: heightAt(this.map, q.x, q.z), z: q.z, radius: q.radius, delay: q.t, element: q.element, sx: m.x, sy: y + 0.5, sz: m.z });
@@ -3715,6 +3768,7 @@ export class World implements HordeView {
     t.muzzleY = lp.y - t.y;
     const lx = lp.x, ly = lp.y, lz = lp.z;
     t.firing = 0.5;
+    t.stream = (t.stream ?? 0) + rate * dt;
     if (t.overclock && tick) this.shotFired(t, 1);
     const w = s.size * (0.6 + Math.min(3, t.beamRamp) * 0.35) * (1 + 0.2 * oc);
     let ex = tx, ey = ty, ez = tz;
@@ -3729,12 +3783,12 @@ export class World implements HordeView {
     if (tick) {
       if (this.eAlive[target]) this.applyStatus(target, t.recipe.element, dps * 0.25 * ramp, this.led.row(t.id));
       this.beamAfflict(target, t, dps * 0.25 * ramp);
-      if (s.aoe > 0) this.explode(tx, ty, tz, s.aoe * 0.6, dps * 0.25 * ramp, t.recipe.element, t.id, 1, s.knockback * 0.3, false);
+      if (s.aoe > 0) this.explode(tx, ty, tz, s.aoe * 0.6, dps * 0.25 * ramp * CROWD.splash, t.recipe.element, t.id, 1, s.knockback * 0.3, false);
       if (s.chain > 0) this.chainFrom(t, tx, ty, tz, target, s.chain, dps * 0.25 * ramp * 0.6, t.recipe.element, 0);
       if (t.stats.trigger.when === 'hit' && this.rnd() < s.trigger.chance) this.fireTrigger(t, tx, ty, tz, 0, target);
       if (t.stats.trigger.when === 'crit' && this.rnd() < s.crit) this.fireTrigger(t, tx, ty, tz, 0, target);
       if (s.lingering > 0 && this.rnd() < 0.3) this.addField(fieldKindFor(t.recipe.element), t.recipe.element, tx, ty - 1, tz, 2.5, s.lingering, t.id);
-      if (s.vortexEvery && ++t.shotCounter % (s.vortexEvery * 4) === 0) this.singularity(tx, ty, tz, 5, 3, s.damage, t.id);
+      if (s.vortexEvery && ++t.shotCounter % (s.vortexEvery * 4) === 0) this.singularity(tx, ty, tz, 5, 3, s.damage * 0.4, t.id);
     }
     // FRACTURE / VOLLEY on beams: the beam forks from the target to neighbours
     const volley = s.projectiles - 1; // Volley forks get their own emitter crystals beside the lens
@@ -3774,8 +3828,8 @@ export class World implements HordeView {
         if (along < s - 1.75 || along >= s + 1.75) continue;
         const perp = Math.abs(ex * dz - ez * dx);
         if (perp > width + ENEMY_TYPES[this.eType[i]].radius) continue;
-        // Lance Tip on a beam: hotter with every foe it burns through
-        this.hurt(i, dmg * (t.stats.pierce > 0 ? 1 + CROWD.lance * Math.min(CROWD.lanceMax, passed) : 1), t.recipe.element, t.id, false, 0, true);
+        // Lance Tip on a beam: every foe on the line takes a tenth of the heat
+        this.hurt(i, dmg * (t.stats.orbit ? 1 : Math.pow(Math.max(0.9, t.stats.keep), passed)), t.recipe.element, t.id, false, 0, true);
         passed++;
         if (tick && this.eAlive[i]) {
           this.applyStatus(i, t.recipe.element, dmg * 4, this.led.row(t.id));
@@ -3792,7 +3846,9 @@ export class World implements HordeView {
   // =====================================================================
   fireTrigger(t: Tower, x: number, y: number, z: number, gen: number, exclude: number) {
     if (gen >= 3 + this.relics.recursion) return;
+    const s0 = t.stats.trigger; // a bonus cast rests as long as its card says, however fast the shots land
     if (this.triggerBudget <= 0) return;
+    if (s0.when !== 'kill' && s0.when !== 'shatter') { if (this.time < (t.castReady ?? 0)) return; t.castReady = this.time + s0.cd; }
     if (t.disabled > 0) return; // silenced by a War Cry, overheated or wrecked: no bonus casts either
     this.triggerBudget--;
     this.stats.triggers++;
@@ -3805,7 +3861,7 @@ export class World implements HordeView {
         if (d === 'bolt' || d === 'cannon' || d === 'summon') {
           const tgt = this.nearestExcept(x, z, 14, null, 0, exclude);
           if (tgt < 0) return;
-          this.volley(t, x, y + 0.5, z, tgt, ng, 0.8);
+          this.volley(t, x, y + 0.5, z, tgt, ng, 0.6);
         } else if (d === 'meteor') this.meteor(t, x, z, s.aoe * 0.7, dmg * 0.6, ng);
         else if (d === 'nova') this.nova(t, x, y, z, s.aoe * 0.6, dmg * 0.6, ng);
         else if (d === 'mine') {
@@ -3813,16 +3869,16 @@ export class World implements HordeView {
         } else this.chainFrom(t, x, y, z, exclude, 3 + s.chain, dmg, t.recipe.element, ng);
         break;
       }
-      case 'nova': this.explode(x, y, z, 4, dmg * 1.2, t.recipe.element, t.id, ng, s.knockback, false); break;
-      case 'singularity': this.singularity(x, y, z, 5, 2.5, dmg * 0.6, t.id); break;
+      case 'nova': this.explode(x, y, z, 4, dmg * 0.8, t.recipe.element, t.id, ng, s.knockback, false); break;
+      case 'singularity': this.singularity(x, y, z, 5, 2.5, dmg * 0.4, t.id); break;
       case 'meteor': {
         const gy = heightAt(this.map, x, z);
         this.events.push({ t: 'meteorWarn', x, y: gy, z, radius: 4.5, delay: 0.6, element: t.recipe.element });
-        this.pending.push({ x, z, t: 0.6, damage: dmg * 3, radius: 4.5, element: t.recipe.element, towerId: t.id, gen: ng });
+        this.pending.push({ x, z, t: 0.6, damage: dmg * 2, radius: 4.5, element: t.recipe.element, towerId: t.id, gen: ng });
         break;
       }
       case 'chain': this.chainFrom(t, x, y, z, exclude, 5 + s.chain, dmg, t.recipe.element === 'fire' || t.recipe.element === 'frost' ? t.recipe.element : 'lightning', ng); break;
-      case 'shards': this.ringShards(x, y, z, 8 + s.projectiles, dmg * 0.6, t.recipe.element, t.id, ng); break;
+      case 'shards': this.ringShards(x, y, z, 8 + s.projectiles, dmg * 0.2, t.recipe.element, t.id, ng); break;
     }
   }
 
@@ -3863,6 +3919,9 @@ export class World implements HordeView {
     this.spawnClock += dt;
     // spawnQueue is sorted by time DESCENDING so the next order is popped from the end in O(1)
     const q = this.spawnQueue;
+    if (q.length) this.host = Math.max(this.host, this.aliveCount + q.length);
+    this.hurry = !q.length && this.host > 0 && this.aliveCount <= Math.max(4, this.host * 0.1);
+    if (!q.length && !this.aliveCount) this.host = 0;
     while (q.length && q[q.length - 1].at <= this.spawnClock) {
       const o = q.pop()!;
       this.spawnGroupCur = 1 + ((this.waveNo * 977 + o.type * 131 + o.path * 31 + o.affix * 7) % 65535);
@@ -3918,7 +3977,7 @@ export class World implements HordeView {
    */
   beginWave(seed: number, wave: number) {
     this.rnd = mulberry32(seed * 7919 + wave * 104729 + 13);
-    this.keystonesThisWave = 0; this.leakFrac = 0; this.through = []; this.hero.round = noDeeds();
+    this.keystoneCarried = false; this.keystonePity = 0; this.leakFrac = 0; this.through = []; this.hero.round = noDeeds();
     if (this.aliveCount === 0) {
       this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }

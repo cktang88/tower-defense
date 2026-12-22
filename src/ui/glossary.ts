@@ -4,7 +4,7 @@
 // when a card uses a word that is neither here nor on its list of plain words.
 // The hover, focus and touch behaviour is ui/gloss-tip.ts.
 import { DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, ALL_DELIVERIES, ALL_ELEMENTS, ALL_MODS, ALL_WHEN, ALL_WHAT, BASE_MOD_SLOTS, type ElementId } from '../sim/components';
-import { CORES, CORE_SLOTS, KEYSTONE_DRY_WAVES } from '../sim/cores';
+import { CORES, CORE_SLOTS } from '../sim/cores';
 import { ENEMY_TYPES, AFFIX, AFFIX_NAMES, type EnemyKind } from '../sim/enemies';
 import { HOLD_TIME, GRIP, SHATTER_CD, HOLD_CD } from '../sim/hero';
 import { FOCUS, ATTUNED } from '../sim/refraction';
@@ -154,7 +154,7 @@ const HAND: Term[] = [
 
   // ---- prizes
   t('relic', 'Relic', 'relic|relics', 'Prize', 'r-whetstone', C.prize, 'A find that changes a rule for all your towers until the run ends. It works at once; there is nothing to place.', (l) => `You carry ${l.relics}.`),
-  t('keystone', 'Keystone', 'Keystone|Keystones', 'Prize', 'core', C.prize, `A strong find with a price, dropped by champions and bosses, and at the latest every ${KEYSTONE_DRY_WAVES + 1} waves. You choose one of three. Some go into one tower, others rule the whole run.`, (l) => l.keystones ? `${s(l.keystones, 'Keystone')} waiting to be set in a tower.` : ''),
+  t('keystone', 'Keystone', 'Keystone|Keystones', 'Prize', 'core', C.prize, `A strong find with a price, offered after some waves and carried by one champion in each of the later acts. You choose one of three. Some go into one tower, others rule the whole run.`, (l) => l.keystones ? `${s(l.keystones, 'Keystone')} waiting to be set in a tower.` : ''),
   t('socket', 'Goes into one tower', 'Goes into one tower|go into one tower', 'Keystone', 'core', C.prize, `A Keystone that changes one tower. Select the tower, then click the Keystone in its panel. Each tower holds ${CORE_SLOTS}, and they stay in for good.`, (l) => `You have ${l.keystones} to place.`),
   t('law', 'Rules the whole run', 'Rules the whole run|rule the whole run', 'Keystone', 'r-recursion', C.prize, 'A Keystone that changes the rules of the whole run, for better and for worse. It cannot be undone.', (l) => l.laws ? `${s(l.laws, 'rule')} in force.` : ''),
   t('draft', 'Reward cards', 'reward card|reward cards|reward|rewards', 'Prize', 'treasure', C.prize, 'The cards you choose from after each wave: runes, relics, gold, repairs or mana. Take one, reroll for new ones, or take gold instead.'),

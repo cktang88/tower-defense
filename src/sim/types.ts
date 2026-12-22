@@ -88,6 +88,12 @@ export interface Tower {
   bank?: number;
   targetMode: TargetMode;
   /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
+  /** shots in the stream (STREAM): each shot adds one, and they drain away */
+  stream?: number;
+  /** its own output over the last two shots, and the damage it has really dealt in that time (World.spread) */
+  force?: number; dealt?: number;
+  /** world time from which its trigger may cast again */
+  castReady?: number;
   spin?: number; spinHeat?: number; vent?: number; lastShot?: number;
   /** Catalyst: hits landed (every 4th detonates) */
   catalystN?: number;

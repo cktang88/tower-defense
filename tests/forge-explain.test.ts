@@ -35,9 +35,9 @@ test('sentence and flow carry the compiled numbers', () => {
 });
 
 test('part one-liners measure their numbers from compileRecipe', () => {
-  assert.equal(partLine('mod', 'split').line, `Breaks into ${compileRecipe(R({ mods: ['split'] })).split} copies on impact (half damage)`);
-  assert.equal(partLine('mod', 'overcharge').line, '+80% damage, −30% fire rate');
-  assert.equal(partLine('mod', 'explosive', 'cannon').line, 'Bigger blasts: area 3.4→5.4m');
+  assert.equal(partLine('mod', 'split').line, `Breaks into ${compileRecipe(R({ mods: ['split'] })).split} copies on impact (40% damage)`);
+  assert.equal(partLine('mod', 'overcharge').line, '+80% damage, −29% fire rate');
+  assert.equal(partLine('mod', 'explosive', 'cannon').line, 'Bigger blasts: area 3.4→4.8m');
   assert.equal(partTag('mod', 'multishot'), '+2 shots');
   for (const m of ['split', 'chain', 'pierce', 'bounce', 'explosive', 'lingering', 'vortex'] as ModId[]) for (const k of partLine('mod', m).kws) assert.ok(KEYWORDS[k], `${m} keyword ${k} has a definition`);
 });
@@ -45,7 +45,7 @@ test('part one-liners measure their numbers from compileRecipe', () => {
 test('net stats match the compiler, with before→after deltas', () => {
   const a = R({}), b = R({ mods: ['rapid'] });
   const na = netStats(a), nb = netStats(b);
-  assert.ok(Math.abs(nb.rate / na.rate - 1.7) < 1e-9);
+  assert.ok(Math.abs(nb.rate / na.rate - 1.4) < 1e-9);
   assert.ok(Math.abs(nb.hit / na.hit - 0.9) < 1e-9);
   assert.equal(nb.cost - na.cost, 40);
   // evolution +25% (World.recompile)

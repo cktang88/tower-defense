@@ -55,7 +55,7 @@ const close = (r: Recipe, label: string, pick: (s: ReturnType<typeof compileReci
 test('paper DPS on a lone foe matches the sim, delivery by delivery', () => {
   close(R({}), 'gatling');
   close(R({ mods: ['rapid'] }), 'gatling + hasten');
-  close(R({ mods: ['overcharge', 'pierce'] }), 'gatling + overcharge + pierce', (s) => s.dpsSingle * (1 + CROWD.lanceRun * 6.5)); // paper leaves out the force a lance gathers in flight
+  close(R({ mods: ['overcharge', 'pierce'] }), 'gatling + overcharge + pierce');
   close(R({ delivery: 'cannon' }), 'siege orb');
   close(R({ delivery: 'cannon', mods: ['giant'] }), 'siege orb + colossus');
   close(R({ delivery: 'arc' }), 'tesla');
