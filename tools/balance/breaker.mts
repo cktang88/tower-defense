@@ -1,4 +1,5 @@
 // node --import tsx tools/balance/breaker.mts <weapons,> <jobs,> [element] [level] [slots] [out.json]
+// AGAIN=<folder of an earlier run>: no search, its leaders fight once more on many other seeds (slow weapons land few shots per fight). Same switches and DIST as that run!
 // DIST=<metres, or a share of the bare weapon's range when 1 or less> between tower and fight; without it 7 m.
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem() {}, removeItem() {} };
@@ -9,7 +10,7 @@ import { compileRecipe, recipeCost, settle, refreshDps, SPIN_AVG } from '../../s
 import { ALL_MODS, type ModId, type Recipe, type DeliveryId } from '../../src/sim/components';
 import { specsForTier, SPEC_LEVELS, SPEC_BY_ID } from '../../src/sim/specs';
 import { INERT } from '../../src/sim/inert';
-import { writeFileSync } from 'fs';
+import { writeFileSync, readFileSync } from 'fs';
 const map = generateMap(3), path = map.paths[0], STEP = 1 / 30;
 const DIST = Number(process.env.DIST || 7), spotsAt = new Map<number, { x: number; z: number; s: number }>();
 function place(d: DeliveryId, level: number) {
@@ -101,10 +102,16 @@ export function search(d: DeliveryId, e: any, job: Job, level: number, slots: nu
   const top = sorted(), other = top.find((x) => different(x.mods, top[0].mods, slots)), bare = value(mk(d, e, []), level, job, undefined, undefined, FRESH);
   return { base, singles: singles.map((s) => ({ m: s.m[0], x: s.x.v / base.v })), rows: full(), n: seen.size, bare: { v: bare.v, per: (1000 * bare.v) / bare.gold }, top, other };
 }
+/** the leaders of an earlier search on seeds neither the search nor its re-check saw */
+export function repeat(q: any, d: DeliveryId, e: any, job: Job, level: number, slots: number) {
+  const seeds = Array.from({ length: job === 'boss' ? 12 : job === 'swarm' ? 6 : 4 }, (_, k) => 21 + k), on = (m: string) => value(mk(d, e, m ? (m.split('+') as ModId[]) : []), level, job, undefined, undefined, seeds);
+  const top: Row[] = q.top.filter((x: Row) => x.per >= 0.65 * q.top[0].per).map((x: Row) => { const n = on(x.mods); return { ...x, v: n.v, per: (1000 * n.v) / n.gold }; }).sort((a: Row, b: Row) => b.per - a.per), bare = on('');
+  return { ...q, rows: [], top, other: top.find((x) => different(x.mods, top[0].mods, slots)) ?? q.other, bare: { v: bare.v, per: (1000 * bare.v) / bare.gold } };
+}
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [, , ds, js, e = 'fire', lv = '6', sl = '3', out] = process.argv, all: any = {};
   for (const d of ds.split(',') as DeliveryId[]) for (const j of js.split(',') as Job[]) {
-    const t0 = Date.now(), q = search(d, e, j, +lv, +sl); all[`${d}/${j}`] = q;
+    const t0 = Date.now(), q = process.env.AGAIN ? repeat(JSON.parse(readFileSync(`${process.env.AGAIN}/${d}-${e}-${j}.json`, 'utf8'))[`${d}/${j}`], d, e, j, +lv, +sl) : search(d, e, j, +lv, +sl); all[`${d}/${j}`] = q;
     const b = q.top[0];
     console.log(`${d}/${j}`.padEnd(13), `x${(b.v / q.bare.v).toFixed(1)}`.padStart(6), `${b.mods}[${b.specs}]`, `other ${(100 * (q.other?.per ?? 0) / b.per).toFixed(0)}% ${q.other?.mods}[${q.other?.specs}]`, `${q.n} sets ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     console.log('   alone:', q.singles.map((s) => `${s.m} ${s.x.toFixed(2)}`).join(', '));

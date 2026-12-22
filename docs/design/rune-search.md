@@ -124,3 +124,118 @@ Different set at 83% or more: **28 of 45** (boss 7 of 18, swarm 14 of 18, mixed 
 | Sky Anchor | 51% | 41% | 19% | 17% |
 
 Over 8 times the bare tower: Gatling boss fire 10.3 (Hex, Longshot, Serrated); Gatling swarm arcane 11.4 (Conductor, Brittle, Spin-Up); Gatling mixed fire 22.9 (Volley, Brittle, Spin-Up); Siege Orb boss arcane 12.5 (Hex, Serrated, Spin-Up); Siege Orb swarm arcane 10.0 (Detonator, Volley, Halo); Tesla Coil boss fire 23.3 (Hex, Longshot, Serrated); Tesla Coil boss arcane 33.8 (Hex, Longshot, Serrated); Tesla Coil swarm arcane 10.1 (Volley, Volley, Event); Mine Layer swarm arcane 8.2 (Detonator, Colossus, Volley)
+
+## Run 2: every switch on, two thirds of each weapon's range
+
+- A different set reaches 83% in 30 of 45 cases, bosses 9 of 18.
+- Ramjet needed the distance: from no best set to 4 of 20 (Focus Lens three times, Siege Orb on a boss once).
+- Hex with Serrated is still in 12 of 18 boss sets. Hex alone is in 16 of 18.
+- Never in a best set: Boomerang, Halo, Seeker, Rail Slug, Catalyst.
+- The fire Gatling's 90 times in the mixed crowd means little: from there the bare tower adds almost nothing to its neighbours.
+
+| Weapon | Fight | Best set | Paths | Times bare | Per 1000 gold | Best different set | Reaches |
+|---|---|---|---|---|---|---|---|
+| Gatling | boss, fire | Hex, Longshot, Serrated | sharpshooter, ruin | 11.9 | 1525 | Mitosis, Longshot, Spin-Up | 72% |
+| Gatling | boss, arcane | Hex, Longshot, Serrated | sharpshooter, ruin | 8.0 | 2630 | Residue, Boomerang, Spin-Up | 90% |
+| Gatling | swarm, fire | Conductor, Volley, Spin-Up | beltfed, tempest | 5.8 | 8038 | Conductor, Hasten, Brittle | 83% |
+| Gatling | swarm, arcane | Conductor, Hasten, Brittle | beltfed, tempest | 11.5 | 9394 | Conductor, Volley, Spin-Up | 88% |
+| Gatling | mixed, fire | Hex, Spin-Up, Event | beltfed, ruin | 90.0 | 10096 | Catalyst, Serrated, Event | 89% |
+| Siege Orb | boss, fire | Conductor, Hex, Serrated | heavyshot, ruin | 3.1 | 974 | Ramjet, Serrated, Serrated | 67% |
+| Siege Orb | boss, arcane | Ramjet, Hex, Serrated | heavyshot, ruin | 10.0 | 749 | Mitosis, Serrated, Serrated | 72% |
+| Siege Orb | swarm, fire | Detonator, Colossus, Volley | heavyshot, ruin | 2.8 | 15125 | Mitosis, Volley, Overcharge | 84% |
+| Siege Orb | swarm, arcane | Detonator, Swell, Volley | heavyshot, clustershell | 5.2 | 7431 | Detonator, Halo, Spin-Up | 97% |
+| Siege Orb | mixed, fire | Detonator, Colossus, Volley | heavyshot, ruin | 3.4 | 9737 | Mitosis, Detonator, Overcharge | 90% |
+| Focus Lens | boss, fire | Ramjet, Hex, Overcharge | lens, ruin | 3.1 | 2964 | Hex, Hasten, Serrated | 97% |
+| Focus Lens | boss, arcane | Ramjet, Hex, Hasten | lens, tempest | 3.0 | 5238 | Hex, Overcharge, Serrated | 88% |
+| Focus Lens | swarm, fire | Ramjet, Overcharge, Event | lens, ruin | 3.9 | 2258 | Lance, Serrated, Event | 89% |
+| Focus Lens | swarm, arcane | Conductor, Hasten, Brittle | lens, tempest | 3.9 | 2168 | Ramjet, Hasten, Event | 85% |
+| Focus Lens | mixed, fire | Hex, Lance, Resonance | lens, ruin | 5.9 | 3845 | Residue, Hasten, Resonance | 85% |
+| Tesla Coil | boss, fire | Hex, Longshot, Serrated | sharpshooter, ruin | 24.2 | 1465 | Colossus, Longshot, Spin-Up | 51% |
+| Tesla Coil | boss, arcane | Hex, Longshot, Serrated | sharpshooter, ruin | 33.7 | 2098 | Longshot, Hasten, Spin-Up | 49% |
+| Tesla Coil | swarm, fire | Volley, Volley, Event | barrage, ruin | 3.9 | 7652 | Mitosis, Spin-Up, Event | 86% |
+| Tesla Coil | swarm, arcane | Volley, Volley, Event | barrage, tempest | 8.2 | 6096 | Hex, Volley, Brittle | 85% |
+| Tesla Coil | mixed, fire | Mitosis, Brittle, Event | sharpshooter, ruin | 24.5 | 6941 | Volley, Volley, Event | 92% |
+| Pulse Obelisk | boss, fire | Swell, Hex, Serrated | widepulse, ruin | 4.3 | 1042 | Colossus, Overcharge, Serrated | 80% |
+| Pulse Obelisk | boss, arcane | Swell, Hex, Serrated | widepulse, ruin | 4.7 | 936 | Swell, Longshot, Fracture | 91% |
+| Pulse Obelisk | swarm, fire | Detonator, Colossus, Overcharge | widepulse, ruin | 3.4 | 15315 | Catalyst, Overcharge, Serrated | 85% |
+| Pulse Obelisk | swarm, arcane | Detonator, Hasten, Hasten | widepulse, resonantpulse | 2.8 | 11495 | Detonator, Colossus, Overcharge | 92% |
+| Pulse Obelisk | mixed, fire | Detonator, Colossus, Overcharge | widepulse, ruin | 3.1 | 18495 | Conductor, Detonator, Hasten | 79% |
+| Mine Layer | boss, fire | Hex, Serrated, Spin-Up | shapedcharge, ruin | 3.2 | 1251 | Detonator, Colossus, Hex | 88% |
+| Mine Layer | boss, arcane | Longshot, Serrated, Spin-Up | sharpshooter, ruin | 7.7 | 1051 | Hex, Residue, Serrated | 95% |
+| Mine Layer | swarm, fire | Colossus, Volley, Overcharge | shapedcharge, ruin | 3.3 | 17507 | Detonator, Longshot, Overcharge | 84% |
+| Mine Layer | swarm, arcane | Detonator, Colossus, Volley | shapedcharge, clustermine | 7.1 | 11343 | Residue, Volley, Spin-Up | 77% |
+| Mine Layer | mixed, fire | Colossus, Volley, Overcharge | shapedcharge, ruin | 3.2 | 14676 | Detonator, Hex, Volley | 79% |
+| Familiar Kiln | boss, fire | Swell, Hex, Lance | pack, ruin | 4.2 | 355 | Hex, Serrated, Spin-Up | 77% |
+| Familiar Kiln | boss, arcane | Swell, Hex, Serrated | pack, ruin | 8.8 | 391 | Ramjet, Swell, Spin-Up | 62% |
+| Familiar Kiln | swarm, fire | Swell, Longshot, Overcharge | pack, ruin | 4.3 | 6555 | Colossus, Hex, Overcharge | 66% |
+| Familiar Kiln | swarm, arcane | Ricochet, Volley, Volley | sharpshooter, brood | 3.5 | 3630 | Residue, Volley, Overcharge | 97% |
+| Familiar Kiln | mixed, fire | Conductor, Swell, Resonance | pack, ruin | 7.4 | 5386 | Ramjet, Hex, Resonance | 97% |
+| Sky Anchor | boss, fire | Conductor, Hex, Hasten | sharpshooter, ruin | 3.2 | 1438 | Hex, Serrated, Spin-Up | 83% |
+| Sky Anchor | boss, arcane | Residue, Hasten, Spin-Up | sharpshooter, crater | 2.3 | 794 | Conductor, Residue, Residue | 94% |
+| Sky Anchor | swarm, fire | Colossus, Volley, Overcharge | sharpshooter, crater | 2.6 | 20359 | Detonator, Colossus, Longshot | 79% |
+| Sky Anchor | swarm, arcane | Volley, Hasten, Brittle | sharpshooter, crater | 2.2 | 11430 | Colossus, Residue, Volley | 97% |
+| Sky Anchor | mixed, fire | Colossus, Volley, Overcharge | sharpshooter, crater | 2.5 | 17398 | Detonator, Colossus, Longshot | 91% |
+| Harpoon Gun | boss, fire | Mitosis, Hex, Serrated | sharpshooter, ruin | 4.6 | 3930 | Longshot, Hasten, Serrated | 80% |
+| Harpoon Gun | boss, arcane | Mitosis, Hex, Serrated | sharpshooter, ruin | 4.4 | 5790 | Mitosis, Longshot, Overcharge | 86% |
+| Harpoon Gun | swarm, fire | Longshot, Hasten, Event | sharpshooter, ruin | 2.0 | 692 | Longshot, Overcharge, Brittle | 97% |
+| Harpoon Gun | swarm, arcane | Hasten, Hasten, Fracture | sharpshooter, winch | 3.0 | 786 | Residue, Lance, Hasten | 78% |
+| Harpoon Gun | mixed, fire | Hex, Resonance, Serrated | sharpshooter, ruin | 2.1 | 2843 | Residue, Longshot, Resonance | 99% |
+
+Different set at 83% or more: **30 of 45** (boss 9 of 18, swarm 14 of 18, mixed 7 of 9)
+
+| Rune | In best sets | of cases where it does something | boss | swarm | mixed | In any set within 5% of the best |
+|---|---|---|---|---|---|---|
+| Hex Mark | 42% | 19 of 45 | 16 | 0 | 3 | 22 |
+| Volley | 33% | 13 of 40 | 0 | 10 | 3 | 13 |
+| Serrated Edge | 31% | 14 of 45 | 13 | 0 | 1 | 16 |
+| Swell | 23% | 7 of 30 | 4 | 2 | 1 | 7 |
+| Ramjet | 20% | 4 of 20 | 3 | 1 | 0 | 5 |
+| Overcharge | 20% | 9 of 45 | 1 | 5 | 3 | 16 |
+| Hasten | 20% | 9 of 45 | 3 | 6 | 0 | 10 |
+| Colossus | 20% | 9 of 45 | 0 | 5 | 4 | 10 |
+| Event Horizon | 20% | 6 of 30 | 0 | 4 | 2 | 6 |
+| Spin-Up Barrels | 17% | 5 of 30 | 3 | 1 | 1 | 7 |
+| Detonator | 16% | 7 of 45 | 0 | 5 | 2 | 8 |
+| Longshot Scope | 16% | 7 of 45 | 5 | 2 | 0 | 9 |
+| Conductor | 13% | 6 of 45 | 2 | 3 | 1 | 8 |
+| Mitosis | 12% | 3 of 25 | 2 | 0 | 1 | 3 |
+| Lance Tip | 10% | 2 of 20 | 1 | 0 | 1 | 3 |
+| Ricochet | 10% | 1 of 10 | 0 | 1 | 0 | 1 |
+| Brittle Hex | 9% | 4 of 45 | 0 | 3 | 1 | 5 |
+| Resonance Crystal | 7% | 3 of 45 | 0 | 0 | 3 | 3 |
+| Fracture | 3% | 1 of 40 | 0 | 1 | 0 | 1 |
+| Residue | 2% | 1 of 45 | 1 | 0 | 0 | 4 |
+| Boomerang | 0% | 0 of 5 | 0 | 0 | 0 | 0 |
+| Halo | 0% | 0 of 15 | 0 | 0 | 0 | 1 |
+| Seeker | 0% | 0 of 10 | 0 | 0 | 0 | 0 |
+| Rail Slug | 0% | 0 of 5 | 0 | 0 | 0 | 0 |
+| Catalyst | 0% | 0 of 45 | 0 | 0 | 0 | 0 |
+
+| Pair in the best set | Cases | boss | swarm | mixed | Weapons |
+|---|---|---|---|---|---|
+| Hex, Serrated | 13 | 12 | 0 | 1 | 7 |
+| Colossus, Volley | 7 | 0 | 4 | 3 | 3 |
+| Colossus, Overcharge | 6 | 0 | 3 | 3 | 3 |
+| Longshot, Serrated | 5 | 5 | 0 | 0 | 3 |
+| Detonator, Colossus | 5 | 0 | 3 | 2 | 3 |
+| Hex, Longshot | 4 | 4 | 0 | 0 | 2 |
+| Detonator, Volley | 4 | 0 | 3 | 1 | 2 |
+| Swell, Hex | 4 | 4 | 0 | 0 | 2 |
+| Volley, Overcharge | 4 | 0 | 2 | 2 | 2 |
+| Conductor, Hasten | 3 | 1 | 2 | 0 | 3 |
+| Hasten, Brittle | 3 | 0 | 3 | 0 | 3 |
+| Ramjet, Hex | 3 | 3 | 0 | 0 | 2 |
+| Volley, Volley | 3 | 0 | 3 | 0 | 2 |
+| Swell, Serrated | 3 | 3 | 0 | 0 | 2 |
+
+| Crowd weapon on a boss, per gold | fire: of the Lens | of the Harpoon | arcane: of the Lens | of the Harpoon |
+|---|---|---|---|---|
+| Gatling | 51% | 39% | 50% | 45% |
+| Siege Orb | 33% | 25% | 14% | 13% |
+| Tesla Coil | 49% | 37% | 40% | 36% |
+| Pulse Obelisk | 35% | 27% | 18% | 16% |
+| Mine Layer | 42% | 32% | 20% | 18% |
+| Familiar Kiln | 12% | 9% | 7% | 7% |
+| Sky Anchor | 49% | 37% | 15% | 14% |
+
+Over 8 times the bare tower: Gatling boss fire 11.9 (Hex, Longshot, Serrated); Gatling swarm arcane 11.5 (Conductor, Hasten, Brittle); Gatling mixed fire 90.0 (Hex, Spin-Up, Event); Siege Orb boss arcane 10.0 (Ramjet, Hex, Serrated); Tesla Coil boss fire 24.2 (Hex, Longshot, Serrated); Tesla Coil boss arcane 33.7 (Hex, Longshot, Serrated); Tesla Coil swarm arcane 8.2 (Volley, Volley, Event); Tesla Coil mixed fire 24.5 (Mitosis, Brittle, Event); Familiar Kiln boss arcane 8.8 (Swell, Hex, Serrated)
