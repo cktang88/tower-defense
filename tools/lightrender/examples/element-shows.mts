@@ -36,6 +36,26 @@ export const shows: Record<string, (s: Stage) => void> = {
     at(1, () => { for (const n of [first, ...names.filter((q) => q !== first)]) { const k = names.indexOf(n); ev.push({ t: 'reaction', name: n, x: (k - 2) * 7, y: k === 4 ? 6 : 1.5, z: 0 }); } });
     at(1, () => { w.eAlive[2] = 0; ev.push({ t: 'shatter', x: 0, y: 0, z: 0, scale: 2.6 }); }); void fx;
   },
+  /** one cue per element on geared foes, the seventh on an ogre (CROWD=1: a pack under fire, all of it geared; EL = element or all; GUARD=1: beside a guard spark) */
+  resist({ foe, w, ev, at, every, fx }) {
+    const EL = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold'], kinds = ['goblin', 'orc', 'skeleton', 'goblin', 'orc', 'imp', 'ogre'];
+    const say = (i: number, element: string) => ev.push({ t: 'resist', x: w.eX[i], y: w.eY[i] + 1.5, z: w.eZ[i], element });
+    if (process.env.CROWD) {
+      const el = process.env.EL ?? 'fire'; let n = 0;
+      for (let k = 0; k < 170; k++) foe(kinds[(k * 7) % 3], (k % 17) * 1.5 - 12 + Math.sin(k * 3.1) * 0.4, Math.floor(k / 17) * 1.5 - 7 + Math.cos(k * 1.7) * 0.4, { eTrait: k % 2 ? (el === 'all' ? k % 7 : EL.indexOf(el)) + 1 : 0 });
+      every(() => { for (let k = 0; k < 6; k++) { const i = ((n += 38) % 85) * 2 + 1; say(i, el === 'all' ? EL[i % 7] : el); } });
+      return;
+    }
+    if (process.env.GUARD) { // beside the Shield-wall's spark
+      const a = foe('orc', -4, 0, { eTrait: 2 }), b = foe('orc', 4, 0, { eTrait: 8 });
+      at(0.5, () => say(a, 'frost')); at(0.75, () => ev.push({ t: 'guard', x: w.eX[b], y: 2, z: 0, x1: 5, y1: 1, z1: 0 }));
+      return;
+    }
+    EL.forEach((_, k) => foe(kinds[k], (k - 3) * Number(process.env.GAP ?? 4.7), 0, { eTrait: k + 1 }));
+    // the caps are for the game: here all seven start together
+    at(0.1, () => { (fx.resists as any).cues.push({ ...fx.resists.cues[0] }); }); // room for the seventh
+    EL.forEach((e, k) => at(0.2 + k / 15, () => { (fx.resists as any).wait = 0; say(k, e); }));
+  },
   /** a Censer-bearer among goblins; it dies at 1.4 s */
   smoke({ foe, w, at, every, ev }) {
     const S: any = w.surface; 

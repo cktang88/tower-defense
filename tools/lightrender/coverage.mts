@@ -40,6 +40,7 @@ const CASES: Record<string, () => void> = {
   // half the road in gear is the most a wave carries; shields go to one in four
   ...Object.fromEntries(['wet-hide', 'grit-boots', 'insulated', 'chained', 'plague-doctor', 'anchored', 'tithe-taker'].map((n, k) => [n, () => all('eTrait', k + 1, 0.5)])),
   'shield-wall': () => all('eTrait', 8, 0.25),
+  resist: () => all('eTrait', 1, 0.5), // gear and the cue that it held
   // one bearer in fourteen, smoke over 4 m round each
   smoke: () => { const S: any = w.surface; S.airOut();
     near.forEach((i, n) => { if (n % 14) return; w.eTrait[i] = 9; for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) if (x * x + z * z <= 16) { const k = S.cell(w.eX[i] + x, w.eZ[i] + z); if (k >= 0) { S.smoke[k] = S.smokeTick; S.smokeCells++; } } }); },
@@ -55,11 +56,14 @@ const shoot = async (effects: boolean) => {
   return (await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H)) as Uint8Array;
 };
 const S = new Uint8Array(256).map((_, i) => { const v = i / 255; return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
-const settle = () => { for (let k = 0; k < 40; k++) s.draw(k < 39 ? 1 / 30 : 1e-4, []); };
+// cases that need events every tick: six foes a tick shrug off a blow, the most the sim reports
+let tick = 0;
+const EVENTS: Record<string, () => any[]> = { resist: () => Array.from({ length: 6 }, () => { const i = near[(tick += 7) % near.length]; return { t: 'resist', x: w.eX[i], y: w.eY[i] + 1.5, z: w.eZ[i], element: 'fire' }; }) };
+const settle = (name: string) => { for (let k = 0; k < 40; k++) s.draw(k < 39 ? 1 / 30 : 1e-4, EVENTS[name]?.() ?? []); };
 let bad = 0;
 const pick = process.argv[2]?.split(',') ?? Object.keys(CASES);
 for (const name of pick) {
-  clear(); CASES[name](); settle();
+  clear(); CASES[name](); settle(name);
   const A = (await shoot(false)).slice(), B = await shoot(true);
   let mon = 0, cov = 0;
   const png = process.env.OUT ? new PNG({ width: W, height: H }) : null;

@@ -11,7 +11,8 @@ import { GoldFx, heapRadius } from '../src/render/elements/gold';
 import { TraitProps, TRAIT_PROPS } from '../src/render/elements/props';
 import { LabelGate, LABELS } from '../src/render/elements/callouts';
 import { Moments } from '../src/render/elements/moments';
-import { Marks, MARK_CAP } from '../src/render/elements/marks';
+import { Resists, RESIST_CAP, START_GAP, ROOM } from '../src/render/elements/resist';
+import { Marks, MARK, MARK_CAP } from '../src/render/elements/marks';
 import { ElementUnits } from '../src/render/elements/units';
 import { gameplayCamera } from '../tools/lightrender/metrics.mts';
 
@@ -135,4 +136,30 @@ test('10,000 foes with every sign at once stay inside the caps and cost little C
   console.log(`# units: 10,000 foes cost ${med.toFixed(2)} ms, ${mk.pool.count} marks`);
   assert.ok(mk.pool.count <= MARK_CAP);
   assert.ok(med < 12, `${med} ms`);
+});
+
+test('shrugged-off blows: a few cues spread over the pack, whatever the sim reports, and none for what is out of view', () => {
+  const mk = new Marks(new THREE.Group()), rs = new Resists(mk), cam = gameplayCamera(new THREE.Vector3(0, 0, 0), 62), n = 400;
+  const f = (g: (i: number) => number) => Float32Array.from({ length: n }, (_, i) => g(i)), at = (i: number) => (i % 20) * 1.2 - 12;
+  const w: any = { eCount: n, eAlive: f(() => 1), eType: f(() => 0), eX: f(at), eY: f(() => 0), eZ: f((i) => Math.floor(i / 20) * 1.2 - 12), eScale: f(() => 1), eSerial: f((i) => i) };
+  const say = (i: number): any => ({ t: 'resist', x: w.eX[i], y: 1.1, z: w.eZ[i], element: 'frost' });
+  const seen = new Set<number>(); let starts = 0, most = 0, k = 0;
+  const sec = 6, slots = rs.cues.slice();
+  for (let t = 0; t < sec; t += 1 / 60) {
+    const was = rs.cues.map((c) => c.t);
+    mk.begin(); mk.open(); rs.update(w, 1 / 60, Array.from({ length: 6 }, () => say((k += 7) % n)), cam);
+    rs.cues.forEach((c, i) => { if (c.t < was[i]) { starts++; seen.add(c.foe); } });
+    const live = rs.cues.filter((c) => c.t < 0.9);
+    assert.equal(mk.pool.count, live.length); most = Math.max(most, live.length);
+    for (const a of live) for (const b of live) assert.ok(a === b || Math.hypot(a.x - b.x, a.z - b.z) >= ROOM);
+  }
+  assert.ok(most >= 3 && most <= RESIST_CAP, `${most} at once`);
+  assert.ok(starts <= sec / START_GAP + 1, `${starts} starts for ${6 * 60 * sec} events`);
+  assert.ok(seen.size > starts * 0.7, 'spread over the pack');
+  assert.deepEqual(rs.cues, slots, 'the pool is reused, never grown');
+  const o = mk.pool.data; assert.equal(o[6], MARK.RESIST); assert.equal(o[3], 1, 'carries its element');
+  assert.ok(o[4] * 0.52 * (720 / (2 * Math.tan((38 * Math.PI) / 360) * 62)) > 25, 'the symbol is over 25 px at zoom 62');
+  rs.reset(); w.eX[0] = 90;
+  rs.update(w, 1, [say(0)], cam); assert.equal(rs.live, 0);
+  rs.update(w, 1, [say(210)], cam); assert.equal(rs.live, 1);
 });

@@ -133,9 +133,12 @@ zigzag hoops, blobs and spores, dark crescents and chevrons, dials and beads, ro
 - `ground.ts` packs the grid into two textures that the terrain and bridge shaders read. Add a layer with
   `ground.setLayer(layer, cell, 0..1)` and draw it at `LAYER HOOK`; the corpse layer has its slot.
 - `units.ts` hangs signs on single foes where HordeRenderer drew them. Nothing is painted on a monster's skin.
+- `resist.ts` answers the sim event `resist` (a blow against worn gear): the element's symbol lands on an iron cap over
+  the foe's head, cracks and falls off in two. Matte with a dark outline, because hits glow and this did nothing. At most
+  6 on screen, one start per 0.13 s, 4.5 m apart, only in view, with a dead knock at most every 0.6 s.
 - A new counter-trait needs an entry in `TRAIT_PROPS` (`props.ts`); a new reaction needs one in `callouts.ts` and a row in
   `tools/pack-callouts.py`.
-- Look at it with `SHOW=statue|gold|verbs|props|react` on `tools/lightrender/examples/element-units.mts`, and
+- Look at it with `SHOW=statue|gold|verbs|props|react|resist` on `tools/lightrender/examples/element-units.mts`, and
   `element-ground.mts` for the ground.
 
 ## How we test it

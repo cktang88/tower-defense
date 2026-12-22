@@ -19,11 +19,50 @@ const {
 const TAU = Math.PI * 2;
 
 export const MARK = {
-  GLINT: 0, TIMER: 1, GLYPH: 2, FURY: 3, FURYRING: 4, WAVE: 5, COLLAR: 6, DIAL: 7, LINK: 8, CHEVRON: 9, SPORE: 10, GUARD: 11, SLAM: 12, WIRE: 13, FLARE: 14, PUFF: 15, BROW: 16, VEIL: 17, HUSH: 18, UNSEEN: 19,
+  GLINT: 0, TIMER: 1, GLYPH: 2, FURY: 3, FURYRING: 4, WAVE: 5, COLLAR: 6, DIAL: 7, LINK: 8, CHEVRON: 9, SPORE: 10, GUARD: 11, SLAM: 12, WIRE: 13, FLARE: 14, PUFF: 15, BROW: 16, VEIL: 17, HUSH: 18, UNSEEN: 19, RESIST: 20,
 } as const;
 /** most marks in one frame; the signs added last lose out */
 export const MARK_CAP = 1200;
 const FLAT: number[] = [MARK.TIMER, MARK.FURYRING, MARK.WAVE, MARK.COLLAR, MARK.DIAL, MARK.SLAM, MARK.WIRE, MARK.FLARE, MARK.HUSH];
+
+/** the seven element symbols, in ELEMENT_INDEX order, as rough signed distances: q in -0.5..0.5, negative inside */
+function symbol(q: N, el: N): N {
+  const d: N = float(1).toVar(), x: N = q.x, y: N = q.y, r: N = length(q).toVar(), ang: N = atan(y, x).toVar();
+  const box = (cx: number, cy: number, hx: number, hy: number): N => max(abs(x.sub(cx)).sub(hx), abs(y.sub(cy)).sub(hy));
+  const el_ = (k: number): N => abs(el.sub(k)).lessThan(0.5);
+  // flame: three tongues and a hollow heart
+  const tongue = (cx: number, wd: number, foot: number, tip: number, lean: number): N => {
+    const t = saturate(y.sub(foot).div(tip - foot)).toVar();
+    return max(abs(x.sub(cx).sub(t.mul(t).mul(lean))).sub(pow(t.add(0.001), 0.5).mul(float(1).sub(t)).mul(2.6 * wd)), max(y.sub(tip), float(foot).sub(y)));
+  };
+  If(el_(0), () => { d.assign(max(min(tongue(0.02, 0.27, -0.48, 0.5, -0.06), min(tongue(-0.2, 0.17, -0.44, 0.2, -0.12), tongue(0.21, 0.17, -0.44, 0.3, 0.1))), tongue(0.02, 0.1, -0.5, 0.02, 0.05).negate())); });
+  // snowflake
+  If(el_(1), () => {
+    const f = abs(fract(ang.div(TAU / 6).add(0.0)).sub(0.5)).mul(TAU / 6), qx = r.mul(cos(f)), qy = r.mul(sin(f));
+    d.assign(min(max(qy.sub(0.05), qx.sub(0.5)), max(abs(qx.sub(0.23).sub(qy)).mul(0.7071).sub(0.05), qy.sub(0.17))));
+  });
+  // bolt: two slabs that overlap in the middle
+  If(el_(2), () => {
+    const up = max(abs(x.sub(y.mul(0.4)).add(0.06)).sub(0.15), abs(y.sub(0.21)).sub(0.29));
+    const lo = max(max(x.sub(y.mul(0.72)).sub(0.23), y.mul(0.2).sub(0.07).sub(x).sub(0.0)), max(y.sub(0.05), float(-0.52).sub(y)));
+    d.assign(min(up, lo));
+  });
+  // whirl
+  If(el_(3), () => { d.assign(max(max(cos(ang.mul(3).sub(r.mul(11))).negate().mul(r).mul(0.3).sub(0.01), r.sub(0.5)), float(0.09).sub(r))); });
+  // skull
+  If(el_(4), () => {
+    const skull = min(length(q.sub(vec2(0, 0.1))).sub(0.37), box(0, -0.3, 0.21, 0.18)), eyes = length(vec2(abs(x).sub(0.155), y.sub(0.04))).sub(0.105);
+    d.assign(max(skull, max(eyes.negate(), max(float(0.028).sub(abs(abs(x).sub(0.075))), y.add(0.3)).negate())));
+  });
+  // prism: a hollow triangle with a ray through it
+  If(el_(5), () => {
+    const tri = max(abs(x).mul(0.87).add(y.mul(0.5)).sub(0.23), y.negate().sub(0.36));
+    d.assign(min(abs(tri.add(0.05)).sub(0.055), max(abs(y.sub(x.mul(0.35)).add(0.05)).sub(0.045), abs(x).sub(0.5))));
+  });
+  // coin with a square hole
+  If(el_(6), () => { d.assign(max(max(r.sub(0.44), float(0.026).sub(abs(r.sub(0.33)))), box(0, 0, 0.1, 0.1).negate())); });
+  return d;
+}
 
 function markMaterial(): THREE.NodeMaterial {
   const iPos: N = attribute('iPos', 'vec4'), iSz: N = attribute('iSz', 'vec4'), iDir: N = attribute('iDir', 'vec4'), T: N = elementTime;
@@ -194,6 +233,30 @@ function markMaterial(): THREE.NodeMaterial {
       const pupil = ss(0.1, 0.075, length(c)), sl = abs(c.x.sub(c.y)).mul(0.7071), slash = ss(0.045, 0.025, sl).mul(ss(0.46, 0.43, r.mul(0.5))), gapS = ss(0.085, 0.07, sl);
       const ink = max(max(eye, pupil).mul(float(1).sub(gapS)), slash), back = ss(0.5, 0.4, length(c.mul(vec2(1, 1.35)))).mul(0.55);
       a.assign(max(ink, back)); rgb.assign(vec3(0.05, 0.04, 0.09).mul(back).mul(float(1).sub(ink)).add(vec3(0.8, 0.72, 1.05).mul(ink)));
+    });
+    If(is(MARK.RESIST), () => {
+      // geared against this element (resist.ts): its symbol lands on an iron cap, cracks and falls off in two. seed = element, D = its colour
+      const hit = 0.15, f = saturate(age.div(hit)), t = saturate(age.sub(hit + 0.07).div(1 - hit - 0.07)).toVar(); // it lies whole for a moment
+      const zig = (y: N): N => abs(fract(y.mul(5)).sub(0.5)).sub(0.25).mul(0.13);
+      const S = 0.52, p = c.sub(vec2(0, float(0.3).sub(f.mul(f).mul(0.2)))).div(S).toVar();
+      const fly = float(1).sub(float(1).sub(t).mul(float(1).sub(t)));
+      // unequal on purpose (two mirrored halves read as a pair of eyes): the right one is flicked up and away, the left one slides off the cap
+      const side = step(zig(p.y), p.x).mul(2).sub(1).toVar(), R = side.mul(0.5).add(0.5), jolt = step(0.001, t).mul(0.06);
+      const ox = mix(fly.mul(-0.3).sub(jolt), fly.mul(0.36).add(jolt), R), oy = mix(t.mul(t).mul(-0.62), t.mul(1.35).sub(t.mul(t).mul(1.15)), R);
+      const o = p.sub(vec2(ox, oy)), an = mix(fly.mul(-0.75), fly.mul(1.9), R), s1 = sin(an), c1 = cos(an);
+      const q = vec2(o.x.mul(c1).sub(o.y.mul(s1)), o.x.mul(s1).add(o.y.mul(c1))).toVar();
+      const cut = side.mul(q.x.sub(zig(q.y))).negate().sub(float(0.5).mul(step(t, 0.001))); // whole until it lands
+      const d = max(symbol(q, seed), cut), on = ss(1, 0.62, age);
+      const ink = ss(0.02, -0.02, d).mul(on), line = ss(0.1, 0.06, d).mul(on);
+      const ash = ss(0.35, 0.9, t);
+      // the cap: a thick iron arc, struck pale for an instant
+      const e = c.sub(vec2(0, float(-0.86).sub(ss(0.12, 0.2, age).mul(ss(0.45, 0.2, age)).mul(0.035)))), er = length(e), ea = abs(e.x).div(max(e.y, 0.01));
+      const cd = max(abs(er.sub(0.62)).sub(0.04), ea.sub(0.62).mul(0.5)), con = ss(0, 0.06, age).mul(ss(1, 0.6, age));
+      const cap = ss(0.01, -0.01, cd).mul(con), cline = ss(0.035, 0.02, cd).mul(con), pale = ss(0.1, hit, age).mul(ss(0.5, 0.2, age));
+      const iron = mix(vec3(0.13, 0.135, 0.15), vec3(0.62, 0.63, 0.66), pale).mul(ss(0.56, 0.66, er).mul(0.7).add(0.45));
+      const dark = vec3(0.012, 0.012, 0.016);
+      rgb.assign(mix(dark.mul(cline), iron, cap)); a.assign(cline);
+      rgb.assign(mix(rgb.mul(float(1).sub(line)).add(dark.mul(line)), mix(D.mul(0.95).add(0.02), vec3(0.16, 0.155, 0.15), ash), ink)); a.assign(max(a, line));
     });
     If(is(MARK.BROW), () => {
       // two small horns of flame: Furious, in a pack

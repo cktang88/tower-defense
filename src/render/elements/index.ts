@@ -14,6 +14,7 @@ import { Marks } from './marks';
 import { Statues } from './statues';
 import { ElementUnits } from './units';
 import { Moments } from './moments';
+import { Resists } from './resist';
 import { Ghosts } from './ghosts';
 import { RENDER_SCALE } from '../horde/scale';
 import { TraitProps } from './props';
@@ -29,6 +30,7 @@ export class ElementFx {
   readonly statues = new Statues(this.group);
   readonly gold = new GoldFx(this.group, this.marks, (x, z) => heightAt(this.map, x, z));
   readonly moments = new Moments(this.marks);
+  readonly resists = new Resists(this.marks);
   readonly callouts = new Callouts(this.group, this.moments);
   readonly ghosts = new Ghosts(this.group);
   readonly props = new TraitProps(this.group);
@@ -54,7 +56,7 @@ export class ElementFx {
 
   setWorld(map: MapData) {
     this.map = map;
-    ground.clear(); this.callouts.gate.reset();
+    ground.clear(); this.callouts.gate.reset(); this.resists.reset();
     if (this.groundFx) this.groundFx.setMap(map); else this.groundFx = new GroundFx(this.engine.scene, map);
   }
 
@@ -73,6 +75,7 @@ export class ElementFx {
       else if (e.t === 'reaction') this.callouts.reaction(e.name, e.x, e.y, e.z, heightAt(this.map, e.x, e.z), elementTime.value);
       else if (e.t === 'guard') this.moments.guard(e.x, e.y, e.z);
     }
+    this.resists.update(w, dt, events, this.engine.camera);
     this.callouts.update(dt); this.moments.update(dt); this.ghosts.update(dt);
     this.gold.events(events); this.gold.update(w, dt, events, VERB.pileLife);
     this.gold.commit(); this.props.commit(); this.statues.commit(); this.shards.commit(); this.marks.commit();
