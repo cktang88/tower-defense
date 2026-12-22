@@ -36,7 +36,7 @@ export default function skeleton(opt = {}) {
   const steel = mat(0x8a8c90, { id: 'steel', r: 0.45, m: 0.8, wear: 0.6 });
   const b = (bone) => ({ bone, mat: boneM });
 
-  const body = new Part('body', { smooth: 25 });
+  const body = new Part('body', { fat1: 0.013, share1: 1.25, smooth: 25 });
   // ---- spine, pelvis
   for (let i = 0; i <= 11; i++) {
     const t = i / 11, p = [0, 0.99 + t * 0.5, -0.05 + Math.sin(t * Math.PI) * -0.03 + t * 0.04];
@@ -91,7 +91,7 @@ export default function skeleton(opt = {}) {
   body.pair((s, sd) => hand(s, sd, L.wrist, { len: 0.075, palm: 0.035, fing: 0.0095, flen: 0.085, grip: sd === 'r' ? 0.85 : 0.4 }, { mat: boneM }));
   body.pair((s, sd) => foot(s, sd, L, { heel: 0.024, instep: 0.016, ball: 0.016, toes: 4, toe: 0.007, tl: 0.05, splay: 0.15 }, { mat: boneM }));
 
-  const ribs = new Part('ribs', { smooth: 15 });
+  const ribs = new Part('ribs', { fat1: 0.011, share1: 0.8, smooth: 15 });
   for (let i = 0; i < 7; i++) {
     const y = 1.41 - i * 0.042, rx = 0.08 + Math.sin(((i + 1) / 8) * Math.PI * 0.9) * 0.06, rz = 0.075 + i * 0.006;
     ribs.add(P.torus([0, y - 0.02, 0.0], 1, 0.0085, eul(-0.38, 0, 0), { bone: i < 3 ? 'spine_03' : 'spine_02', mat: boneM, k: 0.004 }, [rx, rz]));
@@ -134,19 +134,20 @@ export default function skeleton(opt = {}) {
   cloth.add(tatter(0.7, 0.07, 30, { bone: 'pelvis' }));
   // ---- weapons: scutum on the left forearm (face toward +Y in the T-pose = outward when the arm hangs), spear, gladius
   // scutum: a curved board wrapped around the forearm, painted legion red with a brass rim, spine and domed boss
-  const scutum = mat(0xb4402a, { id: 'scutum', r: 0.7, wear: 0.9, dirt: 1.1, paint: (x, y, z, c) => {
+  const scutum = mat(opt.hero ? 0x9c1414 : 0xc01a14, { id: 'scutum', r: 0.7, wear: opt.hero ? 0.9 : 0, dirt: opt.hero ? 1.1 : 0.2, paint: !opt.hero ? null : (x, y, z, c) => {
     const ln = Math.abs(Math.abs(z) - 0.12) < 0.012 || Math.abs(Math.abs(x - 0.6) - 0.2) < 0.012; // painted wing lines
-    return tint(tint(c, 0xd8a040, ln ? 0.8 : 0), 0x4a140a, smooth(0.2, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.5);
+    return tint(tint(c, 0xe0b050, ln ? 0.8 : 0), 0x5a0c0a, smooth(0.2, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.35);
   } });
-  const shield = new Part('shield', { smooth: 0, share: 0.55 });
+  const rimM = mat(0xf0e4c0, { id: 'bone', r: 0.55, wear: 0.4, dirt: 0.4 }); // pale rim: the deep red board reads off it and off every road
+  const shield = new Part('shield', { smooth: 0, share: 0.55, share1: 0.9 });
   const sc = (x, y, z) => Math.hypot(y - 1.5 + 0.3, z) - 0.3; // radial offset from the curved board (axis along X): deep curve
   shield.add(P.fn((x, y, z) => Math.max(Math.abs(sc(x, y, z)) - 0.016, Math.abs(x - 0.6) - 0.3, Math.abs(z) - 0.21),
     [0.28, 1.3, -0.25, 0.92, 1.53, 0.25], { bone: 'lowerarm_l', mat: scutum, kit: 0b0111 }));
   shield.add(P.fn((x, y, z) => { // brass rim: a thicker band round the edge
     const ex = Math.abs(x - 0.6) - 0.3, ez = Math.abs(z) - 0.21;
-    return Math.max(Math.abs(sc(x, y, z) - 0.004) - 0.02, ex + 0.004, ez + 0.004, -Math.max(ex + 0.03, ez + 0.03));
-  }, [0.28, 1.3, -0.25, 0.92, 1.55, 0.25], { bone: 'lowerarm_l', mat: brass, kit: 0b0111 }));
-  shield.add(P.fn((x, y, z) => Math.max(Math.abs(sc(x, y, z) - 0.01) - 0.008, Math.abs(z) - 0.022, Math.abs(x - 0.6) - 0.29),
+    return Math.max(Math.abs(sc(x, y, z) - 0.004) - 0.02, ex + 0.004, ez + 0.004, -Math.max(ex + 0.045, ez + 0.045));
+  }, [0.28, 1.3, -0.25, 0.92, 1.55, 0.25], { bone: 'lowerarm_l', mat: rimM, kit: 0b0111 }));
+  if (opt.hero) shield.add(P.fn((x, y, z) => Math.max(Math.abs(sc(x, y, z) - 0.01) - 0.008, Math.abs(z) - 0.022, Math.abs(x - 0.6) - 0.29),
     [0.29, 1.47, -0.04, 0.91, 1.53, 0.04], { bone: 'lowerarm_l', mat: brass, kit: 0b0111 })); // spina
   shield.add(P.ell([0.6, 1.512, 0.0], [0.075, 0.05, 0.075], null, { bone: 'lowerarm_l', mat: brass, kit: 0b0111 })); // umbo
   shield.add(P.ell([0.6, 1.512, 0.0], [0.09, 0.02, 0.09], null, { bone: 'lowerarm_l', mat: brass, kit: 0b0111, k: 0.01 })); // boss plate
@@ -166,8 +167,9 @@ export default function skeleton(opt = {}) {
   return {
     kind: 'skeleton', height: 1.75, rig, voxel: 0.0032,
     parts: [body, ribs, helm, crest, cloth, shield, spear, gladius],
+    mass: { y: [0.85, 1.35], z: 0, top: 1.4, bottom: 0.55, tint: [0xf4eedc, 0.7], gear: 1, body: /^boneM$/ },
     hero: { pupil: 'none', wrinkle: 0 }, // close-up maps (hero-paint.mjs)
-    lod0: 5500, lod1: 600, gradLo: 0.55, gradTop: 0.9,
+    lod0: 5500, lod1: 860, gradLo: 0.55, gradTop: 0.9,
     anim: {
       walk: { replace: true, src: 'cmu:35_01', window: [0.5, 2.8], loop: 'mocap', strideK: 0.9, crouch: 0.05 }, // marching legionary; jerk quantises it
       run: { replace: true, src: 'cmu:35_17', window: [0.05, 1.38], loop: 'mocap' },

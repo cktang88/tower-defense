@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { polygonise, adjacency, smoothWeights } from './mesh.mjs';
-import { fbm, clamp, smooth, eul, mv } from './sdf.mjs';
+import { fbm, clamp, smooth, eul, mv, hexLin } from './sdf.mjs';
 import { writeGlb } from '../horde/glb.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -166,6 +166,15 @@ export async function buildType(kind, opt = {}) {
     const up = 1 + 0.12 * clamp(ny, 0, 1); // top-facing surfaces a touch lighter (sky-lit paint)
     const k2 = aoK * grad * up;
     r *= k2 * (0.85 + 0.15 * aoK); g *= k2; b *= k2 * (0.95 + 0.05 * aoK);
+    // T.mass: one light shape on top of a dark one, so a single unit reads as a clean form from above in a packed crowd.
+    // { y: [lo, hi], z: forward weight, top, bottom: value scale, tint: [hex, amount], gear: value scale of non-body parts }
+    if (T.mass && bc.emis <= 0) {
+      const m = T.mass, t = smooth(m.y[0], m.y[1], y + (m.z ?? 0) * z), bodyish = !m.gear || (a.mats.size && [...a.mats].reduce((s, [q, w]) => s + (m.body.test(q.id) ? w : 0), 0) > 0.5);
+      if (bodyish) {
+        const c0 = hexLin(m.tint[0]), k = m.bottom + (m.top - m.bottom) * t, q = m.tint[1] * t, l = clamp((0.3 * r + 0.59 * g + 0.11 * b) / (0.3 * c0[0] + 0.59 * c0[1] + 0.11 * c0[2]), 0.62, 1.15); // calmer paint: the tint keeps the shading, not the speckle
+        r = (r + (c0[0] * l - r) * q) * k; g = (g + (c0[1] * l - g) * q) * k; b = (b + (c0[2] * l - b) * q) * k;
+      } else { r *= m.gear; g *= m.gear; b *= m.gear; }
+    }
     if (bc.emis > 0) { r = bc.col[0]; g = bc.col[1]; b = bc.col[2]; }
     out.col.set([clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1)], k * 3);
     out.mat.set([bc.rough, bc.metal, bc.emis], k * 3);

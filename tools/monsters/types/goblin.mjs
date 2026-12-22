@@ -24,7 +24,7 @@ export default function goblin(opt = {}) {
       o = tint(o, 0xc2ad68, front * 0.75);
       // dark olive back stripe and shoulders from above
       const back = smooth(0.0, -0.08, z - 0.6 * (y - 0.62));
-      o = tint(o, 0x2c3618, back * 0.85);
+      o = tint(o, 0x3c4620, back * 0.5);
       // extremities darken (hands, feet), ears / nose flush red-brown
       const ext = Math.max(smooth(0.45, 0.62, Math.abs(x)), smooth(0.14, 0.04, y));
       o = tint(o, 0x4a4a22, ext * 0.55);
@@ -156,6 +156,8 @@ export default function goblin(opt = {}) {
   return {
     kind: 'goblin', height: H, rig, voxel: 0.0034,
     parts: [body, gear, cloth, cape, cleaverP, spear, club],
+    refHeight: 0.9983,
+    mass: { y: [0.5, 0.82], z: 0.45, top: 1.3, bottom: 0.5, tint: [0xd2cf72, 0.55], gear: 0.6, body: /^(skin|skinDk|earIn|tooth|bone)$/ },
     hero: { pupil: 'slit', flush: 0x9a3a24, eyePitch: -0.15 },
     lod0: 4200, lod1: 560, gradLo: 0.55, gradTop: 0.9, cavCool: 1, // cool blue-grey shadow in the creases
     anim: { walk: { strideK: 0.66 }, run: { strideK: 0.66 } }, // short skittering steps

@@ -167,6 +167,7 @@ const w = 0.046 * clamp((pz + 0.09) / 0.115, 0, 1); // arrowhead: point behind, 
   return {
     kind: 'imp', height: 1.0, rig, voxel: 0.0026,
     parts: [body, tail, flames, wing],
+    mass: { y: [0.42, 0.66], z: 0.3, top: 1.3, bottom: 0.45, tint: [0xf6b248, 0.6], gear: 0.75, body: /^(skin|horn)$/ },
     hero: { pupil: 'none', wrinkle: 0.7, flush: 0x6a1410 },
     lod0: 4800, lod1: 600, gradLo: 0.55, gradTop: 0.9,
     anim: { fly: { wing: 0.85, wingUp: 0.3, wingBias: 0.4 } }, // full downstroke, short upstroke: the wings never rise above the head as edge-on boards // shallower flap: at full stroke the wings went edge-on (flat boards from the side)
