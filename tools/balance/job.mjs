@@ -1,6 +1,7 @@
 // Balance runs on GitHub (.github/workflows/balance.yml), asked for in tools/balance/job.json:
 //   modes (bot.mts), seeds, ascension, layouts (empty: each seed's own map), env (BAN, HP, WAVES, ...).
-//   variants { name: env }: the whole batch once per name, to compare a change with what is; _shift n moves each seed n maps on (pair)
+//   variants { name: env }: the whole batch once per name, to compare a change with what is; _shift n moves each seed n maps on (pair),
+//     _at <full commit> plays the game as it was then (its src) with today's bot
 //   node tools/balance/job.mjs list          the runs, as a job matrix
 //   node tools/balance/job.mjs run           plays the run in $MODE $SEED $LAYOUT and writes result.json
 //   node tools/balance/job.mjs table <dir>   one table of every result.json below <dir>
@@ -30,6 +31,8 @@ if (what === 'run') {
   }
   const args = ['--import', 'tsx', 'tools/balance/bot.mts', String(Number(SEED)), MODE, String(job.ascension ?? 0), ...(LAYOUT ? [String(Number(LAYOUT))] : [])];
   const env = { ...process.env, WHY: '1', ...Object.fromEntries(Object.entries({ ...job.env, ...variants[VARIANT] }).filter(([k]) => k[0] !== '_').map(([k, v]) => [k, String(v)])) };
+  const at = variants[VARIANT]?._at;
+  if (at) for (const git of [['fetch', '--depth', '1', 'origin', at], ['checkout', at, '--', 'src']]) { const q = spawnSync('git', git, { encoding: 'utf8' }); if (q.status) throw new Error(q.stderr); }
   const out = spawnSync('node', args, { env, encoding: 'utf8', timeout: 35 * 60e3, maxBuffer: 1e8 });
   console.log(out.stdout); console.error(out.stderr);
   const r = read(out.stdout, { variant: VARIANT, mode: MODE, seed: +SEED });

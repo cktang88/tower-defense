@@ -55,7 +55,7 @@ if (mode.startsWith('mono-')) {
   for (const b of g.run.blueprints) b.element = el;
 }
 const { Spammer } = await import('./spammer.mts');
-const { Planner, PLANS, BAD } = await import('./synergy.mts');
+const { Planner, PLANS, BAD } = mode.startsWith('synergy-') ? await import('./synergy.mts') : ({} as typeof import('./synergy.mts')); // only when needed: this bot also plays older versions of the game (job.mjs, _at)
 const plan = mode.startsWith('synergy-') ? new Planner(g, [...PLANS, ...BAD].find((p) => p.id === mode.slice(8))!) : null;
 const spam = plan ?? (/^(spam-|duo-|max|smart$|mix$)/.test(mode) ? new Spammer(g, mode) : null);
 // DUMP=<name> keeps the save of every wave (<name>-15.json); FROM=<file> goes on from one, so a late act can be tried alone

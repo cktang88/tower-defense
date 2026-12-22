@@ -61,10 +61,17 @@ const SHAPES: Kind[] = [{ d: 'bolt', e: 'fire' }, { d: 'cannon', e: 'gravity' },
 
 export class Spammer {
   kinds: Kind[];
+  /** `smart` only: a weapon for one enemy joins the three when something tough is announced and two others stand (tough()) */
+  private shops = false;
+  private tough() {
+    const g = this.g, e = ALL_ELEMENTS.find((x) => x !== 'gold' && g.run.unlocked.has(`element:${x}`) && !this.kinds.some((k) => k.e === x)) ?? this.kinds[0].e;
+    if (!this.shops || this.kinds.some((k) => k.d === 'harpoon') || !g.run.unlocked.has('delivery:harpoon') || g.world.towers.length < 3) return;
+    if (g.run.plan.groups.some((q) => q.kind === 'boss' || q.kind === 'ogre' || q.kind === 'juggernaut')) this.kinds.push({ d: 'harpoon' as DeliveryId, e });
+  }
   constructor(private g: Game, mode: string) {
     const has = (k: Kind) => g.run.unlocked.has(`delivery:${k.d}`) && g.run.unlocked.has(`element:${k.e}`);
     if (mode.startsWith('max')) this.kinds = [ranking(g)[Number(mode.split('-')[1] || 1) - 1]];
-    else if (mode === 'smart') { this.kinds = []; for (const k of ranking(g, (m) => g.run.unlocked.has(`mod:${m}`))) if (has(k) && this.kinds.length < 3 && !this.kinds.some((o) => o.d === k.d || o.e === k.e)) this.kinds.push(k); }
+    else if (mode === 'smart') { this.shops = true; this.kinds = []; for (const k of ranking(g, (m) => g.run.unlocked.has(`mod:${m}`))) if (has(k) && k.d !== 'harpoon' && this.kinds.length < 3 && !this.kinds.some((o) => o.d === k.d || o.e === k.e)) this.kinds.push(k); }
     else if (mode === 'mix') { // the shapes it owns; a shape whose element is locked takes the first free one that is not
       const els = ALL_ELEMENTS.filter((e) => e !== 'gold' && g.run.unlocked.has(`element:${e}`)); let n = 0;
       this.kinds = SHAPES.filter((k) => g.run.unlocked.has(`delivery:${k.d}`)).map((k) => (has(k) ? k : { d: k.d, e: els[n++ % els.length] }));
@@ -110,7 +117,7 @@ export class Spammer {
   }
   /** spend the gold; `spotsFor` lists the places that cover most road with that weapon, best first */
   build(spotsFor: (d: DeliveryId) => Spot[]) {
-    const g = this.g, w = g.world;
+    this.tough(); const g = this.g, w = g.world;
     const price = (r: Recipe) => ('towerPrice' in g ? g.towerPrice(r) : recipeCost(r)); // older trees have no copy price
     for (const [id, n] of Object.entries(g.run.cores)) for (let c = 0; c < (n as number); c++) {
       const fit = w.towers.filter((t) => (t.cores?.length ?? 0) < CORE_SLOTS && (!CORE_BY_ID[id].fits || CORE_BY_ID[id].fits!(t.recipe)));
@@ -135,6 +142,7 @@ export class Spammer {
       const weight = (k: Kind) => (many && w.adaptive[ELEMENT_INDEX[k.e]] > 0 ? 0.5 : 1) / (unit.get(k) ?? 1);
       this.kinds.forEach((k, slot) => {
         const bp = this.blueprint(k), spots = spotsFor(k.d), sp = spots.find((s) => g.canPlace(s.x, s.z)); if (!sp) return;
+        if (this.shops && k.d === 'harpoon' && w.towers.filter((t) => t.recipe.delivery === 'harpoon').length >= Math.ceil(w.towers.length / 6)) return; // one in six at most
         const mates = many ? 1 / (1 + w.towers.filter((t) => this.kindOf(t) === k).length) : 1;
         deals.push({ gain: worth(statsOf(g, bp, 1), bp) * (sp.s / (spots[0]?.s ?? 1)) * weight(k) * mates, cost: price(bp), go: () => { g.run.blueprints[many ? slot : 0] = bp; g.placeTower(bp, sp.x, sp.z); } });
       });
@@ -146,7 +154,8 @@ export class Spammer {
       }
       deals.sort((a, b) => b.gain / b.cost - a.gain / a.cost);
       const pick = deals.find((x) => x.cost <= w.gold);
-      if (!pick || pick.gain / pick.cost < 0.4 * (deals[0].gain / deals[0].cost)) break; // saves for the better buy
+      // saves for the better buy, but nobody with two kinds of tower sits on more than a wave's worth of gold
+      if (!pick || (pick.gain / pick.cost < 0.4 * (deals[0].gain / deals[0].cost) && !(many && w.gold > 200 + 25 * g.run.wave))) break;
       pick.go();
     }
   }
