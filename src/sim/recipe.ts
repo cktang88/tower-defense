@@ -63,6 +63,8 @@ export interface TowerStats {
   limp: number; skip: number;
   /** Ramjet on trial: what a hit gains at the end of the range (with the square of the distance) */
   ram: number;
+  /** Halo on a Focus Lens, on trial: radius of the ring of light in metres */
+  ring: number;
   /** how many of `projectiles` fly only if there is one more enemy for each (Volley) */
   own: number;
   /** share of a shot that everyone but one enemy takes from its blasts, jumps and ground (Longshot) */
@@ -165,7 +167,7 @@ export const HOMEWARD = 0.6;
 export const FAMILIAR = { bites: 14, frenzy: 0.08, frenzyMax: 15, feed: 1.5, rake: 0.35, rakeR: 1.8 } as const;
 
 /** Runes on trial (RUNES in components.ts): what they do beyond the crowd limit of World.spread */
-export const TRIAL = { charge: 0.25, chargeTime: 4, bulk: 0.06, bulkMax: 0.5, limp: 0.5, limpTime: 2, skip: 0.8, twin: 0.5, tuned: 0.35, sear: 0.5, brittle: 0.25, gap: 0.5, far: 1.3, kind: 0.75, crush: 0.1, crushMax: 1.5, thick: 8, ransom: 0.1, ransomPay: 0.05 };
+export const TRIAL = { charge: 0.25, chargeTime: 4, bulk: 0.06, bulkMax: 0.5, limp: 0.5, limpTime: 2, skip: 0.8, twin: 0.5, tuned: 0.35, sear: 0.5, brittle: 0.25, gap: 0.5, far: 1.3, farBeam: 2.6, ring: 8, ringPart: 0.7, ringMost: 3, kind: 0.75, crush: 0.1, crushMax: 1.5, thick: 8, ransom: 0.1, ransomPay: 0.05 };
 /** chance of a Mitosis twin */
 export const twin = () => (RUNES.mitosis ? TRIAL.twin : 0.25);
 /** Volley on trial: the strength of each of its three shots, and what Barrage adds for every extra shot */
@@ -300,10 +302,10 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   const gi = count('giant');
   const gf = fade(gi);
   size *= 1 + gf; aoe *= 1 + 0.35 * gf; bigger(0.4 * gf); rate /= 1 + 0.2 * gf * slow; if (r.delivery !== 'boulder') speed *= Math.pow(0.7, gf); knockback += 2 * gi;
-  const ex = count('explosive');
+  const ex = RUNES.detonator && (r.delivery === 'arc' || r.delivery === 'summon') ? 0 : count('explosive'); // on trial it is nothing for them (INERT)
   const blows = aoe > 0; // it explodes without a Detonator
   if (ex) { aoe = blows ? aoe * (1 + 0.4 * fade(ex)) : 3 * fade(ex); damage *= RUNES.detonator && blows ? 1 : 0.85; }
-  const ram = RUNES.ramjet && r.delivery !== 'boulder', ramFar = ram && ['bolt', 'cannon', 'beam', 'summon'].includes(r.delivery) ? TRIAL.far * fade(count('accelerate')) : 0;
+  const ram = RUNES.ramjet && r.delivery !== 'boulder', ramFar = ram && ['bolt', 'cannon', 'beam', 'summon'].includes(r.delivery) ? (r.delivery === 'beam' ? TRIAL.farBeam : TRIAL.far) * fade(count('accelerate')) : 0;
   const accel = ram && (r.delivery === 'beam' || r.delivery === 'cannon') ? 0 : count('accelerate') * 1.2;
   const homing = count('homing') * 5;
   const growing = 1 + fade(count('growing'));
@@ -351,7 +353,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     damage, rate, range, speed, size, aoe, projectiles,
     spread: projectiles > 1 ? Math.min(1.2, 0.18 * projectiles) : 0,
     pierce, bounce, chain, chainFalloff: gun ? HARPOON.chain : 0.6, split, splitDepth,
-    returns: count('return') > 0, orbit: count('orbit') > 0, accel, homing, growing, lingering, duplicate,
+    returns: count('return') > 0, orbit: count('orbit') > 0 && !(RUNES.halo && r.delivery === 'beam'), ring: RUNES.halo && r.delivery === 'beam' && count('orbit') ? TRIAL.ring : 0, accel, homing, growing, lingering, duplicate,
     shatter: count('shatter') > 0, vortexEvery, crit: Math.max(0, Math.min(crit, 0.95)), critMult, knockback,
     lobbed: !!d.lobbed, trigger, cost: recipeCost(r),
     slots: BASE_MOD_SLOTS + slotsGained(level) + g.extraSlots,

@@ -195,7 +195,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
       return { line: `Ricochets to ${b.bounce - a.bounce} more enemies, keeping ${Math.round(b.keep * 100)}% of its damage after each`, kws: ['bounce'], num: `+${b.bounce - a.bounce}` };
     case 'chain':      return { line: `Each hit arcs to ${b.chain - a.chain} more enemies`, kws: ['chain'], num: `+${b.chain - a.chain}` };
     case 'return':     return { line: `Shots fly back and hit everything again for ${Math.round(HOMEWARD * 100)}% damage`, kws: [] };
-    case 'orbit':      return { line: d === 'beam' ? 'The beam sweeps round like a lighthouse' : 'Shots circle the tower for 6s', kws: [] };
+    case 'orbit':      return { line: d === 'beam' ? (RUNES.halo ? 'A ring of light burns the three nearest enemies within 8m' : 'The beam sweeps round like a lighthouse') : 'Shots circle the tower for 6s', kws: [] };
     case 'accelerate': return { line: RUNES.ramjet && d !== 'boulder' ? 'Hits land harder the further from the tower' : d === 'beam' ? 'The beam ramps up 3× faster, to ×7' : d === 'cannon' ? 'Orbs land harder the longer they fly' : 'Shots speed up; faster shots hit harder', kws: d === 'beam' && !RUNES.ramjet ? ['ramp'] : [] };
     case 'homing':     return { line: 'Shots hunt the tower\'s chosen enemy, then the nearest left; +10% damage', kws: ['homing'] };
     case 'explosive':  return { line: a.aoe ? `Bigger blasts: area ${n1(a.aoe)}→${n1(b.aoe)}m` : `Every hit explodes (${n1(b.aoe)}m area)`, kws: ['area'], num: `${n1(b.aoe)}m` };
@@ -537,7 +537,7 @@ export function partTag(cat: string, id: string, d: DeliveryId = 'bolt'): string
     case 'bounce': return `Bounce +${b.bounce - a.bounce}`;
     case 'chain': return `Chain +${b.chain - a.chain}`;
     case 'return': return 'Flies back';
-    case 'orbit': return d === 'beam' ? 'Sweeping beam' : 'Circles tower';
+    case 'orbit': return d === 'beam' ? (RUNES.halo ? 'Ring of light' : 'Sweeping beam') : 'Circles tower';
     case 'accelerate': return RUNES.ramjet && d !== 'boulder' ? 'Harder far away' : d === 'beam' ? 'Ramp ×4.6 faster' : 'Speeds up';
     case 'homing': return 'Seeks enemies';
     case 'explosive': return a.aoe ? `Blast ×${n1(b.aoe / a.aoe)}` : `Blast ${n1(b.aoe)}m`;

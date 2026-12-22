@@ -45,13 +45,14 @@ Each number is the damage with the rune over the damage without it: alone / besi
 
 | Switch | What the rune does now | Best when | before | after |
 |---|---|---|---|---|
-| `DETONATOR` | on weapons that already explode: +6% damage for every further enemy in the blast, up to +50%, and no penalty | enemies stand close together | Orb 0.98/0.97, Obelisk 0.96/0.95, Mine 1.01/0.96 | 1.32/1.39, 1.43/1.40, 1.30/1.37 |
+| `DETONATOR` | on weapons that already explode: +6% damage for every further enemy in the blast, up to +50%, and no penalty; nothing at all on Tesla and Kiln, and marked so | enemies stand close together | Orb 0.98/0.97, Obelisk 0.96/0.95, Mine 1.01/0.96 | 1.32/1.39, 1.43/1.40, 1.30/1.37 |
 | `CONDUCTOR` | who it hits by an arc or a blast takes 25% more from every tower for 4 s | many towers fire at one crowd | Orb 1.03/1.03, Obelisk 1.00/1.02, Mine 1.05/1.04, Kiln 1.08/1.07, Tesla 1.18/1.15, Gatling 1.36/1.50, Lens 1.35/1.12 | 1.09/1.19, 1.19/1.19, 1.16/1.22, 1.27/1.27, 1.37/1.40, 1.57/1.70, 1.45/1.20 |
 | `FRACTURE` | who a piece hits walks half as fast for 2 s | the crowd must stay in range longer | way 1 to 6 | way 7 to 33 (see below) |
 | `RICOCHET` | keeps 80% a bounce, and that is not thinned out | loose groups | Gatling 1.15/1.22, Kiln 1.10/1.10 | 1.24/1.33, 1.26/1.27 |
 | `MITOSIS` | half the shots come twice and count as shots; a familiar splits once, after two hits | the enemies are too tough for a familiar to kill | Orb 1.15/1.06, Tesla 1.17/1.04, Gatling 1.08/1.15, Kiln 1.04/1.01 | 1.36/1.19, 1.35/1.13, 1.27/1.29, 1.32/1.18 |
 | `RESONANCE` | neighbours +35% damage, and its own tower loses nothing | the tower stands among three others | Gatling 1.08/1.08, Orb 1.15/1.02, Mine 1.03/1.02, Obelisk 1.04/1.01 | 1.22/1.21, 1.31/1.21, 1.20/1.20, 1.21/1.17 |
-| `RAMJET` | a hit gains with the square of its distance from the tower, +130% at the end of the range; nothing else | the tower stands far from the road | Lens 1.69/1.65, Kiln 1.32/1.48, Orb 1.27/1.33, Gatling 1.17/1.22 | 1.26/1.21, 1.14/1.12, 1.09/1.12, 1.19/1.24 (at +100%) |
+| `RAMJET` | a hit gains with the square of its distance from the tower, at the end of the range +130%, on a Focus Lens +260%; nothing else | the tower stands far from the road | Lens 1.68/1.62, Gatling 1.17/1.22, Orb 1.27/1.33, Kiln 1.32/1.48 | Lens 1.40/1.30. At +100%: Gatling 1.19/1.24, Orb 1.09/1.12, Kiln 1.14/1.12 |
+| `HALO` | a Focus Lens keeps its beam, and a ring of light burns the three nearest enemies within 8 m | the tower stands close to the road | Lens 0.84/0.69 | 1.37/1.10 |
 | `CATALYST` | bursts only an enemy with two of burn, poison and bleed; x1.5 for two, x2.25 for three | several afflictions meet on one enemy | alone, fire and arcane: Gatling 1.51/1.64, Orb 1.21/1.32 | alone: 1.00 on purpose; with fire and Serrated as before |
 | `SEEKER` | an orb lands where most enemies are, within 8 m of the one picked | enemies come in clumps | Orb 1.00/1.15 | 1.11/1.27 |
 
@@ -82,7 +83,7 @@ Damage to one juggernaut by a tower without runes, before and after, three seeds
 `CRUSH`: every other enemy caught in the same gravity blast adds 10% to the damage a heavy one takes, up to +150%. A heavy enemy alone takes nothing more. Ransom is small: with the Gatling 12 to 14 coins on a juggernaut it does not kill.
 
 ### Two limits, checked with every switch of this round on
-- **No crowd weapon passes 60% of the Focus Lens per gold on one tough enemy**, level 5, with the best pair of runes a greedy search found for each element. An arcane Gatling comes closest to it on the Juggernaut (59%; 39% of the Harpoon Gun), a fire Orb on the Warlord (50%).
+- **No crowd weapon passes 60% of the Focus Lens per gold on one tough enemy**, level 5, with the best pair of runes a greedy search found for each element. An arcane Gatling comes closest to it on the Juggernaut (55%; 39% of the Harpoon Gun), a fire Orb on the Warlord (50%). With three runes the best Lens itself loses a fifth to the new Ramjet, because a second one is worth only half: 5775 to 4706 per 1000 gold.
 - **Mitosis, Volley and Ricochet together stay below the weapon's best three runes of today** in a crowd (times the bare weapon): Gatling 4.6 against 7.3, Orb 3.1 against 3.2 without Ricochet, Kiln 3.3 against 26.9.
 
 ### Tried and dropped: a reason for more hits with fire

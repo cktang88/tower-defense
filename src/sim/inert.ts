@@ -1,9 +1,13 @@
 // What each delivery ignores: the forge greys these parts out, and a Law that swaps a delivery refunds them.
 // tests/forge-explain.test.ts plays every pair and fails if this table is wrong either way.
-import type { DeliveryId, ModId } from './components';
+import { RUNES, type DeliveryId, type ModId } from './components';
+
+/** Detonator on trial (RUNES.detonator, read once at the start like every switch) */
+const DULL: Partial<Record<DeliveryId, string>> = { arc: 'zaps have no shell to blow up', summon: 'familiars bite, they do not blow up' };
 
 /** Modifiers that have no effect on a delivery, with the reason (from the sim's per-delivery code paths). */
 export const INERT: Partial<Record<ModId, Partial<Record<DeliveryId, string>>>> = {
+  ...(RUNES.detonator ? { explosive: DULL } : {}),
   homing:     { harpoon: 'the harpoon never misses', beam: 'beams never miss', arc: 'zaps are instant', nova: 'pulses hit everything around', mine: 'mines sit still', meteor: 'meteors land on the spot', summon: 'familiars already hunt' },
   pierce:     { cannon: 'lobbed orbs burst on landing', arc: 'zaps hit directly', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },
   bounce:     { harpoon: 'the harpoon stays in the enemy', cannon: 'lobbed orbs burst on landing', beam: 'beams do not bounce', arc: 'zaps chain instead', nova: 'pulses already hit everything', mine: 'mines burst once', meteor: 'meteors burst once' },

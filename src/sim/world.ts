@@ -4032,6 +4032,24 @@ export class World implements HordeView {
     if (s.vortexEvery && i >= 0 && t.shotCounter % (s.vortexEvery * 4) === 0) this.singularity(this.eX[i], this.hitY(i), this.eZ[i], 5, 3, s.damage * 0.25, t.id);
     this.cataclysm(t, i, hit);
   }
+  /** Halo on a Focus Lens, on trial: a ring of light round the tower burns the nearest enemies, beside the beam and without its build-up */
+  private ringOfLight(t: Tower, dt: number, dps: number, tick: boolean, glow: number) {
+    const s = t.stats, r = s.ring, n = 10, el = t.recipe.element, y = t.y + 1.4;
+    t.orbitAngle += dt * 1.6;
+    this.nearAt(t.x, t.y, t.z, r);
+    const hits = this.takeQuery(), far = (i: number) => (this.eX[i] - t.x) ** 2 + (this.eZ[i] - t.z) ** 2;
+    hits.sort((a, b) => far(a) - far(b) || a - b);
+    if (hits.length > TRIAL.ringMost) hits.length = TRIAL.ringMost; // a Focus Lens is not a crowd weapon
+    for (const i of hits) {
+      this.hurt(i, dps * dt * TRIAL.ringPart, el, t.id, false, 1, true);
+      if (tick && this.eAlive[i]) this.applyStatus(i, el, dps * 0.25 * TRIAL.ringPart, this.led.row(t.id));
+    }
+    this.dropQuery();
+    if (hits.length) for (let k = 0; k < n; k++) { // seen only while it burns somebody
+      const a = t.orbitAngle + (k * Math.PI * 2) / n, b = a + (Math.PI * 2) / n;
+      this.beams.push({ x0: t.x + Math.sin(a) * r, y0: y, z0: t.z + Math.cos(a) * r, x1: t.x + Math.sin(b) * r, y1: y, z1: t.z + Math.cos(b) * r, width: s.size * 0.7, element: el, intensity: 0.7 * glow, src: 2 });
+    }
+  }
   private updateBeam(t: Tower, dt: number, range: number, rate: number) {
     const s = t.stats;
     const mx = t.x, my = t.y + t.muzzleY, mz = t.z;
@@ -4061,6 +4079,7 @@ export class World implements HordeView {
       t.firing = 0.6;
       return;
     }
+    if (s.ring > 0) this.ringOfLight(t, dt, dps, tick, glow);
     if (t.link !== undefined && t.link >= 0) { const R = this.routeOf(t); if (R) { this.beamRouted(t, R, dt, dps, tick); return; } }
     let target = t.beamTarget;
     if (target < 0 || !this.eAlive[target] || this.eBuried[target] || (this.eX[target] - t.x) ** 2 + (this.eZ[target] - t.z) ** 2 > range * range || this.unseen(target, t)) {

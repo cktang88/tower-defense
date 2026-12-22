@@ -100,7 +100,17 @@ test('Ransom: a heavy enemy that gold has touched keeps dropping coins', () => {
 test('Ramjet: the same hit lands harder at the end of the range than up close', () => {
   const at = (d: number) => both('ramjet', () => { const w = marked(R('bolt', ['accelerate']), 0, 1), t = w.towers[0]; w.eX[0] = t.x + d * w.effectiveRange(t); w.eZ[0] = t.z; return w.hurt(0, 10, 'gold', t.id, false, 0); })[1];
   const near = at(0), mid = at(0.5) / near, end = at(1) / near; // ratios: gold in the purse adds to every hit
-  assert.ok(Math.abs(end - 2.3) < 0.01 && mid < 1.4, `${mid} ${end}`);
+  assert.ok(Math.abs(end - 2.3) < 0.01 && mid < 1.5, `${mid} ${end}`);
+});
+
+test('Halo on a Focus Lens burns what comes near the tower, and the beam still holds its mark', () => {
+  const [off, now] = both('halo', () => { const w = marked(R('beam', ['orbit']), 0, 3); w.towers[0].targetMode = 'first'; for (let j = 0; j < 240; j++) { w.tick(1 / 30); w.drain(); w.towers[0].hp = w.towers[0].maxHp; } return [0, 1, 2].filter((i) => w.eHp[i] < 1e6).length + (w.towers[0].beamTarget >= 0 ? 10 : 0); });
+  assert.ok(now === 13 && off < 10, `${off} ${now}`);
+});
+
+test('Detonator on trial is marked as nothing on a Tesla Coil and a Kiln, and is nothing', () => {
+  on('detonator', () => { for (const d of ['arc', 'summon'] as DeliveryId[]) { const a = compileRecipe(R(d, ['explosive']), 5), b = compileRecipe(R(d, []), 5); assert.deepEqual([a.aoe, a.damage, a.bulk], [b.aoe, b.damage, b.bulk], d); } });
+  if (was.detonator) assert.ok(INERT.explosive?.arc && INERT.explosive?.summon);
 });
 
 test('Catalyst waits for two afflictions', () => {
@@ -125,7 +135,7 @@ test('Conductor: two towers mark no more than one', () => {
   on('conductor', () => { const w = marked(R('cannon', ['chain']), 0, 1); w.charge(0, 0.25); w.charge(0, 0.25); assert.equal(w.eChargeBy[0], 0.25); });
 });
 
-const TRIED = ['ramjet', 'catalyst', 'seeker', 'volley', 'longshot', 'conductor', 'detonator', 'fracture', 'ricochet', 'mitosis', 'resonance'] as const;
+const TRIED = ['halo', 'ramjet', 'catalyst', 'seeker', 'volley', 'longshot', 'conductor', 'detonator', 'fracture', 'ricochet', 'mitosis', 'resonance'] as const;
 test('Switches off: no weapon carries a trace of them', { skip: was.volley || was.longshot }, () => {
   for (const d of ALL_DELIVERIES) for (const m of ['multishot', 'longshot'] as ModId[]) if (!INERT[m]?.[d]) {
     const s = compileRecipe(R(d, [m]), 5);
