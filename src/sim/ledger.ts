@@ -69,6 +69,8 @@ export class Ledger {
   constructor(roads: number) { for (let p = 0; p < roads; p++) this.roads.push(new Float64Array(ROAD_BINS + 1)); }
 
   // ---------------------------------------------------------------- rows
+  /** the tower of a row, 0 when none */
+  owner(r: number): number { return r > 0 ? this.info[r]?.id ?? 0 : 0; }
   row(id: number): number { return id > 0 ? this.rowOf[id] ?? 0 : 0; }
   add(t: Tower) {
     const r = this.info.length;

@@ -40,6 +40,8 @@ const MAX_FAMILIARS = 500;
  * every doubling is worth about a third of that reach. A gun or a beam is made for one enemy at a time and has half the reach.
  */
 const REACH = 3, REACH_ONE = 1.5, SPREAD = 0.5, SPREAD_ONE = 0.2;
+/** how much of poison at work counts towards that: it is meant to grow and pass from one to the next, but not without end */
+const PLAGUE_COUNTS = 0.2;
 /** when three in ten are left, the rest begin to run: faster the fewer they are, up to this much faster, and slows hold them only half as well. A Warlord speeds up less */
 const HURRY = 1.4, HURRY_AT = 0.3, HURRY_BOSS = 0.2;
 /** without it, towers shelling a horde waiting at a broken span re-collapse it the tick it is rebuilt: the wave never ends */
@@ -512,13 +514,13 @@ export class World implements HordeView {
       // ---- damage over time ----
       if (this.eBurn[i] > 0) {
         this.eBurn[i] -= dt;
-        this.hurt(i, this.eBurnDps[i] * dt, 'fire', this.eLastTower[i], false, 9, true, this.led.burnBy[i]);
+        this.hurt(i, this.eBurnDps[i] * dt, 'fire', this.ownerOf(i, this.led.burnBy[i]), false, 9, true, this.led.burnBy[i]);
         if (!this.eAlive[i]) continue;
       }
       if (this.ePoisonT[i] > 0) {
         if (def.mass >= 8) this.ePoisonT[i] -= dt; // heavies shake it off in 5 s; anything smaller carries it to the grave
         else if (!this.off(4)) this.ePoison[i] = Math.min(this.venomCap(i), this.eDose[i] * VERB.incubateMax, this.ePoison[i] * (1 + VERB.incubate * dt));
-        this.hurt(i, this.ePoison[i] * dt, 'poison', this.eLastTower[i], false, 9, true, this.led.venomBy[i]);
+        this.hurt(i, this.ePoison[i] * dt, 'poison', this.ownerOf(i, this.led.venomBy[i]), false, 9, true, this.led.venomBy[i]);
         if (!this.eAlive[i]) continue;
         if (this.ePoisonT[i] <= 0) { this.ePoison[i] = 0; this.eDose[i] = 0; }
       }
@@ -527,7 +529,7 @@ export class World implements HordeView {
         // Bleed runs 2.5x faster while the foe is walking (not frozen, stunned, airborne or rooted)
         this.eBleedT[i] -= dt;
         const walking = this.eFrozen[i] <= 0 && this.eStun[i] <= 0 && !this.eAir[i] && this.eVx[i] * this.eVx[i] + this.eVz[i] * this.eVz[i] > 0.09;
-        this.hurt(i, this.eBleedN[i] * this.eBleedPer[i] * (walking ? AFFLICT.bleedMoving : 1) * dt, ALL_ELEMENTS[this.eBleedEl[i]], this.eLastTower[i], false, 9, true, this.led.bleedBy[i]);
+        this.hurt(i, this.eBleedN[i] * this.eBleedPer[i] * (walking ? AFFLICT.bleedMoving : 1) * dt, ALL_ELEMENTS[this.eBleedEl[i]], this.ownerOf(i, this.led.bleedBy[i]), false, 9, true, this.led.bleedBy[i]);
         if (!this.eAlive[i]) continue;
         if (this.eBleedT[i] <= 0) { this.eBleedN[i] = 0; this.eBleedPer[i] = 0; }
       }
@@ -1326,7 +1328,8 @@ export class World implements HordeView {
       this.eLastTower[i] = towerId; this.eLastEl[i] = ELEMENT_INDEX[element];
       return 0;
     }
-    const reach = tower ? this.spread(tower, amount / beside) * this.fed(tower, i) : 1;
+    const counts = dot && element === 'poison' && tower && !tower.stats.lone ? PLAGUE_COUNTS : 1;
+    const reach = tower ? this.spread(tower, (amount * counts) / beside) * this.fed(tower, i) : 1;
     let dmg = amount * reach;
     const geared = this.eTrait[i] === k + 1, aimed = amount < hp ? amount : hp;
     L.aimed(by, aimed);
@@ -1519,6 +1522,8 @@ export class World implements HordeView {
   /** the most venom (damage per second) one foe can carry: death spread doubles stacks, so without a cap they overflow */
   venomCap(i: number) { return VENOM_CAP_FLAT + (ENEMY_TYPES[this.eType[i]].mass >= 8 ? VENOM_CAP_HEAVY : VENOM_CAP_SHARE) * this.eMaxHp[i]; }
   /** every venom source goes through here: adds dps up to the foe's cap and refreshes the timer */
+  /** whose burn, poison or bleed this is: the tower that last touched the foe, else the one that laid it. A plague passed on, or ground lit by a chained hit, must not belong to nobody */
+  private ownerOf(i: number, by: number): number { return this.eLastTower[i] > 0 ? this.eLastTower[i] : this.led.owner(by) || this.eLastTower[i]; }
   private envenom(i: number, dps: number, by: number) {
     this.led.venom(i, by, dps, this.eDose[i]);
     this.eDose[i] = Math.min(this.venomCap(i), this.eDose[i] + dps);
@@ -3622,6 +3627,7 @@ export class World implements HordeView {
     for (const i of hits) {
       const share = one < 0 || i === one ? 1 : t.stats.beside, whole = crit ? dmg * t.stats.critMult : dmg, d = whole * share;
       this.flame = t.stats.heat;
+      this.eLastTower[i] = t.id; // before the element: ground lit for nobody burned past the limit on what one tower does to a crowd (spread)
       this.applyStatus(i, t.recipe.element, d, by);
       if (t.recipe.element2) this.applyStatus(i, t.recipe.element2, d * 0.5, by);
       this.share = share;

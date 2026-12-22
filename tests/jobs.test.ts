@@ -35,3 +35,13 @@ test('the Harpoon Gun: near a Focus Lens on one enemy (it hits from twice as far
   const coil = perGold(B('arc', 'gravity', ['multishot', 'lingering', 'multishot'], ['barrage']), 'swarm', 6);
   assert.ok(swarm < 0.1 * coil, `${swarm.toFixed(0)} against ${coil.toFixed(0)} in a crowd`);
 });
+
+// ground set alight for nobody once burned past the limit on what one tower does to a crowd: a bare fire Obelisk did ten times what others did
+test('fire is a good element for a crowd, on every weapon that burns many at once, and never several times the best of the others', () => {
+  const bare = (d: DeliveryId, e: ElementId) => perGold({ r: { delivery: d, element: e, mods: [], when: 'none', what: 'nova' }, level: 3 }, 'swarm', 6);
+  for (const d of ['arc', 'nova'] as const) {
+    const fire = bare(d, 'fire'), rest = (['frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold'] as const).map((e) => bare(d, e)), best = Math.max(...rest), usual = rest.sort((a, b) => a - b)[3];
+    assert.ok(fire > usual, `${d}: fire ${fire.toFixed(0)}, others ${usual.toFixed(0)}`);
+    assert.ok(fire < 2.5 * best, `${d}: fire ${fire.toFixed(0)}, best of the others ${best.toFixed(0)}`);
+  }
+});
