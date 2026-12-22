@@ -6,6 +6,7 @@ import './book.css';
 import { foePic, towerPic } from './art';
 import { liveOf, TERM, glossed } from './glossary';
 import { CHAPTERS, SECTS, STEPS_SIX, TROUBLES, knownTo, pageOf, pages, type ChapterId, type Page } from './book-pages';
+import { type Lore, teach } from './book-intents';
 import { marked, search } from './book-search';
 import { KEY_HELP } from './keys';
 import type { EnemyKind } from '../sim/enemies';
@@ -49,8 +50,15 @@ export class Book {
   constructor(root: HTMLElement, game: () => Game) { this.root = root; this.game = game; window.addEventListener('keydown', (e) => { if (this.isOpen) this.key(e); }, true); }
   get open() { return this.isOpen; }
 
+  private learnt = false;
+  /** the words beginners use: a small file, fetched when the guide first opens. Without it the search still knows the pages' own words. */
+  private async learn() {
+    if (this.learnt) return; this.learnt = true;
+    try { const r = await fetch('./assets/guide/search.json'); if (!r.ok) throw new Error(String(r.status)); teach(await r.json() as Lore); if (this.isOpen && this.at.q) this.draw(); } catch { this.learnt = false; }
+  }
   /** opens at a page, or where it was last left; from another page it is one step further, and Back returns */
   show(id = '') {
+    this.learn();
     const g = this.game(), p = id ? pageOf(id) : undefined;
     if (!this.isOpen) {
       this.asked = document.activeElement; this.isOpen = true; this.past = []; this.next = [];

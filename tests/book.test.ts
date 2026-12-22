@@ -2,9 +2,11 @@
 // questions real players ask find their page among the first three results.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { CHAPTERS, DEFS, SECTS, STEPS_SIX, TROUBLES, WORDS, knownTo, pageOf, pages, tipPage, wordsIn } from '../src/ui/book-pages';
 import { search } from '../src/ui/book-search';
 import { askedList } from '../src/ui/book-asked';
+import { teach } from '../src/ui/book-intents';
 import { blind, fresh, fresh2, judge, work } from './book-beginner';
 import { TERM, TERMS } from '../src/ui/glossary';
 import { ICON_NAMES } from '../src/ui/icon-names';
@@ -12,6 +14,8 @@ import { KEY_HELP } from '../src/ui/keys';
 import { Game } from '../src/game/game';
 
 const ALL = pages(), icons = new Set<string>(ICON_NAMES);
+
+teach(JSON.parse(fs.readFileSync('public/assets/guide/search.json', 'utf8')));
 
 describe('pages', () => {
   it('one for every term the interface explains, each in a chapter and a section', () => {

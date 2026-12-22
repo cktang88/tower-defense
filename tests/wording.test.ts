@@ -69,8 +69,7 @@ function strings(file: string): { at: string; text: string }[] {
   return out;
 }
 const dir = (d: string, skip: RegExp = /^$/) => fs.readdirSync(d).filter((f) => f.endsWith('.ts') && !skip.test(f)).map((f) => `${d}/${f}`);
-// book-asked holds what players type, never what they read
-const files = ['src/main.ts', ...dir('src/ui', /glossary|icon-names|preview|book-asked/), ...dir('src/game', /lore/), ...dir('src/sim', /muzzles/), ...dir('src/load', /steps/)];
+const files = ['src/main.ts', ...dir('src/ui', /glossary|icon-names|preview/), ...dir('src/game', /lore/), ...dir('src/sim', /muzzles/), ...dir('src/load', /steps/)];
 
 describe('wording', () => {
   it('leaves it to the player to find out which runes suit a specialisation', () => {

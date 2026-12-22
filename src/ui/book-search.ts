@@ -3,7 +3,7 @@
 import { TERM } from './glossary';
 import { pages, type Page } from './book-pages';
 import { alike } from './book-asked';
-import { meant } from './book-intents';
+import { lore, meant } from './book-intents';
 import { norm, slips, split, stem } from './book-words';
 export { slips, stem };
 
@@ -13,10 +13,10 @@ const EMPTY = new Set('a an the of to in on for my i me it its is are was be do 
 const SMALL = new Set('a an the i my me do does did is are was how what why where when which can to of it its this that'.split(' '));
 const short = (x: string) => [...new Set(split(x).filter((w) => !SMALL.has(w)).map(stem))].sort().join(' ');
 interface Entry { first: Set<string>; p: Page; name: string; nameW: string[]; ask: Set<string>; text: Set<string> }
-let index: Entry[] | null = null; let count = new Map<string, number>(), vocab: string[] = [];
+let taught: unknown = null, index: Entry[] | null = null; let count = new Map<string, number>(), vocab: string[] = [];
 const words = (x: string) => split(x).map(stem);
 function make(): Entry[] {
-  const out = pages().map((p) => { const T = TERM[p.id]; return { p, first: new Set(p.first.split('|').filter(Boolean).map(short)), name: split(p.name).join(' '), nameW: words(p.name), ask: new Set(words(`${p.ask} ${T?.words.replace(/\|/g, ' ') ?? ''}`)), text: new Set(words(`${p.kind} ${p.says} ${p.facts.map((f) => f.slice(1).join(' ')).join(' ')} ${p.more.join(' ')} ${p.sect}`)) }; });
+  const out = pages().map((p) => { const T = TERM[p.id]; return { p, first: new Set(p.first.split('|').filter(Boolean).map(short)), name: split(p.name).join(' '), nameW: words(p.name), ask: new Set(words(`${p.ask} ${lore.words[p.id] ?? ''} ${T?.words.replace(/\|/g, ' ') ?? ''}`)), text: new Set(words(`${p.kind} ${p.says} ${p.facts.map((f) => f.slice(1).join(' ')).join(' ')} ${p.more.join(' ')} ${p.sect}`)) }; });
   count = new Map();
   for (const e of out) for (const w of new Set([...e.nameW, ...e.ask, ...e.text])) count.set(w, (count.get(w) ?? 0) + 1);
   vocab = [...count.keys()];
@@ -26,7 +26,7 @@ export interface Hit { p: Page; score: number }
 /** when they fit as well, rules and tables come before single cards */
 const weight = (p: Page) => (/^(relic|ks|evo|pact|keep|oath|event|asc|tale|page|spec|master|affix)/.test(p.id) && p.id.includes(':') ? 0.62 : /^part:|^trait:/.test(p.id) ? 0.8 : 1);
 export function search(query: string, known: (p: Page) => boolean = () => true, most = 24, skip = ''): Hit[] {
-  index ??= make();
+  if (!index || taught !== lore) { taught = lore; count = new Map(); index = make(); }
   const raw = split(query), phrase = raw.join(' ');
   if (!phrase) return [];
   let ws = raw.filter((w) => !EMPTY.has(w)); if (!ws.length) ws = raw;
