@@ -390,6 +390,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 /* settings */
 .set-row { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 8px; margin: 6px 0; font-family: 'Cinzel'; font-size: 15px; color: var(--bone); }
 .set-row .btnrow { margin: 0; }
+.set-note { margin: -2px 0 10px 158px; font-size: 13px; line-height: 1.35; color: #bfae8a; min-height: 2.7em; }
 
 /* defeat / victory scroll */
 .endstats { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 24px; font-size: 16px; margin: 12px 0; font-family: 'IM Fell English SC', serif; }

@@ -93,7 +93,7 @@ export interface Meta {
   wins: number;
   totalKills: number;
   achievements: string[];
-  settings: { volume: number; music: number; shake: boolean; numbers: boolean; quality: string; uiScale: number };
+  settings: { volume: number; music: number; shake: boolean; numbers: boolean; quality: string; uiScale: number; /** the settings with Auto and Medium: before it, the quality choice was saved but did nothing */ gfx?: number };
   ascension: number; // highest Ascension unlocked
   asc: number; // selected for the next run
   daily: Record<string, number>; // best wave per daily seed
@@ -113,13 +113,13 @@ export const STARTER_PARTS = [
 const META_KEY = 'cataclysm-foundry-meta-v1';
 
 export function loadMeta(): Meta {
-  const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, music: 0.6, shake: true, numbers: true, quality: 'high', uiScale: 1 }, ascension: 0, asc: 0, daily: {} };
+  const base: Meta = { essence: 0, unlocked: [...STARTER_PARTS], evolutions: [], enemiesSeen: [], bestWave: 0, runs: 0, wins: 0, totalKills: 0, achievements: [], settings: { volume: 0.6, music: 0.6, shake: true, numbers: true, quality: 'auto', uiScale: 1, gfx: 2 }, ascension: 0, asc: 0, daily: {} };
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(META_KEY) : null;
     if (!raw) return base;
     const m = JSON.parse(raw);
     // starter parts added since the save join it
-    return { ...base, ...m, unlocked: [...new Set([...STARTER_PARTS, ...(m.unlocked ?? [])])], settings: { ...base.settings, ...(m.settings || {}) } };
+    return { ...base, ...m, unlocked: [...new Set([...STARTER_PARTS, ...(m.unlocked ?? [])])], settings: { ...base.settings, ...(m.settings || {}), ...(m.settings?.gfx === 2 ? {} : { quality: 'auto', gfx: 2 }) } };
   } catch { return base; }
 }
 

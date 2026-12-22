@@ -8,6 +8,7 @@ import type { Engine } from '../engine';
 import type { Projectile, Field, BeamDraw, FxEvent, DamageNumber, Tower } from '../../sim/types';
 import type { ElementId, DeliveryId } from '../../sim/components';
 import { ENEMY_TYPES } from '../../sim/enemies';
+import { crowd } from '../horde/crowd';
 import { addGain } from './tslutil';
 import { LOOK, ROLLSHADE_ELEMENT, hex, srgb, type RGB } from './palette';
 import { ParticlePool, ADD, ALPHA } from './particles';
@@ -247,9 +248,11 @@ export class FxRenderer {
     return t && 'recipe' in t ? t : undefined;
   }
 
+  /** share of particles the quality settings allow (perf/quality.ts) */
+  detail = 1;
   setBudget(level: 0 | 1 | 2) {
     this.level = level;
-    this.m = [1, 0.5, 0.25][level];
+    this.m = [1, 0.5, 0.25][level] * this.detail;
     this.proj.budgetLevel = level;
     this.fields.budget = this.m;
     this.lightning.budget = this.m;
@@ -394,6 +397,9 @@ export class FxRenderer {
   // ------------------------------------------------------------------ timed primitives
   private flash(x: number, y: number, z: number, s0: number, s1: number, col: RGB, int: number, life: number, shape: number = SPR.GLOW, param = 0) {
     if (this.bossN && this.bossNear(x, z)) { s0 *= 0.5; s1 *= 0.5; int = Math.min(int, 1.2); }
+    // over a packed lane a flash stays the size of a couple of foes: it marks the hit without wiping out the crowd
+    const pk = crowd.packedNear(x, z);
+    if (pk > 0) { const cap = 9 - 6 * pk; if (s0 > cap) s0 = cap; if (s1 > cap) s1 = cap; int *= 1 - 0.35 * pk; }
     const f = this.flashes[this.fCur]; this.fCur = (this.fCur + 1) % this.flashes.length;
     f.active = true; f.x = x; f.y = y; f.z = z; f.s0 = s0; f.s1 = s1; f.col = col; f.int = int * this.iMul; f.life = life; f.age = 0; f.shape = shape; f.param = param;
   }
@@ -404,6 +410,7 @@ export class FxRenderer {
   }
 
   private wall(x: number, y: number, z: number, r0: number, r1: number, h: number, col: RGB, int: number, life: number, kind: number) {
+    int *= 1 - 0.5 * crowd.packedNear(x, z);
     const w = this.wallsT[this.wCur]; this.wCur = (this.wCur + 1) % this.wallsT.length;
     w.active = true; w.x = x; w.y = y; w.z = z; w.r0 = r0; w.r1 = r1; w.h = h; w.col = col; w.int = int * this.iMul; w.life = life; w.age = 0; w.kind = kind; w.seed = rnd() * 10;
   }
@@ -502,6 +509,7 @@ export class FxRenderer {
   }
 
   private smoke(x: number, y: number, z: number, n: number, size: number, col: RGB, a = 0.6, rise = 1.5, life = 2.2) {
+    { const pk = crowd.packedNear(x, z); a *= 1 - 0.45 * pk; size *= 1 - 0.3 * pk; } // thin over a packed lane
     const cnt = Math.max(1, Math.round(n * this.m));
     for (let i = 0; i < cnt; i++) {
       const ang = rnd() * 6.283, r = rnd() * size * 0.6;
@@ -1130,7 +1138,7 @@ export class FxRenderer {
     this.burst(this.alpha, x, y + 0.5, z, 10 + R * 3, R * 2, R * 5, 1.4, 1.2, 2.0, 0.35, 0.3, 22, 0.4, C9, 1, ALPHA.CHUNK, 0, y);
     this.smoke(x, y + 0.5, z, 10 + R * 2, R * 0.7, DIRT, 0.55, 2.5, 2.6);
     this.decal(true, x, y + 0.05, z, R * 1.5, C0, 1, 9, DDARK.SCORCH);
-    this.flash(x, y + 2, z, R * 1.5, R * 4.5, L.body, 1.3, 0.35, SPR.STAR, 8);
+    this.flash(x, y + 2, z, Math.min(4, R), Math.min(9, R * 2.4), L.body, 1.2, 0.3, SPR.STAR, 8);
     this.light(x, y + 3, z, L.body, 450 * R, R * 6, 4);
     this.shake += 0.35 + R * 0.06;
   }
@@ -1152,8 +1160,8 @@ export class FxRenderer {
       const a = rnd() * 6.283, sp = 1.5 + rnd() * 2.5;
       this.alpha.emit(x, y + 1, z, Math.cos(a) * sp, 7 + rnd() * 4, Math.sin(a) * sp, 1.2 + rnd() * 0.5, 0.5, 0.5, 22, 0.4, 1.0, 0.5, 0.06, 1, ALPHA.COIN, 0, y + 0.1);
     }
-    this.burst(this.add, x, y + 1.2, z, 6, 1, 3, 1, 0.4, 0.8, 0.5, 0.05, 1, 2, G.accent, 1.8, ADD.STAR);
-    this.flash(x, y + 1.2, z, 0.5, 2.2, G.body, 1.6, 0.2, SPR.STAR, 4);
+    this.burst(this.add, x, y + 1.2, z, 6, 1, 3, 1, 0.4, 0.8, 0.32, 0.05, 1, 2, G.accent, 1.3, ADD.STAR);
+    if (!silent || this.hitGate(x, z, 0.25)) this.flash(x, y + 1.2, z, 0.4, 1.5, G.body, 1.2, 0.16, SPR.STAR, 4);
     if (!silent) this.numbers.spawn(x, y + 1, z, amount, false, 'gold', true);
   }
 

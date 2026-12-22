@@ -1,0 +1,46 @@
+// Applies the governor's rungs (governor.ts) to the running renderer. Nothing here rebuilds a shader or touches the sim.
+import type * as THREE from 'three/webgpu';
+import type { Engine } from '../render/engine';
+import type { FxRenderer } from '../render/fx';
+import type { HordeRenderer } from '../render/horde';
+import { LOD2_SIZE_PER_100M } from '../render/horde/HordeRenderer';
+import { perf, HITCH_MS } from './monitor';
+import { Governor, LOAD, PICTURE, ShadowBeat, type QualityId } from './governor';
+
+const KEY = 'cataclysm-foundry-auto-quality';
+const saved = (): { picture: number; load: number } | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
+
+export class Quality {
+  readonly governor: Governor;
+  private beat = new ShadowBeat();
+  private sun: THREE.DirectionalLight | null = null;
+  constructor(private o: { engine: Engine; horde: HordeRenderer; fx: FxRenderer }, quality: QualityId) {
+    this.governor = new Governor(quality, saved());
+    this.governor.canShrink = () => o.engine.canShrink();
+    this.governor.onChange = () => {
+      this.apply();
+      // the next visit starts where this one settled
+      if (this.governor.auto) try { localStorage.setItem(KEY, JSON.stringify({ picture: this.governor.picture, load: this.governor.load })); } catch { /* private window */ }
+    };
+    this.apply();
+  }
+  set(q: QualityId): void { if (q !== this.governor.quality) this.governor.set(q); }
+
+  private apply(): void {
+    const { engine, horde, fx } = this.o, p = PICTURE[this.governor.picture], l = LOAD[this.governor.load];
+    engine.setScale(p.scale);
+    engine.post?.setAO(p.ao);
+    horde.farSize = LOD2_SIZE_PER_100M * l.far;
+    fx.detail = l.particles;
+  }
+
+  /** once per frame, before drawing: judges the last frame and says whether the shadow map is redrawn in this one */
+  frame(simRan: boolean): boolean {
+    const n = perf.frames;
+    if (n > 0) { const i = (n - 1) % perf.gaps.length, gap = perf.gaps[i]; if (gap < HITCH_MS * 4) this.governor.frame(gap, perf.works[i]); else this.governor.reset(); }
+    const sun = (this.sun ??= (this.o.engine.scene.getObjectByName('sun') as THREE.DirectionalLight | undefined) ?? null);
+    const due = this.beat.due(PICTURE[this.governor.picture].shadowEvery, simRan);
+    if (sun) { sun.shadow.autoUpdate = false; if (due) sun.shadow.needsUpdate = true; }
+    return due;
+  }
+}

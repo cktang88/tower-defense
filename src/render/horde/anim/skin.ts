@@ -26,12 +26,12 @@ export function makeAnimTexture(rows: number, width: number, data: Uint16Array):
  * ignored (snap crossfades) and the cost halves.
  */
 /**
- * The far crowd's skinning: the vertex follows its strongest joint (kept first by tools/monsters/far.mjs) at the nearest
- * baked frame of clip A. 3 texel loads per vertex instead of 24.
+ * The far crowd's skinning: the vertex follows its strongest joint only (kept first by tools/monsters/far.mjs), blended
+ * between two baked frames so far walkers do not step from pose to pose. 6 texel loads per vertex instead of 24.
  */
 export function animSkinFar(tex: THREE.Texture, animAttr = 'iAnim'): { position: N; normal: N } {
-  const T: N = texture(tex), y = int(floor((attribute(animAttr, 'vec4') as N).x.add(0.5))).toVar(), x = int((attribute('skinIndex', 'uvec4') as N).x).mul(3).toVar();
-  const R0 = T.load(ivec2(x, y)).toVar(), R1 = T.load(ivec2(x.add(1), y)).toVar(), R2 = T.load(ivec2(x.add(2), y)).toVar();
+  const T: N = texture(tex), row = (attribute(animAttr, 'vec4') as N).x, y = int(floor(row)).toVar(), f = fract(row), x = int((attribute('skinIndex', 'uvec4') as N).x).mul(3).toVar();
+  const at = (k: number): N => mix(T.load(ivec2(x.add(k), y)), T.load(ivec2(x.add(k), y.add(1))), f).toVar(), R0 = at(0), R1 = at(1), R2 = at(2);
   const p = vec4(attribute('position', 'vec3'), 1), n: N = attribute('normal', 'vec3');
   return { position: vec3(R0.dot(p), R1.dot(p), R2.dot(p)), normal: vec3(R0.xyz.dot(n), R1.xyz.dot(n), R2.xyz.dot(n)).normalize() };
 }

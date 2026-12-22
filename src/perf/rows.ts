@@ -3,9 +3,10 @@ import type { Game } from '../game/game';
 import type { HordeRenderer } from '../render/horde';
 import type { Engine } from '../render/engine';
 import { perf } from './monitor';
+import type { Quality } from './quality';
 import { perfRow } from './readout';
 
-export function mountRows(o: { game: Game; engine: Engine; horde: HordeRenderer }): void {
+export function mountRows(o: { game: Game; engine: Engine; horde: HordeRenderer; quality: Quality }): void {
   const { game, engine, horde } = o, r = engine.renderer;
   perfRow(() => {
     const parts = [...perf.mean].filter(([, ms]) => ms >= 0.05).sort((a, b) => b[1] - a[1]);
@@ -21,6 +22,7 @@ export function mountRows(o: { game: Game; engine: Engine; horde: HordeRenderer 
     const i = r.info.render, l = horde.lodCount, c = r.domElement;
     return `${game.world.aliveCount} foes (drawn ${l[0]} near, ${l[1]} crowd, ${l[2]} far; ${horde.culled} out of view) · ${i.drawCalls} draw calls · ${(i.triangles / 1e6).toFixed(2)}M triangles · ${c.width}x${c.height}`;
   });
+  perfRow(() => `Quality ${o.quality.governor.label}`);
   perfRow(() => {
     const k = game.clock;
     return `Battle step ${k.cost.toFixed(1)} ms${k.pace < 0.97 ? ` · BATTLE AT ${(k.pace * 100).toFixed(0)}% SPEED (computer can't keep up)` : ''}${k.dropped > 1 ? ` · ${k.dropped.toFixed(0)} s lost so far` : ''}`;

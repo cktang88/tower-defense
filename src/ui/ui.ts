@@ -1,3 +1,4 @@
+import { QUALITIES, type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
@@ -47,6 +48,13 @@ const EVENT_SPLIT: Record<string, [string, string]> = {
 };
 /** Toast text from the game carries Unicode glyphs; the skin shows a baked icon instead. */
 const stripGlyph = (t: string) => t.replace(/^[^\p{L}\p{N}'"(]+/u, '');
+const QUALITY_TEXT: Record<QualityId, string> = {
+  auto: 'Keeps the frame rate steady: trims shadows, effects and shading, and resolution last, only while your computer needs it. Foes stay as clear as ever.',
+  low: 'For older computers: lower resolution, few particles, simple shading.',
+  medium: 'A little softer than High, with fewer particles.',
+  high: 'The full picture.',
+  ultra: 'Every shadow in every frame, and up to 4K. Needs a strong graphics card, and a restart of the game.',
+};
 const TOAST_ICON: Record<string, string> = { good: 'check', bad: 'warning', epic: 'evolution' };
 const ELC: Record<ElementId, string> = { fire: '#ff7a1e', frost: '#7fd8ff', lightning: '#a8b8ff', gravity: '#8a5cff', poison: '#8ce03c', arcane: '#c46bff', gold: '#ffc93c' };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -466,16 +474,17 @@ export class UI {
 
   private settingsHTML() {
     const s = this.game.meta.settings;
-    return `<div class="panel" data-screen style="width:600px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
+    return `<div class="panel" data-screen style="width:680px"><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>Settings</h1>
-      <div class="set-row" style="margin-top:14px">Graphics<div class="btnrow">${['low', 'high', 'ultra'].map((q) => `<button class="btn small ${s.quality === q ? 'on' : ''}" data-act="quality" data-arg="${q}">${q}</button>`).join('')}</div></div>
+      <div class="set-row" style="margin-top:14px">Graphics<div class="btnrow">${QUALITIES.map((q) => `<button class="btn small ${s.quality === q ? 'on' : ''}" data-act="quality" data-arg="${q}" title="${QUALITY_TEXT[q]}">${q}</button>`).join('')}</div></div>
+      <div class="set-note">${QUALITY_TEXT[s.quality as QualityId] ?? ''}</div>
       <div class="set-row">Screen shake<div class="btnrow"><button class="btn small ${s.shake ? 'on' : ''}" data-act="toggle" data-arg="shake">${s.shake ? 'On' : 'Off'}</button></div></div>
       <div class="set-row">Damage numbers<div class="btnrow"><button class="btn small ${s.numbers ? 'on' : ''}" data-act="toggle" data-arg="numbers">${s.numbers ? 'On' : 'Off'}</button></div></div>
       <div class="set-row"><span title="Open a foe's page and the battle holds its breath">Pause while inspecting</span><div class="btnrow"><button class="btn small ${(s as unknown as Record<string, boolean>)[PAUSE_KEY] ? 'on' : ''}" data-act="toggle" data-arg="${PAUSE_KEY}">${(s as unknown as Record<string, boolean>)[PAUSE_KEY] ? 'On' : 'Off'}</button></div></div>
       <div class="set-row">Volume<div class="btnrow">${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.volume === v ? 'on' : ''}" data-act="volume" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
       <div class="set-row">Music<div class="btnrow">${[0, 0.3, 0.6, 1].map((v) => `<button class="btn small ${s.music === v ? 'on' : ''}" data-act="music" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
       <div class="set-row">Interface size<div class="btnrow">${[0.85, 1, 1.15, 1.3].map((v) => `<button class="btn small ${s.uiScale === v ? 'on' : ''}" data-act="uiscale" data-arg="${v}">${Math.round(v * 100)}%</button>`).join('')}</div></div>
-      <p class="lore">Graphics changes apply on reload.</p>
+      
       <div class="btnrow"><button class="btn danger small" data-act="wipe">Erase all progress</button></div></div>`;
   }
 
@@ -735,7 +744,7 @@ export class UI {
       case 'screen': st.screen = arg as UIState['screen']; break;
       case 'codextab': st.codexTab = arg as UIState['codexTab']; break;
       case 'meta': g.buyMetaUnlock(arg, metaCost(arg)); break;
-      case 'quality': g.meta.settings.quality = arg; this.saveSettings(); break;
+      case 'quality': g.meta.settings.quality = arg; this.saveSettings(); this.onQuality(arg as QualityId); break;
       case 'homeland': showHomeland(arg, g); break;
       case 'toggle': (g.meta.settings as unknown as Record<string, boolean>)[arg] = !(g.meta.settings as unknown as Record<string, boolean>)[arg]; this.saveSettings(); break;
       case 'volume': g.meta.settings.volume = Number(arg); this.saveSettings(); break;
@@ -820,6 +829,8 @@ export class UI {
     st.setProperty('--vh', `${window.innerHeight / 100 / z}px`); // vh-based panel heights stay screen-relative under zoom
   }
 
+  /** main.ts applies it to the renderer */
+  onQuality: (q: QualityId) => void = () => {};
   private saveSettings() {
     try { localStorage.setItem('cataclysm-foundry-meta-v1', JSON.stringify(this.game.meta)); } catch { /* */ }
   }

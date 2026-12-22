@@ -51,6 +51,8 @@ import { jobs, budgetFor, type Mode } from './perf/scheduler';
 import { perf } from './perf/monitor';
 import { mountPerf } from './perf/readout';
 import { mountRows } from './perf/rows';
+import { Quality } from './perf/quality';
+import { QUALITIES, type QualityId } from './perf/governor';
 
 declare global { interface Window { __ready?: boolean; game?: Game; app?: App } }
 
@@ -64,6 +66,11 @@ export class App {
   horde!: HordeRenderer;
   towers!: TowerRenderer;
   fx!: FxRenderer;
+  /** picture settings: the chosen one, and Auto's search for a steady frame rate */
+  quality!: Quality;
+  private get wanted(): QualityId { const q = (flags.quality || this.game.meta.settings.quality) as QualityId; return QUALITIES.includes(q) ? q : 'auto'; }
+  /** did the sim advance in this frame? */
+  private stepped = false;
   elements!: ElementFx;
   hero!: HeroRenderer;
   palisades!: BarricadeRenderer;
@@ -103,7 +110,7 @@ export class App {
   async start() {
     this.screen.say('Heating the forge', 'Graphics card');
     manageKit();
-    this.engine = await createEngine(document.getElementById('app')!);
+    this.engine = await createEngine(document.getElementById('app')!, this.wanted);
     this.warmer = new Warmer(this.engine);
     if (flags.perf) traceShaders(this.engine);
     this.rig = new CameraRig(this.engine.camera);
@@ -157,10 +164,12 @@ export class App {
       this.rig.wantDist = Math.min(this.rig.wantDist, 60);
     };
     this.ui.onStart = (o) => this.openRun(o);
+    this.quality = new Quality({ engine: this.engine, horde: this.horde, fx: this.fx }, flags.fast ? 'high' : this.wanted);
+    this.ui.onQuality = (q) => this.quality.set(q);
     this.ui.onMenu = () => { this.game.paused = true; this.game.autosave(); };
     this.buildCamControls();
     perf.where = () => { const r = this.game.run; return `${this.mode()}${this.ui.state.screen === 'game' ? `, wave ${r.wave}` : ''}, ${this.game.world.aliveCount} foes, ${this.game.world.towers.length} towers`; };
-    if (flags.perf) { mountPerf(); mountRows({ game: this.game, engine: this.engine, horde: this.horde }); }
+    if (flags.perf) { mountPerf(); mountRows({ game: this.game, engine: this.engine, horde: this.horde, quality: this.quality }); }
     window.game = this.game;
     window.app = this;
     } ];
@@ -759,7 +768,9 @@ export class App {
     const g = this.game, w = g.world, st = this.ui.state;
     const running = st.screen === 'game' || st.screen === 'menu';
     this.camCtl?.classList.toggle('hidden', st.screen !== 'game' || homelandOpen() || !!st.forge || g.run.phase === 'draft' || g.run.phase === 'victory' || g.run.phase === 'defeat');
+    const t0 = w.time;
     if (running) perf.time('sim', () => g.frame(dt, Math.min(1, real - dt)));
+    this.stepped = w.time !== t0;
     g.blend.begin(w, g.clock.alpha); // from here to blend.end() everything reads the battlefield as it is drawn, between two sim steps
     const time = (this.engine.time.value += g.paused ? 0 : dt * g.speed);
     this.rig.yOff = st.screen === 'menu' ? 9 : 0;
@@ -856,7 +867,8 @@ export class App {
     this.fortress?.update(simDt, time, Math.max(0, w.lives) / w.maxLives);
     this.extraShake = Math.max(0, this.extraShake - dt * 1.6);
     this.updateInspector(dt);
-    this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, Math.min(110, Math.max(60, this.rig.dist * 0.9)));
+    // the shadow camera only moves with a redraw of its map: between the two, shadows would slide over the ground
+    if (this.quality.frame(this.stepped)) this.env?.setShadowFocus(this.rig.target.x, this.rig.target.z, Math.min(110, Math.max(60, this.rig.dist * 0.9)));
     perf.time('render', () => this.engine.render());
     this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.fullMesh(this.inspector.type))));
     g.blend.end();
