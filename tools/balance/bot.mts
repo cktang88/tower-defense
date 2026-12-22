@@ -139,7 +139,7 @@ while (steps++ < 5e6) {
     const livesBefore = g.world.lives; lost = {};
     if (process.env.PILES === 'manage') { // the torch goes to the undead road whose hill would raise the most
       const S = g.world.strata, n = (h: { path: number }) => { const l = g.run.plan.lanes[h.path]; return l && l.theme && LANE_THEMES[l.theme].cls === 'undead' ? S.willRaise(h.path, g.nextWaveNumber, l.bodies - l.fliers) * 100 : 0; };
-      const h = S.hills().sort((a, b) => n(b) + b.h - n(a) - a.h)[0]; if (h && n(h) > 0) S.torch(h);
+      const h = S.hills().sort((a, b) => n(b) + b.h - n(a) - a.h)[0]; if (h && n(h) > 0) S.torch(h.path);
     }
     g.startWave();
     g.world.diff.hp *= HP; g.world.diff.speed *= SPEED;

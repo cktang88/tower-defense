@@ -290,12 +290,13 @@ shots leave with a twin) or Long Focus (+35% range); Choir (+10% Focus per kind 
 
 ---
 
-## B, Corpse Strata (headline pillar): design v2
+## B, Corpse Strata (candidate headline pillar): design v3
 
-**In one sentence.** The dead pile up, the pile holds the horde back, then it bursts.
+**In one sentence.** Your kills build a dam, and you choose when it breaks.
 
-Status: a simulation prototype (`src/sim/strata.ts`), off by default (`World.strata.on`). It has no art and no controls
-yet, and gets none until it passes the gate below. v1 had many more rules; the design judge's review cut it to this.
+Status: a prototype behind `?strata=1`, with grey-box hills (`src/render/strata/greybox.ts`), rules in `src/sim/strata.ts`
+and tuning in `STRATA`. v2 failed its review at 6/10: "burn everything, every time" was within 1 to 4% of the best play, so
+there was no choice. v3 keeps the hold and the burst, and rebuilds the choice.
 
 ### What already exists
 
@@ -317,47 +318,49 @@ and arms another.
 
 ### The rules
 
-1. **Heap.** A ground foe's body tumbles onto the tallest heap within 10 m of where it fell, or starts one. So a kill zone
-   builds **one hill**, not a carpet. (The first prototype left bodies where they fell. That spread a low red carpet
-   along 40 m of road, nobody could see what the horde was stopping at, and it made no difference where you killed.)
-   What a body adds is scaled per wave, so a road builds about the same hill whether 60 or 6,000 marched, with a cap per
-   body for bosses. Mass lives in `Surface.corpse`, one byte per 2 m cell. Fire fuel does not use the scaling.
-2. **Hold.** A hill of 3 to 5 m stops the column. It packs shoulder to shoulder at the foot for 4 s at the lowest height
-   and 8 s at full height. The time depends on height only. Until it goes the hill bulges and a ring over it fills, so
-   the burst is never a surprise.
-3. **Burst.** The hill is thrown apart and the break runs back through the crowd. The first 11 m tumble for a second,
-   which is the moment to fire, and everyone behind floods through at 1.7 times their pace. A third of the hill stays,
-   two fifths lands 10 m nearer the gate, and that stretch cannot dam again for 8 s.
-4. **Creep.** Between waves a quarter rots and the rest slumps 12 m toward the gate. Within 30 m of the gate or of a
-   palisade there is no hold: a hill there is a **ramp**. Foes flood down it, walk over a palisade it has overtopped,
-   and against the gate each foe that crosses costs up to half as much again.
-5. **The undead raise it.** They never wait at a hill. They call up what lies in it: nothing in act 1, up to 7% of that
-   road's host in act 2, and 14% in act 3. The raised pay no gold and leave no body.
-6. **Heavies plough** the hill ahead of them.
+1. **Heap.** Bodies tumble onto the tallest heap within 10 m, so a kill zone builds one hill with a crest, about 16 m long and
+   5 m high when full. What a full hill cannot take is trampled. A road builds about the same hill whether 60 or 6,000
+   marched. Mass lives in `Surface.corpse`, one byte per 2 m cell; a quarter rots between waves; hills do not move.
+2. **Hold, then burst.** A hill of 2.6 m or more stops the column for 6 to 8 s, by height. It bulges and cracks glow through it;
+   in the last 0.6 s the crowd falls still. Then two fifths of the hill slides 10 m down the road in 0.7 s, the front rows are
+   thrown with it, and everyone behind runs through the gap. A bigger crowd breaks through harder. Heavies wade through.
+3. **An undead road raises its hill.** Only roads whose host is undead (Bone Legion, Shield-wall, Hex Coven), never a mixed
+   one. The legion walks over the hill and calls up what lay there when the wave began, not its own fresh dead. The preview
+   says how many: "about 90 more skeletons". Nothing rises in act 1.
+4. **One torch a wave, for all roads.** Burn one road's dead before the wave, or keep the torch and **blow one hill** during it
+   with a click. A blown hill hits everyone near it: harder the higher it is and the tighter they are packed, and light foes are
+   thrown back up the road. It goes up in the element most of its dead died to, with that element's verb: a venom hill
+   infects, a frost hill entombs, a gravity hill throws them off the bridge.
 
-**The decision.** The preview names next wave's lanes. A hill up the road protects you from the living. The same hill
-arms the undead, and one near the gate becomes a ramp. Keep it, burn it, or spend it.
+**The decision.** Three roads, one torch. The same bodies are a shield (leave them), a bomb (blow them) or the enemy's
+reinforcements (burn them first). Which road, and which of the three, depends on who marches where.
 
-**Small bursts.** Before act 3 only a handful of foes are ever held at once, so a burst is a stumble, not an event. The
-hold and the raising carry the early game, and the flood is something act 3 introduces.
+**Why blowing shares the torch.** With free blowing, "set off every hill the moment five foes reach it" cut leaks from about 0.5 to
+0.13 on nearly every road. That is a stronger version of "burn everything" and just as empty.
 
-**Two answers only:** burn it (fire eats a full cell in about 15 s, or give an order between waves), or build a palisade
-on it as a bone wall. Neither order exists in the interface yet. Everything else from v1 is parked.
+**Cut in v3:** the extra leak cost at the gate, ramps over palisades, creep between waves, heavies ploughing, building on hills.
+
+**Near the gate** (within 30 m) and near a palisade a hill holds nobody. It can still be blown, and still be raised.
 
 **Delay limit.** Holding charges `World.delay` every tick. A foe whose budget runs out goes over the top at once.
 
-**Between waves and saves.** Hills stay when the other surfaces reset, and they are in `World.snapshot()`.
+**Fire.** To be measured.
 
-### The gate
+### Teaching (designed, not built)
 
-`tools/balance/strata.mts` compares setups by **strength**: how much horde hp they take before more than 10% leaks. (Leaks
-alone jump from none to all, so they compare badly.) On at least five seeds:
-- a. Piles change the comparison between a far and a near kill zone by at least 15% at waves 10 and 20.
-- b. A bot that manages piles beats one that ignores them by at least 15%.
-- c. Keep or burn flips between lane themes in at least a third of cases. This matters most.
-- d. The pile-blind novice bot does no more than 10% worse than today.
+- **Act 1: nothing.** Bodies fall and hills grow and hold. No torch, no text. The player sees a crowd stop at a hill and burst through
+  it at least once before anything is asked of them.
+- **Act 2 opens on a set piece.** Wave 8's main road is a living host (Goblin Tide), and a hill already stands on it, inside the range of
+  the player's strongest guns. The other roads are bare.
+- **One prompt.** When at least 15 foes are packed behind it the game drops to a quarter speed for up to 3 s, the hill pulses, and one
+  line points at it: "Click the hill to blow it". Clicking, or waiting, ends the prompt. It never returns.
+- **The second lesson comes from the wave panel.** The first undead road over a hill shows its red line, "The dead here will rise: about
+  40 more skeletons", with the Burn button beside it. No pop-up.
+- **The third is left to find:** one torch, two roads that want it.
 
-Then a grey-box clip of one dam filling and bursting at wave 20. If that is not exciting as grey boxes, we stop.
+### The gate, fixed before the run
+
+To be fixed before the run.
 
 ## Sources
 - Starship Troopers: Extermination: https://www.pcgamer.com/games/fps/starship-troopers-extermination-review/ · https://www.xboxtavern.com/starship-troopers-extermination-review/ · World War Z: https://wccftech.com/world-war-z-interview-e3-2018 · Diplomacy Is Not an Option: https://store.steampowered.com/app/1272320/ · They Pile Up: https://itch.io/post/5922821/view-in-topic
