@@ -18,6 +18,7 @@ import { ElementFx } from './render/elements';
 import { HeroRenderer } from './render/hero';
 import { MUZZLE } from './sim/muzzles';
 import { ENEMY_TYPES } from './sim/enemies';
+import { StrataGreybox } from './render/strata/greybox';
 import { BarricadeRenderer } from './render/barricades';
 import { flightLines } from './render/fx/flight';
 import type { WavePlan } from './sim/waves';
@@ -172,6 +173,7 @@ class App {
     this.ui.render();
   }
 
+  private strataBox: StrataGreybox | null = null;
   buildWorld() {
     const g = this.game;
     // built for the biome being played (a saved run may be in a later act), and the old world is freed
@@ -179,6 +181,8 @@ class App {
     this.env = buildEnvironment(this.engine, { ...g.map, biome: g.biome });
     old?.leave(this.env);
     this.elements.setWorld(g.map);
+    this.strataBox?.dispose(); this.strataBox = g.world.strata.on ? new StrataGreybox(g.world) : null;
+    if (this.strataBox) this.engine.scene.add(this.strataBox.mesh);
     { const map = g.map; this.rig.ground = (x, z) => heightAt(map, x, z); }
     this.horde.setBiome(g.biome);
     this.lastBiome = g.biome;
@@ -496,6 +500,8 @@ class App {
     if (st.screen !== 'game') return;
     this.pick();
     if (st.routing !== null) { const t = this.towerUnder(); if (!t || this.endRoute()) st.routing = null; this.ui.render(); return; } // a refused pick stays armed
+    // a free hand on a hill of the dead blows it, whoever stands on it
+    if (st.placing === null && !st.arming && st.grafting === null && this.groundValid && g.blowHill(this.ground.x, this.ground.z)) { this.sfx.play('cataclysm'); this.extraShake = Math.max(this.extraShake, 1); this.ui.render(); return; }
     // a free hand on a foe inspects it; placing, arming and grafting always come first
     const foe = st.placing === null && !st.arming && st.grafting === null ? this.pickFoe() : -1;
     if (!this.groundValid) { if (foe >= 0) this.inspectFoe(foe); return; }
@@ -759,6 +765,7 @@ class App {
     if (g.run.phase !== 'wave') this.bossSeen.clear();
     perf.begin('effects');
     this.fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });
+    this.strataBox?.update(simDt);
     this.elements.update(w, g.run.wave, simDt, out.events);
     perf.end();
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);

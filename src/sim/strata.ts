@@ -14,32 +14,35 @@ const T = (k: string, d: number) => { const v = (globalThis as { process?: { env
 export const STRATA = {
   /** metres of road per station, and mass across one station that makes a full Barrow, about twice an orc's height */
   step: 2, full: 640, maxH: 5,
-  mound: 1.2, barrow: 3,
+  mound: 1.2, barrow: T('BARROW', 2.6),
   /** seconds a low and a full Barrow hold the horde */
-  holdLow: 4 * T('HOLD', 1), holdFull: 8 * T('HOLD', 1),
+  holdLow: T('HOLD', 6), holdFull: 8,
   /** no dam within this many metres of the gate or of a palisade: there a hill holds nobody */
   clear: 30,
   /** after a burst: share that stays, share that slides `creep` stations down the road over `slide` seconds; the rest is trampled away */
   keep: T('KEEP', 0.35), carry: 0.4, creep: 5, slide: 0.7,
   /** between waves a quarter rots */
   decay: 0.25,
-  /** torches a wave, shared by every road: burn one hill between waves */
+  /** torches a wave, shared by every road: burn one road's hills before the wave, or keep the torch and blow one during it. Free blowing
+   *  made "blow every hill at once" the best play everywhere (leaks 0.5 -> 0.13), which is no choice at all */
   torches: T('TORCHES', 1),
   /** blowing a hill: reach (m) at no and full height, share of its own max hp a foe at the crest loses at no and full height,
    *  what is left of that at the rim, for a foe standing alone rather than in a crush of `crush`, and for heavies and bosses */
-  blast: { r0: 7, r1: 14, dmg0: T('BLOW0', 0.35), dmg1: T('BLOW1', 1.1), rim: 0.35, alone: 0.4, crush: 4, heavy: 0.35, boss: 0.1, rubble: 0.15 },
+  blast: { r0: T('R0', 8), r1: T('R1', 16), dmg0: T('BLOW0', 0.8), dmg1: T('BLOW1', 2), rim: 0.35, alone: 0.4, crush: 4, heavy: 0.35, boss: 0.1, rubble: 0.15 },
   /** fire eats this much mass a second from a cell */
   burn: T('BURN', 10),
   /** bodies shoulder to shoulder in each 0.9 m of a packed column */
   pack: 14,
   /** the break travels back through the crowd at this speed (m/s); within `toss` metres it throws, beyond that they flood through at `flood` times their pace */
-  breakV: 18, toss: 11, flood: 1.7, floodTime: 3.5,
+  breakV: 18, toss: 11, flood: T('FLOOD', 1.5), floodTime: 3.5,
   /** a full Barrow (three stations deep) raises this share of the road's host when the undead reach it: nothing in act 1, half in act 2 */
-  raise: (wave: number) => (wave < 8 ? 0 : wave < 15 ? T('RAISE', 0.07) : 2 * T('RAISE', 0.07)), raiseEvery: 0.25,
+  raise: (wave: number) => (wave < 8 ? 0 : wave < 15 ? T('RAISE', 0.3) : 2 * T('RAISE', 0.3)), raiseEvery: 0.25,
   /** mass a whole road's dead leave behind in one wave, however many marched: later waves are longer, so they build more */
-  roadMass: (wave: number) => (900 + 300 * wave) * T('MASS', 1),
+  roadMass: (wave: number) => (900 + 300 * wave) * T('MASS', 3),
   /** bodies tumble onto the tallest heap within this many stations, so a kill zone builds one hill and not a carpet */
   gather: 5,
+  /** a full hill's flanks reach this many stations either side of its crest */
+  flank: 4,
   /** one body never leaves more than this (bosses, and early waves of a few big foes) */
   bodyCap: 70,
 } as const;
@@ -54,10 +57,12 @@ export class Strata {
   /** units per half unit of enemy mass, set per wave so every wave builds a comparable pile */
   scale = 1;
   bursts = 0; surged = 0; raisedN = 0; biggest = 0; blown = 0; blownHits = 0; torched = 0;
-  /** torches left before the next wave */
+  /** torches left until the wave after this one is over */
   torches: number = STRATA.torches;
   /** roads whose host this wave is undead: only they raise what lies there */
   undead: boolean[] = [];
+  /** how many more each road may raise this wave: what lay there when it began. A legion does not raise its own fresh dead */
+  private risers: number[] = [];
   /** element of the last body laid in each cell: a blown hill goes up in the element most of it died to */
   readonly hue: Uint8Array;
   /** parts of a burst hill still sliding down the road */
@@ -105,6 +110,7 @@ export class Strata {
     }
     this.waveNo = wave;
     this.undead = dead.map((d, p) => d > 0 && d >= this.hosts[p] * 0.5);
+    this.risers = this.st.map((_, p) => (this.undead[p] ? this.willRaise(p, wave, this.hosts[p]) : 0));
     this.scale = STRATA.roadMass(wave) / Math.max(1, ...mass);
     this.frac = 0; this.clock = 0;
     if (this.w.aliveCount) return; // called early: the hills on the road still hold
@@ -152,12 +158,12 @@ export class Strata {
   }
   private raiseCost(wave: number, host: number) { const r = STRATA.raise(wave); return r > 0 ? (3 * STRATA.full) / Math.max(4, r * (host || 20)) : Infinity; }
 
-  /** between waves: burn one hill to the ground. One torch a wave, whatever the number of roads */
-  torch(h: Hill): boolean {
+  /** between waves: burn the dead of one road, every hill and heap on it */
+  torch(path: number): boolean {
     if (!this.on || this.torches <= 0 || this.w.waveActive()) return false;
     this.torches--; this.torched++;
-    const a = this.st[h.path], C = this.w.surface.corpse;
-    for (let k = h.k0 * 4; k < h.k1 * 4 + 4; k++) if (a[k] >= 0) C[a[k]] = 0;
+    const C = this.w.surface.corpse;
+    for (const c of this.st[path]) if (c >= 0) C[c] = 0;
     return true;
   }
 
@@ -167,7 +173,8 @@ export class Strata {
    */
   blow(h: Hill): boolean {
     const w = this.w;
-    if (!this.on || !w.waveActive()) return false;
+    if (!this.on || this.torches <= 0 || !w.waveActive()) return false;
+    this.torches--;
     const a = this.st[h.path], C = w.surface.corpse, tally = new Float64Array(8), f = h.h / STRATA.maxH, B = STRATA.blast;
     const p = { x: 0, z: 0, tx: 0, tz: 0 };
     pathPoint(w.map.paths[h.path], h.s, p);
@@ -175,6 +182,7 @@ export class Strata {
       const c = a[k * 4 + j]; if (c < 0) continue;
       tally[this.hue[c]] += C[c]; C[c] = Math.floor(C[c] * B.rubble);
     }
+    if (this.risers[h.path] > 0) this.risers[h.path] = Math.min(this.risers[h.path], this.willRaise(h.path, this.waveNo, this.hosts[h.path]));
     let el = 0; for (let e = 1; e < ALL_ELEMENTS.length; e++) if (tally[e] > tally[el]) el = e;
     for (let q = this.dams.length - 1; q >= 0; q--) {
       const d = this.dams[q];
@@ -211,7 +219,12 @@ export class Strata {
     const a = this.st[path], N = a.length / 4, C = this.w.surface.corpse, k0 = Math.max(0, Math.min(N - 1, Math.floor(this.w.eS[i] / STRATA.step)));
     let k = k0, best = STRATA.full * 0.1;
     for (let q = Math.max(0, k0 - STRATA.gather); q <= Math.min(N - 1, k0 + STRATA.gather); q++) { const m = this.sum(path, q); if (m > best) { best = m; k = q; } }
-    if (best >= STRATA.full) k += k0 < k ? -1 : k0 > k ? 1 : 0; // the top is full: it widens toward where they are dying
+    if (best >= STRATA.full) { // the top is full: the sides fill to a cone, nearest where they are dying; what a whole hill cannot take is trampled
+      const c = k, way = k0 < k ? -1 : 1;
+      k = -1;
+      for (let q = 1; q <= STRATA.flank && k < 0; q++) for (const t of [c + q * way, c - q * way]) if (t >= 0 && t < N && this.sum(path, t) < STRATA.full * (1 - q / (STRATA.flank + 1))) { k = t; break; }
+      if (k < 0) return;
+    }
     let c = -1, low = 256;
     for (let j = 0; j < 4; j++) { const t = a[k * 4 + j]; if (t >= 0 && C[t] < low) { low = C[t]; c = t; } }
     if (c >= 0) { this.add(c, n); this.hue[c] = ELEMENT_INDEX[element]; }
@@ -230,6 +243,12 @@ export class Strata {
   }
   heightAt(path: number, s: number) { return this.height(path, Math.floor(s / STRATA.step)); }
 
+  /** how high a hill lifts someone standing on it */
+  lift(path: number, s: number, across: number): number {
+    const q = s / STRATA.step - 0.5, k = Math.floor(q), f = q - k, u = Math.min(1, Math.abs(across) / 5.2);
+    return (this.height(path, Math.max(0, k)) * (1 - f) + this.height(path, k + 1) * f) * (1 - u * u * u);
+  }
+
   private clearZone(path: number, s: number): boolean {
     if (s > this.w.map.paths[path].length - STRATA.clear) return true;
     if (this.w.barricades.length) {
@@ -245,7 +264,7 @@ export class Strata {
     if (w.eBuried[i]) return false;
     if (this.undead[path] && raiser(def)) {
       const k = Math.floor(s / STRATA.step);
-      if (!this.raised[i] && STRATA.raise(this.waveNo) > 0 && this.sum(path, k) >= STRATA.full * 0.2 && !this.wake.some((q) => q.path === path && q.k === k)) this.wake.push({ path, k, hpMul: w.eMaxHp[i] / (def.hp * w.diff.hp * (w.eAffix[i] & 1 ? 3 : 1)) });
+      if (this.risers[path] > 0 && !this.raised[i] && this.sum(path, k) >= STRATA.full * 0.2 && !this.wake.some((q) => q.path === path && q.k === k)) this.wake.push({ path, k, hpMul: w.eMaxHp[i] / (def.hp * w.diff.hp * (w.eAffix[i] & 1 ? 3 : 1)) });
       return false; // a legion walks over its own kind and calls it up
     }
     if (def.mass >= 6) return false; // heavies wade through
@@ -363,19 +382,19 @@ export class Strata {
       const cost = this.raiseCost(this.waveNo, this.hosts[q.path]);
       const a = this.st[q.path];
       let left = this.sum(q.path, q.k);
-      while (left >= cost) {
+      while (left >= cost && this.risers[q.path] > 0) {
         let need = cost;
         for (let j = 0; j < 4 && need > 0; j++) { const c = a[q.k * 4 + j]; if (c < 0) continue; const t = Math.min(C[c], Math.ceil(need)); C[c] -= t; need -= t; }
         left -= cost;
         const e = w.spawn(ENEMY_INDEX.skeleton, q.path, 0, q.hpMul, (q.k + 0.5) * STRATA.step);
         if (e < 0) break;
-        this.raised[e] = 1; w.eGoldMul[e] = 0; w.eStun[e] = 0.8; this.raisedN++;
+        this.risers[q.path]--; this.raised[e] = 1; w.eGoldMul[e] = 0; w.eStun[e] = 0.8; this.raisedN++;
       }
     }
     this.wake.length = 0;
   }
 
-  private holdFor(h: number) { return STRATA.holdLow + (STRATA.holdFull - STRATA.holdLow) * Math.max(0, (h - STRATA.barrow) / (STRATA.maxH - STRATA.barrow)); }
+  holdFor(h: number) { return STRATA.holdLow + (STRATA.holdFull - STRATA.holdLow) * Math.max(0, (h - STRATA.barrow) / (STRATA.maxH - STRATA.barrow)); }
 }
 
 const raiser = (d: EnemyDef) => d.kind === 'skeleton' || d.kind === 'shaman';

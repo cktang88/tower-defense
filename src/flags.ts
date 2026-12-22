@@ -18,6 +18,8 @@ export const flags = {
   nofx: b('nofx'),
   noshadows: b('noshadows'),
   paused: b('paused'),
+  /** ?strata=1: the Corpse Strata prototype, in grey boxes (docs/design/new-dimension.md) */
+  strata: b('strata'),
   cam: q.get('cam') || '',
   skipMenu: b('play') || !!q.get('demo') || b('fast'),
   speed: Number(q.get('speed') || 1) || 1,

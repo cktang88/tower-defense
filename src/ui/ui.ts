@@ -267,6 +267,10 @@ export class UI {
     const counts = new Map<string, number>();
     for (const gr of plan.groups) counts.set(gr.kind, (counts.get(gr.kind) ?? 0) + gr.count);
     const foes = [...counts.entries()].map(([k, n]) => `<span>${n.toLocaleString()} ${esc(ENEMY_TYPES[ENEMY_INDEX[k as keyof typeof ENEMY_INDEX]].name)}</span>`).join('');
+    const hillLine = (path: number) => { // Corpse Strata: what lies on the road, and the torch
+      const q = g.hillNews(path);
+      return !q ? '' : `<small class="hill ${q.undead ? 'rise' : ''}">${icon('skull')} ${esc(q.text)}${r.phase === 'build' && w.strata.torches > 0 ? ` <button class="btn small" data-act="torch" data-arg="${path}" title="One torch a wave, for all roads. Burn this road now, or keep the torch and blow up one hill during the wave by clicking it.">Burn</button>` : ''}</small>`;
+    };
     // what marches down which road: themed roads make the element of the towers beside them a decision
     const gearWarning = (l: (typeof plan.lanes)[number]) => {
       const { element: el, count } = l.equipped!, use = answersTo(plan, l, (e) => r.unlocked.has(partKey('element', e)) && !r.banned.includes(partKey('element', e)));
@@ -277,7 +281,7 @@ export class UI {
       const tip = `${l.main ? 'The main thrust. ' : ''}${l.theme ? `${l.name}: ${LANE_THEMES[l.theme].verb}` : 'A mixed host.'} ${l.bodies.toLocaleString()} foes on this road.${l.fliers ? ` ${l.fliers.toLocaleString()} of them fly straight for the gate, along the dashed line.` : ''}`;
       return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" title="${esc(tip)}"><b>${road ? roadName(road) : ''}</b><span>${esc(l.headline)}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.equipped ? gearWarning(l) : ''}${l.bulwarks
         ? `<small title="${esc(TRAIT_BY_ID[TRAIT_BULWARK]!.text)}">${icon('shield')} ${l.bulwarks.toLocaleString()} shield-bearers: blasts from the front die on them</small>` : ''}${l.censers
-        ? `<small title="${esc(CENSER_TRAIT.text)}">${icon('warning')} ${l.censers.toLocaleString()} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}</div>`;
+        ? `<small title="${esc(CENSER_TRAIT.text)}">${icon('warning')} ${l.censers.toLocaleString()} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}${hillLine(l.path)}</div>`;
     }).join('')}</div>`;
     const inWave = r.phase === 'wave';
     this.show('wavepanel', this.state.selected === null && !over);
@@ -751,6 +755,7 @@ export class UI {
       case 'spec': if (this.state.selected != null) g.chooseSpec(this.state.selected, arg!); break;
       case 'start': g.startWave(); this.banner(g.run.plan.boss ? g.run.plan.label : `Wave ${g.run.wave}`, g.run.plan.boss ? 'BOSS' : `${g.run.plan.total.toLocaleString()} enemies`); break;
       case 'early': g.callEarly(); break;
+      case 'torch': g.burnRoad(Number(arg)); break;
       case 'greed': g.setGreed(g.run.greed + Number(arg)); break;
       case 'ability': st.arming = st.arming === arg ? null : arg; st.placing = null; break;
       case 'level': if (st.selected !== null) g.buyLevel(st.selected); break;

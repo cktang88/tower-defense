@@ -576,7 +576,7 @@ export class World implements HordeView {
         if ((this.eShoved[i] > 0 || this.ePanic[i] > 0) && this.eS[i] < this.eBestS[i]) this.eBestS[i] = this.eS[i];
         const g = this.anyBridgeDown ? this.groundH(this.eX[i], this.eZ[i]) : heightAt(map, this.eX[i], this.eZ[i]);
         if (g < CHASM_FLOOR + 8) { this.eAir[i] = 1; this.eVy[i] = 0; continue; } // shoved off the bridge (or it fell)
-        this.eY[i] = g;
+        this.eY[i] = this.strata.on ? this.eY[i] + (g + this.strata.lift(this.ePath[i], this.eS[i], this.eLane[i]) - this.eY[i]) * Math.min(1, dt * 12) : g;
         if (this.eS[i] >= p.length - 1.5) { this.leak(i); continue; }
         // watchdog: anything that makes no forward progress for 6 s snaps back onto its road
         if (this.eS[i] > this.eBestS[i] + 0.5) { this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }

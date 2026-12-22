@@ -7,13 +7,15 @@ import { prog, MASTER_BY_ID, pactEffects, heatOf, HEAT_ESSENCE, keystonePool, pa
 import { World } from '../sim/world';
 import { blockText, towerName } from './circuit-text';
 import { generateMap, heightAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
-import { planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipWave, equipShare, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, type WavePlan } from '../sim/waves';
+import { planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipWave, equipShare, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, LANE_THEMES, type WavePlan } from '../sim/waves';
+import { STRATA } from '../sim/strata';
 import { recipeCost, compileRecipe } from '../sim/recipe';
 import { ELEMENT_WORD, TRAITS } from '../sim/surface';
 import { ALL_MODS, ALL_DELIVERIES, ALL_ELEMENTS, ALL_TARGETS, MODS, type Recipe, type ElementId, type ModId } from '../sim/components';
 import { ENEMY_TYPES, AFFIX } from '../sim/enemies';
 import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
+import { flags } from '../flags';
 import {
   RELIC_BY_ID, RELICS, rollDraft, rollRoads, ROADS, loadMeta, saveMeta, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
@@ -123,6 +125,7 @@ export class Game {
     this.biome = 'barrows';
     this.map = generateMap(seed, this.biome, opts.layout ?? undefined);
     this.world = new World(this.map, seed);
+    this.world.strata.on = flags.strata;
     this.run = {
       seed, layout: this.map.layout, wave: 0, phase: 'build', unlocked: new Set(this.meta.unlocked), relics: [],
       blueprints: defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
@@ -224,6 +227,34 @@ export class Game {
     r.wave = n;
     this.toast(plan.boss ? `☠ ${plan.label} approaches!` : `Wave ${n}: ${plan.label} — ${plan.total.toLocaleString()} enemies`, plan.boss ? 'epic' : 'info', plan.boss ? 3 : 0);
     this.emit();
+  }
+
+  // ---- Corpse Strata (off unless ?strata=1): one torch a wave ----
+  /** the dead on a road before the next wave, for the wave panel; null when there is nothing to say */
+  hillNews(path: number): { text: string; undead: boolean } | null {
+    const S = this.world.strata, l = this.run.plan.lanes.find((q) => q.path === path);
+    if (!S.on || !l) return null;
+    const h = S.hills(path).sort((a, b) => b.h - a.h)[0], undead = !!l.theme && LANE_THEMES[l.theme].cls === 'undead';
+    const n = undead ? S.willRaise(path, this.run.phase === 'wave' ? this.run.wave : this.nextWaveNumber, l.bodies - l.fliers) : 0;
+    if (n > 0) return { undead: true, text: `The dead here will rise: about ${n < 20 ? n : Math.round(n / 10) * 10} more skeletons` };
+    if (!h) return null;
+    if (undead) return { undead: true, text: 'A legion walks over its own dead' };
+    return { undead: false, text: h.h >= STRATA.barrow ? `A hill of the dead will hold them for ${Math.round(S.holdFor(h.h))} s` : 'The dead lie here, too low to hold anyone yet' };
+  }
+  burnRoad(path: number) {
+    if (this.run.phase !== 'build' || !this.world.strata.torch(path)) return false;
+    this.toast('The road burns clean. No torch left for the next wave', 'info', 0);
+    this.autosave(); this.emit();
+    return true;
+  }
+  /** a click on a hill during a wave */
+  blowHill(x: number, z: number): boolean {
+    const S = this.world.strata;
+    if (!S.on || S.torches <= 0 || this.run.phase !== 'wave') return false;
+    const h = S.hillNear(x, z);
+    if (!h || !S.blow(h)) return false;
+    this.emit();
+    return true;
   }
 
   /** call the next wave while this one is still marching: bonus gold, mana */

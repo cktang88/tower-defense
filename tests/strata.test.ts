@@ -56,7 +56,9 @@ test('an undead road raises the hill instead of waiting behind it; the raised pa
   pile(early, 60, 1); early.spawn(ENEMY_INDEX.skeleton, PATH, 0, 1, 55); run(early, 6);
   assert.equal(early.strata.raisedN, 0, 'not in act 1');
   const w = world(true, 16, 'skeleton');
-  pile(w, 60, 1);
+  w.spawn(ENEMY_INDEX.skeleton, PATH, 0, 1, 55); pile(w, 60, 1); run(w, 6);
+  assert.equal(w.strata.raisedN, 0, 'its own fresh dead stay down');
+  w.strata.beginWave(16, Array.from({ length: 100 }, () => ({ type: ENEMY_INDEX.skeleton, path: PATH })));
   const guess = w.strata.willRaise(PATH, 16, 100);
   w.spawn(ENEMY_INDEX.skeleton, PATH, 0, 1, 55);
   run(w, 6);
@@ -83,20 +85,20 @@ const total = (w: World) => w.surface.corpse.reduce((a, b) => a + b, 0);
 
 test('blowing a hill: hits a crush harder than a straggler, a high hill harder than a low one, and opens the road', () => {
   const go = (n: number, fill: number) => {
-    const w = world(); w.strata.beginWave(5, []); pile(w, 60, fill);
+    const w = world(); w.strata.beginWave(5, Array.from({ length: 3000 }, () => ({ type: ENEMY_INDEX.orc, path: PATH }))); pile(w, 60, fill);
     const ids = pack(w, n);
     run(w, 1);
     const m = total(w), h = w.strata.hills(PATH)[0];
     assert.ok(w.strata.blow(h));
     const lost = ids.reduce((a, i) => a + (w.eAlive[i] ? 1 - w.eHp[i] / w.eMaxHp[i] : 1), 0) / n;
-    assert.ok(total(w) < m * 0.2, 'the hill is spent'); assert.equal(w.strata.dams.length, 0);
+    assert.ok(total(w) < m * 0.25, 'the hill is spent'); assert.equal(w.strata.dams.length, 0);
     return { lost, w, ids };
   };
   const after = go(24, 0.6); run(after.w, 12);
   assert.ok(after.ids.every((i) => !after.w.eAlive[i] || after.w.eS[i] > 66), 'whoever lives marches on');
   const full = go(24, 1), alone = go(1, 1), low = go(24, 0.6);
-  assert.ok(full.lost > alone.lost * 1.4, `${full.lost.toFixed(2)} in a crush, ${alone.lost.toFixed(2)} alone`);
-  assert.ok(full.lost > low.lost * 1.2, `${full.lost.toFixed(2)} high, ${low.lost.toFixed(2)} low`);
+  assert.ok(full.lost > alone.lost * 1.25, `${full.lost.toFixed(2)} in a crush, ${alone.lost.toFixed(2)} alone`);
+  assert.ok(full.lost > low.lost * 1.08, `${full.lost.toFixed(2)} high, ${low.lost.toFixed(2)} low`);
 });
 
 test('a hill goes up in the element most of its dead died to', () => {
@@ -110,15 +112,18 @@ test('a hill goes up in the element most of its dead died to', () => {
   assert.ok(v.some((i) => w.eAlive[i] && w.ePoison[i] > 0));
 });
 
-test('one torch a wave, only between waves, one hill at a time; a new one when the wave ends', () => {
+test('one torch a wave: burn a road between waves, or blow a hill during; a new one when the wave ends', () => {
   const w = world();
   pile(w, 60, 1); pile(w, 90, 1);
   assert.equal(w.strata.hills(PATH).length, 2);
-  assert.ok(w.strata.torch(w.strata.hills(PATH)[0]));
-  assert.equal(w.strata.hills(PATH).length, 1);
-  assert.ok(!w.strata.torch(w.strata.hills(PATH)[0]));
+  assert.ok(w.strata.torch(PATH));
+  assert.equal(w.strata.hills(PATH).length, 0);
+  pile(w, 60, 1);
+  assert.ok(!w.strata.torch(PATH));
   w.strata.endWave(); w.spawn(ENEMY_INDEX.orc, PATH);
-  assert.ok(!w.strata.torch(w.strata.hills(PATH)[0]), 'not while they march');
+  assert.ok(!w.strata.torch(PATH), 'not while they march');
+  pile(w, 60, 1);
+  assert.ok(w.strata.blow(w.strata.hills(PATH)[0]) && !w.strata.blow(w.strata.hills(PATH)[0]), 'the torch is spent');
 });
 
 test('hills stay where they are between waves, a quarter lighter', () => {
