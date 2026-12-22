@@ -290,7 +290,7 @@ shots leave with a twin) or Long Focus (+35% range); Choir (+10% Focus per kind 
 
 ---
 
-## B, Corpse Strata (candidate headline pillar): design v3
+## B, Corpse Strata (failed its headline gate): design v3
 
 **In one sentence.** Your kills build a dam, and you choose when it breaks.
 
@@ -378,6 +378,13 @@ Written and committed before any run on these seeds. Tuning used seeds 101-105, 
 - **b:** the managing rule beats never using the torch by 15%, and beats the best fixed policy.
 - **d:** never using the torch leaks at most 10% more than the game without hills.
 - If e passes: wave 20 on seeds 301-304.
+
+**Result (run once, sim as of 18032bb): e fails.** Hindsight beat the best fixed policy ("always blow early on the main road") by
+5.0%, where 10% was needed; resampling the 16 waves gives 11% better to 1% worse. The ceiling, on rolls it had seen, was 12.1%, so
+this is a miss, not proof that no choice exists. On the same run b passed its main half (managing beat never using the torch by 18.3%)
+but was only 1.7% better than the best fixed policy, and d passed (ignoring hills leaked 2.0% more than no hills).
+30 simulated waves hit the 400 s limit and their survivors were counted as leaked; the cause is not yet known. Wave 20 was not run.
+Until that changes, this is spectacle and a useful ability, not the headline.
 
 ## Sources
 - Starship Troopers: Extermination: https://www.pcgamer.com/games/fps/starship-troopers-extermination-review/ · https://www.xboxtavern.com/starship-troopers-extermination-review/ · World War Z: https://wccftech.com/world-war-z-interview-e3-2018 · Diplomacy Is Not an Option: https://store.steampowered.com/app/1272320/ · They Pile Up: https://itch.io/post/5922821/view-in-topic
