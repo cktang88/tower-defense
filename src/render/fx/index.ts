@@ -299,7 +299,7 @@ export class FxRenderer {
     this.lightning.widthMul = this.thin;
     this.sprites.cap = FxRenderer.SPRITE_CAP;
     this.hitRate = this.hitRate * Math.exp(-dt * 2) + input.numbers.length * (1 - Math.exp(-dt * 2)) / Math.max(dt, 1e-3);
-    this.numbers.crowded = (input.alive ?? (this.hitRate > 70 ? 999 : 0)) > 150;
+    this.numbers.crowded = (input.alive ?? (this.hitRate > 70 ? 999 : 0)) > 25;
     this.towersNow = input.towers;
     for (let i = 0; i < input.events.length; i++) this.event(input.events[i]);
     for (let i = 0; i < input.numbers.length; i++) {
