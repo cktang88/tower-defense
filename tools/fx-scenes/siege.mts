@@ -49,7 +49,8 @@ export default async (THREE: typeof T) => {
   }
   w.recompileAll();
   gun.cooldown = 1.2;
-  for (let k = 0; k < 400 && !step().some((e: any) => e.t === (process.env.START ?? 'muzzle')); k++);
+  if (process.env.HOLD) for (let i = 0; i < w.eCount; i++) w.eSpeed[i] = 0; // they stay where they are
+  for (let k = 0; k < (process.env.HOLD ? 2400 : 400) && !step().some((e: any) => e.t === (process.env.START ?? 'muzzle')); k++);
   env.setShadowFocus?.(tx, tz, 80);
   if (process.env.SHOW) for (let i = 0; i < 3; i++) console.log('foe', w.eX[i], w.eY[i], w.eZ[i], 'gun', gun.x, gun.z, 'look', tx, ty, tz);
   return { scene: base.scene, camera, frames: (process.env.T ?? '0.05,1.1,1.75,2.1,2.5,3.2').split(',').map(Number).map((at) => ({ t: at, before: () => {

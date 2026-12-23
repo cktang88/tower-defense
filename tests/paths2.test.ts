@@ -98,11 +98,11 @@ on('Cluster Shells: five bombs along fifteen metres of road', () => {
   const w = world(); put(w, 'cannon', ['clustershell'], px + 8, pz + 6); const c = crowd(w, [[px, pz]]); const lobs: any[] = []; run(w, c, 5, (e) => lobs.push(...e.filter((x) => x.t === 'lob' && x.delay > 0.3 && x.delay < 0.7)));
   assert.ok(lobs.length >= 5); const far = Math.hypot(lobs[0].x - lobs[4].x, lobs[0].z - lobs[4].z); assert.ok(far > 9 && far < 16, far.toFixed(1)); assert.ok(c[0].lost > 0);
 });
-on('The Big One: keeps its shells until the crowd is held, then all of them at once, three times as strong', () => {
+on('The Big One: keeps its shells until the crowd is held, then all of them at once, more than twice as strong', () => {
   const w = world(), t = put(w, 'cannon', ['siegebreaker'], px, pz), at = Array.from({ length: 8 }, (_, k) => [px + 11 + (k % 3), pz + (k >> 1)] as [number, number]), c = crowd(w, at, 1e6, 'goblin');
-  run(w, c, 6); assert.equal(t.shotCounter, 0); assert.ok(t.shells >= 2); const n = t.shells; let shots = 0;
+  run(w, c, 9.5); assert.equal(t.shotCounter, 0); assert.ok(t.shells >= 3); const n = t.shells; let shots = 0;
   for (let k = 0; k < 10; k++) { for (const p of c) w.eStun[p.i] = 1; run(w, c, 1 / 30); shots = Math.max(shots, w.projectiles.filter((p: any) => p.kind === 'orb').length); } assert.equal(shots, n);
-  assert.ok(Math.abs(w.projectiles[0].damage / t.stats.damage - 3) < 0.01);
+  assert.ok(Math.abs(w.projectiles[0].damage / t.stats.damage - 2.5) < 0.01);
 });
 
 // ---- Focus Lens ----

@@ -2704,7 +2704,7 @@ export class World implements HordeView {
       let target = -1;
       if (s.path.hoard && rig) { // The Big One: no shell leaves before they are held fast, or before there is room for no more
         if (t.cooldown <= 0 && (t.shells ?? 0) < s.path.hoard) { t.shells = (t.shells ?? 0) + 1; t.cooldown = Math.max(t.cooldown, -dt * pace) + 1 / fireRate; }
-        if (!t.shells || ((Math.round(this.time * 30) + t.id) & 3) !== 0) continue;
+        if (!t.shells || t.shells < HOARD.least || ((Math.round(this.time * 30) + t.id) & 3) !== 0) continue;
         target = this.snared(t, range); const fast = target >= 0; if (target < 0 && t.shells >= s.path.hoard) target = this.pickTarget(t, range);
         if (target < 0) continue;
         this.nearAt(this.eX[target], this.eY[target], this.eZ[target], HOARD.near);

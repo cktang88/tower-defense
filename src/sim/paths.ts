@@ -80,7 +80,7 @@ export const PIT = { secs: 5, wide: 1.25, harder: 3, mass: 0.15 } as const;
 /** bombs, metres of road they fall on, how wide and how hard each is against the whole shell, metres over the ground where it bursts */
 export const RAIN = { bombs: 5, road: 15, wide: 0.75, share: 0.4, harder: 3.3, high: 6 } as const;
 /** shells saved, how much harder they hit and how much on enemies held fast, how many small enemies held within `near` metres are worth it */
-export const HOARD = { most: 4, harder: 2, stuck: 3, held: 5, near: 4 } as const;
+export const HOARD = { most: 5, /** no fewer at once */ least: 3, harder: 2, stuck: 2.5, held: 5, near: 4 } as const;
 /** seconds on one enemy before a blow, seconds it is dark afterwards, how often the blow repeats what the beam has dealt since it began, at most so many seconds' worth */
 export const LANCE = { gather: 4, dark: 1.2, times: 2.5, most: 10 } as const;
 /** Crossed Beams: what it gains alone, and on top of that beside another */
@@ -197,5 +197,5 @@ export const NEW_PATHS: Record<string, NewPath> = {
   afterimage: { name: 'Afterimage', blurb: `Every second without a target stores ${STORE.fast} copies, up to ${STORE.most}. Each shot after that takes three along, for other enemies.`, apply: rule({ store: STORE.most }) },
   spectrumcrown: { name: 'Spectrum Crown', blurb: `Shots that arrive from another Prism split towards ${CROWN.ways} enemies.`, apply: rule({ crown: CROWN.ways }) },
   whitelight: { name: 'White Light', blurb: 'Every shot carries the elements of all towers that feed it, and hits harder for each of them.', apply: rule({ white: true }) },
-  siegebreaker: { name: 'The Big One', blurb: `Saves up to ${HOARD.most} shells until small enemies are held, slowed or stopped. Then it fires them all where most of them stand, each three times as strong. When it has room for no more it fires them anyway, twice as strong.`, apply: rule({ hoard: HOARD.most }) },
+  siegebreaker: { name: 'The Big One', blurb: `Saves up to ${HOARD.most} shells. Once it has ${HOARD.least} and small enemies are held, slowed or stopped, it fires all of them there, each more than twice as strong. When it has room for no more it fires them anyway.`, apply: rule({ hoard: HOARD.most }) },
 };
