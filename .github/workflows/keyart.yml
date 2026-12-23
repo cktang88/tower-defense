@@ -48,7 +48,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 10 # leaves places for Tests, Play and Deploy
+      max-parallel: 6 # beside 12 of Balance, with places left for Tests, Play and Deploy (20 in all)
       matrix: ${{ fromJSON(needs.list.outputs.matrix) }}
     name: ${{ matrix.scene }} ${{ matrix.tiles }}
     env:
