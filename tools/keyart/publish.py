@@ -15,7 +15,7 @@ def publish(name, layers, move, extra=''):
         if i and a.shape[2] > 3: rows = np.where((a[..., 3] > .006).mean(1) > .001)[0]; g = H // 10; top, bottom = int(rows[0]) // g * g, H
         im = to8(a[top:bottom, :, :3] if i == 0 else a[top:bottom], i); boxes.append([round(top / H * 100, 3), round((bottom - top) / H * 100, 3), move[i]]); size = []
         for w in (w for w in WIDTHS if w <= W):
-            o = im if w == W else im.resize((w, round((bottom - top) * w / W)), Image.LANCZOS); f = f'{OUT}/{name}-{i}-{w}.avif'; o.save(f, quality=Q[w] + 6 * (i == 0), speed=5 if W == 3840 else 8); size.append(os.path.getsize(f) // 1000)
+            o = im if w == W else im.resize((w, round((bottom - top) * w / W)), Image.LANCZOS); f = f'{OUT}/{name}-{i}-{w}.avif'; o.save(f, quality=Q[w] + 6 * (i == 0) + 10 * (len(layers) == 1), speed=5 if W == 3840 else 8); size.append(os.path.getsize(f) // 1000)
             if w == 1920: o.save(f[:-4] + 'webp', quality=78, alpha_quality=70, method=4)
         print(name, i, boxes[-1], dict(zip(WIDTHS, size)), 'kB', flush=True)
     t = open(TS).read(); key = f"'{name}'" if '-' in name else name; line = f"  {key}: {{ {extra}widths: {[w for w in WIDTHS if 1280 < w <= W]}, layers: {json.dumps(boxes)} }},\n"; t = re.sub(rf"  {key}: .*\n", '', t).replace('} as const;', line + '} as const;'); open(TS, 'w').write(t)

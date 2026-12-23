@@ -1,5 +1,5 @@
 {
-  "run": 7,
+  "run": 8,
   "jobs": [
     { "script": "battles", "scenes": ["tide", "lean", "drop", "light", "hand", "wings", "warlord", "winter", "shelf", "fronts"], "prefix": "W", "w": 2560, "samples": 32, "nx": 4, "ny": 3, "runners": 2 },
     { "script": "ends", "scenes": ["victory", "defeat"], "prefix": "E", "w": 960, "samples": 16, "q": 0.5 },
