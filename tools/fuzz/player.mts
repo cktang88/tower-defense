@@ -37,7 +37,7 @@ function sign(g: G) {
   const w = g.world, r = g.run;
   return JSON.stringify({
     phase: r.phase, wave: r.wave, gold: w.gold, lives: [w.lives, w.maxLives], mana: r.mana, essence: r.essence, leaked: w.stats.leaked, tally: g.tally(), kinds: Array.from(w.killsByType),
-    towers: w.towers.map((t) => [t.id, t.x, t.z, t.level, t.xp, t.kills, t.recipe, t.specs ?? [], t.cores ?? [], t.stats.damage, t.stats.rate, t.stats.range, t.link ?? -1, t.targetMode, g.invested(t), t.charge ?? 0]),
+    towers: w.towers.map((t) => [t.id, t.x, t.z, t.level, t.xp, t.kills, t.recipe, t.specs ?? [], t.cores ?? [], t.stats.damage, t.stats.rate, t.stats.range, t.link ?? -1, t.targetMode, g.invested(t), t.charge ?? 0, t.way ?? -2, t.recipe.delivery === 'spring' ? w.plates.platesOf(t).map((p) => [p.x, p.z, p.dx, p.dz]) : 0]),
     stones: stones(g), barricades: w.barricades.map((b) => [b.x, b.z, b.hp]), posts: w.posts.length, smelters: w.smelters.length,
     greed: r.greed, menace: r.menace, rerolls: r.rerolls, road: r.road, plan: [r.plan.total, r.plan.label], draft: r.draft, owed: r.owed, spoils: r.spoilWave, offer: r.keystoneOffer, finds: r.keystoneFinds, runes: [...r.unlocked].sort(), laws: r.laws, relics: r.relics,
   });
@@ -62,17 +62,21 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
   if (seed % 4 === 0) g.world.gold += 3000;
   if (late) g.world.lives = g.world.maxLives = 1e6;
   const h: Parameters<typeof Hand.takeTower>[1] = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null };
-  let undo: ReturnType<typeof Fit.applyFit> = null;
+  let undo: ReturnType<typeof Fit.applyFit> = null, began = ''; // the run as the wave that is on began
   const spot = (): [number, number] => { for (let k = 0; k < 60; k++) { const x = rnd() * 150 - 75, z = rnd() * 150 - 75; if (g.canPlace(x, z)) return [x, z]; } return [rnd() * 150 - 75, rnd() * 150 - 75]; };
+  /** near a road, where a cradle or a plate can work */
+  const beside = (): [number, number] => { for (let k = 0; k < 40; k++) { const [x, z] = road(), a = rnd() * 6.28, d = 4 + rnd() * 6, q: [number, number] = [x + Math.cos(a) * d, z + Math.sin(a) * d]; if (g.canPlace(...q)) return q; } return spot(); };
   const road = (): [number, number] => { const p = pick(g.map.paths).pts, q = Math.floor((rnd() * p.length) / 2); return [p[q * 2], p[q * 2 + 1]]; };
   const tower = () => pick(g.world.towers);
   const owned = <T extends string>(cat: string, all: readonly T[]) => all.filter((x) => g.run.unlocked.has(`${cat}:${x}`));
   const expect = (ok: boolean, what: string) => { if (!ok) errors.push(what); };
   const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
   const acts: Record<string, () => void> = {
-    build() { if (Hand.takeTower(g, h, Math.floor(rnd() * 7)).did === 'took') Hand.useAt(g, h, ...spot(), rnd() < 0.3); Hand.drop(h); },
+    build() { if (Hand.takeTower(g, h, Math.floor(rnd() * 7)).did === 'took') Hand.useAt(g, h, ...(rnd() < 0.6 ? beside() : spot()), rnd() < 0.3); Hand.drop(h); },
+    plan() { const all = g.run.blueprints, m = owned('mod', C.ALL_MODS), d = owned('delivery', C.ALL_DELIVERIES), e = owned('element', C.ALL_ELEMENTS); if (all.length && d.length && e.length) all[Math.floor(rnd() * all.length)] = { delivery: rnd() < 0.5 && d.includes('spring') ? pick(['spring', 'boulder', 'cannon'] as const) : pick(d), element: pick(e), mods: m.length ? [pick(m), pick(m)].slice(0, Math.floor(rnd() * 3)) : [], when: 'none', what: 'nova' }; },
+    turn() { const t = pick(g.world.towers.filter((t) => t.recipe.delivery === 'spring' || t.recipe.delivery === 'boulder')); if (t) g.cycleTarget(t.id); },
     sell() { const t = tower(); if (!t || rnd() > 0.4) return; const v = g.sellValue(t), paid = g.invested(t), gold = g.world.gold; g.sellTower(t.id); expect(near(g.world.gold - gold, v) && v <= paid / 2, `sold for ${v} of ${paid}`); },
-    move() { const t = tower(); if (!t) return; h.selected = t.id; const cost = g.moveCost(t), gold = g.world.gold; if (Hand.takeMove(g, h).did === 'took') { const s = spot(), r = Hand.useAt(g, h, ...s, false); if (r?.did !== 'refused' && t.x === s[0]) expect(near(gold - g.world.gold, cost), 'moving took another price'); } Hand.drop(h); },
+    move() { const t = tower(); if (!t) return; h.selected = t.id; const cost = g.moveCost(t), gold = g.world.gold; if (Hand.takeMove(g, h).did === 'took') { const s = rnd() < 0.6 ? beside() : spot(), r = Hand.useAt(g, h, ...s, false); if (r?.did !== 'refused' && t.x === s[0]) expect(near(gold - g.world.gold, cost), 'moving took another price'); } Hand.drop(h); },
     level() { const t = tower(); if (t) for (let k = 0; k < 3; k++) g.buyLevel(t.id); },
     path() { const t = tower(); if (!t) return; const all = Object.values(SPEC_BY_ID), can = all.filter((s) => s.tier === pendingSpecTier(t.level, t.specs) && (!s.delivery || s.delivery === t.recipe.delivery)); g.chooseSpec(t.id, pick(can.length ? can : all).id); },
     fit() {
@@ -101,7 +105,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
     cards() { if (g.run.phase !== 'draft') return; const k = rnd(); if (k < 0.2) g.skipDraft(); else if (k < 0.35) g.reroll(); else g.chooseDraft(Math.floor(rnd() * (g.run.draft!.length + 1))); },
     offer() { if (g.run.keystoneOffer) g.chooseKeystone(rnd() < 0.1 ? -1 : Math.floor(rnd() * 3)); },
     early() { g.callEarly(); },
-    wave() { if (rnd() < 0.6) g.startWave(); },
+    wave() { if (g.run.phase === 'build' && rnd() < 0.6) g.startWave(); },
     time() { for (let k = 0, n = 5 + Math.floor(rnd() * 60); k < n; k++) g.update(0.05); },
   };
   const names = Object.keys(acts), close = mulberry32(seed * 7919);
@@ -123,6 +127,14 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
     if (act !== 'offer' && sum(now) !== sum(had)) bad.push(`Keystones ${JSON.stringify(had)} became ${JSON.stringify(now)}`);
     if (new Set(w.towers.map((t) => t.id)).size !== w.towers.length) bad.push('two towers share an id');
     if (bad.length) errors.push(`step ${s} ${act}: ${bad.slice(0, 3).join('; ')}`);
+    if (act === 'wave' || act === 'early') { if (g.run.phase === 'wave' && g.run.waveTime === 0) began = sign(g); }
+    else if (g.run.phase === 'wave' && began && close() < 0.08 && reloads) { // closed in the middle of a wave: it begins again, with stones and bodies wherever they were
+      const kept = { ...store }, b = quiet(new Game()); if (!b.loadSave()) { errors.push(`step ${s}: the save does not load in a wave`); break; }
+      if (b.run.phase === 'build') b.startWave();
+      const after = sign(b); let i = 0; while (i < began.length && began[i] === after[i]) i++;
+      Object.assign(store, kept); // this run goes on
+      if (began !== after) errors.push(`step ${s} after ${act}, the wave begins otherwise: ${began.slice(Math.max(0, i - 60), i + 40)} <> ${after.slice(Math.max(0, i - 10), i + 40)}`);
+    }
     if (close() < 0.12 && (g.run.phase === 'build' || g.run.phase === 'draft')) {
       undo = null; // it does not outlive the page
       if (!reloads) continue;
