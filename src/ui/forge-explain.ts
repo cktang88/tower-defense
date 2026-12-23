@@ -47,7 +47,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   knockback: { name: 'Knockback', text: 'Knocks enemies back along the road. Heavy enemies resist. A Siege Orb throws them into the air: the lighter, the higher.' },
   homing:    { name: 'Homing',    text: 'Shots curve onto the enemy the tower picked, then onto the nearest one left.' },
   harpoon:   { name: 'Harpooned', text: 'A harpoon sticks in it: half of its armour is open to every tower, and the blow stops it for a moment.' },
-  ramp:      { name: 'Ramp',      text: 'Damage builds the longer it stays on the same enemy, up to ×4. Damage per second is shown as start → full.' },
+  ramp:      { name: 'Ramp',      text: 'Damage builds the longer it stays on the same enemy, up to ×4. It starts again with the next one, but stays hot if the next heavy enemy is near. Damage per second is shown as start → full.' },
   twin:      { name: 'Twin',      text: 'Sometimes fires a second, identical shot.' },
   blackhole: { name: 'Black hole', text: 'Pulls enemies together, then throws them.' },
   bonus:     { name: 'Bonus effect', text: 'Something extra the trigger fires for free. Bonus effects can set off more of them, up to 3 in a row.' },

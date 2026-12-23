@@ -7,7 +7,7 @@ import { ALL_MODS, RUNES, type DeliveryId, type ElementId, type ModId } from '..
 import { World } from '../src/sim/world';
 import { canBuild, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
-import { BEAM_KEEP, HARPOON } from '../src/sim/recipe';
+import { HARPOON } from '../src/sim/recipe';
 import { INERT } from '../src/sim/inert';
 
 const B = (delivery: DeliveryId, element: ElementId, mods: ModId[], specs: string[]): Build => ({ r: { delivery, element, mods, when: 'none', what: 'nova' }, level: 5, specs });
@@ -175,8 +175,7 @@ test('a boss takes many harpoons: what makes the blow bigger adds up and never m
   }
 });
 
-test('a Focus Lens can take its heat from one ogre to the next, never to or from a small enemy (off in the game: BEAM_KEEP)', () => {
-  const off = BEAM_KEEP.cools; BEAM_KEEP.cools = 0.3;
+test('a Focus Lens takes its heat to an ogre close behind the last, never to or from a small enemy', () => {
   const next = (from: 'ogre' | 'goblin', to: 'ogre' | 'goblin', gap = 0) => {
     const m = field(3), w = new World(m, 3) as any, P = m.paths[0], p = { x: 0, z: 0, tx: 0, tz: 0 }; let t: any;
     for (let s = 90; !t && s < P.length; s += 2) for (const o of [7, -7, 8, -8]) { pathPoint(P, s, p); const x = p.x + p.tz * o, z = p.z - p.tx * o; if (!t && canBuild(m, x, z)) { t = w.placeTower({ delivery: 'beam', element: 'arcane', mods: [], when: 'none', what: 'nova' }, x, z); t.at = s; } }
@@ -186,8 +185,6 @@ test('a Focus Lens can take its heat from one ogre to the next, never to or from
     w.eHp[a] = 0.001; run(0.2); if (gap) run(gap);
     put(to); run(0.2); return t.beamRamp / hot;
   };
-  assert.ok(next('ogre', 'ogre') > 0.9, 'ogre to ogre');
-  const later = next('ogre', 'ogre', 4); assert.ok(later > 0.3 && later < 0.7, `it cools on the way: ${later}`);
+  const close = next('ogre', 'ogre'), far = next('ogre', 'ogre', 2); assert.ok(close > 0.5, `close behind: ${close}`); assert.ok(far < 0.15, `two seconds later it is cold: ${far}`);
   for (const [a, b] of [['ogre', 'goblin'], ['goblin', 'ogre'], ['goblin', 'goblin']] as const) assert.ok(next(a, b) < 0.15, `${a} to ${b} starts cold`);
-  BEAM_KEEP.cools = off; assert.ok(next('ogre', 'ogre') < 0.15, 'off: the next ogre meets it cold');
 });

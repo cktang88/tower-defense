@@ -206,7 +206,7 @@ export const DEFS: Record<string, Def> = {
     area: { says: 'The blast hits every enemy inside its circle.', scene: 't:cannon:fire > f:goblin*3', see: 'part:delivery:cannon part:mod:explosive bridge' },
     field: { name: 'Ground effects', scene: 'i:m-lingering > f:goblin*2', see: 'part:mod:lingering burn flyer' },
     homing: { see: 'part:mod:homing' },
-    ramp: { says: 'The longer it stays on one enemy, the harder it hits.', facts: [['d-beam', '×4', 'at most']], scene: 't:beam:fire > f:ogre', see: 'part:delivery:beam' },
+    ramp: { says: 'The longer it stays on one enemy, the harder it hits.', facts: [['d-beam', '×4', 'at most'], ['d-beam', 'Hot', 'if the next heavy enemy is near']], scene: 't:beam:fire > f:ogre', see: 'part:delivery:beam' },
     twin: { see: 'part:mod:duplicate' },
     blackhole: { see: 'part:mod:vortex ab:singularity' },
     aura: { see: 'resonance' },
