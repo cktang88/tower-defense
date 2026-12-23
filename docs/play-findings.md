@@ -197,6 +197,8 @@ Defeat in wave 10. The Lens is a reward card; for this test it was given at the 
 
 ## Paused
 
+Fracture on the Sky Anchor adds 3% at most (ten fights each, before and after the map fixes of 38bce73); the test had passed on two lucky fights. It needs stronger pieces, then comes off the list in `tests/rune-gains.test.ts`.
+
 Balance work stopped on 23 December 2026, at the user's wish: the game is in a good place. No rule or number is waiting to go in, and nothing starts again until they ask.
 
 **What is known**

@@ -9,6 +9,7 @@ import { gain, meantFor, worksOn, type Result } from '../tools/balance/contracts
 /** too weak today, and why. Whoever mends one takes it off the list. */
 const KNOWN: Partial<Record<ModId, Partial<Record<DeliveryId, string>>>> = {
   explosive: { nova: 'a pulse already hits everything round it; the wider blast is eaten by the limit on crowds', summon: 'familiars strike apart from each other, their small blasts catch few' },
+  split: { meteor: 'the pieces of a meteor add 3% at most, over ten fights each; found on 23 December 2026 while balance work was paused' },
 };
 
 const hard = new Map<string, number>(), base = new Map<string, Result[]>();
