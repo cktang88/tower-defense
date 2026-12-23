@@ -36,6 +36,7 @@ const sum = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a +
 /** everything about a run a player could notice */
 function sign(g: G) {
   const w = g.world, r = g.run;
+  for (const t of w.towers) if (t.recipe.delivery === 'spring') w.plates.platesOf(t); // laid when first asked for
   return JSON.stringify({
     phase: r.phase, wave: r.wave, gold: w.gold, lives: [w.lives, w.maxLives], mana: r.mana, essence: r.essence, leaked: w.stats.leaked, tally: g.tally(), kinds: Array.from(w.killsByType),
     towers: w.towers.map((t) => [t.id, t.x, t.z, t.level, t.xp, t.kills, t.recipe, t.specs ?? [], t.cores ?? [], t.stats.damage, t.stats.rate, t.stats.range, t.link ?? -1, t.targetMode, g.invested(t), t.charge ?? 0, t.way ?? -2, t.recipe.delivery === 'spring' ? w.plates.platesOf(t).map((p) => [p.x, p.z, p.dx, p.dz]) : 0]),
