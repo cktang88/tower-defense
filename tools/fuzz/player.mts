@@ -1,7 +1,7 @@
 // Plays whole runs at random through the functions the interface itself uses (hand.ts, fitting.ts, Game), legal moves and
 // illegal ones alike, and checks after every step that nothing was lost, doubled or broken. Then plays the same run again,
 // closing and continuing it in awkward places: the result has to be the same.
-//   node --import tsx tools/fuzz/player.mts [seeds=4] [steps=250] [first seed=1] [late=0] [map]     late: endless lives, from wave 12 on, with Kiln, Halo, Catalyst and what goes with them; map: always this one
+//   node --import tsx tools/fuzz/player.mts [seeds=4] [steps=250] [first seed=1] [late=0] [map]     late: endless lives, from wave 12 on (or from the wave given, if over 1), with Kiln, Halo, Catalyst and what goes with them; map: always this one
 //   the word `paths2` anywhere (or PATHS2=1): the new tower paths. In late rounds the towers of the start then stand for every weapon with
 //   every triple of paths and every Evolution in turn, and the end of the output says which were reached at level 9
 // A short version runs in tests/player-fuzz.test.ts.
@@ -78,7 +78,7 @@ function broken(o: object, path: string, out: string[], depth = 0) {
   }
 }
 
-export function playRandom(seed: number, steps: number, reloads: boolean, late = false, layout = seed % LAYOUTS.length, /** a stored run to go on with instead of a new one */ from?: Record<string, string>): { errors: string[]; sign: string; wave: number; phase: string } {
+export function playRandom(seed: number, steps: number, reloads: boolean, late: boolean | number = false, layout = seed % LAYOUTS.length, /** a stored run to go on with instead of a new one */ from?: Record<string, string>): { errors: string[]; sign: string; wave: number; phase: string } {
   for (const k in store) delete store[k];
   const rnd = mulberry32(seed * 991 + 7), pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)], errors: string[] = [];
   const quiet = (g: G) => { g.toast = () => {}; return g; };
@@ -86,7 +86,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
   if (from) { Object.assign(store, from); g = quiet(new Game()); if (!g.loadSave()) return { errors: ['the stored run does not open'], sign: '', wave: 0, phase: 'menu' }; }
   else {
   unlockEverything(g.meta);
-  g.newRun(seed * 37 + 2, { layout, startWave: late ? 12 : undefined, loadout: { master: 'engineer', keepsakes: seed % 3 ? [] : ['locket'] } });
+  g.newRun(seed * 37 + 2, { layout, startWave: late ? Math.max(12, Number(late)) : undefined, loadout: { master: 'engineer', keepsakes: seed % 3 ? [] : ['locket'] } });
   if (seed % 2) for (const [cat, ids] of [['mod', C.ALL_MODS], ['element', C.ALL_ELEMENTS], ['delivery', C.ALL_DELIVERIES], ['when', C.ALL_WHEN], ['what', C.ALL_WHAT]] as const) for (const id of ids) g.run.unlocked.add(`${cat}:${id}`);
   if (seed % 4 === 0) g.world.gold += 3000;
   if (late) { // the rules with the most moving parts, always there
@@ -207,7 +207,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
 }
 
 /** both ways; every complaint in one list */
-export function check(seed: number, steps: number, late = false, layout?: number): Step & { wave: number; phase: string; errors: string[] } {
+export function check(seed: number, steps: number, late: boolean | number = false, layout?: number): Step & { wave: number; phase: string; errors: string[] } {
   const a = playRandom(seed, steps, false, late, layout), b = playRandom(seed, steps, true, late, layout), errors = [...a.errors, ...b.errors.filter((e) => !a.errors.includes(e))];
   if (a.sign !== b.sign) { let i = 0; while (a.sign[i] === b.sign[i]) i++; errors.push(`closing and continuing changed the run: ${a.sign.slice(Math.max(0, i - 60), i + 40)} <> ${b.sign.slice(Math.max(0, i - 10), i + 40)}`); }
   return { wave: a.wave, phase: a.phase, errors };
@@ -218,7 +218,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [seeds = 4, steps = 250, first = 1, late = 0, layout] = args.filter((a) => a !== 'paths2').map(Number);
   let failed = 0;
   for (let s = first; s < first + seeds; s++) {
-    const t0 = Date.now(), r = check(s, steps, !!late, layout);
+    const t0 = Date.now(), r = check(s, steps, late, layout);
     console.log(`seed ${s}: wave ${r.wave}, ${r.phase}, ${((Date.now() - t0) / 1000).toFixed(0)}s ${r.errors.length ? '' : 'ok'}`);
     for (const e of r.errors.slice(0, 6)) console.log('  ' + e.slice(0, 500));
     failed += Number(r.errors.length > 0);
