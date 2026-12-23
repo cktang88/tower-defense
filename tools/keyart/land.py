@@ -3,14 +3,14 @@ import numpy as np
 from noise import fbm, noise, ridged, ss
 
 # where the places lie: x, y (the old picture's z is -y); the pins on the page are these points seen by the camera
-STOPS = {'light': (-45, -15), 'wings': (-37, 7), 'shelf': (-20, -9), 'hand': (-9, 13), 'siege': (6, -7.2), 'tide': (14.9, 9.4), 'lean': (29.1, 7.8), 'winter': (20.9, 27), 'fronts': (43.3, 19.3), 'drop': (51.9, 5.3), 'warlord': (60.8, 22.5)}
+STOPS = {'light': (-46, -17), 'wings': (-37, -3), 'shelf': (-22, -8), 'hand': (-9.5, 5), 'siege': (6, -6), 'tide': (17.5, 1.5), 'lean': (31, 5), 'winter': (22, 23.5), 'fronts': (43.3, 19.3), 'drop': (51.9, 5.3), 'warlord': (60.8, 22.5)}
 WAY = [(-66, -25), *[STOPS[k] for k in ('light', 'wings', 'shelf', 'hand', 'siege', 'tide', 'lean', 'winter', 'fronts', 'drop')], (62, 8.5), STOPS['warlord']]
 
 
 def line(P, n=900):
-    P = np.asarray(P, float); d = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; t = np.linspace(0, d[-1], n); m = np.gradient(P, d, axis=0) * .8; i = np.clip(np.searchsorted(d, t) - 1, 0, len(P) - 2); h = (d[i + 1] - d[i])[:, None]; u = (t - d[i])[:, None] / h
+    P = np.asarray(P, float); d = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; t = np.linspace(0, d[-1], n); m = np.gradient(P, d, axis=0) * 1.0; i = np.clip(np.searchsorted(d, t) - 1, 0, len(P) - 2); h = (d[i + 1] - d[i])[:, None]; u = (t - d[i])[:, None] / h
     q = (2 * u**3 - 3 * u**2 + 1) * P[i] + (u**3 - 2 * u**2 + u) * h * m[i] + (-2 * u**3 + 3 * u**2) * P[i + 1] + (u**3 - u**2) * h * m[i + 1]
-    k = ss(0, 4, np.minimum.reduce([np.hypot(q[:, 0] - a, q[:, 1] - b) for a, b in P])); w = np.linspace(0, 60, n); return q + k[:, None] * 1.1 * np.stack([noise(w, 3.0) - .5, noise(w, 9.0) - .5], -1) * 2 # it winds, it is no compass curve
+    k = ss(0, 4, np.minimum.reduce([np.hypot(q[:, 0] - a, q[:, 1] - b) for a, b in P])); w = np.linspace(0, 60, n); return q + k[:, None] * 1.9 * np.stack([noise(w, 3.0) - .5, noise(w, 9.0) - .5], -1) * 2 # it winds, it is no compass curve
 
 
 ROAD = line(WAY)

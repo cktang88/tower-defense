@@ -50,3 +50,18 @@ def great_tree(k=1.0, seed=4, gold=True):
 
 def place(parts, at, yaw=0.0, k=1.0):
     for o in parts: o.location, o.rotation_euler, o.scale = tuple(at), (0, 0, yaw), (k, k, k)
+
+
+def mine():
+    """the mouth of an old mine: a rock spur, crooked props, dark behind them, a lamp, rails and a tipped cart"""
+    r = np.random.default_rng(6); W_ = Nodes('prop'); P = W_.n('TexCoord', out=3); g = W_.noise(W_.n('VectorMath', {0: P, 1: (5, 5, .9)}, operation='MULTIPLY'), 2, 7, .65); W_.bsdf(W_.mix(g, (.018, .013, .009), (.105, .072, .044)), .9, bump=g, bump_k=1, dist=.05); iron = Nodes('rail').bsdf((.07, .055, .045), .5, .8); hole = Nodes('hole').bsdf((.003, .003, .003), 1); rock = rock_mat('spur', (.105, .10, .095), 1.2)
+    def spur(u, v): a = u * 6.2832; b = v * 1.5708; X, Y, Z = np.cos(a) * np.cos(b), np.sin(a) * np.cos(b), np.sin(b); q = .62 + .62 * ridged(X * 1.1 + 4, Y * 1.1, Z * 1.1, 7, 21); front = ss(-.25, -.75, Y) * ss(.55, .20, np.abs(X)) * ss(.62, .45, Z); return X * 9.5 * q, Y * 6.5 * q * (1 - .42 * front) + 3.4, Z * 8.6 * q - .6
+    out = [obj(grid(300, 160, spur, 'spur', [rock]))]; B = Build(); B.box(0, -.35, -.3, 3.1, .2, 3.7, 0, 1)
+    for k, y in enumerate((-.7, -1.7, -2.8)):
+        for s in (-1, 1): B.box(s * 1.65, y, -.4, .34, .34, 4.0, s * .06 + r.normal(0, .02), 0)
+        B.box(r.normal(0, .06), y, 3.45 + r.normal(0, .05), 4.3, .36, .36, r.normal(0, .03), 0)
+    for i in range(9): B.box(-1.75 + i * .44, -1.7, 3.82, .36, 2.9, .09, r.normal(0, .03), 0)
+    for i in range(15): B.box(r.normal(0, .04), -1.0 - i * .62, -.12, 1.7, .22, .12, r.normal(0, .06), 0)
+    for s in (-1, 1): B.box(s * .55, -5.2, 0, .07, 9.0, .12, 0, 2)
+    C = [(-.75, 0), (.75, 0)]; [B.box(2.7 + x, -4.2, .1, .12, 1.7, .9, .3, 0) for x, _ in C]; B.box(2.7, -4.2, .1, 1.5, 1.7, .1, .3, 0); [B.box(2.7 + x, -4.2 + y, -.1, .1, .5, .5, .3, 2) for x in (-.6, .6) for y in (-.5, .5)]
+    out.append(obj(B.mesh('mine', [W_.m, hole, iron]))); return out

@@ -44,7 +44,7 @@ def make(W, H):
         for ax in (0, 1):
             for _ in range(2): p = np.cumsum(np.concatenate([np.repeat(np.take(q, [0], ax), n + 1, ax), q, np.repeat(np.take(q, [-1], ax), n, ax)], ax), ax); L = q.shape[ax]; q = (np.take(p, np.arange(2 * n + 1, 2 * n + 1 + L), ax) - np.take(p, np.arange(L), ax)) / (2 * n + 1)
         return q
-    calm = ss(.25, .8, sn) * ss(1.5, 5, d) * .8; h = h + (soft(h, max(2, int(11 * Q))) - h) * calm # winter lies thick: large quiet faces, no crumbs
+    calm = ss(.25, .8, sn) * ss(1.5, 5, d) * .55; h = h + (soft(h, max(2, int(11 * Q))) - h) * calm # winter lies thick: large quiet faces, no crumbs
     gy, gx = np.gradient(h); sl = np.hypot(gx / np.gradient(x, axis=1), gy / np.gradient(y, axis=0))
     rut = .5 + .5 * np.cos(np.clip(d / .30, 0, 1) * 2 * np.pi); road = ss(1.12, .62, d + .7 * (fbm(x * .9, y * .9, 0, 5, 40) - .5)) * (.80 + .2 * rut); places = np.minimum.reduce([np.hypot(x - p, y - q) for p, q in STOPS.values()]); road = np.maximum(road, ss(2.7, 1.2, places + 1.8 * (fbm(x * .6, y * .6, 0, 5, 41) - .5)) * .9)
     cell = noise(np.floor((x * .88 + y * .48) / 2.6) * 7.1, np.floor((y * .88 - x * .48) / 1.7) * 3.3, 0, 60); farm = sum(ss(12, 7, np.hypot(x - p, y - q)) for p, q in ((-46, -18), (29, 3), (-24, -16))) * (cell > .45) * ss(1.2, 1.8, d) * ss(.35, .15, sl)
@@ -63,7 +63,7 @@ def make(W, H):
         a, b = r.uniform(-70, 70), r.uniform(-38, 40); H_, D, G = height(np.array(a), np.array(b)); 
         if D < 1.5 or G < 8 or float(snow(np.array(a), np.array(b))) > .2: continue
         obj(ROCKS()[q % 3], (a, b, float(H_)), r.uniform(0, 6), r.uniform(.12, .55) * (1.6 if q % 9 == 0 else 1), tilt=(r.uniform(0, 1), r.uniform(0, 1)))
-    def put(name, at, dx, dy, tall, yaw=0.0): m = model(name if name[:3] == 'lm-' else 'kit-' + name, tint=.55, sat=.35, grain=2.0); hgt = max(v.co.z for v in m.vertices) or 1; x, y = at[0] + dx, at[1] + dy; return obj(m, (x, y, z(x, y) - .05), yaw, tall / hgt)
+    def put(name, at, dx, dy, tall, yaw=0.0): m = model(name if name[:3] == 'lm-' else 'kit-' + name, tint=1.0, sat=.55, grain=2.0); hgt = max(v.co.z for v in m.vertices) or 1; x, y = at[0] + dx, at[1] + dy; return obj(m, (x, y, z(x, y) - .05), yaw, tall / hgt)
     def village(at, n, seed, ring=(1.6, 3.6)):
         q = np.random.default_rng(seed); done = []
         for _ in range(n * 9):
@@ -76,10 +76,10 @@ def make(W, H):
     def fort(at, dx, dy, plan, k, wins=mats): # small keeps out of the title's masonry
         B = Build(); q = np.random.default_rng(9); [fortress.tower(B, a, b, 0, c, e_, f_, 8, 3, q) for a, b, c, e_, f_ in plan[0]]; [fortress.wall(B, *w, 0, 11, 3, .3, 5) for w in plan[1]]; x, y = at[0] + dx, at[1] + dy; obj(B.mesh('fort', wins), (x, y, z(x, y)), 0, k); lamp((x, y - 1.6, z(x, y) + .9), (1, .45, .14), 40, .2)
     # every place is known by one thing that stands behind its pin: a mill, a tomb, a gate, a mine, a war camp, a smelter, a shrine, three towers, the bridge
-    village(S_['light'], 11, 1); put('lm-colossus', S_['light'], -3.4, 4.6, 7.6, .4); village(S_['lean'], 7, 20); put('lm-mill', S_['lean'], -2.2, 4.2, 6.4, -.3); lamp((S_['lean'][0] - 2, S_['lean'][1] + 1.6, z(*S_['lean']) + 1.2), (1, .42, .12), 90, .2)
-    village(S_['hand'], 4, 40); put('mine', S_['hand'], -1.2, 4.4, 4.8, .3); put('scaffolding', S_['hand'], 3.0, 3.4, 2.4); village(S_['winter'], 5, 60); put('h_shrine', S_['winter'], .4, 4.2, 5.6); fort(S_['wings'], -.4, 4.0, ([(0, 0, 5, 26, 0), (-9, 5, 3.4, 14, 0)], [(-9, 5, 0, 0), (0, 0, 9, 4)]), .115); [put('h_post_skull', S_['wings'], a, b, 1.7) for a, b in ((-3.6, 2.2), (2.6, 2.6), (3.9, .8))]
+    village(S_['light'], 11, 1); put('lm-colossus', S_['light'], -3.4, 5.2, 11, .4); village(S_['lean'], 7, 20); put('lm-mill', S_['lean'], -2.2, 4.8, 8.6, -.3); lamp((S_['lean'][0] - 2, S_['lean'][1] + 1.6, z(*S_['lean']) + 1.2), (1, .42, .12), 90, .2)
+    village(S_['hand'], 4, 40); put('mine', S_['hand'], -1.2, 4.8, 5.6, .3); put('scaffolding', S_['hand'], 3.0, 3.4, 2.4); village(S_['winter'], 5, 60); put('h_shrine', S_['winter'], .4, 4.6, 6.6); fort(S_['wings'], -.4, 4.0, ([(0, 0, 5, 26, 0), (-9, 5, 3.4, 14, 0)], [(-9, 5, 0, 0), (0, 0, 9, 4)]), .115); [put('h_post_skull', S_['wings'], a, b, 1.7) for a, b in ((-3.6, 2.2), (2.6, 2.6), (3.9, .8))]
     from title import banner, flame
-    put('lm-skeleton', S_['tide'], .2, 4.8, 4.0, .2); put('lm-tree', S_['drop'], -3.4, 4.2, 6.6)
+    put('lm-skeleton', S_['tide'], .2, 5.2, 6.0, .2); put('lm-tree', S_['drop'], -3.4, 4.6, 8.6)
     for i in range(11): a, l = 2.2 + i * .42, 3.1 + .5 * (i % 2); X_, Y_ = S_['tide'][0] + math.cos(a) * l * 1.2, S_['tide'][1] + 2.6 + math.sin(a) * l * .8; [obj(q, (X_, Y_, z(X_, Y_) - .05), r.normal(0, .3), .30 if i % 3 else .46) for q in banner(70 + i, color=(.30, .022, .014))]
     for a, b, c in ((-1.6, 2.4, .7), (1.8, 3.0, .9), (.2, 4.2, 1.1)): x, y = S_['tide'][0] + a, S_['tide'][1] + b; [setattr(obj(flame(int(b * 9) + q), (x, y, z(x, y)), q * 2, c * (1 - .2 * q)), 'visible_shadow', False) for q in range(3)]; lamp((x, y, z(x, y) + .9), (1, .42, .12), 40, .15)
     gate = ([(-13, 0, 4, 24, 13), (13, 0, 4, 24, 13), (-30, 3, 3.4, 18, 0), (30, 3, 3.4, 18, 0)], [(-30, 3, -13, 0), (-9, 0, 9, 0), (13, 0, 30, 3)]); watch = ([(0, 0, 5, 34, 16), (11, 7, 3.4, 20, 0), (-10, 8, 3.4, 18, 10)], [(-10, 8, 0, 0), (0, 0, 11, 7)])
