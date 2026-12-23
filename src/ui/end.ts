@@ -56,6 +56,15 @@ function giftCardHTML(g: Game): string {
   const n = p.waiting.length, count = ['', 'a gift', 'two gifts', 'three gifts'][n] ?? `${n} gifts`;
   return c.length ? `<div class="en-card en-gift"><b>You won ${count}</b>${n > 1 ? '<small>Pick one to try first. The rest come in your next runs.</small>' : ''}<div>${c.map((r) => `<button data-act="gift" data-arg="${esc(rewardKey(r))}">${rewardPic(r)}<span><small>${esc(rewardInfo(r).type)}</small><b>${esc(rewardInfo(r).name)}</b><span>${esc(GIFT_LINE[rewardKey(r)] ?? '')}</span></span></button>`).join('')}</div></div>` : '';
 }
+/** the first win is one moment: what it opens, and one new tool. The looks and tales of the same evening are named in a line */
+function firstWinHTML(g: Game): string {
+  const r = g.run, p = prog(g.meta), n = r.danger + 1, up = dangerOpen(g.meta) >= n, gift = goalState.got ? undefined : giftChoices(p)[0], x = gift && rewardInfo(gift), more = p.waiting.length - (gift ? 1 : 0);
+  const count = (...ks: string[]) => r.recap!.gains.filter((w) => ks.includes(w.reward.kind)).length, looks = count('title', 'banner', 'finish'), tales = count('page');
+  const news = [looks ? `${looks} look${looks > 1 ? 's' : ''}` : '', tales ? `${tales} tale${tales > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+  return `<div class="en-cards en-first">${up ? `<div class="en-card en-won"><span class="en-best"><span class="art f-build">${icon('ascension')}</span></span><div><small>Your win opens</small><b>Danger ${n}</b><span>A harder siege that pays more. ${esc(LADDER[n - 1].blurb)}</span></div></div>` : ''}${
+    gift ? `<div class="en-card en-won en-gift1"><span class="en-best">${rewardPic(gift)}</span><div><small>${esc(x!.type)}</small><b>${esc(x!.name)}</b><span>${esc(GIFT_LINE[rewardKey(gift)] ?? '')}</span><button class="btn small" data-act="gift" data-arg="${esc(rewardKey(gift))}">Take it</button></div></div>` : goalState.got ? giftCardHTML(g) : ''}</div>
+    <p class="en-quiet">${more > 0 ? `${more} more gift${more > 1 ? 's' : ''} come${more > 1 ? '' : 's'} in your next sieges. ` : ''}${news ? `<button data-act="collection">New in your collection: ${news}</button>` : ''}</p>`;
+}
 function unlocksHTML(g: Game): string {
   const card = giftCardHTML(g); if (card) return card;
   const rs = (g.run.recap?.gains ?? []).map((w) => w.reward).sort((a, b) => WORTH.indexOf(a.kind) - WORTH.indexOf(b.kind));
@@ -101,7 +110,7 @@ function tryNext(g: Game): { id: string; name: string; card: string } | null {
 
 export function endHTML(g: Game, details: boolean): string {
   const r = g.run, s = g.world.stats, win = r.phase === 'victory', rows = ranked(g), who = win ? null : whoGotThrough(g);
-  const say = win ? `You held the Foundry for all ${TOTAL_WAVES} waves.` : who!.foes.length ? `These got through in wave ${r.wave}${who!.road ? `, mostly on the ${who!.road} road` : ''}` : `The gate fell in wave ${r.wave}.`;
+  const say = win ? `You held the Foundry for all ${TOTAL_WAVES} waves${r.recap?.before.wins === 0 && !r.daily ? ', for the first time' : ''}.` : who!.foes.length ? `These got through in wave ${r.wave}${who!.road ? `, mostly on the ${who!.road} road` : ''}` : `The gate fell in wave ${r.wave}.`;
   const hint = win ? '' : nudge(g, rows);
   const foes = who?.foes.length ? `<div class="en-foes">${who.foes.map((f) => `<span>${foePic(f.kind)}<span><b>${f.n.toLocaleString('en')} ${esc(f.n > 1 ? plural(f.name) : f.name)}</b><small>${f.lives} ${f.lives === 1 ? 'life' : 'lives'} lost</small></span></span>`).join('')}</div>` : '';
   const num = (v: string, name: string, count?: number, more = '') => `<div><b ${count === undefined ? '' : `data-count="${count}"`}>${v}</b><small>${name}</small>${more}</div>`;
@@ -110,11 +119,12 @@ export function endHTML(g: Game, details: boolean): string {
   const next = r.daily ? `Daily Rite, ${esc(MASTER_BY_ID[r.master]?.name ?? '')}` : [esc(LAYOUT_NAMES[r.layout] ?? ''), esc(MASTER_BY_ID[prog(g.meta).master]?.name ?? ''), dangerPick(g.meta) ? `Danger ${dangerPick(g.meta)}` : ''].filter(Boolean).join(' · ');
   const up = win && !r.daily && dangerOpen(g.meta) > r.danger;
   const step = win ? null : tryNext(g);
+  const first = win && !r.daily && r.recap?.before.wins === 0;
   const main = step ? `<button class="btn primary" data-act="level-go" data-arg="${step.id}" autofocus>Play ${esc(step.name)}</button>` : win ? (up ? `<button class="btn primary" data-act="nextdanger">Next: Danger ${r.danger + 1}</button>` : '<button class="btn primary" data-act="newrun">New run</button>') : '<button class="btn primary" data-act="retry">Try again</button>';
   return `<div class="mt-end ${win ? 'won' : 'lost'} ${details ? 'more' : ''}" data-screen data-recap="${r.seed}-${r.wave}-${r.phase}">${painting(win ? 'victory' : 'defeat')}<div class="en-in">
     <h1 class="end-title ${win ? '' : 'fall'}">${win ? 'Cataclysm averted' : 'The Foundry falls'}</h1>
-    ${details ? detailsHTML(g, rows) : `<p class="en-say">${say}</p>${foes}${hint ? `<p class="en-nudge">${hint}</p>` : ''}${r.recap?.opened ? `<p class="en-danger">${icon('ascension')} <b>Danger ${r.recap.opened} is open.</b> ${esc(LADDER[r.recap.opened - 1].blurb)}</p>` : ''}
+    ${details ? detailsHTML(g, rows) : `<p class="en-say">${say}</p>${foes}${hint ? `<p class="en-nudge">${hint}</p>` : ''}${r.recap?.opened && !first ? `<p class="en-danger">${icon('ascension')} <b>Danger ${r.recap.opened} is open.</b> ${esc(LADDER[r.recap.opened - 1].blurb)}</p>` : ''}
     <div class="en-nums">${num(`${r.wave}${win ? '' : `<em> of ${TOTAL_WAVES}</em>`}`, win ? 'waves held' : 'wave reached', undefined, record(r.wave, was?.wave))}${num(s.kills.toLocaleString('en'), 'enemies killed', s.kills, record(s.kills, was?.kills))}${step ? num(r.essence.toLocaleString('en'), 'Essence, to spend in the Foundry', r.essence) : num(big(s.damage), 'damage dealt') + num(r.essence.toLocaleString('en'), 'Essence earned', r.essence, buy)}</div>
-    ${step ? `<div class="en-cards">${step.card}</div>` : `<div class="en-cards">${bestHTML(g, rows)}${unlocksHTML(g)}</div>${goalsNextHTML(r.recap, r.daily ? undefined : g.meta)}`}`}
+    ${first ? firstWinHTML(g) : step ? `<div class="en-cards">${step.card}</div>` : `<div class="en-cards">${bestHTML(g, rows)}${unlocksHTML(g)}</div>${goalsNextHTML(r.recap, r.daily ? undefined : g.meta)}`}`}
     <div class="en-go">${main}${win || step ? '' : `<small class="en-with">${next}</small>`}<div class="btnrow">${step ? '<button class="btn small" data-act="retry">Try the siege again</button>' : ''}${step && spendTab(g) ? '<button class="btn small en-buy" data-act="spend">Spend Essence</button>' : ''}${win ? '<button class="btn small" data-act="endless">Keep going: endless</button>' : ''}<button class="btn small" data-act="enddetails" aria-expanded="${details}">${details ? 'Back' : 'Details'}</button>${win && !up || step ? '' : `<button class="btn small" data-act="newrun">${win ? 'New run' : 'Other battlefield'}</button>`}<button class="btn small" data-act="tomenu">Main menu</button></div></div></div></div>`;
 }

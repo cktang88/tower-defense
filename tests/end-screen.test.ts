@@ -94,3 +94,22 @@ test('between waves the panel says what the last one cost and on which road; aft
   assert.ok(road); assert.equal(text(lostLine(g)).trim(), `Wave 9 cost you 14 lives , mostly on the ${road} road .`);
   g.world.beginWave(3, 10); assert.equal(lostLine(g), '');
 });
+
+test('the first win is one moment: what it opens and one new tool; looks and tales go to the collection, marked new, and nothing is lost', async () => {
+  const { goalsSeen, goalsTabHTML, goalPlaqueHTML } = await import('../src/ui/goals');
+  for (const k of Object.keys(store)) delete store[k];
+  const g = new Game(); g.newRun(3); g.run.phase = 'victory'; g.run.wave = 21; goalState.got = ''; goalState.fold = '';
+  const tally = { ...g.tally(true, 21), waves: 21, gold: 18835, kills: 39708, damage: 39.8e6, champions: 4753, warlords: 4, keystones: 7, combos: 800, streak: 5, feats: ['few', 'crowd'] };
+  const win = () => recordRun(g.meta, { wave: 21, win: true, danger: 0, master: 'engineer', keystones: 7, laws: 0, tally }, 150);
+  const rc = g.run.recap = win(), p = prog(g.meta), h = endHTML(g, false), looks = rc.gains.filter((w) => ['title', 'banner', 'finish', 'page'].includes(w.reward.kind));
+  assert.ok(rc.gains.length >= 9 && looks.length >= 6);
+  assert.match(text(h), /for the first time.*Your win opens Danger 1/); assert.equal([...h.matchAll(/data-act="gift"/g)].length, 1);
+  assert.doesNotMatch(h, /gm-aim|Your best tower/); assert.match(text(h), /more gifts? comes? in your next sieges/);
+  assert.deepEqual([...p.newLooks!].sort(), looks.map((w) => rewardKey(w.reward)).sort());
+  for (const w of rc.gains) assert.ok(p.looks.includes(rewardKey(w.reward)) || p.waiting.includes(rewardKey(w.reward)) || p.rules.includes(w.reward.id), rewardKey(w.reward));
+  goalState.fold = 'looks'; assert.equal([...goalsTabHTML(g).matchAll(/<em>New<\/em>/g)].length >= looks.length, true); goalsSeen(g.meta); assert.equal(p.newLooks, undefined); goalState.fold = '';
+  g.run.recap = win(); assert.match(endHTML(g, false), /gm-aim/); assert.doesNotMatch(text(endHTML(g, false)), /for the first time/);
+  // in a battle only what brings a tool speaks up
+  g.run.phase = 'wave'; g.run.news = [{ kind: 'goal', id: 'kills', level: 1 }]; assert.doesNotMatch(goalPlaqueHTML(g, 1e6), /Goal reached/);
+  g.run.news = [{ kind: 'goal', id: 'waves', level: 1 }]; assert.match(goalPlaqueHTML(g, 2e6), /Goal reached/);
+});

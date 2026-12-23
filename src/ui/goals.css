@@ -36,7 +36,7 @@
 .gm-p .gm-med { margin: -6px 0 -6px -4px; } .gm-p .gm-rw { width: 46px; height: 46px; }
 .gm-p b { display: block; font-size: 18px; font-family: 'Alegreya Sans', sans-serif; color: var(--gold-hi); } .gm-p small { display: block; margin: 1px 0 6px; font-size: 16px; line-height: 1.2; } .gm-p .gm-bar b { font-size: 15px; color: #fff4dc; }
 .gm-p:hover { border-image-source: var(--stone-hover); } .gm-p.sel { border-image-source: var(--stone-sel); } .gm-list .cx-tile.on { box-shadow: 0 0 0 2px var(--goldel); border-color: transparent; }
-.gm-p em, .gm-tiles em { padding: 0 6px; font: 700 14px/20px 'Alegreya Sans', sans-serif; color: #fff; background: #a3271a; border-radius: 3px; } .gm-p em { margin-left: 8px; }
+.gm-p em, .gm-tiles em, .gm-wear em { padding: 0 6px; font: 700 14px/20px 'Alegreya Sans', sans-serif; color: #fff; background: #a3271a; border-radius: 3px; } .gm-p em { margin-left: 8px; }
 .gm-fold { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 42px; margin-top: 4px; padding: 0 4px; font: 700 17px 'Alegreya Sans', sans-serif; color: var(--txt); text-shadow: 0 1px 2px #000; background: none; border: 10px solid transparent; border-image: var(--stone) var(--stone-slice) fill / 12px stretch; cursor: pointer; }
 .gm-fold:hover { border-image-source: var(--stone-hover); } .gm-fold i { width: 16px; font-style: normal; font-size: 14px; color: var(--gold-hi); } .gm-fold small { margin-left: auto; font-size: 16px; color: var(--txt2); }
 .gm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 6px 0; } .gm-tiles small { font-size: 15px; color: var(--txt2); }
@@ -91,3 +91,4 @@
 .gm-aim small { display: block; font: 700 15px/1.15 'Alegreya Sans'; color: #a5ecd6; } .gm-aim b { display: block; text-wrap: balance; font: 700 16px/1.15 'Cinzel', serif; color: #fff3da; } .gm-aim div > span { font-size: 17px; line-height: 1.2; color: #ecdcb8; }
 .gm-aim-pay { flex: none; display: grid; justify-items: center; max-width: 130px; text-align: center; } .gm-aim-pay .gm-rw { width: 40px; height: 40px; } .gm-aim-pay small { color: #ffe3a3; } .gm-aim .btn { flex: none; margin: 0; }
 .ts-aim { display: grid; grid-template-columns: auto minmax(120px, 1fr) 30px; align-items: center; gap: 12px; margin: 2px 0 8px; font-size: 16px; color: #ecdcb8; } .ts-aim .gm-rw { width: 30px; height: 30px; }
+.gm-wear em { margin-left: 6px; font-style: normal; }

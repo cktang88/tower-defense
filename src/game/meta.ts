@@ -51,6 +51,7 @@ export interface MetaProg {
   fresh: string[]; // opened, and to be offered first in the next run
   rules: string[]; // 'pacts' (Danger is open), 'keepsakes' (a second slot), 'keepsake:<id>'
   looks: string[]; // 'title:<id>', 'banner:<id>', 'finish:<id>', 'page:<id>'
+  newLooks?: string[]; // looks and tales the player has not seen in the collection yet
   worn: { title: string; banner: string; finish: string };
   unseen: string[]; // goals that rose since the player last looked at them
   /** the run under way, as far as its last finished wave: counted even if it is abandoned */

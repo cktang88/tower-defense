@@ -592,6 +592,7 @@ export class UI {
       case 'nextdanger': chooseDanger(g.meta, g.run.danger + 1); saveMeta(g.meta); st.screen = 'maps'; break;
       case 'retry': st.screen = 'game'; this.onStart?.(g.run.daily ? { seed: g.run.seed, daily: g.run.daily } : { layout: g.run.layout, land: g.map.seed }); break; // the same land, so it stands at once, but a new horde and new cards
       case 'spend': metaState.foundryTab = spendTab(g) ?? 'keepsakes'; this.from = 'game'; st.screen = 'foundry'; break;
+      case 'collection': goalState.fold = 'looks'; metaState.foundryTab = 'goals'; this.from = 'game'; st.screen = 'foundry'; break;
       case 'keepsakes': metaState.foundryTab = 'keepsakes'; this.from = 'game'; st.screen = 'foundry'; break;
       case 'daily': { const d = dailySeed(); st.screen = 'game'; this.onStart?.({ seed: d.seed, daily: d.key }); break; }
       case 'danger': chooseDanger(g.meta, Number(arg)); saveMeta(g.meta); break;

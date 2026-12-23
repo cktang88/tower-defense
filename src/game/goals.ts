@@ -240,7 +240,7 @@ function give(m: Meta, p: MetaProg, r: Reward) {
     case 'master': p.masters.push(r.id); break;
     case 'rule': p.rules.push(r.id); break;
     case 'keepsake': p.rules.push(`keepsake:${r.id}`); break;
-    default: p.looks.push(rewardKey(r));
+    default: p.looks.push(rewardKey(r)); (p.newLooks ??= []).push(rewardKey(r));
   }
 }
 /** pay the reward of a level: looks at once, tools into the queue */
@@ -326,6 +326,7 @@ export function adoptOldSave(m: Meta, p: MetaProg) {
   d.wins = Math.max(d.wins, m.wins);
   if (wave > ACT_ONE) d.masters = add(d.masters, ...p.mastersPlayed);
   settle(m, p, true);
+  delete p.newLooks; // a whole shelf marked new says nothing
 }
 
 /**

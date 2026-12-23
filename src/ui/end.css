@@ -44,3 +44,7 @@
 .mt-end.won:not(.more)::before { background: linear-gradient(transparent 38%, #0b0502b8 53%, #0b0502 66%); }
 .en-details .gm-next b > small { display: none; }
 .mt-end .btn.small { min-height: 38px; } .en-in { padding-bottom: 12px; } .en-go { gap: 6px; margin-top: 12px; }
+/* the first win: what it opens, one new tool, and a quiet line */
+.en-first .en-card { flex: 0 1 480px; min-height: 150px; box-shadow: 0 0 0 1px #000, 0 0 0 2px #ffca62, 0 0 18px #ff9a2a66; } .en-first .en-card b { font-size: 26px; } .en-first .btn { margin-top: 8px; }
+.en-first .en-best .art, .en-first .en-best .gm-rw { width: 96px; height: 96px; } .en-first .en-best .gi { width: 74px; height: 74px; } .en-first .en-best .tw { width: 92px; height: 92px; }
+.en-quiet { margin: 12px 0 0; font-size: 17px; color: #e6d8bd; } .en-quiet button { padding: 4px 6px; border: 0; background: none; font: inherit; color: #ffe3a3; text-decoration: underline; cursor: pointer; }

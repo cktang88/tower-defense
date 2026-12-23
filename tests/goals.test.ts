@@ -106,6 +106,7 @@ test('an old save keeps every unlock, counts what is known, and asks for nothing
   assert.equal(p.deeds.kills, 51000); assert.equal(p.deeds.gold, 35900); assert.equal(p.deeds.keystones, 17); assert.equal(p.deeds.waves, 21); assert.equal(p.deeds.warlords, 4); assert.equal(p.deeds.danger, 2);
   assert.equal(p.levels.wins, 1); assert.equal(p.levels.keystones, 2); assert.equal(p.levels.kills, 1);
   for (const w of p.waiting) assert.ok(!G.owned(m, p, G.rewardOf(w)), `${w} is owned already`);
+  assert.ok(p.looks.length > 0 && !p.newLooks, 'what an old save has is not called new');
   const before = JSON.stringify(p.levels), essence = m.essence;
   saveMeta(m);
   const again = loadMeta();

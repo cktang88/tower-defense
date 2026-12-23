@@ -6,7 +6,7 @@ import type { Meta } from '../game/run';
 import { partCategory } from '../game/run';
 import { MASTER_BY_ID, KEEPSAKE_BY_ID, prog, rewardInfo, standings, titleOf, wear, type Recap } from '../game/meta';
 import {
-  GOAL_BY_ID, GOALS, NUMERAL, TITLES, BANNERS, FINISHES, giftChoices, goalText, isLadder, isTool, markText, openGift, owned, rewardKey, rewardOf, standing,
+  GOAL_BY_ID, GOALS, NUMERAL, TITLES, BANNERS, FINISHES, PAGES, giftChoices, goalText, isLadder, isTool, markText, openGift, owned, rewardKey, rewardOf, standing,
   type Goal, type Reward, type Standing,
 } from '../game/goals';
 import { CORE_BY_ID } from '../sim/cores';
@@ -95,12 +95,12 @@ export function giftHTML(m: Meta): string {
 
 const LOOKS = [['title', 'Title', TITLES], ['banner', 'Banner', BANNERS], ['finish', 'Tower metal', FINISHES]] as const;
 function wardrobe(m: Meta): string {
-  const p = prog(m);
+  const p = prog(m), fresh = (k: string) => (p.newLooks?.includes(k) ? '<em>New</em>' : ''), tales = Object.keys(PAGES).filter((id) => p.looks.includes(`page:${id}`));
   return LOOKS.map(([kind, label, all]) => {
     const own = Object.keys(all).filter((id) => p.looks.includes(`${kind}:${id}`)), plain = kind === 'title' ? '' : kind === 'banner' ? 'oxblood' : 'forged';
-    const it = (id: string) => `<button class="${p.worn[kind] === id ? 'on' : ''} ${kind === 'title' ? 'txt' : ''}" data-act="wear" data-arg="${kind}:${id}" ${kind === 'title' ? '' : `aria-label="${esc((all as Record<string, { name: string }>)[id].name)}"`}>${kind === 'title' ? esc(TITLES[id] ?? 'None') : rewardPic({ kind, id })}</button>`;
+    const it = (id: string) => `<button class="${p.worn[kind] === id ? 'on' : ''} ${kind === 'title' ? 'txt' : ''}" data-act="wear" data-arg="${kind}:${id}" ${kind === 'title' ? '' : `aria-label="${esc((all as Record<string, { name: string }>)[id].name)}"`}>${kind === 'title' ? esc(TITLES[id] ?? 'None') : rewardPic({ kind, id })}${fresh(`${kind}:${id}`)}</button>`;
     return `<h3>${label} <small>${own.length} of ${Object.keys(all).length - (plain ? 1 : 0)}</small></h3><div class="gm-wear">${[plain, ...own.filter((x) => x !== plain)].map(it).join('')}</div>`;
-  }).join('');
+  }).join('') + (tales.length ? `<h3>Tales <small>${tales.length} of ${Object.keys(PAGES).length}</small></h3><div class="gm-wear">${tales.map((id) => `<button class="txt" data-act="book" data-arg="page:${id}">${esc(PAGES[id].title)}${fresh(`page:${id}`)}</button>`).join('')}</div>` : '');
 }
 
 const NEAR = 3;
@@ -111,7 +111,7 @@ export function goalsTabHTML(g: Game): string {
   const sel = all.find((s) => s.goal.id === goalState.sel) ?? near[0] ?? done[0];
   const tile = (s: Standing) => `<button class="cx-tile ${s === sel ? 'on' : ''}" data-act="goal" data-arg="${s.goal.id}">${medal(s.goal, s.level, 'md')}<span>${esc(s.goal.name)}</span>${s.done ? '' : `<small>${count(s)}</small>`}${p.unseen.includes(s.goal.id) ? '<em>New</em>' : ''}</button>`;
   const foldRow = (id: Fold, name: string, n: string) => `<button class="gm-fold" data-act="goalfold" data-arg="${id}" aria-expanded="${fold === id}"><i>${fold === id ? '▼' : '▶'}</i>${name}<small>${n}</small></button>`;
-  const folds: [Fold, string, string, Standing[]][] = [['more', 'More goals', `${open.length - near.length}`, open.filter((s) => !near.includes(s))], ['feats', 'Feats', `${feats.filter((s) => s.done).length} of ${feats.length}`, feats], ['done', 'Finished', `${done.length}`, done], ['looks', 'Titles, banners and metals', '', []]];
+  const folds: [Fold, string, string, Standing[]][] = [['more', 'More goals', `${open.length - near.length}`, open.filter((s) => !near.includes(s))], ['feats', 'Feats', `${feats.filter((s) => s.done).length} of ${feats.length}`, feats], ['done', 'Finished', `${done.length}`, done], ['looks', 'Your collection', p.newLooks?.length ? `${p.newLooks.length} new` : '', []]];
   const list = folds.map(([id, name, n, xs]) => (id !== 'looks' && !xs.length ? '' : `${foldRow(id, name, n)}${fold !== id ? '' : id === 'looks' ? `<div class="gm-looks">${wardrobe(m)}</div>` : `<div class="gm-tiles">${xs.map(tile).join('')}</div>`}`)).join('');
   const first = !near.length ? '' : fold ? foldRow('', 'Nearly there', `${near.length}`) : `<h3>Nearly there</h3>${near.map((s) => plaque(s, s === sel, p.unseen.includes(s.goal.id))).join('')}`;
   return `<div class="cx-list gm-list">${first}${list}</div>
@@ -164,7 +164,8 @@ export function goalPlaqueHTML(g: Game, now: number): string {
   card = null;
   if (!r?.news?.length || now < quietUntil || (r.phase !== 'wave' && r.phase !== 'build')) return '';
   const news = r.news.splice(0), gift = news.find((x) => x.kind === 'gift');
-  const goals = news.flatMap((x) => (x.kind === 'goal' ? [x] : [])).sort((a, b) => b.level - a.level);
+  // only what brings a new tool speaks up in a battle: looks and tales wait in the collection
+  const goals = news.flatMap((x) => (x.kind === 'goal' && isTool(GOAL_BY_ID[x.id].rewards[x.level - 1]) ? [x] : [])).sort((a, b) => b.level - a.level);
   let html = '';
   if (gift?.kind === 'gift') { const w = rewardOf(gift.key), x = rewardInfo(w); html = `${rewardPic(w)}<div><small>A gift from the Foundry</small><b>${esc(x.name)}</b><span>${w.kind === 'master' ? 'Play as them in your next run' : 'It can now appear in rewards'}</span></div>`; }
   else if (goals.length) { const x = goals[0], q = GOAL_BY_ID[x.id]; html = `${medal(q, x.level)}<div><small>Goal reached</small><b>${esc(q.name)}${isLadder(q) ? ` ${NUMERAL[x.level - 1]}` : ''}</b><span>${goals.length > 1 ? `and ${goals.length - 1} more` : esc(goalText(q, x.level - 1))}</span></div>`; }
@@ -177,15 +178,16 @@ export function goalPlaqueHTML(g: Game, now: number): string {
 // ------------------------------------------------------------------------------------------------ codex and clicks
 export const titleHTML = (m: Meta) => { const t = titleOf(m); return t ? `<small class="gm-title">${esc(t)}</small>` : ''; };
 
+const looksSeen = (m: Meta) => { const p = prog(m), n = !!p.newLooks?.length; delete p.newLooks; return n; };
 /** the player has looked at the wall: nothing on it is new any more */
-export function goalsSeen(m: Meta) { const p = prog(m); if (!p.unseen.length) return false; p.unseen = []; return true; }
+export function goalsSeen(m: Meta) { const p = prog(m), n = goalState.fold === 'looks' && looksSeen(m); if (!p.unseen.length) return n; p.unseen = []; return true; }
 
 /** true when the click was ours; the caller saves */
 export function handleGoalAct(m: Meta, act: string, arg: string): boolean {
   switch (act) {
     case 'aim': nextAim(m); return true;
     case 'goal': goalState.sel = arg; return true;
-    case 'goalfold': goalState.fold = goalState.fold === arg ? '' : arg as Fold; return true;
+    case 'goalfold': if (goalState.fold === 'looks') looksSeen(m); goalState.fold = goalState.fold === arg ? '' : arg as Fold; return true;
     case 'wear': wear(m, arg); return true;
     case 'gift': if (openGift(m, arg)) goalState.got = arg; return true;
   }

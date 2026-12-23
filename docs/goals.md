@@ -30,6 +30,10 @@ three effects at once, Danger, combinations, and the feats. One at a time is pro
 said once as the siege begins, and counted in the wave report. "Something else" proposes the next. What was hardly tried makes room for another by itself.
 Only what the chosen Master allows is proposed. A goal whose mark is passed already is never shown as one to aim for.
 
+## How a reward arrives
+- **The first win** raises 11 or 12 goals at once, 7 or 8 of them looks and tales. The end screen makes one moment of it: what the win opens (Danger 1) and one new tool. The other tools keep coming one at a time, one after a run and one after wave 3. Details still lists everything that rose.
+- **Looks and tales** (titles, banners, tower metals, pages) make no plaque in a battle. They wait in "Your collection" on the Goals tab, marked New until the player has looked (`prog.newLooks`). They are given at once, as before; an old save's own looks are not called new.
+
 ## Ladders
 | Goal | Counts | I | II | III | IV | V |
 |---|---|---|---|---|---|---|
