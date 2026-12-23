@@ -223,7 +223,7 @@ export const EVENTS: Record<string, { name: string; icon: string; blurb: string;
   pact: { name: 'Pact of the Horde', icon: '⛧', blurb: 'Next wave: Greed +3 for free (more enemies, +150% gold). Gain 100 mana.', color: '#c46bff' },
 };
 
-/** on trial in balance runs only (tools/balance/bot.mts SECOND=1): every rune card brings a second rune */
+/** on trial in balance runs only (tools/balance/bot.mts SECOND=1): every rune card brings a second rune. With satchels a few do (TWO_RUNES) */
 export const CARDS = { second: false };
 /** gives every rune card its second rune: a modifier nobody holds or offers yet that does something on a weapon you own */
 export function addSeconds(cards: DraftCard[], seed: number, wave: number, rerolls: number, hidden: Set<string>, owned: Set<string>) {

@@ -69,5 +69,7 @@ export function rollRune(seed: number, wave: number, rerolls: number, may: (m: M
 }
 /** waves whose reward always shows such a rune, and how often the later ones do */
 export const SURE_RUNES = 2, RUNE_SHARE = 0.8;
+/** waves whose rune cards bring a second rune: they make up for the three a satchel start lacks */
+export const TWO_RUNES: readonly number[] = [1, 3, 4];
 /** a rune bought in the Foundry comes this much more often in rewards; one of them goes into the satchel at the start (Game.ownRunes) */
 export const OWN_OFTEN = 3;

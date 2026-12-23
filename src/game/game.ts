@@ -27,7 +27,7 @@ import { LEVEL_BY_ID, levelPlan, winLevel, type LevelDef } from './levels';
 import { PLAIN_RELICS, closedParts, firstRoads, gentle, give, everything, noticeSteps, open, siegeOver, siegeSteps, startParts, startRack, type StepId } from './stages';
 import type { PowerId } from './powers';
 import { needWhy } from './hand';
-import { OLD_START, OWN_OFTEN, RUNE_SHARE, SATCHELS, SURE_RUNES, enoughTrios, mayTake, rollRune, rollSatchels } from './satchels';
+import { OLD_START, OWN_OFTEN, RUNE_SHARE, SATCHELS, SURE_RUNES, TWO_RUNES, enoughTrios, mayTake, rollRune, rollSatchels } from './satchels';
 import { INERT } from '../sim/inert';
 import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
 import {
@@ -758,7 +758,7 @@ export class Game {
     // a rune just opened by a goal is in the first draft that can hold it
     const pm = prog(this.meta), k = rerolls || r.daily ? undefined : pm.fresh.find((x) => x.includes(':') && !hidden.has(x));
     if (k) { pm.fresh = pm.fresh.filter((x) => x !== k); if (!cards.some((c) => c.kind === 'part' && c.id === k)) cards[0] = { kind: 'part', id: k }; }
-    if (CARDS.second && open(this, 'modifier')) addSeconds(cards, r.seed, r.spoilWave, rerolls, hidden, r.unlocked);
+    if ((CARDS.second || r.satchel && TWO_RUNES.includes(r.spoilWave)) && open(this, 'modifier')) addSeconds(cards, r.seed, r.spoilWave, rerolls, hidden, r.unlocked);
     return cards;
   }
   skipDraft() {

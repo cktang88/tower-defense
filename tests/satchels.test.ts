@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
-const { SATCHELS, TRIOS, OLD_START, BIG_THREE, SURE_RUNES, rollSatchels, ONCE } = await import('../src/game/satchels');
+const { SATCHELS, TRIOS, OLD_START, BIG_THREE, SURE_RUNES, rollSatchels, ONCE, TWO_RUNES } = await import('../src/game/satchels');
 const { Game } = await import('../src/game/game');
 const { INERT } = await import('../src/sim/inert');
 const { ALL_DELIVERIES, ALL_MODS } = await import('../src/sim/components');
@@ -136,4 +136,17 @@ test('with ONCE a tower takes each rune once: when fitting, in the Forge, by Mut
     assert.deepEqual(mergeTowers(t, t).recipe.mods, ['multishot', 'split']); assert.deepEqual(mergeTowers(t, t).lost, ['multishot', 'split']);
     g.mutate(t.id); assert.equal(new Set(t.recipe.mods).size, 3);
   } finally { ONCE.on = false; SATCHELS.on = true; }
+});
+
+test('the rune cards of waves 1, 3 and 4 bring a second rune, and choosing one wins both; without satchels none does', () => {
+  for (const on of [true, false]) for (let seed = 1; seed <= 20; seed++) {
+    wipe(); SATCHELS.on = on; const g = new Game() as any; g.newRun(seed, { layout: 0 }); if (on) g.chooseDraft(0);
+    for (let n = 1; n <= 7; n++) {
+      g.run.spoilWave = n; const parts = g.rollSpoils(0).filter((c: any) => c.kind === 'part');
+      if (on && TWO_RUNES.includes(n)) assert.ok(parts.length, `wave ${n} has no rune card`);
+      for (const c of parts) { const two = on && TWO_RUNES.includes(n); assert.equal(!!c.also, two, `wave ${n}`); if (two) assert.ok(c.also !== c.id && !g.run.unlocked.has(c.also)); }
+    }
+    if (on) { g.run.spoilWave = 1; g.run.draft = g.rollSpoils(0); g.run.phase = 'draft'; const i = g.run.draft.findIndex((c: any) => c.also), c = g.run.draft[i]; g.chooseDraft(i); assert.ok(g.run.unlocked.has(c.id) && g.run.unlocked.has(c.also)); }
+  }
+  SATCHELS.on = true;
 });

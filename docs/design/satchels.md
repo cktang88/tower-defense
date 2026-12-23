@@ -14,7 +14,7 @@ On trial behind `SATCHEL=1` (`?satchel=1` in the browser). Code: `src/game/satch
 
 **The screen.** The leather satchel, the pouch, the iron-bound box and the blank stones are models, rendered by `tools/ui/satchels.mts` (36 light samples a picture, about 10 minutes for all). Each bag is a strip of five pictures from shut to open: pointing at it opens it, choosing shuts it and sends it to the Runes button.
 
-**Rewards.** As many as before. The first two always show a rune that is new and works on a weapon the player owns; later ones do four times in five. Weapons that stand or are in the rack count three times.
+**Rewards.** As many as before. The first two always show a rune that is new and works on a weapon the player owns; later ones do four times in five. Weapons that stand or are in the rack count three times. The rune cards of waves 1, 3 and 4 bring a second rune (`TWO_RUNES`), because a satchel start begins with three runes instead of six.
 
 **Measuring.** `WIDE=1` lets the planning player of `tools/balance/synergy.mts` try runes in pairs and on towers it could buy; `SATCHEL=1` sets it too, and `BOUGHT=mod:giant,mod:hex` gives the player bought runes. Both sides of a comparison need it. The log line `TELL Owns after wave N` lists the runes of a run. Goal: no rune on more than half of the towers, and from wave 10 on no fewer runes than today.
 
