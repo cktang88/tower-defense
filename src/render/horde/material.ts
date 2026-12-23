@@ -274,6 +274,8 @@ function weather(col: N, vcol: N, vmat: N, seed: N, H: number, closeUp: boolean)
   const plain = float(1).sub(step(0.5, vmat.z)), metal = step(0.3, vmat.y), rag = step(0.8, vmat.x).mul(step(vcol.g.mul(3), vcol.r)), skin = float(1).sub(metal).mul(float(1).sub(rag));
   const lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
   let c: N = mix(col, vec3(lum), skin.mul(closeUp ? 0.3 : 0.08)); // the close-up's skin was painted for a duller lamp
+  // the crowd's limbs are painted dark so that heads stand out from afar; near the lens they come back up to the paintings' skin
+  if (!closeUp) c = c.mul(mix(float(1), pow(float(0.2).div(max(lum, 0.02)), 0.5).clamp(1, 1.9), skin.mul(step(vcol.r.mul(1.05), vcol.g)).mul(close)));
   c = mix(c, vec3(2.5, 0.42, 0.6).mul(lum), rag.mul(0.8));
   c = c.mul(mix(vec3(0.58, 0.54, 0.43), vec3(1.12, 1.06, 0.92), smoothstep(0.34, 0.62, blot)));
   const speck = smoothstep(0.56, 0.72, spot).toVar() as N;
