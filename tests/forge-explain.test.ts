@@ -164,3 +164,8 @@ test('every element says in one plain sentence what it does, where to build it a
   }
   for (const q of REACTIONS) assert.ok(KEYWORDS[q.kw], q.kw);
 });
+
+test('Mitosis on a Familiar Kiln says the same in the sentence, in the flow and on the rune', () => {
+  const e = explain({ delivery: 'summon', element: 'fire', mods: ['duplicate'], when: 'none', what: 'nova' } as Recipe), all = JSON.stringify(e);
+  assert.match(all, /split in two when they kill/); assert.doesNotMatch(all, /after two hits|Two hits/);
+});
