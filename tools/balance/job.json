@@ -1,38 +1,63 @@
 {
-  "note": "The first runes: a run begins with a choice of three satchels (docs/design/satchels.md) against the six runes of today, the same player (WIDE) and the same seeds on both sides, on the game as it is live. PATHS2 off.",
+  "note": "The live game, the other 24 of the 48 games of run 51207221336: run 51225909829 played the first 24, and run 51231032538 came out the same to the last life.",
   "modes": [
+    "synergy-plague",
     "synergy-shatter",
-    "synergy-hunters",
     "synergy-rift",
-    "synergy-plague"
+    "synergy-livewire",
+    "synergy-focus",
+    "synergy-hunters"
   ],
   "seeds": [
-    3,
-    11,
     23,
+    29,
+    31,
     37,
-    5,
-    17
+    41,
+    43,
+    47,
+    53
   ],
   "layouts": [
     0,
     1,
+    2,
     3,
     4,
+    5,
     6,
     7
   ],
-  "pair": true,
+  "pair": false,
   "ascension": 0,
   "env": {
-    "TELL": "1",
-    "WIDE": "1",
-    "PATHS2": "0"
+    "TELL": "1"
   },
-  "variants": {
-    "now": {},
-    "satchel": {
-      "SATCHEL": "1"
-    }
-  }
+  "mixed": true,
+  "only": [
+    "synergy-plague 29",
+    "synergy-plague 37",
+    "synergy-plague 43",
+    "synergy-plague 53",
+    "synergy-shatter 29",
+    "synergy-shatter 37",
+    "synergy-shatter 43",
+    "synergy-shatter 53",
+    "synergy-rift 23",
+    "synergy-rift 31",
+    "synergy-rift 41",
+    "synergy-rift 47",
+    "synergy-livewire 23",
+    "synergy-livewire 31",
+    "synergy-livewire 41",
+    "synergy-livewire 47",
+    "synergy-focus 29",
+    "synergy-focus 37",
+    "synergy-focus 43",
+    "synergy-focus 53",
+    "synergy-hunters 29",
+    "synergy-hunters 37",
+    "synergy-hunters 43",
+    "synergy-hunters 53"
+  ]
 }
