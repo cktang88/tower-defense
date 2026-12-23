@@ -95,7 +95,8 @@ if (WAVE) {
     fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, numbers, dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers } as any);
     elements.update(w, WAVE, dt, events);
   }
-  extra = () => { for (let i = 0; i < 2; i++) { t += 1e-4; horde.update(w, 1e-4, t); } };
+  const { setFxView } = await import('../../src/render/fx/view.ts');
+  extra = () => { setFxView(camera); for (let i = 0; i < 2; i++) { t += 1e-4; horde.update(w, 1e-4, t); } };
 }
 say('foes, towers, effects');
 for (const v of (engine as any).fx?.post?.waveData ?? []) v.w = 0; // the game's first update does this

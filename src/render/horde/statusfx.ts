@@ -227,7 +227,8 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       a.assign(halo.mul(1.5).mul(live).mul(k)); // a dark blue sheath keeps it readable on snow
     });
     If(isK(SFX.PULL), () => { // a bent streak of violet that runs down to the ground
-      const u = c.y.add(0.5), bow = sin(u.mul(Math.PI)).mul(seed.sub(0.5)).mul(0.7), d = abs(c.x.sub(bow)).div(float(0.1).add(u.oneMinus().mul(0.08))), run = fract(u.mul(1.6).sub(T.mul(CALM ? 0.4 : 1.7)).add(seed.mul(9))), v = exp(d.mul(d).negate()).mul(ss(0, 0.75, run).mul(ss(1, 0.92, run)).mul(0.85).add(0.15)).mul(ss(0, 0.15, u)).mul(ss(1, 0.8, u)).mul(k).toVar();
+      // a needle, gone to nothing at both ends; the light in it falls, faster and longer the lower it gets
+      const u = c.y.add(0.5).toVar(), thin = pow(sin(u.mul(Math.PI)).max(0), 0.8).mul(0.085).add(0.004), bow = sin(u.mul(Math.PI)).mul(seed.sub(0.5)).mul(0.5), d = abs(c.x.sub(bow)).div(thin), run = fract(pow(u.max(0), 0.5).mul(1.7).sub(T.mul(CALM ? 0.35 : 1.5)).add(seed.mul(9))), v = exp(d.mul(d).negate()).mul(ss(0, 0.85, run).mul(ss(1, 0.9, run)).mul(0.9).add(0.1)).mul(ss(0, 0.35, u)).mul(ss(1, 0.6, u)).mul(k).toVar();
       rgb.assign(vec3(0.55, 0.22, 1.5).mul(v).mul(1.6).mul(addGain)); a.assign(v.mul(0.45));
     });
     If(isK(SFX.SPARK), () => {
@@ -501,6 +502,7 @@ export class StatusFx {
 
   /** One that flies has no ground: what holds it streams behind its wings, or falls from it. Nothing lies, stands or turns under it. */
   private fly(v: HordeView, i: number, time: number, full: boolean): void {
+    this.first = true; // the budget for large pieces never takes all its flames
     const mn = (this.ph[i] / Math.max(1e-4, this.score[i])) * 0.0145, x = this.px[i], y = this.py[i], z = this.pz[i], Hh = this.ph[i], yaw = this.yawA[i], sd = (salt: number): number => hash2(i * 7 + 3, salt);
     const fx = Math.sin(yaw), fz = Math.cos(yaw), span = Math.max(this.pr[i] * 1.35, Hh * 0.5), my = y + Hh * 0.55, t = time * (CALM ? 0.4 : 1), beat = Math.sin(t * 5 + i) * 0.12 * Hh, flare = 1 + 0.6 * this.flare[i], near = full || this.score[i] > 0.02;
     // a point: `s` across the wings (-1 .. 1), `b` metres behind, `h` metres above the middle of the body
