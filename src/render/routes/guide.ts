@@ -11,6 +11,7 @@ import type { WavePlan } from '../../sim/waves';
 import type { BridgeSpan } from '../environment/layout';
 import { jobs, PRI, type Task } from '../../perf/scheduler';
 import { flightLines } from '../fx/flight';
+import { GATE_AT } from '../environment/gates';
 import { KIND, planJob, roadsAt, type RoutePlan, type Slot } from './plan';
 import { glyphJob } from './glyphs';
 import { RouteMesh, ROAD_COLOUR, FLYER_COLOUR } from './mesh';
@@ -107,9 +108,9 @@ export class RouteGuide {
     const f = o.map.forks[0]; if (!f) return;
     const open = f.routes.filter((k) => !o.shut[k]).length;
     for (const k of f.routes) {
-      const p = o.map.paths[k], s = f.s + 26, seg = pathSeg(p, s);
-      if (o.map.gates && o.gate && o.shut[k] && open > 0) { add('rl-fork rl-gate', o.gate.swung ? 'Shut. Swing back' : `Shut. Open for ${o.gate.cost} gold`, 0xffffff, [p.pts[seg * 2], p.y[seg] + 3, p.pts[seg * 2 + 1]], f.road); this.labels[this.labels.length - 1].el.onclick = o.gate.swing; continue; }
-      add('rl-fork', open === 0 ? 'Blocked: they break through' : o.shut[k] ? (o.map.gates ? 'Shut: nobody comes' : 'Blocked: nobody comes') : open === 1 ? 'All go this way' : 'Half go this way', 0xffffff, [p.pts[seg * 2], p.y[seg] + 3, p.pts[seg * 2 + 1]], f.road);
+      const p = o.map.paths[k], s = f.s + (o.map.gates ? GATE_AT : 26), seg = pathSeg(p, s), up = o.map.gates ? 5.4 : 3; // on the gate itself, where there is one
+      if (o.map.gates && o.gate && o.shut[k] && open > 0) { add('rl-fork rl-gate', o.gate.swung ? 'Shut. Swing back' : `Shut. Open for ${o.gate.cost} gold`, 0xffffff, [p.pts[seg * 2], p.y[seg] + up, p.pts[seg * 2 + 1]], f.road); this.labels[this.labels.length - 1].el.onclick = o.gate.swing; continue; }
+      add('rl-fork', open === 0 ? 'Blocked: they break through' : o.shut[k] ? (o.map.gates ? 'Shut: nobody comes' : 'Blocked: nobody comes') : open === 1 ? 'All go this way' : 'Half go this way', 0xffffff, [p.pts[seg * 2], p.y[seg] + up, p.pts[seg * 2 + 1]], f.road);
     }
   }
 

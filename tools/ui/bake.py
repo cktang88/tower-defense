@@ -745,39 +745,31 @@ def bake_smoke():
     save('smoke', rgb, a, q=85)
     CSS.append(f'--smoke: {css_url("smoke")};')
 
-def bake_maps(S=400):
-    """Battlefield pictures from tools/ui/maps.mts (MAPS=<its folder>): each land has its own colour, and the roads are what you see first."""
+def bake_maps(W=460, H=300):
+    """Battlefield pictures from tools/ui/maps.mts (MAPS=<its folder>): the land as it is, the roads lightly drawn over it, arrows the way the horde walks."""
+    from PIL import ImageDraw, ImageEnhance
     src = os.environ.get('MAPS', '/tmp/maps'); os.makedirs(os.path.join(OUT, 'maps'), exist_ok=True)
-    LAND = [('#5f7a34', '#2c4420'), ('#a8703a', '#5a3018'), ('#8fa6b8', '#48596c'), ('#4a7f78', '#1d4142'), ('#7a5a92', '#3a2850'), ('#b08a3c', '#5c4218'), ('#9a4a3c', '#4c1f1c'), ('#6c8a5c', '#2f4a3c')]
-    y, x = np.mgrid[0:S, 0:S].astype(np.float32); vig = 1 - np.clip(np.hypot(x / S - 0.5, y / S - 0.5) / 0.75, 0, 1) ** 3 * 0.6
-    for n, (hi, lo) in enumerate(LAND):
-        d = np.asarray(Image.open(os.path.join(src, f'map-{n}.png')).convert('RGB'), np.float32) / 255; j = json.load(open(os.path.join(src, f'map-{n}.json')))
-        h = blur(d[..., 0], 1.5); road = np.clip(blur(d[..., 1], 1.2) * 1.5, 0, 1); chasm = blur(d[..., 2], 1)
-        lit = 0.55 + 0.75 * np.clip(normals(h, 26) @ LIGHT, 0, 1)
-        col = lerp(hexc(lo), hexc(hi), np.clip(h * 1.5 - 0.35 + fbm((S, S), 12, 4, n) * 0.35, 0, 1)[..., None])
-        wood = np.clip((fbm((S, S), 5, 3, 40 + n) - 0.12) * 6, 0, 1) * (1 - np.clip(blur(d[..., 1], 6) * 4, 0, 1)) * (1 - chasm)
-        col = lerp(col, hexc(lo) * 0.55, (wood * 0.75)[..., None]) * lit[..., None]
-        glow = blur(d[..., 2], 9); col = lerp(col, hexc('#120a26') + hexc('#6a3cff') * (0.25 + 0.5 * np.clip(fbm((S, S), 16, 3, 9), 0, 1))[..., None], chasm[..., None]); col = col + hexc('#5a34d8') * (glow * (1 - chasm) * 0.35)[..., None]
-        edge = np.clip(blur(d[..., 1], 5) * 2.6, 0, 1) * (1 - road); col = col * (1 - edge * 0.75)[..., None]
-        col = lerp(col, hexc('#ffe6ae') * (0.86 + 0.12 * lit)[..., None], road[..., None])
-        im = Image.fromarray((np.clip(col * vig[..., None], 0, 1) * 255).astype(np.uint8)).resize((S * 2, S * 2), Image.LANCZOS)
-        from PIL import ImageDraw
-        dr = ImageDraw.Draw(im)
-        for p in j.get('decks', []):  # a road over another one: dark walls beside it, so it lies on top
-            for w, c in ((52, '#1c100a'), (34, '#fff0c8')):
-                dr.line([(a * 2, b * 2) for a, b in p], fill=c, width=w, joint='curve')
-        for p in j['paths']:  # arrowheads down each road
-            acc = 0
-            for a, b in zip(p, p[1:]):
-                L = math.hypot(b[0] - a[0], b[1] - a[1]); acc += L
-                if acc > 46 and L > 0:
-                    acc = 0; ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L; cx, cy = b[0] * 2, b[1] * 2
-                    dr.polygon([(cx + ux * 13, cy + uy * 13), (cx - ux * 9 - uy * 11, cy - uy * 9 + ux * 11), (cx - ux * 9 + uy * 11, cy - uy * 9 - ux * 11)], fill='#7a2410')
-        for a, b in j['spawns']:
-            a, b = min(max(a * 2, 34), S * 2 - 34), min(max(b * 2, 34), S * 2 - 34); dr.ellipse([a - 26, b - 26, a + 26, b + 26], fill='#c81e14', outline='#12060a', width=6); dr.ellipse([a - 9, b - 9, a + 9, b + 9], fill='#ffd9c0')
-        a, b = j['gate']; a = min(max(a * 2, 40), S * 2 - 40); b = min(max(b * 2, 44), S * 2 - 44)
-        dr.polygon([(a - 34, b + 28), (a - 34, b - 22), (a - 20, b - 22), (a - 20, b - 10), (a - 7, b - 10), (a - 7, b - 30), (a + 7, b - 30), (a + 7, b - 10), (a + 20, b - 10), (a + 20, b - 22), (a + 34, b - 22), (a + 34, b + 28)], fill='#ffcf3a', outline='#140a04', width=6)
-        im = im.resize((S, S), Image.LANCZOS); save(f'map-{n}', np.asarray(im, np.float32) / 255, q=80, sub='maps')
+    for f in sorted(os.listdir(src)):
+        m = re.fullmatch(r'map-(\d+)\.png', f)
+        if not m: continue
+        im = Image.open(os.path.join(src, f)).convert('RGB'); roads = json.load(open(os.path.join(src, f[:-3] + 'json')))['roads']
+        im = ImageEnhance.Brightness(im).enhance(1.12); lines = Image.new('L', im.size, 0); dl = ImageDraw.Draw(lines)
+        for r in roads:
+            for a, b in zip(r, r[1:]):
+                if a[3] and b[3]: dl.line([(a[0], a[1]), (b[0], b[1])], fill=255, width=max(4, int(a[2] * 1.25))); dl.ellipse([b[0] - b[2] * .62, b[1] - b[2] * .62, b[0] + b[2] * .62, b[1] + b[2] * .62], fill=255)
+        soft = lines.filter(ImageFilter.GaussianBlur(3)); im.paste(Image.new('RGB', im.size, '#ffe2a0'), (0, 0), soft.point(lambda v: int(v * 0.42)))
+        dr = ImageDraw.Draw(im); done = []
+        for r in roads:
+            gone = 60
+            for a, b in zip(r, r[1:]):
+                L = math.hypot(b[0] - a[0], b[1] - a[1]); gone += L
+                if gone < 135 or not L or not (a[3] and b[3]) or not (20 < b[0] < im.width - 20 and 20 < b[1] < im.height - 20): continue
+                if any(math.hypot(b[0] - q[0], b[1] - q[1]) < 80 for q in done): gone = 60; continue
+                gone = 0; done.append(b); ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L; k = max(1.0, b[2] / 13)
+                pt = lambda f, g: (b[0] + (ux * f - uy * g) * k, b[1] + (uy * f + ux * g) * k)
+                for grow, c in ((6, '#1a0d06'), (0, '#ffb52e')): dr.polygon([pt(20 + grow * 1.5, 0), pt(-13 - grow, 17 + grow * 1.2), pt(-6 - grow, 0), pt(-13 - grow, -17 - grow * 1.2)], fill=c)
+        cut = (im.width - im.height * W / H) / 2; im = im.crop((int(cut), 0, int(im.width - cut), im.height))
+        im = im.resize((W, H), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1, 40, 2)); save(f[:-4], np.asarray(im, np.float32) / 255, q=30, sub='maps')
 
 def bake_vignette():
     S = 512

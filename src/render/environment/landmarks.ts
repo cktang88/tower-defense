@@ -157,7 +157,7 @@ function quarrySteps(gb: GeoBuilder, K: Look, L: Layout, map: MapData): void {
       const y = row * H, t = (y - (a + b + c + d) / 4) / g, px = x + D / 2 + (gx / g) * t, pz = z + D / 2 + (gz / g) * t;
       if (y < low || y > 15 || L.roadDistAt(px, pz) < 5.2 || (px / 58) ** 2 + ((pz - 38) / 55) ** 2 > 1 || canBuild(map, px, pz)) continue;
       gb.color = scaleRGB(white, (0.84 + K.rnd() * 0.2) * (row % 2 ? 0.88 : 1));
-      gb.setMatrix(trs(px + (gx / g) * 0.75, y - H / 2, pz + (gz / g) * 0.75, 0, Math.atan2(gx, gz), 0)); gb.box(1.12, H / 2 + 0.12, 0.95, 0.05, 0.015, K.rnd);
+      gb.setMatrix(trs(px + (gx / g) * 0.75, y - H / 2, pz + (gz / g) * 0.75, 0, Math.atan2(gx, gz), 0)); gb.box(1.12, H / 2 + 0.12, 0.95, 0, 0.02, K.rnd);
     }
   }
 }
