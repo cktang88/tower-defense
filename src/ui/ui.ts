@@ -398,8 +398,8 @@ export class UI {
 
     // ---------------- wave panel
     const wp = wavePanelHTML(g, { more: this.waveMore, tab: this.waveOpen });
-    const beside = this.state.selected !== null && r.phase === 'build'; // a tower's panel leaves the button that goes on in sight
-    this.show('wavepanel', !!wp.html && (this.state.selected === null || beside) && !over && !this.report.holds);
+    const inHand = r.phase === 'build' && holding(this.state), beside = r.phase === 'build' && (this.state.selected !== null || inHand); // a tower's panel leaves the button that goes on in sight, and so does a tower in the hand: the ground under the wave panel is ground to build on
+    this.show('wavepanel', !!wp.html && !(inHand && this.state.arming) && (this.state.selected === null || beside) && !over && !this.report.holds);
     this.els.wavepanel.classList.toggle('slim', beside); this.els.towerpanel.classList.toggle('above', beside);
     this.root.classList.toggle('choosing', this.state.selected !== null && !!this.els.towerpanel.querySelector('.tp-ask')); // small.css
     if (beside) this.setLive('wavepanel', BEGIN, {}); else this.setLive('wavepanel', wp.html, wp.live);

@@ -719,6 +719,8 @@ export class App {
     }
     this.aim.show(this.game.world, this.aimed);
   }
+  /** the place a crane or a plate in the hand is about: the card at the cursor keeps off it */
+  private willHit: THREE.Vector3 | null = null; private willHitAt = new THREE.Vector3();
   private aimX = NaN; private aimY = 0; private aimZ = NaN;
 
   /** every frame: the lines, rings and label for a route being drawn, or for what the build ghost would link */
@@ -757,6 +759,8 @@ export class App {
       const v = this.tmpV.set(at.x, at.y + 3, at.z).project(this.engine.camera), x = (v.x + 1) / 2 * innerWidth;
       mx = x + 44 + this.tipW * z < innerWidth - (st.selected === null ? 0 : 350 * z) ? x + 24 : x - 64 - this.tipW * z; my = (1 - v.y) / 2 * innerHeight - this.tipH * z / 2 - 18;
     }
+    const v = tag && full && !at && this.willHit ? this.tmpV.copy(this.willHit).project(this.engine.camera) : null, aside = v !== null && (v.x + 1) / 2 * innerWidth > mx - 30 && mx - 30 - this.tipW * z > 200 * z, above = v !== null && (1 - v.y) / 2 * innerHeight > my - 30 && my - 30 - this.tipH * z > 100 * z;
+    if (aside) mx -= 50 + this.tipW * z; if (above) my -= 48 + this.tipH * z;
     const left = Math.round(Math.min(mx + 20, innerWidth - 340 * z) / z) + 'px', top = Math.round(Math.max(8, tag && !full ? my - 58 * z : Math.min(my + 18, innerHeight - Math.max(150, this.tipH + (merge ? 130 : 12)) * z)) / z) + 'px';
     if (this.tipLeft !== left) tip.style.left = this.tipLeft = left;
     if (this.tipTop !== top) tip.style.top = this.tipTop = top;
@@ -1032,6 +1036,7 @@ export class App {
       this.craneGhost = hung?.on ? { line: hung.on, stats: hung.stats, x, y, z, element: el ?? 'fire' } : null;
       if (hung?.on || crane) this.arc.swing((a, b) => heightAt(g.map, a, b), (hung?.on ?? crane)!, hung?.stats ?? t!.stats);
       else this.arc.show(g.map, (a, b) => heightAt(g.map, a, b), held?.throws ?? (own ? w.plates.throwsOf(own) : []), held?.reach ?? (own ? reachOf(own.stats) : 0));
+      const hit = hung?.on ?? held?.throws[0]?.far; this.willHit = hit ? this.willHitAt.set(hit.x, y, hit.z) : null;
       this.plateGhost = held?.plates.length ? { plates: held.plates, x, y, z, element: el ?? 'fire' } : null;
     }
     this.updateAim(over);

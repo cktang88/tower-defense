@@ -12,6 +12,9 @@ import { roadTop } from './plan';
 /** half width of the light on the road, and how far above it */
 const HALF = 2.7, UP = 0.22;
 
+/** how bright a way is that a boulder could take but will not; the one it takes is never dimmer than 0.45 */
+const OTHER = 0.42;
+
 /** 1 for every road point a tower at (x, y, z) could hit, per route; pure, for the tests */
 export function litRoad(map: MapData, x: number, y: number, z: number, range: number): Uint8Array[] {
   const on = map.over ? sightFrom(map, x, y, z, range) : map.paths.map((p) => new Uint8Array(p.y.length).fill(1));
@@ -26,7 +29,7 @@ export function litRoad(map: MapData, x: number, y: number, z: number, range: nu
 export function litWays(map: MapData, ways: readonly Course[], on: Course | null): { lit: Float32Array[]; run: Float32Array[] } {
   const lit = map.paths.map((p) => new Float32Array(p.y.length)), run = map.paths.map((p) => new Float32Array(p.y.length));
   for (const c of [...ways].sort((a, b) => Number(a === on) - Number(b === on))) {
-    const p = map.paths[c.path], full = c === on ? 1 : 0.42;
+    const p = map.paths[c.path], full = c === on ? 1 : OTHER;
     for (let k = 0; k < p.y.length; k++) {
       const d = (p.cum[k] - c.s) * c.dir;
       if (d < -1 || d > c.length) continue;
@@ -107,7 +110,7 @@ export class ReachRenderer {
     A.fill(0); (this.run.array as Float32Array).fill(0); this.run.needsUpdate = true;
     if (ways) {
       const l = litWays(map, ways.all, ways.on), B = this.run.array as Float32Array;
-      l.lit.forEach((on, i) => { for (let k = 0; k < on.length; k++) { const q = this.place[i][k]; if (q >= 0 && on[k] > A[q]) { A[q] = A[q + 1] = on[k]; B[q] = B[q + 1] = l.run[i][k]; } } });
+      l.lit.forEach((on, i) => { for (let k = 0; k < on.length; k++) { const q = this.place[i][k]; if (q >= 0 && on[k] > A[q]) { A[q] = A[q + 1] = on[k]; B[q] = B[q + 1] = on[k] > OTHER ? l.run[i][k] : 0; } } }); // arrows only on the way it will take
       this.lit.needsUpdate = true; return;
     }
     litRoad(map, at.x, at.y, at.z, range).forEach((on, i) => { for (let k = 0; k < on.length; k++) { const q = this.first[i][k]; if (q >= 0 && on[k]) A[q] = A[q + 1] = 1; } });

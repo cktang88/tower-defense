@@ -39,3 +39,15 @@ for (const l of LEVELS.filter((q) => ringsOf(q).length)) test(`${l.id}: every ri
   props.dispose(); step.value.dispose();
   assert.deepEqual([...new Set(bad)], []);
 });
+
+test('no ring lies under a corner of the interface once the tool for it is in the hand', () => {
+  // 1280 x 720, 100%: the towers, the Heart, the buttons, the powers and Begin wave
+  const taken = [[0, 0, 190, 152], [0, 574, 148, 720], [528, 0, 752, 86], [1078, 0, 1280, 52], [148, 610, 1132, 720], [962, 508, 1246, 556]];
+  for (const l of LEVELS) {
+    const map = generateMap(l.seed, l.biome, l.layout, l.roads), cam = openingCamera(map, l.look ?? OPENING);
+    for (const [x, z] of ringsOf(l)) {
+      const p = new THREE.Vector3(x, heightAt(map, x, z), z).project(cam), px = (p.x + 1) * 640, py = (1 - p.y) * 360;
+      assert.ok(px > 0 && px < 1280 && py > 0 && py < 720 && !taken.some(([a, b, c, d]) => px > a - 10 && px < c + 10 && py > b - 10 && py < d + 10), `${l.id}: ${x},${z} at ${px.toFixed(0)}, ${py.toFixed(0)}`);
+    }
+  }
+});

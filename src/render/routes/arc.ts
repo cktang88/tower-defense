@@ -9,6 +9,10 @@ import type { TowerStats } from '../../sim/recipe';
 import { ss } from '../fx/tslutil';
 
 const SIDES = 6, ROUND = 40;
+/** the ground there, but never far above or below the place itself: over an edge the light goes on level */
+const near = (g: number, y: number): number => y + Math.max(-1.5, Math.min(1.5, g - y));
+/** how the wash is written among the heights of the wall (1 its foot, 2 its top): as see-through as the wall is here */
+const WASH = 1.36;
 /** the points of the arc a body of this mass flies */
 export function arcOf(map: MapData, t: Throw, reach: number, mass: number): THREE.Vector3[] {
   const l: THREE.Vector3[] = [];
@@ -45,9 +49,10 @@ export class ArcRenderer {
         const reach = s.orbit ? 0 : Math.sin(low) * L, R = s.orbit ? WRECK.ring + r : r + 0.35, first = p.pos.length / 3;
         for (let q = 0; q <= ROUND; q++) for (const h of [0, 1]) {
           const a = (q / ROUND) * Math.PI * 2, c = Math.cos(a), u = c * R + (Math.abs(c) < 1e-6 ? 0 : Math.sign(c) * reach), v = Math.sin(a) * R + (s.orbit ? 0 : side), x = o.x + o.dx * u - o.dz * v, z = o.z + o.dz * u + o.dx * v, g = ground(x, z);
-          p.pos.push(x, (Math.abs(g - o.y) < 1.5 ? g : o.y) + 0.08 + h * 0.8, z); p.run.push(0); p.look.push(1, red, h + 1);
+          p.pos.push(x, near(g, o.y) + 0.08 + h * 0.8, z); p.run.push(0); p.look.push(1, red, h + 1);
           if (q && h) { const j = first + q * 2; p.index.push(j - 2, j, j - 1, j - 1, j, j + 1); }
         }
+        this.floor(p, first, red);
       }
       this.mould(p);
     }
@@ -55,6 +60,12 @@ export class ArcRenderer {
   }
 
   private fresh() { return { pos: [] as number[], run: [] as number[], look: [] as number[], index: [] as number[] }; }
+  /** the ground inside a wall of light whose points start at `first`: a wash, so the place that will be hit is an area and not a line */
+  private floor({ pos, run, look, index }: ReturnType<ArcRenderer['fresh']>, first: number, gone: number) {
+    const at = pos.length / 3;
+    for (let q = 0; q <= ROUND; q++) { const o = (first + q * 2) * 3; pos.push(pos[o], pos[o + 1] + 0.08, pos[o + 2]); run.push(0); look.push(1, gone, WASH); }
+    for (let q = 0; q < ROUND / 2; q++) index.push(at + q, at + q + 1, at + ROUND - q, at + q + 1, at + ROUND - q - 1, at + ROUND - q); // across from side to side: a strip is long, a fan would leave the ground
+  }
   private tube({ pos, run, look, index }: ReturnType<ArcRenderer['fresh']>, l: THREE.Vector3[], r: number, bright: number, gone: number) {
     const up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(), nor = new THREE.Vector3(), dir = new THREE.Vector3(), first = pos.length / 3;
     let d = 0;
@@ -76,9 +87,10 @@ export class ArcRenderer {
       const R = mass === 1 ? 2.4 : 1.3, at = pos.length / 3;
       for (let k = 0; k <= ROUND; k++) for (const h of [0, 1]) {
         const a = (k / ROUND) * Math.PI * 2, x = land.x + Math.cos(a) * R, z = land.z + Math.sin(a) * R, g = ground(x, z);
-        pos.push(x, (Math.abs(g - land.y) < 1.5 ? g : land.y) + 0.08 + h * 1.1, z); run.push(0); look.push(bright, 0, h + 1);
+        pos.push(x, near(g, land.y) + 0.08 + h * 1.1, z); run.push(0); look.push(bright, 0, h + 1);
         if (k && h) { const q = at + k * 2; index.push(q - 2, q, q - 1, q - 1, q, q + 1); }
       }
+      this.floor(p, at, 0);
     }
     this.mould(p);
   }
