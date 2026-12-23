@@ -89,13 +89,38 @@ On WebGL2 the count and text are the same (32, 1.7 MB) and writing fell from 28 
 
 Keeping what three generates between visits was looked at and dropped: what it caches holds live buffers and textures, and depends on the browser and card. Browsers may keep compiled shaders themselves.
 
+## A slow computer, before and after (2026-12-23)
+Cold cache, 20 Mbit/s, processor 4 times slower, normal quality, WebGL2, draw calls left out (`--nocard`), so a real card's own time comes on top. Old (84ea0e4) and new (32005ee, which also holds other people's commits) in turns, two runs each; one old run of the first battle gave no result.
+
+| | Before | After |
+|---|---|---|
+| Page opened to title | 31.9 to 33.3 s | 22.5 to 27.7 s |
+| Click to first battle | 25.7 s | 1.2 to 1.4 s |
+| Click to a siege (another land than the title's) | 29.6 to 32.2 s | 13.7 to 14.1 s |
+| Longest freeze before the title | 2.2 s | 0.6 to 0.7 s |
+| Longest freeze after the click | 0.7 to 1.2 s | 0.2 to 0.5 s |
+| Longest freeze while playing on, acts included | 2.4 to 2.5 s | 0.3 to 0.4 s |
+| Worst frame of a change of land | 78 to 1029 ms | 87 to 147 ms |
+| Next land made ready during play (nobody waits) | 40 to 48 s, then 22 to 25 s | 45 to 47 s, then 19 to 20 s |
+
+At full processor speed, one run each: title 8.8 to 7.7 s, siege 7.5 to 3.2 s, change of land 275 to 33 ms. Act 2's land took longer to get ready there, 7.2 to 9.7 s.
+
+**Not reached:** no freeze over 100 ms. On the slow processor 21 to 32 remain before the title. The longest is the first empty frame (0.6 s): three writes the nested picture passes in one go. Most others are single shaders (0.1 to 0.4 s each), which can't be split either.
+
+Rules that came out of it:
+- The title shows the land of the battle most likely to be next (`nextLevel`), so the first click finds it ready.
+- Behind the loading screen, jobs of normal priority or lower wait until nothing the player needs has run for a second (`scheduler.ts`).
+- The shadow map works out no colours (`shadowcut.ts`). A material that cuts holes in its shadow needs `maskShadowNode`.
+- The scene keeps one draw depth (`warm.ts`): three writes every shader again when it changes.
+- `mapAhead()` makes the next run's map in slices; `generateMap()` with the same arguments then returns it.
+
 ## Limits
 - Code and styles: the goal is 945 kB compressed. Over it the build only warns, so that it never holds back a fix; over 1050 kB it stops (`CODE_GOAL_KB` and `CODE_STOP_KB` in `vite.config.ts`). The war calls' worker, 17 kB, is loaded later. rollshade's 39 spells and three elements the game never casts are cut at build time (`tools/rollshade-trim.mjs`); a new spell or element must be added to its lists, and a test says so. The same goes for the model loader's extensions (`tools/gltf-trim.mjs`).
 - Title models and ground 2300 kB, first wave's monsters 1800 kB, building pieces 1400 kB: `tests/loading.test.ts`.
 
 ## Tools
 - `?perf=1` shows the worst frame and what caused it, and has a button that copies a report.
-- `node tools/perf/loadtrace.mjs <url> [--play] [--waves n] [--acts] [--runs n] [--kbps n] [--shots dir]` gives the timeline.
+- `node tools/perf/loadtrace.mjs <url> [--play] [--waves n] [--acts] [--runs n] [--kbps n] [--cpu n] [--nocard] [--level id] [--shots dir]` gives the timeline; `--cpu 4` slows the processor, `--nocard` leaves out drawing.
 - `node tools/perf/shaderlog.mjs <url> --play` lists the shaders that held up a frame.
 - `node tools/perf/shaderaudit.mjs <url> [--list] [--gl] [--idle 60]` lists every shader before the title on real browser WebGPU without a graphics card, with cost and duplicates. `drawaudit.mjs` does the same for the draws in a frame at two zooms.
 - `node --import tsx tools/perf/loadbench.mts` gives processor time per job without a browser.
