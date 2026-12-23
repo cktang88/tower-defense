@@ -305,3 +305,10 @@ test('a familiar that outlives the wave bites the new enemies who stand where th
   assert.equal(w.aliveCount, 0); w.beginWave(5, 2);
   assert.equal(bitten().length, 0, 'it remembers nobody');
 });
+
+test('what lightning has banked in a tower is still there after closing the page', () => {
+  const g = fresh(5); g.world.gold = 1e5; let t = null as ReturnType<G['placeTower']>;
+  for (let k = 0; k < 4000 && !t; k++) t = g.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' } as never, ((k * 37) % 120) - 60, ((k * 53) % 120) - 60);
+  t!.bank = 0.7; t!.joltAt = 1.5; g.autosave(); const back = new Game(); assert.ok(back.loadSave());
+  assert.deepEqual([back.world.towers[0].bank, back.world.towers[0].joltAt], [0.7, 1.5]);
+});
