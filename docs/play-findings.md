@@ -92,5 +92,16 @@ the best battle, then the siege, lost in wave 12.
 - The damage report opened by itself in wave 3 and was switched off with its own box. That stays: it opens after every wave of a siege, for everybody.
 - **The third path was cut off** in a low window between waves. *Now:* all three show down to 615 pixels.
 
-Open: the ground does not show where one may build until something is in hand and over it ("On road" on what looked like grass, "Too steep" on what looked flat);
-mana and Keystones are offered at the first road before either has been seen; Begin wave moves while a tower is in hand.
+A tower in the hand now slides to the nearest good place within 3 m (`Game.spotNear`): two in five of the places that said "On road" or "Too steep" have one.
+
+Open: the ground does not show where one may build until something is in hand and over it; mana and Keystones are offered at the first road before either has been seen; Begin wave moves while a tower is in hand.
+
+## A whole siege on High, played with the mouse by a returning player (two runs, The Quarry)
+
+Defeat in wave 14 (9,154 killed), then in wave 16 (15,214 killed). Enemies in waves 11 to 16: 1,426, 2,323, 737, 1,786, 2,276, 3,217, with Menace up to 3.
+
+- Fixed: a spell's click could land on "Call next wave"; the monster's portrait had black behind it; a path's numbers stayed on the bars and were shown for the
+  next tower; Menace, which rises by itself after flawless waves, was named only behind the wave panel's arrow.
+- Lives go to very few bodies: three ogres took the last 18 lives while 3,000 imps took none. What killed the run was missing single-target damage.
+- A warded champion lived for 90 s in wave 15 beside nine towers, its ward growing back as fast as it was worn down. Nothing on screen says what to do about it.
+

@@ -103,7 +103,7 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
     <div class="wp-head"><h3>Next: Wave ${g.nextWaveNumber}${plan.label.startsWith('Wave') || r.level ? '' : `: ${esc(plan.label)}`}</h3></div>
     <div class="foes-list">${foes}</div>
     <div class="wp-more">${lanes}${menace}${greed}</div>
-    <button class="wp-say" data-act="wavemore" data-tip="bar:roads" aria-expanded="${s.more}"><span>${waveSentence(g, plan)}${r.greed ? ` <b>Greed ${r.greed}.</b>` : ''}</span><i class="v">${s.more ? '▼' : '▲'}</i></button>
+    <button class="wp-say" data-act="wavemore" data-tip="bar:roads" aria-expanded="${s.more}"><span>${waveSentence(g, plan)}${r.menace > 0 ? ` <b data-tip="kw:menace">Menace ${r.menace}: ${menaceMul(r.menace).toFixed(1)}× ogres and champions.</b>` : ''}${r.greed ? ` <b>Greed ${r.greed}.</b>` : ''}</span><i class="v">${s.more ? '▼' : '▲'}</i></button>
     ${lostLine(g)}${waveWarning(g, plan)}${stone}${todoHTML(g)}
     <div class="ts-go">${w.led.waves.length && open(g, 'report') && (!gentle(g) || g.meta.settings.quietReport) ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}${BEGIN}</div></div>` };
 }
