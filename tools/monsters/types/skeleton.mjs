@@ -13,7 +13,7 @@ export default function skeleton(opt = {}) {
   };
   const rig = humanoid(L);
   const JOINTS = ['elbow', 'knee', 'wrist', 'ankle', 'shoulder', 'hip'].map((n) => L[n]);
-  const boneM = mat(0xa2957b, { id: 'boneM',
+  const boneM = mat(opt.hero ? 0xa2957b : 0xc4b698, { id: 'boneM',
     r: 0.6, wear: 0.7, dirt: 1.8, name: 'bone',
     paint: (x, y, z, c) => {
       let o = tint(tint(c, 0x6a5a3a, smooth(0.1, 0.6, fbm(x * 18, y * 18, z * 18, 3)) * 0.75), 0x3e3424, smooth(0.5, 0.05, y) * 0.5);
@@ -28,7 +28,7 @@ export default function skeleton(opt = {}) {
   });
   const dark = mat(0x140f0c, { id: 'dark', r: 0.9, dirt: 0 });
   const eyeM = mat(0x5affc0, { id: 'eyeM', e: 2.4, r: 0.3 });
-  const iron = mat(0x2c2a2a, { id: 'iron', r: 0.6, m: 0.5, wear: opt.hero ? 1.2 : 0.2, dirt: 1.4, paint: (x, y, z, c) => tint(tint(c, 0x7a3a14, smooth(-0.1, 0.4, fbm(x * 20, y * 20, z * 20, 2)) * 0.9), 0x4a2208, smooth(0.2, 0.5, fbm(x * 6, y * 6, z * 6, 2)) * 0.6) }); // heavy rust
+  const iron = mat(0x2c2a2a, { id: 'iron', r: 0.6, m: 0.5, wear: opt.hero ? 1.2 : 0.2, dirt: 1.4, paint: (x, y, z, c) => tint(tint(c, 0x7a3a14, smooth(-0.1, 0.4, fbm(x * 20, y * 20, z * 20, 2)) * (opt.hero ? 0.9 : 0.3)), 0x4a2208, smooth(0.2, 0.5, fbm(x * 6, y * 6, z * 6, 2)) * 0.6) }); // heavy rust
   const brass = mat(opt.hero ? 0x9a7a34 : 0x5a5446, { id: 'brass', r: 0.4, m: 0.8, wear: 0.8, paint: (x, y, z, c) => tint(c, 0x3c6a50, smooth(0.2, 0.7, fbm(x * 25, y * 25, z * 25, 2)) * 0.6) });
   const rag = mat(opt.hero ? 0x9c2a18 : 0x54432f, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.15, 0.65, fbm(x * 9, y * 20, z * 9, 2))) });
   const leather = mat(0x4a3020, { id: 'leather', r: 0.85 });

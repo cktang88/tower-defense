@@ -1,11 +1,11 @@
-// The skeleton of the crowd: a legionary. From above: an iron helmet over a pale skull, bare ribs, bone arms and legs, the big shield and the spear of the sculpt.
-const BONE = 0x8c8069, BONE_DK = 0x5c5341, IRON = 0x565350, IRON_LT = 0x6a6762, RIBS = 0x756a55, RAG = 0x54432f, RED = 0x74281a, DARK = 0x17120f, BRASS = 0x6e6048;
+// The skeleton of the crowd: a legionary. From above: a dark iron helmet over a pale skull, pale bare ribs and arms, the big shield and the spear of the sculpt.
+const BONE = 0xd2c5a6, BONE_DK = 0x4c4436, SHIN = 0x8c8069, IRON = 0x2f2b29, IRON_LT = 0x3a3633, RIBS = 0xc6b898, RAG = 0x2c211a, RED = 0x74281a, DARK = 0x17120f, BRASS = 0x5a4e38;
 
 export default function skeleton(c) {
   const far = c.far, n = far ? 3 : 5, m = far ? 5 : 8;
   for (const [s, d] of [[1, 'l'], [-1, 'r']]) {
     c.set({ rough: 0.6 });
-    c.tube([{ p: [s * 0.09, 0.94, 0], r: [0.042, 0.042], bone: `thigh_${d}`, hex: BONE }, { p: [s * 0.1, 0.51, 0.02], r: [0.045, 0.045], bone: `calf_${d}`, hex: BONE }, { p: [s * 0.1, 0.06, -0.02], r: [0.032, 0.032], bone: `foot_${d}`, hex: BONE_DK }], n, [0, 0, 1], { open: 3 });
+    c.tube([{ p: [s * 0.09, 0.94, 0], r: [0.042, 0.042], bone: `thigh_${d}`, hex: SHIN }, { p: [s * 0.1, 0.51, 0.02], r: [0.045, 0.045], bone: `calf_${d}`, hex: SHIN }, { p: [s * 0.1, 0.06, -0.02], r: [0.032, 0.032], bone: `foot_${d}`, hex: BONE_DK }], n, [0, 0, 1], { open: 3 });
     if (!far) c.spike([[s * 0.06, 0.005, -0.06], [s * 0.16, 0.005, -0.06], [s * 0.105, 0.09, -0.04]], [s * 0.12, 0.01, 0.2], `foot_${d}`, BONE_DK);
     c.tube([{ p: [s * 0.2, 1.44, 0], r: [0.042, 0.042], bone: `upperarm_${d}`, hex: BONE }, { p: [s * 0.47, 1.43, -0.02], r: [0.04, 0.04], bone: `lowerarm_${d}`, hex: BONE }, { p: [s * 0.72, 1.43, 0], r: [0.036, 0.036], bone: `hand_${d}`, hex: BONE }, { p: [s * 0.86, 1.42, 0.01], r: [0.03, 0.055], bone: `hand_${d}`, hex: BONE_DK }], n, [0, 1, 0], { open: 1 });
     // iron over the left shoulder
