@@ -113,10 +113,25 @@ export class PathFx {
   /** the shell opens over the road: a ring in the air, and its bombs streak down */
   airburst(e: Ev<'airburst'>) {
     const h = this.h, L = LOOK[e.element], g = this.top(e.x, e.z, e.y - 6); if (!h.share(e.x, e.y, e.z, 4)) return;
-    h.flash(e.x, e.y, e.z, 1.5, 6.5, HOT, 2.6, 0.12, SPR.STAR, 8, 0, true); h.flash(e.x, e.y, e.z, 1.5, 9, L.body, 1.7, 0.3, SPR.RING, 0, 0, true);
+    this.open = { x: e.x, y: e.y, z: e.z, at: h.time, el: e.element };
+    h.flash(e.x, e.y, e.z, 2.5, 10, HOT, 2.8, 0.2, SPR.STAR, 8, 0, true); h.flash(e.x, e.y, e.z, 2, 11, L.body, 1.9, 0.4, SPR.RING, 0, 0, true);
     h.burst(h.add, e.x, e.y, e.z, 26, 9, 22, -0.5, 0.3, 0.55, 0.3, 0.06, 14, 1, L.accent, 1.8, ADD.STREAK, 0.06, g);
     h.burst(h.alpha, e.x, e.y, e.z, 8, 5, 11, 0.1, 0.6, 1, 0.28, 0.2, 22, 0.4, STEEL, 1, ALPHA.CHUNK, 0, g);
     h.light(e.x, e.y, e.z, L.body, 80, 22, 8);
+  }
+  /** where a shell has just opened, its bombs fly down to the places the sim calls ('lob'), each with a tail of fire */
+  private open: { x: number; y: number; z: number; at: number; el: ElementId } | null = null;
+  private bombs: { x0: number; y0: number; z0: number; x: number; y: number; z: number; age: number; secs: number; el: ElementId }[] = [];
+  lob(e: Ev<'lob'>): boolean { const o = this.open; if (!o || o.at !== this.h.time || this.bombs.length >= 60) return false; this.bombs.push({ x0: o.x, y0: o.y, z0: o.z, x: e.x, y: e.y, z: e.z, age: 0, secs: e.delay, el: e.element }); return true; }
+  private falling(dt: number) {
+    const h = this.h, P = this.P; let w = 0;
+    for (const b of this.bombs) {
+      b.age += dt; if (b.age > b.secs) continue; this.bombs[w++] = b; const L = LOOK[b.el], n = 6, up = 3;
+      for (let i = 0; i < n; i++) { const k = Math.max(0, b.age - i * 0.05) / b.secs; P[i * 3] = b.x0 + (b.x - b.x0) * k; P[i * 3 + 1] = b.y0 + (b.y - b.y0) * k + up * 4 * k * (1 - k); P[i * 3 + 2] = b.z0 + (b.z - b.z0) * k; }
+      this.lump(P[0], P[1], P[2], 0.42, 0.42, 0.42, b.age * 9, 0.09, 0.08, 0.08, b.age * 7); h.sprites.add(P[0], P[1] + 0.2, P[2], 3.4, L.body[0], L.body[1], L.body[2], 1.5, SPR.GLOW); h.sprites.add(P[0], P[1] + 0.5, P[2], 1.5, HOT[0], HOT[1], HOT[2], 1.6, SPR.GLOW);
+      h.ribbons.strip(P, n, 1.5, L.body[0], L.body[1], L.body[2], 1.8, RIB.BEAM);
+    }
+    this.bombs.length = w;
   }
   /** a Lone Giant has grown: the ground gives way under it and light runs up it */
   grow(t: Tower, stage: number) {
@@ -150,6 +165,7 @@ export class PathFx {
   pit(e: Ev<'pit'>) {
     for (const o of this.pits) if (hypot(o.x - e.x, o.z - e.z) < o.r * 0.5) { o.stay = o.age + e.stay; if (e.radius > o.r) { o.r = e.radius; o.rim = new Float32Array(0); } return; } // the same hole, dug again
     if (this.pits.length >= 16) this.pits.shift();
+    const h = this.h, g = this.top(e.x, e.z, e.y); h.burst(h.alpha, e.x, g + 0.3, e.z, 16, 5, 11, 1.6, 0.8, 1.3, 0.6, 0.45, 22, 0.3, DIRT, 1, ALPHA.CHUNK, 0, g);
     this.pits.push({ x: e.x, y: e.y, z: e.z, r: e.radius, age: 0, stay: e.stay, el: e.element, seed: rnd() * 100, rim: new Float32Array(0) });
   }
 
@@ -171,7 +187,7 @@ export class PathFx {
       barbs ||= !!p.barbs;
     }
     if (barbs && world) this.barbs(world);
-    this.chains(towers, dt); this.holes(dt); this.beams(dt);
+    this.chains(towers, dt); this.holes(dt); this.falling(dt); this.beams(dt);
   }
 
   /** every stage of a Lone Giant is one light in a crown over its head; full grown the crown closes, and embers rise from it */
@@ -311,7 +327,7 @@ export class PathFx {
       if (!o.rim.length) o.rim = Float32Array.from({ length: 21 }, (_, k) => { if (k === 20) return this.top(o.x, o.z, o.y); const a = ((k + 0.6 * h1(k * 7 + o.seed)) / 20) * TAU, r = o.r * (0.84 + 0.24 * h1(k + o.seed)); return this.top(o.x + Math.sin(a) * r, o.z + Math.cos(a) * r, o.y); });
       const g = o.rim[20];
       h.darkDecals.add(o.x, g + 0.08, o.z, o.r * 0.88, 0, 0, 0, 0.95 * up, DDARK.SCORCH, 0, o.seed, 0.4); h.glowDecals.add(o.x, g + 0.1, o.z, o.r * 0.62, L.body[0], L.body[1], L.body[2], 0.8 * up * Math.max(0.25, 1 - o.age / 2.5), DGLOW.GLOW);
-for (let k = 0; k < 20; k++) { const a = ((k + 0.6 * h1(k * 7 + o.seed)) / 20) * TAU, r = o.r * (0.84 + 0.24 * h1(k + o.seed)), s = o.r * (0.085 + 0.1 * h1(k * 3 + o.seed)), d = 0.7 + 0.5 * h1(k * 5 + o.seed), x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r; this.lump(x, o.rim[k] + s * (0.7 * up - 0.6), z, s * 1.4, s, s * 1.1, a * 5, 0.15 * d, 0.09 * d, 0.052 * d); }
+for (let k = 0; k < 20; k++) { const a = ((k + 0.6 * h1(k * 7 + o.seed)) / 20) * TAU, r = o.r * (0.84 + 0.24 * h1(k + o.seed)), s = Math.max(0.45, o.r * (0.1 + 0.085 * h1(k * 3 + o.seed))), d = 0.7 + 0.5 * h1(k * 5 + o.seed), x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r; this.lump(x, o.rim[k] + s * (0.95 * up - 0.6), z, s * 1.25, s * 1.15, s, a * 5, 0.13 * d, 0.075 * d, 0.042 * d); }
     }
     this.pits.length = w;
   }

@@ -328,7 +328,7 @@ export class FxRenderer {
   // ------------------------------------------------------------------ frame
   frame(input: FxFrameInput) {
     const { dt, time } = input;
-    this.time = time;
+    this.time = time; this.near = input.towers ?? this.near;
     const cam = this.engine.camera;
     setFxView(cam, this.gy); murk.begin(cam);
     this.add.begin(time); this.alpha.begin(time); this.flip.begin(time); this.sprites.begin(time);
@@ -497,6 +497,7 @@ export class FxRenderer {
     w.active = true; w.x = x; w.y = y; w.z = z; w.r0 = r0; w.r1 = r1; w.h = h; w.col = col; w.int = int * this.iMul; w.life = life; w.age = 0; w.kind = kind; w.seed = rnd() * 10;
   }
 
+  private near: readonly Tower[] = [];
   private light(x: number, y: number, z: number, col: RGB, int: number, dist: number, decay = 5) {
     if (!this.lights.length) return;
     // sustained fire on a boss re-lit it every frame and washed its model out: dim lights near bosses, cap the rest
@@ -505,6 +506,8 @@ export class FxRenderer {
       const k = b * 4, dx = x - this.bossD[k], dz = z - this.bossD[k + 1], R = this.bossD[k + 2] * 3 + 4;
       if (dx * dx + dz * dz < R * R) { int = Math.min(int, 18); break; }
     }
+    // right beside a tower a light would bleach its stone
+    for (const t of this.near) { const d2 = (t.x - x) ** 2 + (t.z - z) ** 2; if (d2 < 49) int *= Math.max(0.15, d2 / 49); }
     let best = this.lights[0];
     for (const l of this.lights) if (l.int < best.int) best = l;
     if (best.int > int) return;
@@ -830,7 +833,7 @@ export class FxRenderer {
       case 'tie': return this.paths.tie(e);
       case 'haul': return this.paths.haul(e);
       case 'pit': return this.paths.pit(e);
-      case 'lob': return this.decal(false, e.x, e.y + 0.09, e.z, e.radius, LOOK[e.element].body, 0.42, e.delay, DGLOW.WARN, true);
+      case 'lob': if (this.paths.lob(e)) return; return this.decal(false, e.x, e.y + 0.09, e.z, e.radius, LOOK[e.element].body, 0.42, e.delay, DGLOW.WARN, true);
       case 'arc': {
         const L = LOOK[e.element];
         const hop = e.hop ?? 0;

@@ -5,7 +5,7 @@ import { shine } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
   attribute, vertexColor, normalWorld, uniform, float, vec3, mix, sin, cos, positionLocal, normalView,
-  positionViewDirection, fwidth, mx_noise_float, smoothstep, max, abs, atan, fract, length, step, pow, frontFacing,
+  positionViewDirection, fwidth, mx_noise_float, smoothstep, max, min, abs, atan, fract, length, step, pow, frontFacing,
   texture, vec2, normalLocal, transformNormalToView, dFdx, dFdy, renderGroup } from 'three/tsl';
 import { ss } from '../fx/tslutil';
 import { assetUrl } from './kit';
@@ -131,7 +131,9 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const vLum = desat.x.mul(0.3).add(desat.y.mul(0.55)).add(desat.z.mul(0.15));
   const finK = uFinish.w.mul(smoothstep(0.3, 0.6, aMat.y)).mul(step(0.001, sOutline));
   const metalled = mix(desat, uFinish.xyz.mul(vLum.mul(2).add(0.75).min(1.4)), finK.mul(0.9));
-  const albedo = metalled.mul(grime).mul(soot).mul(float(1).sub(crack.mul(0.85))).mul(float(1).sub(scorch)).mul(float(1).add(dLum));
+  // pale marble of the high levels keeps its shape: in the sun it would sit at the top of the tone curve, and any light beside it would make it white
+  const pale = metalled.x.mul(0.3).add(metalled.y.mul(0.55)).add(metalled.z.mul(0.15)), calm = mix(float(1), min(pale, pale.sub(0.26).mul(0.3).add(0.26)).div(pale.max(0.01)), stoneK);
+  const albedo = metalled.mul(calm).mul(grime).mul(soot).mul(float(1).sub(crack.mul(0.85))).mul(float(1).sub(scorch)).mul(float(1).add(dLum));
   m.colorNode = albedo;
   m.roughnessNode = aMat.x.add(n2.mul(0.06)).sub(dLum.mul(0.25)).clamp(mix(0.2, 0.7, afar), 1);
   m.metalnessNode = aMat.y.mul(float(1).sub(finK.mul(0.45))); // a worn finish shows its own colour, not only the sky's

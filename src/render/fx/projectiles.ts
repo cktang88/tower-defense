@@ -402,10 +402,9 @@ export class ProjectileRenderer {
       } else if (p.kind === 'mine') {
         const R = Math.max(p.size * 2.2, 1.0);
         if (p.sx !== undefined && p.age < MINE_FLIGHT) {
-          // in flight: a spinning glyph disc lobbed from the launcher lip (muzzles-area.ts mineArc)
+          // in flight: the glow of the shell that is lobbed from the launcher lip (muzzles-area.ts mineArc); the shell itself is in paths3.ts
           const f = p.age / MINE_FLIGHT;
           const a = mineArc({ x: p.sx, y: p.sy!, z: p.sz! }, p, f, this.arcP);
-          sprites.add(a.x, a.y, a.z, R * 0.7, L.body[0], L.body[1], L.body[2], 1.2, SPR.RING, time * 14, 1, seed);
           sprites.add(a.x, a.y, a.z, R * 1.1, L.body[0], L.body[1], L.body[2], 0.35, SPR.GLOW);
           if (Math.random() < 0.7 * tb) add.emit(a.x, a.y, a.z, 0, 0.3, 0, 0.3, 0.18, 0.04, 0, 1, L.accent[0], L.accent[1], L.accent[2], 1.1, ADD.STAR);
           continue;
@@ -415,10 +414,9 @@ export class ProjectileRenderer {
           for (let k = 0; k < 6; k++) { const a = k * 1.047 + seed; alpha.emit(p.x, p.y + 0.1, p.z, Math.cos(a) * 2, 0.6, Math.sin(a) * 2, 0.6, 0.3, 0.9, 0, 3, 0.3, 0.26, 0.2, 0.5, ALPHA.SMOKE); }
           sprites.add(p.x, p.y + 0.2, p.z, R * 2, L.body[0], L.body[1], L.body[2], 0.9, SPR.STAR, 6);
         }
-        // armed: the element rune blinks (sharp on/off, not a soft pulse) so a minefield reads as live
         const blink = Math.sin(time * 6.5 + seed * 30) > 0.2 ? 1 : 0.3;
-        glowDecals.add(p.x, p.y + 0.06, p.z, R, L.body[0], L.body[1], L.body[2], 1.15 * blink, DGLOW.RUNE, 0, time * 0.6 + seed * 6, seed);
-        sprites.add(p.x, p.y + 0.35, p.z, R * 0.55, L.core[0], L.core[1], L.core[2], 0.8 * blink, SPR.GLOW);
+        // armed: a shell half buried in thrown-up earth (paths3.ts); only its heart shines, and blinks
+        sprites.add(p.x, p.y + 0.2, p.z, 1.1, L.body[0], L.body[1], L.body[2], 0.75 * blink, SPR.GLOW);
       }
     }
     this.tr.geo.instanceCount = this.trN; flush(this.tr.attrs, this.trN);
