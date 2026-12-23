@@ -10,15 +10,16 @@ Stylized-realistic dark fantasy. Primary references (inspiration, never copies):
 stylized-realistic medieval castles and hordes, soft warm light, rich detail), **Diablo IV** (gothic, desaturated
 earth, warm torchlight vs cold ambient, heavy atmosphere), **Path of Exile 2**, **Grim Dawn**, **Kingdom Rush Vengeance**
 (readable silhouettes), **Thronefall** (clean low-poly readability), D&D Monster Manual creatures.
-Everything is built procedurally in three.js code — math, not downloaded models — but must be *detailed*:
-bevelled stone blocks, trims, rivets, cloth banners, layered armour, emissive runes, hand-placed-looking props.
-Readability from a high 3/4 camera (35–110 m away, FOV 38) matters more than tiny detail: strong silhouettes,
-value contrast, saturated element colours reserved for magic.
-See `docs/research/art-bible.md` when it exists (another agent is writing it) for palettes and rubric.
+Monsters, towers' moving parts, land and effects are our own, made by code; masonry comes from CC0 kits (KayKit, Kenney), motion from motion
+capture. All of it must be *detailed*: bevelled stone, trims, rivets, cloth, layered armour, emissive runes.
+Readability from a high 3/4 camera (35 to 120 m away, FOV 38) matters more than tiny detail: strong silhouettes,
+value contrast, saturated element colours reserved for magic. No board is dark or maroon.
+Palettes and rubric: `docs/research/art-bible.md`. The measure for light and land is the paintings in `docs/art/`
+(`node --import tsx tools/keyart/pair.mts <out> shelf|winter own,62` puts the game beside one).
 
 ## Tech
 
-- three **0.186.1**, `import * as THREE from 'three/webgpu'` and TSL from `'three/tsl'` (node materials:
+- three **0.186**, `import * as THREE from 'three/webgpu'` and TSL from `'three/tsl'` (node materials:
   `MeshStandardNodeMaterial`, `MeshBasicNodeMaterial`, `SpriteNodeMaterial`, `positionNode`, `colorNode`,
   `emissiveNode`, `instanceIndex`, `attribute()`, `time`/uniforms, `mx_noise_float`, `mx_fractal_noise_float`, etc.).
   Never import from plain `'three'` (it would load a second copy). Addons: `three/addons/...`.
@@ -31,25 +32,30 @@ See `docs/research/art-bible.md` when it exists (another agent is writing it) fo
 - Performance: thousands of enemies → InstancedMesh / merged geometry, few draw calls, no per-enemy Object3D.
   Animate in the vertex shader (TSL) where possible. Avoid per-frame allocations.
 
-## Shared contracts (read these files, do not change their exported shapes without saying so)
+## Where to look first
 
-- `src/sim/map.ts` — `generateMap(seed, biome)`, `heightAt`, `roadAt`, `pathPoint`, `canBuild`, `FORTRESS`,
-  `CHASM_FLOOR`, `MapData` (heights grid, paths, roadMask, chasmZ, bridges).
-- `src/sim/enemies.ts` — `ENEMY_TYPES` (index = type id), `AFFIX` flags.
-- `src/sim/components.ts` — deliveries, elements (with colours), modifiers, triggers.
-- `src/sim/types.ts` — `HordeView` SoA arrays, `Tower`, `Projectile`, `Field`, `FxEvent`, `BeamDraw`, `DamageNumber`.
-- `src/render/engine.ts` — `Engine` { renderer, scene, camera, fx, quality, time }.
+- `docs/TODO.md`: what is open, and what waits for the owner. Balance is paused: no numbers of waves, prices, damage or rewards change until they ask.
+- `src/sim/`: the battle. `components.ts` (weapons, elements, runes), `specs.ts` and `paths.ts` (specialisation), `enemies.ts`, `map.ts`, `types.ts`.
+  Pure and deterministic, in fixed steps of 1/40 s; nothing in it may read the clock, the screen or a job's progress.
+- `src/game/`: a run (`game.ts`), the ten opening battles (`levels.ts`), Danger, goals, saves.
+- `src/render/engine.ts`: `Engine` { renderer, scene, camera, fx, quality, time }.
+- `src/load/steps.ts`: what is loaded when. **A new effect, monster or spell must be ready before the battle opens**, or its first use stops the game.
+- `docs/design/`: one page for each part. `docs/design/wording.md` holds the words players read.
 
-## Testing here (no GPU: SwiftShader software rendering, slow)
+## Rules that came from the owner
 
-- Each module gets a standalone preview page `tools/preview-<name>.html` + `tools/preview-<name>.ts` that builds
-  only that module on a small scene (and calls `window.__ready = true` once the first frame rendered).
-- Start your own vite on your own port: `npx vite --port <PORT> --strictPort &` (kill it when done).
-- Screenshot: `node scripts/shot.mjs "http://localhost:<PORT>/tools/preview-<name>.html" <scratch>/x.png 1500 960 540`.
-  First load compiles shaders and can take 30–120 s; keep pages small; always run under `timeout 300`.
-- Save final showcase screenshots to `docs/screenshots/<name>-*.png` (960x540 is fine).
-- Commit small and often directly on `main` with clear messages, ending with the two trailer lines:
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and
-  `Claude-Session: https://claude.ai/code/session_01BpmvtUPFqpwWPbAgd5PJrg`.
-  Before each commit: `git pull --rebase -q origin main` (others commit in parallel), `npx tsc --noEmit`, then push
-  `git push -q origin main`. Only `git add` your own files. Never commit node_modules.
+- No enemy resists more than 80% of anything. Huge damage comes only from specialisations that work with the right runes, and cards never name those runes.
+- Crowd weapons (Gatling, Siege Orb, Tesla Coil) stay bad at bosses. Different weapons want different runes.
+- The camera never moves by itself. Paths of enemies and flyers are drawn quietly. No tints or flashing over monsters' skins.
+- Stray shots leave a small mark, not a cloud. No effect shows the edge of its quad (`tests/quad-edges.test.ts`).
+- The tower report opens after every wave, before the reward cards.
+
+## Testing here (no graphics card: software rendering, slow)
+
+The rules for checks, commits and cheap pictures are in `CLAUDE.md`. In short: maths first, then one part drawn in Node
+(`tools/lightrender/shot.mts`), the whole game in a browser only at the end.
+
+- `tools/test.sh --changed` runs the tests a change touches. GitHub runs all of them, and plays the game (`play.yml`), on every push to main.
+- Slow frames: `tools/perf/freezes.mjs` plays an opening battle and says what each one was busy with. Two versions against each other: `framecost.yml`.
+- Pushing to main puts the game online; `version.json` on the site names the commit that is live.
+- Commit small and often on `main` with `tools/commit.sh`, then `tools/push.sh`. Never commit node_modules or raw motion capture.

@@ -1,7 +1,7 @@
 # What a walk through the whole game found
 
 Played in a real browser with mouse and keyboard, from the first click to the end of a siege. Ranked by how much a player
-would mind. What was repaired on the way is in the commits, not here.
+would mind. What was repaired on the way is in the commits, not here. What is still open in the whole project: [TODO.md](TODO.md).
 
 ## Open
 
@@ -177,7 +177,7 @@ Defeat in wave 10. The Lens is a reward card; for this test it was given at the 
   *Now* the panel says it one wave earlier: "Wave 10 comes through the air: about 251 Rime Wraiths. Frost, Poison and Lightning hurt them less." The count is unchanged; the fight is still hard.
 - The new light: the crowd burnt out to white by its sun edge (fixed by 9734f53, seen right afterwards). Road and enemies read well before a battle.
 - Open: scorch marks. With one fire Siege Orb the whole land between the towers is black by the end of a wave and the road can no longer be seen, only its pale kerb (waves 7 and 8, Barrows and snow).
-- Open: Rime Wraiths, pale blue, are hard to see against snow. Imps and burning wraiths are easy.
+- *Done:* Rime Wraiths were pale blue and hard to see against snow; the crowd's light no longer bleaches them, they are navy.
 - No grey dust over the road. In wave 8 a few round white puffs and one bright "Steam" cloud covered an ogre and part of a tower for a moment (Siege Orb and Harpoon fire on wet or frozen foes).
 
 ### Changed after that: half on foot, and one side in waves 7 and 8
@@ -223,7 +223,7 @@ Balance work stopped on 23 December 2026, at the user's wish: the game is in a g
 
 **How to start again**
 
-- The unfinished code is a patch in the session's scratch folder, which may be cleared: `/tmp/claude-0/s/688079601854/scratchpad/balance-paused/flyer-warning-and-orbair.patch`. Apply it with `git apply`.
+- The unfinished code is `tools/balance/paused-flyers.patch`. Apply it with `git apply`.
   Without it: read `airSoon()` of `src/ui/wave.ts` in `tools/balance/synergy.mts`, add those flyers to `arena()`, and make `GROUND_ONLY` in `src/sim/air.ts` empty when `ORBAIR=1`.
 - The 24 games are listed in `tools/balance/job.json` of commit fd4d71d. Pushing that file starts a batch on GitHub; only one can wait, a newer push replaces it.
 - `node --import tsx tools/balance/quick.mts` tells in under a minute whether a change makes the game harder or easier. It does not tell how many sieges are won. Older batches: `docs/design/balance-runs.md`.

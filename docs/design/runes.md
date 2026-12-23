@@ -182,7 +182,7 @@ Obelisk, Mine, Kiln, Sky Anchor, Boulder, Spring Plate, Wrecking Ball and Prism 
 4. The other eight weapons and the Cataclysm Engine on all of them in whole waves.
 5. The same tables once more by somebody who did not write the paths.
 6. 48 games on GitHub, both sides on the same commit: in `tools/balance/job.json` the variants `{"now": {"PATHS2": "0"}, "paths": {"PATHS2": "1"}}`. The planning player picks from fixed lists of paths (`tools/balance/synergy.mts`), so look at them first. The short check (`tools/balance/quick.mts`) said on 23 December, before the last changes: the horde comes 623 of 1000 of the way instead of 634, the boss 1212 instead of 1349.
-7. Each level 9 must be recognisable from the play camera. Then switch it on in one go.
+7. Each level 9 must be recognisable from the play camera. (The paths themselves are on since 23 December; the steps above are balance, which is paused.)
 
 Whole waves: `node --import tsx tools/balance/paths.mts <weapon> wave <old|new> <a+b+c, or none> - 15,18 0,5`.
 

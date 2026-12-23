@@ -63,7 +63,7 @@ Pick a delivery, an element, a stack of modifiers and a trigger. The Forge tells
 
 ![The Arcane Forge building a Stormgun](docs/screenshots/forge.webp)
 
-Snipers, machine guns, artillery, damage over time, summons, and towers that hunt only elites or flyers are all buildable. **Prisms** go further: route a gun through one and every shot comes out changed, bent toward enemies the gun could never reach.
+Thirteen weapons, seven elements and 25 runes. Snipers, machine guns, artillery, damage over time and summons are all buildable, and so are towers that throw things about: boulders that roll down the road, a wrecking ball, a plate that flings the horde back. At levels 3, 6 and 9 a tower specialises, which changes how you use it. A Siege Orb that rains shells is a different weapon from one that saves up for a single blow. **Prisms** go further: route a gun through one and every shot comes out changed, bent toward enemies the gun could never reach.
 
 ![A fire Gatling routed through two Prisms](docs/screenshots/prism-circuit.webp)
 
@@ -103,9 +103,11 @@ Between waves you choose reward cards: runes, relics and Keystones that rewrite 
 
 ![Keystone cards, one of them legendary](docs/screenshots/keystone-cards.webp)
 
-- Three acts of seven waves, then endless mode
+- Ten opening battles that teach the game one idea at a time (Settings has a switch that unlocks everything at once)
+- Then sieges: three acts of seven waves, and endless mode after them
 - Eight road layouts across three lands, with bridges you can bring down
-- Militia, barricades and four spells
+- Militia, barricades, a smelter and four spells
+- A Field Guide that explains the game, one short page at a time: press **?**
 - Danger: sixteen steps of harder runs, one hardship each, and a shared Daily Rite
 
 ## Controls
@@ -118,11 +120,13 @@ Between waves you choose reward cards: runes, relics and Keystones that rewrite 
 | **Right-drag** or **Q / E** | Rotate |
 | **Wheel** | Zoom |
 | **Click a monster** | Inspect it |
+| **Click a tower**, then **U** or **T** | Upgrade it, or choose whom it shoots first |
 | **B**, **M**, **K** | Build a barricade, militia post or smelter |
 | **Z**, **X**, **C**, **V** | Cast a spell |
 | **Space** | Pause |
+| **?** | Open the Field Guide |
 
-It uses WebGPU where the browser has it and falls back to WebGL2, so a recent desktop Chrome or Edge is the best choice. If it runs slowly, pick a lower quality in Settings, or add [`?fast=1`](https://cktang88.github.io/tower-defense/?fast=1) to the address.
+It uses WebGPU where the browser has it and falls back to WebGL2, so a recent desktop Chrome or Edge is the best choice. The first visit loads longest, and a new battle prepares nearly everything it will show before it opens, so that the fight itself runs smoothly. On a slow computer the game gives up fine detail by itself. If it is still slow, pick a lower quality in Settings, or add [`?fast=1`](https://cktang88.github.io/tower-defense/?fast=1) to the address.
 
 ## Run it yourself
 
@@ -130,7 +134,8 @@ It uses WebGPU where the browser has it and falls back to WebGL2, so a recent de
 npm install --legacy-peer-deps
 npm run dev          # http://localhost:5173
 npm run build        # static build in dist/
-npm test             # headless simulation tests
+npm test             # all tests, no browser needed (GitHub runs them on every push)
+npm test -- --changed   # only those your change touches
 ```
 
 Useful address switches: `?seed=N` for a fixed run, `?wave=N` to start later, `?perf=1` for a performance readout, `?bench=1` for a speed test.
@@ -142,11 +147,16 @@ Useful address switches: `?seed=N` for a fixed run, `?wave=N` to start later, `?
 | `src/sim/` | Deterministic simulation, independent of rendering: SoA horde for up to 20k enemies, spatial hash, projectiles, fields, recipes, waves, specs, cores, bridges |
 | `src/game/` | Run controller, relics, evolutions, drafts, meta, Danger, saves |
 | `src/render/` | three.js WebGPU / TSL renderers: `horde/` (instanced, bone-animated), `structures/`, `fx/`, `environment/` |
-| `src/ui/` | HTML/CSS interface |
+| `src/ui/` | HTML/CSS interface, the Field Guide |
+| `src/load/`, `src/perf/` | Loading in small steps, the frame budget, automatic quality |
 | `src/audio.ts` | Sound effects and the mixer |
 | `src/music/` | The soundtrack: which piece when, and streaming it without gaps |
-| `tools/` | Per-module preview pages and `balance/bot.mts`, a headless bot that plays full runs |
-| `docs/` | Brief, research notes, art bible, credits, screenshots |
+| `tools/` | Pictures of single parts without a browser (`lightrender/`), speed measurements (`perf/`), bots that play whole runs (`balance/`), the paintings (`keyart/`) |
+| `docs/` | What each part does and why, research, credits, screenshots |
+
+## Where things stand
+
+Playable from the first battle to endless mode. [docs/TODO.md](docs/TODO.md) lists what is open: known faults, speed, looks, balance and ideas. If you want to work on it, start with the [build brief](docs/BRIEF.md), then read how the game stays [smooth](docs/design/performance.md) and how it [loads](docs/design/loading.md).
 
 ## Credits
 
@@ -154,7 +164,7 @@ See [docs/CREDITS.md](docs/CREDITS.md). Fonts are Cinzel and Alegreya Sans
 (SIL Open Font License, self-hosted via @fontsource). War horns: "Dungchen Festival Horns" by RTB45 and "Alphorns in Metzeral" by kevp888 (Freesound, CC BY 4.0, changed),
 low brass from the University of Iowa Musical Instrument Samples. Big spell casts use rollshade (MIT).
 Fire and smoke are recorded from a gas simulation adapted from VFX Forge by Kevin Ngo (MIT). All paintings (title, battles, campaign map, both endings, homelands and the scenes on the cards; `tools/keyart/`)
-is path-traced in Blender from the game's own models; its clouds follow VFX Forge too. Tower and fortress
+are path-traced in Blender from the game's own models; their clouds follow VFX Forge too. Tower and fortress
 kit meshes are KayKit packs by Kay Lousberg and the Kenney Castle Kit (CC0; list in docs/research/assets.md).
 Enemy and militia models are original procedural SDF sculpts made for this project (`tools/monsters/`, CC0), each on its own
 adult-proportioned rig.

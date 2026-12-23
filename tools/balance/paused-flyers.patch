@@ -1,0 +1,120 @@
+diff --git a/src/sim/air.ts b/src/sim/air.ts
+index e54e9c1..884e85e 100644
+--- a/src/sim/air.ts
++++ b/src/sim/air.ts
+@@ -17,7 +17,7 @@ import type { Tower } from './types';
+ /** yes: hits flyers. part: some of it does (splash, or only the hit and not the ground it leaves). no: ground only. */
+ export type AirLevel = 'yes' | 'part' | 'no';
+ /** weapons that never aim at a flyer */
+-export const GROUND_ONLY: ReadonlySet<DeliveryId> = new Set<DeliveryId>(['cannon']);
++export const GROUND_ONLY: ReadonlySet<DeliveryId> = new Set<DeliveryId>((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.ORBAIR === '1' ? [] : ['cannon']); // ORBAIR=1, only in balance runs: the Siege Orb as it was until 23 December
+ export interface Air { level: AirLevel; why: string }
+ /** the words that go with the icons: long for lines of text, short for badges */
+ export const AIR_WORD: Record<AirLevel, string> = { yes: 'Hits flyers', part: 'Partly hits flyers', no: 'Ground only' };
+diff --git a/src/sim/world.ts b/src/sim/world.ts
+index 2d5907c..064c2b6 100644
+--- a/src/sim/world.ts
++++ b/src/sim/world.ts
+@@ -3847,7 +3847,7 @@ export class World implements HordeView {
+       const only = t.stats.stick > 0 && p.gen === 0 && p.hitN === 0 && p.target >= 0 && this.eAlive[p.target] ? p.target : -1; // a bent harpoon flies past everyone but its mark
+       for (const i of this.query) {
+         if (only >= 0 && i !== only) continue;
+-        if (p.kind === 'orb' && this.aloft(i)) continue;
++        if (p.kind === 'orb' && GROUND_ONLY.has('cannon') && this.aloft(i)) continue;
+         if (sweeps) {
+           const rx = this.eX[i] - qx, rz = this.eZ[i] - qz, a = clamp(rx * ux + rz * uz, -half, half);
+           if ((rx - ux * a) ** 2 + (rz - uz * a) ** 2 > rad * rad) continue;
+@@ -4255,7 +4255,7 @@ export class World implements HordeView {
+     const t = this.towerById(towerId);
+     this.paintGround(x, y, z, radius, element, dmg * (t?.stats.beside ?? 1), towerId);
+     this.nearAt(x, y, z, radius);
+-    if (this.siege > 0) { let n = 0; for (const i of this.query) if (!this.aloft(i)) this.query[n++] = i; this.query.length = n; } // an orb bursts on the ground, under every flyer
++    if (this.siege > 0 && GROUND_ONLY.has('cannon')) { let n = 0; for (const i of this.query) if (!this.aloft(i)) this.query[n++] = i; this.query.length = n; } // an orb bursts on the ground, under every flyer
+     const hits = keepHits ? this.query.slice() : this.takeQuery();
+     let walled = 0, wallD = 0, pulled = 0, pullD = 0, puller = 0;
+     const wall = this.bulwarks > 0 && this.raiseWall(hits, x, z), one = this.taker(t, hits), pack = this.pack = this.packs(t, hits.length), press = this.press(hits, element);
+diff --git a/tools/balance/synergy.mts b/tools/balance/synergy.mts
+index 15e1c68..fb24e8a 100644
+--- a/tools/balance/synergy.mts
++++ b/tools/balance/synergy.mts
+@@ -5,9 +5,9 @@
+ //   What the group does together is measured, not added up from paper: arena() marches a slice of the next wave past the
+ //   towers as they stand (cold, curses, walls and all) and counts what is left of it.
+ import { Game } from '../../src/game/game';
+-import { heightAt, sightFrom } from '../../src/sim/map';
++import { heightAt, roadName, sightFrom } from '../../src/sim/map';
+ import { World } from '../../src/sim/world';
+-import { AFFIX, ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
++import { AFFIX, ENEMY_INDEX, ENEMY_TYPES, type EnemyKind } from '../../src/sim/enemies';
+ import { DELIVERIES, ELEMENTS, MODS, SPRING_ON, WRECKER_ON, type DeliveryId, type ElementId, type ModId, type Recipe, type TargetMode, type TriggerWhat, type TriggerWhen } from '../../src/sim/components';
+ import { SPEC_BY_ID, pendingSpecTier, specsForTier } from '../../src/sim/specs';
+ import { CORE_BY_ID, CORE_SLOTS, turnRecipe } from '../../src/sim/cores';
+@@ -16,7 +16,12 @@ import { INERT } from '../../src/sim/inert';
+ import { EVENTS, RELIC_BY_ID, ROADS, partInfo } from '../../src/game/run';
+ import { mergeTowers } from '../../src/game/absorb';
+ import { ONCE, mayTake } from '../../src/game/satchels';
++import { GROUND_ONLY } from '../../src/sim/air';
+ import type { Tower } from '../../src/sim/types';
++import { registerHooks } from 'node:module';
++
++registerHooks({ load: (url, ctx, next) => (url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, ctx)) }); // the panel's words come with their style sheet
++const airSoon: (g: Game) => string = (await import('../../src/ui/wave')).airSoon ?? (() => ''); // games from before it (job.mjs, _at) say nothing
+ 
+ /** where a job is done: guns see most of the killing ground, holders stand on its road, `far` is up the road, `feed` beside the guns */
+ type Where = 'gun' | 'hold' | 'far' | 'feed';
+@@ -139,6 +144,17 @@ export class Planner {
+   private centre: Spot | null = null;
+   /** what the wave before us would do to the towers as they stand: the share of the lives each kind would take, when it is more than a quarter in all */
+   private dread = new Map<string, number>(); private looked = -1;
++  /** what the panel said when the break began about flyers of the wave after the next (since 23 December; NOWARN=1 plays without): their kinds and roads */
++  private warned: { kind: EnemyKind; path: number; n: number }[] = []; private readFor = -1;
++  private read() {
++    const g = this.g, n = g.run.wave + 1; if (this.readFor === n) return; this.readFor = n; this.warned = [];
++    const says = process.env.NOWARN ? '' : airSoon(g).replace(/<[^>]*>/g, ''); if (!says) return;
++    const flock = /comes through the air: about ([\d,]+) (.+?)s\./.exec(says), free = /brings about ([\d,]+) flyers from the (.+?)\. /.exec(says), paths = g.map.paths.map((_, k) => k);
++    if (flock) { const kind = ENEMY_TYPES.find((e) => e.name === flock[2])?.kind; if (!kind) throw new Error(`no such flyer: ${says}`); for (const path of paths) this.warned.push({ kind, path, n: Number(flock[1].replace(/,/g, '')) / paths.length }); } // it does not say which road
++    else if (free) { const from = paths.filter((k) => free[2].includes(roadName(g.map.paths[k]).toLowerCase())); for (const path of from) for (const kind of ['imp', 'wraith'] as const) this.warned.push({ kind, path, n: Number(free[1].replace(/,/g, '')) / from.length / 2 }); } // nor which kind
++    else throw new Error(`the panel's words about flyers have changed: ${says}`);
++    tell(() => `Reads on the panel: ${says} Buys for them already now.`);
++  }
+   private hard = 1;
+   /** how many enemies a trial holds, against the usual (agree.mts) */
+   size = 1;
+@@ -280,6 +296,8 @@ export class Planner {
+     for (const q of plan.groups) { const k = `${q.kind}/${q.path}/${q.equip ?? 0}`, o = kinds.get(k) ?? { kind: ENEMY_INDEX[q.kind], path: q.path, equip: q.equip ?? 0, affix: q.affix, n: 0, hp: health(q) }; o.n += q.count; kinds.set(k, o); }
+     // what gathers for the next waves counts too, as far as the panel tells: kind, number and road
+     for (const q of plan.gathers ?? []) { const k = `${q.kind}/${q.path}/soon`; kinds.set(k, { kind: ENEMY_INDEX[q.kind], path: q.path, equip: 0, affix: 0, n: q.count * 0.35, hp: plan.hpMul }); }
++    // and the flyers it has read about: there is one more purse of gold before them, so they count for somewhat less than the wave itself
++    for (const q of this.warned) kinds.set(`${q.kind}/${q.path}/warned`, { kind: ENEMY_INDEX[q.kind], path: q.path, equip: 0, affix: 0, n: q.n * 0.6, hp: plan.hpMul });
+     const out: { i: number; full: number; v: number; s: number }[] = [], lane = new Map<number, number>();
+     const start = g.map.paths.map((p) => { const m = p.pts.length / 2; let k = 0; while (k < m - 1 && (p.pts[k * 2] - c.x) ** 2 + (p.pts[k * 2 + 1] - c.z) ** 2 > 34 * 34) k += 2; return Math.max(6, (p.length * k) / m - 4); });
+     const everyone = [...kinds.values()].sort((a, b) => ENEMY_TYPES[a.kind].speed - ENEMY_TYPES[b.kind].speed);
+@@ -461,7 +479,9 @@ export class Planner {
+     let fresh = this.recipe(r, 3); if (!fresh) return out;
+     // plain to begin with: two towers that stand beat one that is perfect, and the modifiers follow
+     for (let n = 2, most = w.gold * (w.towers.length < 1 ? 0.55 : 1); n >= 0 && w.towers.length < 5 && g.towerPrice(fresh) > most; n--) fresh = this.recipe(r, n)!;
+-    const first = fresh, spot = mine.length < r.max ? this.spotFor(r, first.delivery) : undefined;
++    // a swarm of flyers on its way: one more tower that can hit them than the plan has, whatever the plan
++    const more = !this.plan.fixed && !GROUND_ONLY.has(r.d) && ['arc', 'bolt', 'nova'].includes(r.d) && (this.warned.length || ['imp', 'wraith'].some((k) => (this.dread.get(k) ?? 0) > 0.4)) ? 2 : 0;
++    const first = fresh, spot = mine.length < r.max + more ? this.spotFor(r, first.delivery) : undefined;
+     if (spot) out.push({ r, what: `new[${first.mods}]`, cost: g.towerPrice(first), then: (now) => [...now, { recipe: first, x: spot.x, z: spot.z, way: spot.way, level: 1, targetMode: r.target }],
+       go: () => { g.run.blueprints[0] = first; const t = g.placeTower(first, spot.x, spot.z); if (t && spot.way !== undefined) t.way = spot.way; if (t) this.roleOf.set(t.id, r); else this.spots.delete(r.where + first.delivery); } });
+     for (const t of mine) {
+@@ -483,7 +503,7 @@ export class Planner {
+   build() {
+     const g = this.g, w = g.world, r = g.run;
+     for (const t of w.towers) if (!this.roleOf.has(t.id)) { const role = this.plan.roles.find((q) => q.d === t.recipe.delivery); if (role) this.roleOf.set(t.id, role); }
+-    this.look(); this.care();
++    this.look(); this.read(); this.care();
+     // a Smelter pays for itself in about four waves: early, once the first towers stand
+     const smelt = () => { if (r.wave >= 1 && r.wave <= 8 && w.smelters.length < Math.min(this.plan.smelters ?? 2, r.wave) && w.towers.length >= 2 && w.gold >= g.smelterCost() + 60) { for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (Math.hypot(x - this.ground().x, z - this.ground().z) > 30 && g.canPlace(x, z) && g.placeSmelter(x, z)) return; } };
+     smelt();
+@@ -522,7 +542,7 @@ export class Planner {
+     const ts = this.g.world.towers; for (const [id, m] of this.usual) { const t = ts.find((q) => q.id === id); if (t) t.targetMode = m; } this.usual.clear();
+     if (!ENEMY_TYPES.some((e) => e.flying && this.dread.has(e.kind)) || !ts.length) return;
+     this.tune(); let base = this.sure(this.asNow());
+-    for (const t of [...ts].filter((q) => ['bolt', 'arc', 'beam', 'cannon'].includes(q.recipe.delivery) && q.targetMode !== 'air').sort((a, b) => b.level - a.level).slice(0, 6)) {
++    for (const t of [...ts].filter((q) => ['bolt', 'arc', 'beam', 'cannon'].includes(q.recipe.delivery) && !GROUND_ONLY.has(q.recipe.delivery) && q.targetMode !== 'air').sort((a, b) => b.level - a.level).slice(0, 6)) {
+       const was = t.targetMode; t.targetMode = 'air'; const v = this.sure(this.asNow());
+       if (v > base + 0.005) { tell(() => `Sets the level ${t.level} ${gun(t.recipe)} to shoot at flyers first, ${pts(v - base)} points.`); this.usual.set(t.id, was); base = v; } else t.targetMode = was;
+     }

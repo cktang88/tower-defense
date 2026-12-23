@@ -21,12 +21,12 @@ What the game loads, when, and what it costs. The code is in `src/load/` (steps,
 |---|---|
 | Behind the title's loading screen | Code, ground pictures of one biome, 12 kit pieces, rocks, the map, the fortress, shaders of everything visible |
 | On the title screen, in idle time | 22 kit pieces for towers, the militia, monsters of waves 1 to 5, map thumbnails, effect shaders, card art, pictures of collections, portrait shaders |
-| Behind a new run's loading screen | The new map, its shaders, monsters of wave 1 if they're missing. Skipped when the map is already standing |
+| Behind a new run's loading screen | The new map and its shaders, unless it stands already. Then all the battle can show: effects, the four spells, every monster of an opening battle (of a siege: wave 1) and up to four close-ups. 12 s at most, 3.5 s before the very first battle; what is left is made between waves. No loading screen when nothing is missing |
 | During a run | Monster kinds 4 waves ahead, room in the buffers for the coming wave, the next act's land from 3 waves before it |
-| When asked for | Close-up models (3 to 4 MB for each kind), homeland pages |
+| When asked for | Close-up models of other kinds (3 to 4 MB each), homeland pages |
 | Never | 55 of the 89 kit pieces, which nothing draws |
 
-Music and sounds are made by code, so there is nothing to fetch.
+Music is streamed and starts after the title is up; the war calls come from a worker that is loaded later. Most other sounds are made by code.
 
 ## Measured
 
@@ -146,6 +146,22 @@ Rules that came out of it:
 - The scene keeps one draw depth (`warm.ts`): three writes every shader again when it changes.
 - `mapAhead()` makes the next run's map in slices; `generateMap()` with the same arguments then returns it.
 
+## Ready before the battle opens (23 December 2026)
+Effect, spell and monster shaders used to be written only in the quiet between waves (`when: 'calm'`). Whoever began the first wave at once got
+the rest, about forty, in the middle of the fight, one stop each. `readyStep` in `steps.ts` finishes them behind the bar.
+`tools/perf/freezes.mjs`, wave 3 of The Warlord begun after a few seconds, old and new under the same load, nothing drawn, one run each:
+
+| Longest gap between two frames in the wave | before | after |
+|---|---|---|
+| processor at full speed | 284 ms | 48 ms |
+| three times slower | 844 ms | 150 ms |
+| The bar, title to battle | 5.1 s | 11.2 s |
+
+- Spell pools hold as many pieces as all spells at once use (`SPELL_BAR`, counted in the game). One too few is built in the frame that wants it.
+- The march nobody sees at the start of an opening battle comes in slices of 11 ms (`Game.marchUnseen`), not up to 90 ms at once.
+- Two slow-downs were on purpose and looked like a hung game: the beat when a Warlord falls (now 0.4 of the pace for 0.35 s, `BEAT` in `game.ts`) and the spell library's halt at every hit (`hitStopScale = 0`).
+- Still built on first sight: shadow shaders of close-ups, boulders and props, 20 to 60 ms each.
+
 ## Limits
 - Code and styles: the goal is 945 kB compressed. Over it the build only warns, so that it never holds back a fix; over 1050 kB it stops (`CODE_GOAL_KB` and `CODE_STOP_KB` in `vite.config.ts`). The war calls' worker, 17 kB, is loaded later. So are the Field Guide (`src/ui/guide.ts`, 34 kB), the speed test, and the screens and panels the title does without (`src/ui/screens.ts`, 73 kB: Forge, Foundry, goals, campaign, settings, rewards, report, end, enemy window, wave panel, and the styles of a run). These come in as soon as the title stands. Their functions are called through `src/ui/late.ts`, never imported directly (`tests/late-screens.test.ts`); a click before they are here waits in `UI.bring()`, and a download that fails says so and is tried again at the next click. What the title draws must not need their styles: only what the title waits for counts, and the loading bar fetches only that. Anything else nobody needs in the first minute belongs behind an `import()` too. rollshade's 39 spells and three elements the game never casts are cut at build time (`tools/rollshade-trim.mjs`); a new spell or element must be added to its lists, and a test says so. The same goes for the model loader's extensions (`tools/gltf-trim.mjs`).
 - Title models and ground 2300 kB, first wave's monsters 1800 kB, building pieces 1400 kB: `tests/loading.test.ts`.
@@ -153,6 +169,7 @@ Rules that came out of it:
 ## Tools
 - `?perf=1` shows the worst frame and what caused it, and has a button that copies a report.
 - `node tools/perf/loadtrace.mjs <url> [--play] [--waves n] [--acts] [--runs n] [--kbps n] [--cpu n] [--nocard] [--level id] [--shots dir]` gives the timeline; `--cpu 4` slows the processor, `--nocard` leaves out drawing.
+- `node tools/perf/freezes.mjs <battle> <seconds> <times slower> <url>` plays an opening battle and explains every slow frame.
 - `node tools/perf/shaderlog.mjs <url> --play` lists the shaders that held up a frame.
 - `node tools/perf/shaderaudit.mjs <url> [--list] [--gl] [--idle 60]` lists every shader before the title on real browser WebGPU without a graphics card, with cost and duplicates. `drawaudit.mjs` does the same for the draws in a frame at two zooms.
 - `node --import tsx tools/perf/loadbench.mts` gives processor time per job without a browser.

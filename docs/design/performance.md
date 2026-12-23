@@ -32,10 +32,11 @@ visible hitches. That leaves 16.7 ms per frame; the main thread should use 8 ms 
    `kindJob` also builds each monster's shadow shader and its picture before it is needed.
 
 ## Quality
-Settings: Auto (default), Low, Medium, High, Ultra. `src/perf/governor.ts` holds two ladders, *picture* (shadow rate, contact
-shading and, last, resolution, never under one pixel per CSS pixel) and *load* (particles, far-mesh distance). Auto steps down after two seconds of missed frames, and up
-only after a long steady stretch, one rung as a trial; a failed trial doubles the wait before the next. Where it settles is
-remembered for the next visit. It never touches the sim, the number of foes, or their size and colours.
+Settings: Auto (default), Low, Medium, High, Ultra. `src/perf/governor.ts` holds two ladders. *picture* gives up what is extra first: rock relief,
+detail of nearer rock and trees, stones and tufts, then contact shading and most glare passes; after that the shadow rate, and last of all
+resolution, never under 0.7 pixels per CSS pixel. *load* is particles and the far-mesh distance. Auto steps down after a second of missed frames,
+each step eased in over 1.5 s (`ease.ts`), and up only after a long steady stretch, one rung as a trial; a failed trial doubles the wait before the
+next. Where it settles is remembered for the next visit. It never touches the sim, the number of foes, or their size and colours.
 Edges are kept still by `src/render/post/steady.ts` (High and Ultra): the last picture, found again by depth, is mixed into this one
 while the camera moves. It is one cheap pass and two targets of the picture's size; only the last picture rung goes without.
 Ultra draws up to 4K, the others up to about 1440p.
@@ -222,3 +223,19 @@ e623f46 against 0621e14 on High, zoom 62 and 120 (run 51272595028).
 - What fell is shapes: land in rows, simpler shapes for towers and buildings in the shadow map. **A pixel got about 10% dearer at 62 and 13% at 120**
   (the difference between the two picture sizes), so whatever is added to the look now has to be paid for per pixel.
 - The bench redraws the shadow map every time; the game does so every second frame from the play camera.
+
+## After the new rocks, roads and firs (23 December 2026)
+The same workflow, 0621e146a (before rock banks and tall firs) against 3d1afcd, High, run 51394903991. In between it had been 17 to 22% dearer at zoom 120.
+
+| | zoom 62 | zoom 120 |
+|---|---|---|
+| 960 x 540, whole wave | +1% | +1% |
+| 960 x 540, 600 foes in both | 0% | 0% |
+| 320 x 180, whole wave | +5% | +1% |
+| 320 x 180, land without foes | +15% | +3% |
+| 320 x 180, land without foes, Low | -13% | -13% |
+
+- Beyond 80 to 94 m rock has a cheaper material with one picture read, in the same colours: this and noise filtered 4 instead of 16 times saved most.
+- A bridge without cracks no longer reads the five pictures that draw them.
+- "Low" in all runs before 51350876530 was really High: the bench ignored `Q=low`.
+- Not in it: the shaders that stop the game when they are built in a fight. See [loading.md](loading.md).

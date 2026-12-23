@@ -1,6 +1,6 @@
 # Tower archetypes: what the forge can build
 
-A tower is one **Delivery** + one **Element** (+ a grafted second element) + up to 3 **Modifiers** (more with
+A tower is one **Delivery** + one **Element** (+ a second element from an absorbed tower) + up to 3 **Modifiers** (more with
 levels and relics) + an optional **Trigger → Bonus cast**, then specialisation paths at levels 3/6/9 and
 socketed Cores. This file audits which classic tower-defence roles that grammar can actually express.
 
