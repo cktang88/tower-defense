@@ -884,7 +884,7 @@ export class World implements HordeView {
       if (this.eAlive[i]) {
         // a black hole's throw that went astray: one hop back to where that seized it
         if (this.ePath[i] >= 0 && this.time - this.eGripT[i] < 4 && (!this.roadNextTo(i, this.eX[i], g, this.eZ[i], this.eLvl[i]) || this.map.paths[this.byRoad].length - this.byS < this.map.paths[this.ePath[i]].length - Math.min(this.eS[i], this.eGripS[i]) - 2)) {
-          this.castOut(i, 0, 0, 0, 4); this.eGripT[i] = -9; this.eKick[i] = this.eVy[i]; this.eTossS[i] = this.eS[i]; return;
+          this.castOut(i, 0, 0, 0, 4, this.eFury[i] > 0); this.eGripT[i] = -9; this.eKick[i] = this.eVy[i]; this.eTossS[i] = this.eS[i]; return;
         }
         const road = this.ePath[i], was = this.eS[i], left = Math.max(this.toGate(i), this.eDue[i], this.time - this.eGripT[i] < 4 && road >= 0 ? this.map.paths[road].length - this.eGripS[i] : 0);
         this.resyncPath(i); this.led.shoveBy[i] = 65535; // on its feet again
@@ -1390,9 +1390,10 @@ export class World implements HordeView {
   }
   /**
    * A black hole bursts: outward and up, at `sp` and `up` m/s. Over an edge if one is there, but never on towards the gate: who would land ahead of
-   * where it was seized (or by another turn of the road that is) is thrown back onto the road there instead.
+   * where it was seized (or by another turn of the road that is) is thrown back onto the road there instead. `letGo`: it has been held as long as
+   * may be and drops where it was seized: every hold would cost it some metres more, and black holes in a row kept a horde before the gate for good.
    */
-  private castOut(i: number, dx: number, dz: number, sp: number, up: number) {
+  private castOut(i: number, dx: number, dz: number, sp: number, up: number, letGo = false) {
     const m = this.map, road = this.ePath[i], x = this.eX[i], y = this.eY[i], z = this.eZ[i];
     this.eAir[i] = 1; this.eVx[i] = dx * sp; this.eVz[i] = dz * sp; this.eVy[i] = up;
     if (road < 0) return;
@@ -1405,7 +1406,7 @@ export class World implements HordeView {
       ahead ||= !this.roadNextTo(i, lx, ly, lz, m.over !== null && overAt(m, lx, lz) === ly ? 1 : 0) || m.paths[this.byRoad].length - this.byS < p.length - home - 1;
     }
     if (!ahead) return;
-    const s = Math.max(0, home - ((i * 7) % 9)), P = pathPoint(p, s, this.tmpP), side = ((i * 5) % 7) * 0.6 - 1.8, ox = P.x - P.tz * side - x, oz = P.z + P.tx * side - z, to = m.over !== null ? p.y[pathSeg(p, s)] : this.groundH(x + ox, z + oz);
+    const s = letGo ? home : Math.max(0, home - ((i * 7) % 9)), P = pathPoint(p, s, this.tmpP), side = ((i * 5) % 7) * 0.6 - 1.8, ox = P.x - P.tz * side - x, oz = P.z + P.tx * side - z, to = m.over !== null ? p.y[pathSeg(p, s)] : this.groundH(x + ox, z + oz);
     air = Math.max(air, hypot2(ox, oz) / 22);
     this.eVx[i] = ox / air; this.eVz[i] = oz / air; this.eVy[i] = (to - y) / air + (GRAVITY * air) / 2;
   }
@@ -4720,7 +4721,7 @@ export class World implements HordeView {
             continue;
           }
           // the shared limit counts every second in the hole's grip: one hole holds to its end, hole after hole does not
-          if (this.eFury[i] > 0) { if (this.eAir[i] && this.time - this.eGripT[i] < 0.1) this.castOut(i, -dx / d, -dz / d, 2, 5); continue; } // let go: it drops, and not ahead of where it was seized
+          if (this.eFury[i] > 0) { if (this.eAir[i] && this.time - this.eGripT[i] < 0.1) this.castOut(i, -dx / d, -dz / d, 2, 5, true); continue; } // let go: it drops, and not ahead of where it was seized
           this.seize(i);
           if (d < f.radius * 0.45 && this.eHoldTick[i] !== this.time) { this.eHoldTick[i] = this.time; if (!this.delay(i, dt)) continue; } // once a tick, however many holes pull
           const pull = (16 / def.mass) * dt;

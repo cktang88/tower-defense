@@ -75,3 +75,14 @@ test('one black hole holds a light enemy to its end; hole after hole does not', 
   const one = caught(7.4, false); assert.ok(one.held > 7.2 && !one.freed, JSON.stringify(one));
   assert.ok(caught(20, true).freed > 40);
 });
+
+test('who has been held as long as may be drops where the black hole seized it, not metres back: holes in a row never keep a horde in place', () => {
+  for (let n = 0; n < 9; n++) {
+    const { w } = scene('goblin'), p = MAP.paths[0], at = pathPoint(p, 60, { x: 0, z: 0, tx: 0, tz: 0 }), on = pathPoint(p, 66, { x: 0, z: 0, tx: 0, tz: 0 }); let i = -1;
+    for (let k = 0; k <= n; k++) i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1e6, 60, 0); // where one lands went by its number
+    w.eX[i] = at.x; w.eZ[i] = at.z; w.seize(i); w.eX[i] = on.x; w.eZ[i] = on.z; w.eAir[i] = 1; w.eFury[i] = 4; // dragged on by it
+    w.addField('singularity', 'gravity', on.x + on.tx, w.eY[i], on.z + on.tz, 5, 0.06, 0);
+    let k = 0; for (; k < 200 && w.eAir[i]; k++) { w.tick(1 / 40); w.drain(); }
+    assert.ok(k < 199 && w.eS[i] > 58, `number ${i} landed at ${w.eS[i].toFixed(1)}`);
+  }
+});
