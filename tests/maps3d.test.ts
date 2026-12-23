@@ -162,6 +162,34 @@ test('no fall is a short cut: thrown onto a stretch nearer to the gate, they run
   assert.ok(seen > 20 && short > 0, `${seen} falls, ${short} of them ahead`);
 });
 
+test('a black hole throws nobody on towards the gate, and who has landed stands where its progress says', () => {
+  for (const l of [L['The Coil'], L['The Descent'], L['The Braid']]) {
+    let n = 0, ahead = 0, off = 0; const m = map(l), P = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (const p of m.paths.slice(0, 2)) for (let at = 30; at < p.length - 40; at += 23) {
+      const w = new World(m, 3), left = (i: number): number => m.paths[w.ePath[i]].length - w.eS[i], foes: number[] = [], from: number[] = [];
+      for (let k = 0; k < 6; k++) { const i = put(w, 'goblin', [p.id, at - k * 1.5]); w.eHp[i] = w.eMaxHp[i] = 1e6; foes.push(i); from.push(left(i)); }
+      pathPoint(p, at + 5, P); w.singularity(P.x, p.y[pathSeg(p, at + 5)] + 3.5, P.z, 9, 1.2, 0, 0); // it lies ahead of them, and drags them on
+      const flew = new Uint8Array(6), done = new Uint8Array(6);
+      for (let t = 0; t < 150; t++) {
+        w.tick(1 / 30); w.drain();
+        foes.forEach((i, k) => {
+          if (done[k] || !w.eAlive[i]) return;
+          if (w.eAir[i]) { flew[k] = 1; return; }
+          if (!flew[k] || t < 40) return;
+          done[k] = 1; n++;
+          if (from[k] - left(i) > 4) ahead++; // it may have walked a step before it was seized
+          const q = m.paths[w.ePath[i]]; pathPoint(q, w.eS[i], P);
+          const d = Math.hypot(P.x - w.eX[i], P.z - w.eZ[i]); let best = 1e9;
+          for (let r = 0; r < q.length; r++) { pathPoint(q, r, P); if (Math.abs(q.y[pathSeg(q, r)] - w.eY[i]) < 3) best = Math.min(best, Math.hypot(P.x - w.eX[i], P.z - w.eZ[i])); }
+          if (d - best > 5) off++;
+        });
+      }
+    }
+    assert.ok(n > 60, `${l}: only ${n} thrown`);
+    assert.ok(ahead <= n * 0.01, `${l}: ${ahead} of ${n} landed ahead`); assert.ok(off <= n * 0.02, `${l}: ${off} of ${n} landed away from where their progress says`);
+  }
+});
+
 test('The Descent: from the usual camera no more than a twentieth of the road lies behind the mountain or under its viaducts', () => {
   const rise = Math.sin(0.98), back = Math.cos(0.98);
   for (const seed of SEEDS) { const m = map(L['The Descent'], seed); let n = 0, hill = 0, deck = 0;
