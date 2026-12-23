@@ -20,6 +20,7 @@ import { noiseJob } from '../render/environment/noiseTex';
 import { foliageJob } from '../render/environment/foliage';
 import { paintNoise } from '../render/engine';
 import { requestGround } from '../render/environment/terrain';
+import { bendJob } from '../render/elements/ground';
 import { rockShapes } from '../render/environment/models';
 import { fortressJob } from '../render/structures';
 import { KIT_WORLD, KIT_BUILD, kitPieceJob, kitArrived } from '../render/structures/kit';
@@ -205,6 +206,7 @@ export function afterTitle(app: App): void {
 /** shaders of everything that exists but has not been seen: effects, rings, marks. A few at a time, never during a fight */
 export function warmHidden(app: App): void {
   if (app.quick) return;
+  for (const straight of [false, true]) jobs.add('where the ground bends', () => bendJob(straight), { priority: PRI.normal, when: 'calm' });
   jobs.add('shaders of effects', () => writeAll(app, app.warmer.pending(), 4), { priority: PRI.normal, when: 'calm', lane: 'gpu' });
 }
 /** Write these shaders one after another while the graphics driver builds the last few; `each` is told how many are written. */

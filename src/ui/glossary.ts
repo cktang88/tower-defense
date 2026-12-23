@@ -297,7 +297,14 @@ const VOID = /^<(br|img|hr|input|wbr|meta|link)\b|\/>$/i;
  * Whole words, longest first, never inside a tag, a control, or something that has its own tooltip.
  */
 export function gloss(html: string, o: GlossOpts = {}): string {
-  const seen = o.seen ?? new Set<string>();
+  if (o.seen) return marked(html, o, o.seen);
+  // the same descriptions are shown again and again: each is searched for terms once
+  const key = `${o.self ?? ''}|${html}`; let out = done.get(key);
+  if (out === undefined) { if (done.size >= 600) done.clear(); done.set(key, (out = marked(html, o, new Set()))); }
+  return out;
+}
+const done = new Map<string, string>();
+function marked(html: string, o: GlossOpts, seen: Set<string>): string {
   let shut = 0, depth = 0, out = '';
   for (const part of html.split(/(<[^>]*>)/)) {
     if (part.startsWith('<')) {

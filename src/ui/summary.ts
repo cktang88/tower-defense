@@ -118,7 +118,7 @@ export class Summary {
     this.html = html;
     const at = this.el.querySelector('.ts-list')?.scrollTop ?? 0;
     this.el.innerHTML = html;
-    const list = this.el.querySelector('.ts-list'); if (list) list.scrollTop = at;
+    const list = at > 0 ? this.el.querySelector('.ts-list') : null; if (list) list.scrollTop = at; // never for nothing: it lays the whole page out on the spot
   }
 
   // ---------------------------------------------------------------- the popup

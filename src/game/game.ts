@@ -195,7 +195,9 @@ export class Game {
   private goalClock = 0;
 
   on(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  emit() { for (const f of this.listeners) f(); }
+  emit() { if (!this.held) for (const f of this.listeners) f(); }
+  /** the end of a wave tells the player several things: the interface is drawn once, after all of them */
+  private held = false;
   toast(text: string, kind: ToastKind = 'info', tier: Tier = defaultTier(kind), key?: string) {
     if (this.run) { this.run.log.push({ t: this.run.wave, text, kind }); if (this.run.log.length > 200) this.run.log.shift(); }
     if (tier === 0) return;
@@ -1274,7 +1276,8 @@ export class Game {
       if (this.world.lives <= 0) { r.phase = 'defeat'; this.closeBook(); if (r.level) this.losses[r.level] = (this.losses[r.level] ?? 0) + 1; else this.endRun(false); this.emit(); return; }
       if (!this.world.waveActive()) {
         this.toast(`Wave ${r.wave} cleared`, 'good', 0);
-        this.finishWave();
+        this.held = true;
+        try { this.finishWave(); } finally { this.held = false; }
         this.emit();
       }
     }

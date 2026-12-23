@@ -62,7 +62,9 @@ const show = (o, n, more = () => '', digits = 2) => Object.entries(o).filter(([k
 const q = (l, p) => l.slice().sort((x, y) => x - y)[Math.min(l.length - 1, Math.floor(l.length * p))].toFixed(1);
 
 if (whole) {
-  await page.waitForTimeout(4000); await page.evaluate(() => { window.__t.log.length = 0; window.app.game.startWave(); });
+  // the calm before a wave is when the game builds the shaders it will need: let it finish, as in play
+  await page.waitForFunction(() => window.app.jobs.pending.length === 0 && window.app.warmer.inFlight === 0, null, { timeout: 200000, polling: 250 }).catch(async () => console.log('still waiting: ' + await page.evaluate(() => window.app.jobs.pending.length + ' jobs')));
+  await page.evaluate(() => { window.__t.log.length = 0; window.app.game.startWave(); });
   await cdp.send('Profiler.start'); const t0 = Date.now();
   await page.waitForFunction(() => window.app.game.run.phase !== 'wave', null, { timeout: 900000, polling: 500 }).catch(() => console.log('the wave did not end in time'));
   const ended = await page.evaluate(() => window.__t.log.length); await page.waitForTimeout(5000);

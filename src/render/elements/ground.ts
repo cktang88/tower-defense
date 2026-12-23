@@ -163,6 +163,12 @@ const bent: (Bend | undefined)[] = [];
 /** straight: without the warp, for the layers that are read so (plague) */
 export function groundBend(straight = false): Bend {
   const had = bent[+straight]; if (had) return had;
+  const job = bendJob(straight); let r = job.next(); while (!r.done) r = job.next();
+  return r.value;
+}
+/** the same in slices of about a millisecond: whole it takes 75 ms, which fell into the first seconds of the first wave with anything floating (load/steps.ts) */
+export function* bendJob(straight = false): Generator<undefined, Bend, undefined> {
+  const had = bent[+straight]; if (had) return had;
   const tex = getNoiseTexture(), D = tex.image.data as Uint16Array, W = tex.image.width, half = THREE.DataUtils.fromHalfFloat, S = 200;
   const nz = (x: number, z: number, s: number, rot: number, c: number): number => {
     const co = Math.cos(rot), si = Math.sin(rot), u = ((co * x + si * z) / s) * W - 0.5, v = ((co * z - si * x) / s) * W - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
@@ -170,13 +176,13 @@ export function groundBend(straight = false): Bend {
     return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
   };
   const bendBy = straight ? 0 : 3, x = new Float32Array(S * S), z = new Float32Array(S * S), from = new Uint32Array(CELLS + 1), cell = new Int32Array(S * S);
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+  for (let j = 0; j < S; j++) { if (j % 4 === 3) yield; for (let i = 0; i < S; i++) {
     const f = j * S + i, px = i + 0.5 - MAP_HALF, pz = j + 0.5 - MAP_HALF;
     x[f] = (px + (nz(px, pz, 13, 0.4, 0) + nz(px, pz, 4.6, 1.1, 3) * 0.5 - 0.75) * bendBy + MAP_HALF) / 2;
     z[f] = (pz + (nz(px + 7.7, pz + 3.1, 13, 2, 0) + nz(px, pz, 4.6, 1.1, 0) * 0.5 - 0.75) * bendBy + MAP_HALF) / 2;
     const cx = Math.floor(x[f]), cz = Math.floor(z[f]); cell[f] = cx < 0 || cz < 0 || cx >= SURF_N || cz >= SURF_N ? -1 : cz * SURF_N + cx;
     if (cell[f] >= 0) from[cell[f] + 1]++;
-  }
+  } }
   for (let k = 0; k < CELLS; k++) from[k + 1] += from[k];
   const list = new Uint32Array(from[CELLS]), at = from.slice();
   for (let f = 0; f < S * S; f++) if (cell[f] >= 0) list[at[cell[f]]++] = f;
