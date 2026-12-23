@@ -16,7 +16,7 @@ import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, neare
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
 import { TRAIT_BULWARK, TRAIT_CENSER, Surface, SURF, VERB } from './surface';
 import { Strata, STRATA } from './strata';
-import { Boulders } from './boulder';
+import { Boulders, ROLL } from './boulder';
 import { Plates } from './spring';
 import { Wreckers } from './wrecker';
 import { Crowd } from './crowd';
@@ -1880,22 +1880,23 @@ export class World implements HordeView {
   /** a hit marks the cell under its target */
   private markGround(i: number, element: 'fire' | 'frost', dmg: number, by: number) {
     if (this.eAir[i] || this.aloft(i) || this.off(element === 'fire' ? 0 : 1)) return;
-    this.paintCell(this.surface.cell(this.eX[i], this.eZ[i], this.eLvl[i]), element, dmg * VERB.groundBurn * (this.towerById(this.eLastTower[i])?.stats.embers ?? 1), this.eLastTower[i], this.eX[i], this.eY[i], this.eZ[i], by);
+    const t = this.towerById(this.eLastTower[i]), rolls = t?.recipe.delivery === 'boulder'; // a boulder's fire stays in its own path and dies out behind it
+    this.paintCell(this.surface.cell(this.eX[i], this.eZ[i], this.eLvl[i]), element, dmg * VERB.groundBurn * (t?.stats.embers ?? 1), this.eLastTower[i], this.eX[i], this.eY[i], this.eZ[i], by, rolls ? VERB.fireGens : 0, rolls ? ROLL.embers : 9);
   }
-  private paintCell(k: number, element: 'fire' | 'frost', dps: number, owner: number, x: number, y: number, z: number, by: number) {
+  private paintCell(k: number, element: 'fire' | 'frost', dps: number, owner: number, x: number, y: number, z: number, by: number, gen = 0, life = 9) {
     const S = this.surface, was = k >= 0 ? S.by[k] : 0, sick = k >= 0 ? S.plagueBy[k] : 0;
     S.src = by;
-    const r = element === 'fire' ? this.surface.ignite(k, dps, owner) : this.surface.glaze(k, owner);
+    const r = element === 'fire' ? this.surface.ignite(k, dps, owner, gen, life) : this.surface.glaze(k, owner);
     if (r === 'steam') this.callout('steam', x, y + 1.5, z, was, by);
     else if (r === 'flash') this.callout('flashfire', x, y + 1.5, z, sick, by);
   }
   /** a blast or pulse of fire or frost paints the whole circle, foes or not: you can lay ground ahead of the horde */
-  private paintGround(x: number, y: number, z: number, radius: number, element: ElementId, dmg: number, owner: number) {
+  private paintGround(x: number, y: number, z: number, radius: number, element: ElementId, dmg: number, owner: number, gen = 0, life = 9) {
     if ((element !== 'fire' && element !== 'frost') || this.off(element === 'fire' ? 0 : 1)) return;
     const S = this.surface, lv = levelAt(this.map, x, z, y), embers = this.towerById(owner)?.stats.embers ?? 1;
     for (let oz = -radius; oz <= radius; oz += 2) for (let ox = -radius; ox <= radius; ox += 2) {
       if (ox * ox + oz * oz > radius * radius) continue;
-      this.paintCell(S.cell(x + ox, z + oz, lv), element, dmg * VERB.blastBurn * embers, owner, x, y, z, this.led.row(owner));
+      this.paintCell(S.cell(x + ox, z + oz, lv), element, dmg * VERB.blastBurn * embers, owner, x, y, z, this.led.row(owner), gen, life);
     }
   }
 

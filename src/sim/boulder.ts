@@ -6,6 +6,7 @@ import { CHASM_FLOOR, LEVEL_GAP, heightAt, overAt, pathPoint, pathSeg, type MapD
 import { hypot2 } from './fmath';
 import { HOMEWARD, critOf } from './recipe';
 import { DELIVERIES, type ElementId } from './components';
+import { VERB } from './surface';
 import type { FxEvent, Tower } from './types';
 import type { World } from './world';
 
@@ -22,7 +23,7 @@ export const ROLL = {
   /** its weight against a goblin's 1: every body takes its share of the speed */
   weight: 160,
   /** how high and how far off the road it throws a goblin: at least so much, and so much more for every m/s it has; heavier ones less (World.fling) */
-  up: 7, upBy: 0.42, out: 4, outBy: 0.7,
+  up: 9.5, upBy: 0.45, out: 5.5, outBy: 0.75,
   /** down the chute, m/s; metres above the tower's foot it starts from; seconds between two stones of one release */
   chute: 9, lip: 2.6, gap: 0.55,
   /** a stone cannot be lifted onto a road more than this far above the cradle's foot */
@@ -40,7 +41,7 @@ export const ROLL = {
   /** the break-up: share of the blow */
   burst: 0.6,
   /** fire or ice the stone leaves, as a share of its blow; metres between two marks */
-  trail: 0.1, mark: 1.3,
+  trail: 0.1, mark: 1.3, /** seconds its fire burns: it dies out from the far end; and how far behind the stone it starts, in radii */ embers: 2.2, behind: 2,
   /** frost: growth a metre, and the most it grows to */
   snow: 0.012, snowMax: 1.7,
   /** a burn lasts three seconds however long the wait for the next stone was: so much of the usual one */
@@ -60,7 +61,7 @@ export const ROLL = {
   /** Ricochet: metres between two leaps, how hard it takes off (still low enough to run enemies over), and the share of its blow each landing deals round it, within so many metres */
   skip: 7, hopUp: 6.5, land: 0.4, shake: 4,
   /** Fracture: share of the blow, of the weight and of the size each piece has, how fast it leaves at least, and the leap over whoever broke the stone */
-  piece: 0.7, /** bodies after which it falls apart by itself, and after which a hole opens in the thick of them (Singularity) */ crack: 12, thick: 7, light: 0.5, chip: 0.62, spring3: 11, leap: 8.5,
+  piece: 0.85, /** bodies after which it falls apart by itself, and after which a hole opens in the thick of them (Singularity) */ crack: 12, thick: 7, light: 0.5, chip: 0.62, spring3: 11, leap: 8.5,
 } as const;
 
 /** one way a stone can take from a spot: along route `path` from arc length s in direction dir (1 to the gate, -1 up against the horde) */
@@ -170,7 +171,7 @@ interface Host {
   takeQuery(): number[]; dropQuery(): void; nearAt(x: number, y: number, z: number, r: number, buried?: boolean): number[];
   applyStatus(i: number, el: ElementId, dmg: number, by: number, power?: number): void;
   isElite(i: number): boolean;
-  paintGround(x: number, y: number, z: number, r: number, el: ElementId, dmg: number, owner: number): void;
+  paintGround(x: number, y: number, z: number, r: number, el: ElementId, dmg: number, owner: number, gen?: number, life?: number): void;
   addField(kind: string, el: ElementId, x: number, y: number, z: number, r: number, life: number, towerId: number): unknown;
   shotFired(t: Tower, gen: number): void;
   cataclysm(t: Tower, i: number, hit: number): void;
@@ -362,9 +363,12 @@ export class Boulders {
     // what it leaves on the road
     if (st.lift < 0.5 && st.went - st.marked >= ROLL.mark) {
       st.marked = st.went;
-      const bx = st.x - Math.sin(st.yaw) * st.r * 1.3, bz = st.z - Math.cos(st.yaw) * st.r * 1.3; // behind it: nothing it leaves hides it
-      h.paintGround(bx, st.y - st.r, bz, 1.2, st.element, st.dmg * ROLL.trail, t.id);
-      if (st.element2) h.paintGround(bx, st.y - st.r, bz, 1.2, st.element2, st.dmg * ROLL.trail * 0.5, t.id);
+      const sx = Math.sin(st.yaw), sz = Math.cos(st.yaw), back = st.r * ROLL.behind;
+      for (const v of [-0.5, 0.5]) { // as wide as the stone, and it does not creep over the rest of the road
+        const bx = st.x - sx * back + sz * v * st.r, bz = st.z - sz * back - sx * v * st.r;
+        h.paintGround(bx, st.y - st.r, bz, 1.2, st.element, st.dmg * ROLL.trail, t.id, VERB.fireGens, ROLL.embers);
+        if (st.element2) h.paintGround(bx, st.y - st.r, bz, 1.2, st.element2, st.dmg * ROLL.trail * 0.5, t.id, VERB.fireGens, ROLL.embers);
+      }
       if (s.lingering > 0 && st.gen === 0 && Math.floor(st.went / ROLL.every) !== Math.floor((st.went - ROLL.mark) / ROLL.every)) this.residue(st, t);
       if (s.blasts && st.gen === 0 && Math.floor(st.went / ROLL.every) !== Math.floor((st.went - ROLL.mark) / ROLL.every)) w.explode(st.x, st.y, st.z, s.aoe, st.dmg * ROLL.blast * s.blasts, st.element, t.id, 1, 0, false);
     }

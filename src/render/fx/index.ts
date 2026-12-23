@@ -668,11 +668,12 @@ export class FxRenderer {
     this.cone(this.alpha, x, foot + 0.3, z, -fx * 0.75, 0.9, -fz * 0.75, 7, 0.75, 3, 5 + 6 * fast, 1.1, 0.34 * big, 0.26 * big, 18, 0.4, DIRT, 1, ALPHA.CHUNK);
     if (rnd() < 0.35) this.decal(true, s.x, foot + 0.05, s.z, 2.4 * big, C9, 0.75, 7, DDARK.CRACK, true);
     // a wall of dust to each side of the lane it has cleared
-    for (const v of [-1, 1]) this.flip.add('puff', s.x - fx * s.r * 0.4 + fz * v * s.r * 1.55, foot, s.z - fz * s.r * 0.4 - fx * v * s.r * 1.55, (0.85 + 0.5 * fast) * big, DUST, 0.62, NONE, 0, 0.8 + rnd() * 0.15, 0, v * 0.35);
-    if (el !== 'fire') this.flip.add('puff', px - fx * 1.6, foot + 0.2, pz - fz * 1.6, u * 1.25, DUST, 0.5, NONE, 0, 0.75, 0.08, -turn);
-    this.flip.add('puff', px, foot + 0.1, pz, u, el === 'frost' ? RIME : el === 'poison' ? L.smoke : el === 'gravity' ? VOID : DUST, el === 'fire' ? 0.6 : 0.85, NONE, 0, 1.05 + rnd() * 0.2, 0, turn);
+    for (const v of [-1, 1]) this.flip.add('puff', s.x - fx * s.r * 0.4 + fz * v * s.r * 1.55, foot, s.z - fz * s.r * 0.4 - fx * v * s.r * 1.55, (1.05 + 0.6 * fast) * big, DUST, 0.75, NONE, 0, 0.8 + rnd() * 0.15, 0, v * 0.35);
+    // what its element adds goes to the sides as well: the furrow behind it stays open
+    const lee = (rnd() < 0.5 ? -1 : 1) * s.r * 1.25;
+    if (el === 'frost' || el === 'poison' || el === 'gravity') this.flip.add('puff', x + fz * lee, foot + 0.1, z - fx * lee, u, el === 'frost' ? RIME : el === 'poison' ? L.smoke : VOID, 0.85, NONE, 0, 1.05 + rnd() * 0.2, 0, turn);
     if (el === 'fire' || s.element2 === 'fire') {
-      const back = s.r * 1.5, bx = s.x - fx * back + fz * off * 0.7, bz = s.z - fz * back - fx * off * 0.7; // a ribbon of fire, narrower than the boulder
+      const back = s.r * 2.6, bx = s.x - fx * back + fz * off * 0.7, bz = s.z - fz * back - fx * off * 0.7; // a ribbon of fire, narrower than the boulder
       this.flip.add('fire', bx, foot, bz, (0.95 + 0.4 * fast) * big, REEK, 0.4, LOOK.fire.body, 0.95, 1, 0, turn * 0.4, 0.8 + rnd() * 0.4);
       this.light(bx, foot + 1.2, bz, LOOK.fire.body, 60, 11, 3);
     } else if (el === 'poison') {

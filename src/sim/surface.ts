@@ -182,8 +182,8 @@ export class Surface {
     this.touch(k);
   }
 
-  /** Fire lands on a cell. 'steam': it met ice or water; 'flash': it lit plague; '' otherwise. */
-  ignite(k: number, dps: number, owner: number, gen = 0): 'steam' | 'flash' | '' {
+  /** Fire lands on a cell; from `gen` fireGens on it does not creep over the grass, and it burns `most` seconds at most. 'steam': it met ice or water; 'flash': it lit plague; '' otherwise. */
+  ignite(k: number, dps: number, owner: number, gen = 0, most = 9): 'steam' | 'flash' | '' {
     if (k < 0 || this.pit[k]) return '';
     const kd = this.kind[k];
     if (kd === SURF.ICE || kd === SURF.WATER) {
@@ -194,7 +194,7 @@ export class Surface {
     const sick = this.plagueT[k] > 0;
     if (sick) { dps = Math.max(dps, this.plague[k]); this.plague[k] = 0; this.plagueT[k] = 0; gen = 0; }
     const fuelled = sick || this.fuel[k] > 0.05;
-    const life = fuelled ? VERB.fireLife : VERB.fireSpentLife;
+    const life = Math.min(most, fuelled ? VERB.fireLife : VERB.fireSpentLife);
     if (kd === SURF.FIRE) { this.life[k] = Math.max(this.life[k], life); if (dps > this.power[k]) { this.power[k] = dps; this.owner[k] = owner; this.by[k] = this.src; } }
     else { this.set(k, SURF.FIRE, life, dps, owner); this.fed[k] = 0; if (fuelled) this.fresh[k] = 0.3; this.gen[k] = gen; }
     this.fuel[k] = 0; this.spent = true;
