@@ -1282,11 +1282,11 @@ def bake_portraits(cell=128):
 def bake_foes(cell=176):
     """Foe heads rendered by tools/ui/foes.mts (FOES=<its folder>), cropped to the face, outlined and packed 5 x 2."""
     src = os.environ.get('FOES', '/tmp/foes')
-    CROP = {'goblin': (35, 50, 170), 'orc': (28, 80, 150), 'skeleton': (34, 30, 168), 'imp': (30, 30, 190), 'ogre': (88, 108, 132),  # x, y, size on a 240 grid
-            'burrower': (30, 20, 200), 'shaman': (35, 8, 195), 'boss': (50, 45, 180), 'wraith': (28, 42, 172), 'juggernaut': (55, 25, 180)}
+    CROP = {'goblin': (18, 46, 160), 'orc': (18, 72, 140), 'skeleton': (40, 22, 160), 'imp': (30, 44, 176), 'ogre': (62, 78, 152),  # x, y, size on a 240 grid
+            'burrower': (30, 10, 200), 'shaman': (44, 48, 156), 'boss': (42, 58, 164), 'wraith': (20, 50, 170), 'juggernaut': (44, 40, 176)}
     W, H = cell * 5, cell * 2; rgb = np.zeros((H, W, 3), np.float32); al = np.zeros((H, W), np.float32)
     for i, (k, (x, y, z)) in enumerate(CROP.items()):
-        f = 320 / 240; im = Image.open(os.path.join(src, f'{k}.png')).convert('RGBa').crop(tuple(int(v * f) for v in (x, y, x + z, y + z))).resize((cell - 6, cell - 6), Image.LANCZOS).convert('RGBA')
+        im = Image.open(os.path.join(src, f'{k}.png')).convert('RGBa'); f = im.width / 240; im = im.crop(tuple(int(v * f) for v in (x, y, x + z, y + z))).resize((cell - 6, cell - 6), Image.LANCZOS).convert('RGBA')
         t = np.zeros((cell, cell, 4), np.float32); t[6:, 3:-3] = np.asarray(im, np.float32) / 255
         c, A = np.clip(t[..., :3], 0, 1) ** 0.85, t[..., 3]; m = c.mean(-1, keepdims=True); c = np.clip(m + (c - m) * 1.35, 0, 1)
         line = np.clip(blur(np.pad(A, ((0, 8), (0, 0)), mode='edge'), 2)[:cell] * 7, 0, 1)

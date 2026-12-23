@@ -7,9 +7,9 @@ import { PNG } from 'pngjs';
 import fs from 'node:fs';
 
 installGlobals();
-const [dir = '/tmp/foes', ks] = process.argv.slice(2), S = Number(process.env.SIZE ?? 320);
+const [dir = '/tmp/foes', ks] = process.argv.slice(2), S = Number(process.env.SIZE ?? 640);
 fs.mkdirSync(dir, { recursive: true });
-Object.assign(process.env, { LOD: 'hero', ASPECT: '1', YAW: process.env.YAW ?? '0.35' });
+Object.assign(process.env, { LOD: 'hero', ASPECT: '1', CREST: '1', YAW: process.env.YAW ?? '0.35' });
 const THREE = await import('three/webgpu');
 const { ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
 const kinds = ks ? ks.split(',') : ENEMY_TYPES.map((d) => d.kind);

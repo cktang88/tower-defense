@@ -14,12 +14,12 @@ export default function wraith(opt = {}) {
   };
   const rig = humanoid(L);
   // pale ice shroud: cold blue shadow in the folds and at the core, frost-white toward the tips and the hood
-  const robe = mat(opt.hero ? 0x5f8fc0 : 0x182a4c, { id: 'robe',
+  const robe = mat(0x182a4c, { id: 'robe',
     r: 0.85, name: 'robe', paint: (x, y, z, c) => {
       const core = smooth(0.3, 0.05, Math.hypot(x, z * 1.3)) * smooth(0.6, 1.2, y) * smooth(1.55, 1.3, y);
-      let o = tint(c, opt.hero ? 0x486682 : 0x0e1a32, core * 0.6 + smooth(0.0, 0.5, fbm(x * 8, y * 14, z * 8, 2)) * 0.6);
-      o = tint(o, 0xe4f2fa, smooth(1.5, 1.72, y) * (opt.hero ? 0.6 : 0.85)); // rime on the cowl: the head is the brightest part
-      return tint(o, opt.hero ? 0xa8c4da : 0x263e62, smooth(0.7, 0.2, y) * (opt.hero ? 0.5 : 0.35)); // frosted tips, kept mid-value so the fuller hem holds on snow
+      let o = tint(c, 0x0e1a32, core * 0.6 + smooth(0.0, 0.5, fbm(x * 8, y * 14, z * 8, 2)) * 0.6);
+      o = tint(o, 0xe4f2fa, smooth(1.5, 1.72, y) * 0.85); // rime on the cowl: the head is the brightest part
+      return tint(o, 0x263e62, smooth(0.7, 0.2, y) * 0.35); // frosted tips, kept mid-value so the fuller hem holds on snow
     },
   });
   const dark = mat(0x05080c, { id: 'dark', r: 1 });

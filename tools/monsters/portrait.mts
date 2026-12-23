@@ -56,11 +56,11 @@ export default async (THREE: typeof T) => {
     g.setIndex(geo.index); g.instanceCount = 1;
     const R = RENDER_SCALE[t], row = clipRow(ta.clips[process.env.CLIP ?? 'walk'] ?? ta.clips.walk, Number(process.env.PHASE ?? 0.1));
     const yaw = Number(process.env.YAW ?? 0), x = n * 60;
-    const data = new Float32Array([x, 0, 0, yaw, R, 0, 0, 0, 0, Number(process.env.SEED ?? 0.37), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, row, row, 0, 0]);
+    const data = new Float32Array([x, 0, 0, yaw, R, 0, 0, 0, 0, Number(process.env.SEED ?? (process.env.CREST && kind === 'skeleton' ? 0.12 : 0.37)), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, row, row, 0, 0]);
     const ib = new THREE.InstancedInterleavedBuffer(data, 24, 1);
     ['iPos', 'iMot', 'iSt', 'iElite', 'iX', 'iAnim'].forEach((q, i) => g.setAttribute(q, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
     const maps = hero ? { color: map(path.join(texDir, `${kind}_c.png`), true), normal: map(path.join(texDir, `${kind}_n.png`), false), orm: map(path.join(texDir, `${kind}_m.png`), false) } : undefined;
-    const spec = { ...getModel(t).spec, headK: 1, weaponK: 1, hover: 0 };
+    const spec = { ...getModel(t).spec, headK: 1, weaponK: 1, hover: 0, ghost: false };
     const mesh = new THREE.Mesh(g, makeSkinnedMaterial({ spec, modelHeight: m.height, height: d.height, anim: tex, twoClips: false, ...(maps ? { maps } : {}) } as any));
     mesh.frustumCulled = false; scene.add(mesh);
     console.log(kind, geo.index!.count / 3, 'tris');
