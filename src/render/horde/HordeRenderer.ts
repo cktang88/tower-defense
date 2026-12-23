@@ -443,7 +443,7 @@ export class HordeRenderer {
       if (!ENEMY_TYPES[t]) continue;
       const m = this.model(t);
       const frozen = v.eFrozen[i] > 0;
-      if (alive) { const d = dt + owed[i]; owed[i] = 0; if (!frozen) this.clock[i] += d; st.step(v, i, d); }
+      if (alive) { const d = dt + owed[i]; owed[i] = 0; if (!frozen) this.clock[i] += d; st.due[0] = d; st.stepDue(v, i); }
       // nobody can see it: no instance, no shadow, no signs, and the animator lets it coast
       const wx = v.eX[i], wz = v.eZ[i];
       if (this.cull.foe(v.eX, v.eY, v.eZ, i, this.cullR, t) && (wx - qx) * (wx - qx) + (wz - qz) * (wz - qz) > PORTRAIT_VIEW2) {
@@ -507,8 +507,8 @@ export class HordeRenderer {
         // the friends beside the inspected unit share its portrait: full mesh for them too
         const q = this.closeUpSlot, beside = q >= 0 && (v.eX[i] - v.eX[q]) ** 2 + (v.eZ[i] - v.eZ[q]) ** 2 < 49;
         const size = m.height * sc * 100;
-        const was = this.level[i], up = (l: number): number => (was <= l ? 0.96 : 1.04); // 8% between coming and going
-        const lod = beside || i === this.closeUpSlot || size > (this.isHeavy[t] ? bigSize : nearSize) * dist * up(0) ? 0 : size > midSize * dist * up(1) || this.skin[t].length < 3 ? 1 : 2;
+        const was = this.level[i]; // 8% between coming and going
+        const lod = beside || i === this.closeUpSlot || size > (this.isHeavy[t] ? bigSize : nearSize) * dist * (was <= 0 ? 0.96 : 1.04) ? 0 : size > midSize * dist * (was <= 1 ? 0.96 : 1.04) || this.skin[t].length < 3 ? 1 : 2;
         this.level[i] = lod;
         body = close ? close.pool : this.skin[t][lod];
         this.lodCount[lod]++; this.lodTris[lod] += this.costs[t * 3 + lod];
@@ -566,7 +566,8 @@ export class HordeRenderer {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz;
         st.px[i] = x; st.py[i] = y + hov; st.pz[i] = z; st.yawA[i] = yaw; st.ph[i] = Hh; st.pr[i] = R; st.score[i] = Hh / Math.max(1, Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz)); st.take(i);
       }
-      this.elements?.unit(v, i, x, y + hov, z, yaw, Hh, R, Math.sqrt((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2));
+      const el = this.elements;
+      if (el) { if (el.yaw && el.plain?.(v, i)) el.yaw[i] = yaw; else el.unit(v, i, x, y + hov, z, yaw, Hh, R, Math.sqrt((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2)); }
       if (v.eShield[i] > 0 && (aff & AFFIX.shielded) && this.shield.ensure(this.shield.count)) {
         const S = this.shield.data, q = this.shield.count++ * 8;
         S[q] = x; S[q + 1] = y + hov + Hh * 0.5; S[q + 2] = z; S[q + 3] = 0;

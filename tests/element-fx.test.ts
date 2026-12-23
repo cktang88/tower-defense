@@ -174,3 +174,21 @@ test('fire on the outermost cells never reaches the picture\'s border, which is 
   for (let i = 0; i < SURF_N; i++) for (const k of [i, i * SURF_N, i * SURF_N + SURF_N - 1, (SURF_N - 1) * SURF_N + i]) for (let c = 0; c < 4; c++) assert.equal(A[k * 4 + c], 0);
   g.clear();
 });
+
+test('a foe with nothing to show may take the short way: the same calls and the same memory as the long one', () => {
+  const N = 40, log: string[][] = [[], []], f = () => new Float32Array(N);
+  const spy = (l: string[], name: string): any => new Proxy({}, { get: (_, k) => (...a: unknown[]) => { l.push(`${name}.${String(k)} ${a.join()}`); } });
+  const [a, b]: any[] = log.map((l) => new ElementUnits(spy(l, 'statues'), spy(l, 'marks'), spy(l, 'gold'), spy(l, 'moments'), spy(l, 'props')));
+  const v: any = { eCount: N, ePoison: f(), eAir: f(), eGrav: f(), eY: f(), eFrozen: f(), eStatue: new Uint8Array(N), eIce: f(), eHp: f().fill(9), eYaw: f(), eShoved: f(), eVx: f().fill(3), eVz: f(), eTrait: new Uint8Array(N), eFury: f(), eAnim: f(), eType: new Uint8Array(N), eAlive: f().fill(1) };
+  let r = 7, short = 0; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 60; k++) {
+    for (const n of ['ePoison', 'eAir', 'eGrav', 'eFrozen', 'eShoved', 'eFury', 'eStatue']) for (let i = 0; i < N; i++) if (rnd() < 0.08) v[n][i] = rnd() < 0.7 ? 0 : 1;
+    for (const u of [a, b]) { u.setClock(0.02); u.beginUnits(); }
+    for (let i = 0; i < N; i++) {
+      const yaw = rnd() * 6; a.unit(v, i, i, 0, k, yaw, 2, 1, 50);
+      if (b.plain(v, i)) { b.yaw[i] = yaw; short++; } else b.unit(v, i, i, 0, k, yaw, 2, 1, 50);
+    }
+  }
+  assert.ok(short > 400, `${short} went the short way`); assert.deepEqual(log[1], log[0]);
+  for (const n of ['iceAge', 'inIce', 'wasSick', 'wasShoved', 'yaw']) assert.deepEqual(b[n], a[n], n);
+});

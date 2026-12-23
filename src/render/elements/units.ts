@@ -24,6 +24,9 @@ export interface UnitSink {
   hidden?(v: ElementView, i: number): void;
   /** does this foe carry a sign that has to show at any distance (gear, loot, fury, rewound, grounded)? */
   marked?(v: ElementView, i: number): boolean;
+  /** nothing to draw on this foe, nothing begun or ended since last frame: all unit() would do is note its yaw, so the caller does (its seven numbers would be boxed) */
+  plain?(v: ElementView, i: number): boolean;
+  readonly yaw?: Float32Array;
   /** a dead foe whose body must not be drawn (it shattered) */
   gone(i: number): boolean;
 }
@@ -64,6 +67,12 @@ export class ElementUnits implements UnitSink {
   }
 
   marked(v: ElementView, i: number): boolean { return (v.eTrait?.[i] ?? 0) > 0 || (v.eCarry?.[i] ?? 0) > 0 || (v.eFury?.[i] ?? 0) > 0 || (v.eRewound?.[i] ?? 0) > 0 || (v.eGround?.[i] ?? 0) > 0; }
+  plain(v: ElementView, i: number): boolean {
+    if (v.eFrozen[i] > 0 || this.marked(v, i) || (v.ePoison[i] > 0 ? 1 : 0) !== this.wasSick[i]
+      || ((v.eShoved?.[i] ?? 0) > 0 || (v.eAir[i] && (v.eGrav?.[i] ?? 0) > 0) ? 1 : 0) !== this.wasShoved[i]) return false;
+    this.iceAge[i] = this.inIce[i] = 0;
+    return true;
+  }
   hidden(v: ElementView, i: number): void {
     if (v.eFrozen[i] > 0) { this.iceAge[i] += this.dt; this.inIce[i] = v.eStatue?.[i] && v.eFrozen[i] > 0.12 ? 1 : 0; } else this.iceAge[i] = this.inIce[i] = 0;
     this.yaw[i] = v.eYaw[i];

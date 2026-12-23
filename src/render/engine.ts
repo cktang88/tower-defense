@@ -7,6 +7,7 @@ import { health } from './health';
 import { breathe } from '../load/loader';
 import { solidShadows } from './shadowcut';
 import { freeVaos } from './vaos';
+import { lessUpdates } from './lessupdates';
 import { PostStack, POST_QUALITY, BLOOM_OPTS } from './post/stack';
 import type { BiomeId, MapData } from '../sim/map';
 
@@ -69,7 +70,7 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
   container.appendChild(renderer.domElement);
   health.attach(renderer);
   await renderer.init();
-  freeVaos(renderer);
+  freeVaos(renderer); lessUpdates(renderer as unknown as { _nodes?: unknown });
   health.ready(renderer);
 
   await breathe(); // starting the card, the effects and the picture passes: three waits instead of one
@@ -103,10 +104,14 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
     setWorld(map, biome) { post?.setWorld(map, biome); },
     render() {
       if (post) { post.passed = Math.max(0, engine.time.value - drawnAt); drawnAt = engine.time.value; }
-      if (post && post.ownsFrame) { post.render(); return; }
-      post?.prepare();
-      if (fx) fx.render();
-      else renderer.render(scene, camera);
+      // everything stands where it will for this frame: worked out here once, not again for the shadows and every pass
+      scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
+      try {
+        if (post && post.ownsFrame) { post.render(); return; }
+        post?.prepare();
+        if (fx) fx.render();
+        else renderer.render(scene, camera);
+      } finally { scene.matrixWorldAutoUpdate = true; }
     },
     canShrink: () => full() > MIN_RATIO * 1.05,
     setScale(s) { scale = s; renderer.setPixelRatio(ratio()); },

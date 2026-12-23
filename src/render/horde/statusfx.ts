@@ -348,7 +348,11 @@ export class StatusFx {
   reset(i: number): void { this.rime[i] = this.flare[i] = this.had[i] = 0; }
 
   /** per-frame state for every live unit */
-  step(v: HordeView, i: number, dt: number): void {
+  step(v: HordeView, i: number, dt: number): void { this.due[0] = dt; this.stepDue(v, i); }
+  /** the time for stepDue(): as an argument it would be boxed, for every foe */
+  readonly due = new Float64Array(1);
+  stepDue(v: HordeView, i: number): void {
+    const dt = this.due[0];
     const target = v.eFrozen[i] > 0 ? 1 : Math.min(1, v.eChill[i] / 5);
     this.rime[i] += (target - this.rime[i]) * Math.min(1, dt * 2.5);
     const has = (v.eBurn[i] > 0 ? 1 : 0) | (v.eChill[i] > 0.4 ? 2 : 0) | (v.ePoison[i] > 0 ? 4 : 0) | ((v.eShock?.[i] ?? 0) > 0 ? 8 : 0) | ((v.eGrav?.[i] ?? 0) > 0 ? 16 : 0);

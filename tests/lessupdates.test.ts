@@ -1,0 +1,36 @@
+// lessUpdates() must leave every value as three's own way does, with far fewer visits.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import { lessUpdates } from '../src/render/lessupdates';
+const X = THREE as any; (globalThis as any).ImageBitmap ??= class {};
+
+function run(less: boolean) {
+  const log: string[] = [], frame = new X.NodeFrame(); let visits = 0;
+  const un = frame.updateNode; frame.updateNode = function (n: any) { visits++; un.call(this, n); };
+  const u = (type: 'Object' | 'Render' | 'Frame', name: string) => { const n = X.TSL.uniform(0); n[`on${type}Update`]((f: any) => { log.push(`${name} ${f.object.name}`); return f.object.k; }); return n; };
+  const tex = new THREE.Texture(), node = X.TSL.texture(tex, X.TSL.vec2(0)); node._flipYUniform = X.TSL.uniform(false); node.updateType = 'object';
+  let ready = false; const late = new X.Node('float'); late.updateType = 'render'; late.update = (f: any) => { log.push(`late ${f.object.name}`); if (!ready) { ready = true; return false; } return true; };
+  const light = { bias: 0 }, bias = X.TSL.reference('bias', 'float', light), depth = X.TSL.materialReference('m', 'float'), mine = X.TSL.reference('k', 'float'); for (const n of [bias, depth, mine]) { n.reference = n.object ?? { m: 0, k: 0 }; n.setNodeType('float'); }
+  const st = { updateNodes: [u('Object', 'own'), u('Render', 'pass'), u('Frame', 'frame'), node, late, bias, depth, mine] };
+  const nodes: any = { getNodeFrameForRender(o: any) { frame.object = o.object; frame.material = o.material; return frame; }, updateForRender(o: any) { const f = this.getNodeFrameForRender(o); for (const n of o.getNodeBuilderState().updateNodes) f.updateNode(n); } };
+  if (less) lessUpdates({ _nodes: nodes });
+  const A = { m: 1 }, B = { m: 2 }, values: unknown[] = [];
+  let k = 0;
+  for (let fr = 1; fr <= 3; fr++) for (let pass = 0; pass < 2; pass++) {
+    frame.frameId = fr; frame.renderId = fr * 10 + pass;
+    light.bias = frame.renderId;
+    if (pass) (tex as any).isRenderTargetTexture = fr === 2; // a setting changed between passes
+    for (const m of [A, A, A, B, B, A]) { k++; nodes.updateForRender({ object: { name: `o${k}`, k }, material: m, getNodeBuilderState: () => st }); values.push(st.updateNodes.slice(0, 3).map((n: any) => n.value), node._flipYUniform.value, bias.node.value, depth.node.value, mine.node.value); }
+  }
+  return { log, values, visits };
+}
+
+test('the same values and the same updates, fewer visits', () => {
+  const a = run(false), b = run(true);
+  assert.deepEqual(b.values, a.values); assert.deepEqual(b.log, a.log);
+  assert.ok(b.visits < a.visits * 0.7, `${b.visits} of ${a.visits} visits`);
+});
+test('three still has what it builds on', async () => {
+  assert.equal(typeof X.NodeFrame.prototype._getMaps, 'function'); assert.equal(typeof X.TextureNode.prototype.updateReference, 'function'); assert.equal(THREE.REVISION.split('.')[0], '186', 'look at NodeManager.updateForRender again');
+});

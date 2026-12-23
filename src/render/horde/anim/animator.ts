@@ -141,7 +141,7 @@ export class HordeAnimator {
     const atkFn = typeof attack === 'function' ? attack : null;
     const atkArr = attack && typeof attack !== 'function' ? attack : null;
     const eStun = v.eStun, eHeld = v.eHeld;
-    const { eAlive, eDying, eType, eX, eY, eZ, eYaw, eFlash, eFrozen, eAir, eScale } = v;
+    const { eAlive, eDying, eType, eFlash, eFrozen, eAir } = v, H = this.handed;
     const { phase, run, rate, acc, live, state, fade, flinch, trip, prevFlash, lod, rowA, rowB, blend } = this;
     for (let i = 0; i < n; i++) {
       const alive = eAlive[i] === 1;
@@ -164,15 +164,18 @@ export class HordeAnimator {
         if (w) { rowA[i] = clipRow(w, p); rowB[i] = clipRow(this.tRun[t]!, p); }
         continue;
       }
-      const fdt = dt + acc[i]; acc[i] = 0; // time since this slot's last full update
-      this.full(v, i, fdt, dt, alive, atkFn ? atkFn(i) : atkArr ? atkArr[i] : -1, eType, eX, eY, eZ, eYaw, eFlash, eFrozen, eAir, eScale, eStun, eHeld);
+      H[0] = dt + acc[i]; acc[i] = 0; // time since this slot's last full update
+      H[1] = dt; H[2] = atkFn ? atkFn(i) : atkArr ? atkArr[i] : -1;
+      this.full(v, i, alive);
     }
   }
 
-  /** dt: time since this slot's last full update; pdt: this frame's dt (the cycle phase already advanced on skipped frames) */
-  private full(v: HordeView, i: number, dt: number, pdt: number, alive: boolean, atkIn: number,
-    eType: Uint8Array, eX: Float32Array, eY: Float32Array, eZ: Float32Array, eYaw: Float32Array, eFlash: Float32Array,
-    eFrozen: Float32Array, eAir: Uint8Array, eScale: Float32Array, eStun?: Float32Array, eHeld?: Float32Array): void {
+  /** three numbers for full(): as arguments each would be boxed, for every foe */
+  private readonly handed = new Float64Array(3);
+  /** handed 0, dt: time since this slot's last full update; 1, pdt: this frame's dt (the cycle phase already advanced on skipped frames); 2: attack weight, or -1 */
+  private full(v: HordeView & HordeViewExtra, i: number, alive: boolean): void {
+    const dt = this.handed[0], pdt = this.handed[1], atkIn = this.handed[2];
+    const { eType, eX, eY, eZ, eYaw, eFlash, eFrozen, eAir, eScale, eStun, eHeld } = v;
     const t = eType[i];
     const g = GAIT[t];
     const ta = this.types[t];
