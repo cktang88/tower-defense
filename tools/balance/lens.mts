@@ -49,7 +49,7 @@ export function play(name: string | Build, wave: number, layout: number, seed: n
   const hurt = w.hurt.bind(w);
   w.hurt = (i: number, amount: number, el: string, id: number, ...rest: unknown[]) => {
     if (!w.eAlive[i]) return hurt(i, amount, el, id, ...rest);
-    const hv = heavy(w, i), kind = ENEMY_TYPES[w.eType[i]].kind, sh = w.eShield[i], hp = w.eHp[i], ice = w.eStatue[i], got = hurt(i, amount, el, id, ...rest) as number; // what it really took
+    const hv = heavy(w, i), kind = ENEMY_TYPES[w.eType[i]].kind, sh = w.eShield[i], hp = w.eHp[i], ice = w.eStatue[i], got = Math.min(Math.max(0, hp), hurt(i, amount, el, id, ...rest) as number); // what it really took: hurt() hands back overkill as well
     if (id === t.id && hv && b.r.delivery === 'beam' && i === t.beamTarget && rest[1] === 0) { // the beam itself on a heavy: from the full heat down to the wound
       L.full += (amount * (1 + cap * k)) / (1 + t.beamRamp * k); L.heat += amount; L.hv += got; L.sec += 1 / 30; if (ice) L.ice += amount; else L.ward += Math.max(0, sh - (w.eAlive[i] ? w.eShield[i] : 0)) / 3; if (got >= hp) L.after += Math.max(0, amount - hp); }
     out.all += got; if (hv) out.allHeavy += got; if (kind === 'boss' || kind === 'juggernaut') out.allBoss += got;
@@ -73,7 +73,7 @@ export function play(name: string | Build, wave: number, layout: number, seed: n
     }
     if (b.r.delivery === 'beam') { const i = t.beamTarget, s = i >= 0 ? w.eSerial[i] : -1; if (i !== held || s !== ser) { if (held >= 0) { T.holds.push(time - since); T.switches++; } held = i; ser = s; since = time; } }
   }
-  return { L, name, gold: goldOf(b), out, kinds, T, time };
+  return { ledger: t.damageDealt as number, L, name, gold: goldOf(b), out, kinds, T, time };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
