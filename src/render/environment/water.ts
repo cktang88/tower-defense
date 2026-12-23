@@ -37,7 +37,7 @@ export function waterMaterial(S: BiomeStyle): THREE.MeshStandardNodeMaterial {
   }
   const open: N = mix(mix(col(0x123c46), col(0x0b2836), ss(0.35, 0.65, nz(P.xz, 40, 0.7).x)), col(0x3c7a74), shore.mul(0.8));
   const ring: N = ss(1.5, 0.7, deep).mul(ss(0.2, 0.5, sin(deep.mul(5).add(t.mul(1.1)).add(wave.mul(4)))));
-  let c: N = open.mul(wave.mul(0.35).add(1)), rough: N = float(0.5);
+  let c: N = open.mul(wave.mul(0.35).add(1)), rough: N = float(0.72);
   c = mix(c, vec3(0.62, 0.68, 0.66), ring.mul(0.5));
   if (S.snow > 0) { // floes with dark seams between, the middle still open
     const q: N = nz(P.xz, 14, 0.9), ice: N = ss(0.42, 0.52, nz(P.xz, 46, 2.3).x.add(shore.mul(0.35))).mul(ss(0.03, 0.07, q.y));

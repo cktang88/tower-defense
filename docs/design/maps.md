@@ -39,11 +39,32 @@ The Three Roads stays plain on purpose: it is the first siege of every new playe
 - **The Serpent became [The Two Gates](#the-two-gates).** One way through a street, one over a rampart, one of them shut. After every wave they change over;
   for gold you swing them once more.
 
+## Landmarks
+
+Every map is known by one big thing, not by its road, and has a gorge of its own. Pictures: `docs/screenshots/map-*.webp`, zoom 120 and 62.
+
+| Map | Landmark | The gorge |
+|---|---|---|
+| [The Three Roads](../screenshots/map-three-roads.webp) | a stone king as tall as the cliffs, between two bridges | straight, as it was |
+| [The Two Gates](../screenshots/map-two-gates.webp) | a walled town: keep, ramparts, towers, ruined houses | a moat with water |
+| [The Quarry](../screenshots/map-quarry.webp) | pale steps cut along every wall, cranes, stone floor | a flooded pit that ends in the rock on both sides |
+| [The Crossing](../screenshots/map-crossing.webp) | the bones of a dragon | slanting |
+| [The Coil](../screenshots/map-coil.webp) | a windmill that turns | a lake |
+| [The Ring](../screenshots/map-ring.webp) | a giant's sword | a bow |
+| [The Descent](../screenshots/map-descent.webp) | the mountain with its broken crown | as it was |
+| [The Braid](../screenshots/map-braid.webp) | a great tree | slanting the other way |
+
+Water is ice floes in the frost and lava in the last act. It is only a picture: whoever falls below the rims is gone as before.
+Landmarks are data (`landmarks`, `walls`, `chasm` in `LAYOUTS`), drawn by `landmarks.ts` and `water.ts`. In the gorge they take no ground from the towers.
+A map whose gorge or landmark changes gets a new `rev`, so towers of a saved run move to free ground.
+
+The cards on "Choose the Battlefield" are made by `node --import tsx tools/ui/maps.mts <dir> [layouts]` and then `MAPS=<dir> python3 tools/ui/bake.py maps`. Run both when a map changes.
+
 ## The Two Gates
 
 ![The Two Gates](maps/two-gates.svg)
 
-![The gorge with rampart and bridge, zoom 120](../screenshots/map-two-gates.jpg)
+![The gorge with rampart and bridge, zoom 120](../screenshots/map-two-gates.webp)
 
 **Towers that work every wave, or half of them that work twice as hard?** Three hosts meet at one paved place. Behind it stand two gates, one open, one shut.
 The street runs west, dips under the rampart, crosses the gorge on the bridge and dips under it again. The rampart runs east and swings over the gorge on stone.
