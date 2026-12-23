@@ -57,4 +57,5 @@ test('what floats over the battlefield lets a click through to the tower behind 
   assert.match(readFileSync('src/ui/hud.css', 'utf8'), /#stack > #bossbar \{ pointer-events: none; \}/); // The Warlord: his bar lies over the spot at -6, -56
   assert.match(readFileSync('src/ui/voice.css', 'utf8'), /#say \{[^}]*pointer-events: none/);
   assert.doesNotMatch(readFileSync('src/ui/voice.ts', 'utf8') + readFileSync('src/ui/combos.ts', 'utf8'), /<button class="say/);
+  assert.match(readFileSync('src/ui/ui.ts', 'utf8'), /show\('wavepanel', !!wp\.html && !this\.state\.arming &&/); // a spell aimed at the crowd behind the panel must not call the next wave
 });
