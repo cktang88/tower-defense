@@ -194,3 +194,30 @@ Defeat in wave 10. The Lens is a reward card; for this test it was given at the 
 | Wave 8, newest tower for the flyers | 8, now 3 | 12, now 6 | 24, now 21 |
 
   Two sides instead of one were no better than all sides. `quick.mts`: 630.1 and 1354.2, before and after.
+
+## Paused
+
+Balance work stopped on 23 December 2026, at the user's wish: the game is in a good place. No rule or number is waiting to go in, and nothing starts again until they ask.
+
+**What is known**
+
+- Before the harder horde went live, the planning players won 24 of 48 games (50%). Since then 9 of 24 (38%), and of the other 24 games 15 finished before the batch was stopped (run 51241950868): 5 won (33%, margin 15 to 58%).
+  The same 15 games gave 11 wins before. The aim was 45 to 62%. These games are older than "half on foot" (above) and than the earlier warnings about flyers, so today's game is probably somewhat easier than that; nobody has measured it.
+- In those 15 games flyers took 80% of all lives lost (733 of 905), against 14% and 18% in the two sets before. Eight of the ten losses were mainly to flyers, in waves 10 to 20. A likely cause is that the Siege Orb no longer hits flyers; that is not proven.
+  The user wants that rule, so it stays. Act III (health x1.7) is not the cause and stays.
+- The wall is the first big flock. Flying health of a wave against the most in any wave before it, 16 sieges, two on every map, today's rules: a wave from 9 to 13 brings 5.5 to 8.5 times as much in 7 of them
+  (wave 9 seed 19 on Descent, 86,000 health after 10,000; wave 11 seed 5 on Two Gates; wave 13 seed 53 on The Braid). The half that walks does not stop such a jump.
+
+**Next steps, in this order**
+
+1. Let the planning player read the panel's warning two waves ahead and buy for it. Written, type-checked, not yet seen to work in a game. Results after that compare only loosely with older batches.
+2. The 24 games again on the then current main, and 8 of the same seeds with `ORBAIR=1` (the Orb hits flyers, for balance runs only) to learn whether the Orb rule is the cause.
+3. Only if fewer than 45% are won, one at a time: a ceiling on how fast flying health may grow from the last flyer wave (not written), then the scouts (`PUSH.scouts` in `src/sim/waves.ts`, built, off).
+4. The new tower paths (`PATHS2`, off) get their own batch after that, both sides on the same main.
+
+**How to start again**
+
+- The unfinished code is a patch in the session's scratch folder, which may be cleared: `/tmp/claude-0/s/688079601854/scratchpad/balance-paused/flyer-warning-and-orbair.patch`. Apply it with `git apply`.
+  Without it: read `airSoon()` of `src/ui/wave.ts` in `tools/balance/synergy.mts`, add those flyers to `arena()`, and make `GROUND_ONLY` in `src/sim/air.ts` empty when `ORBAIR=1`.
+- The 24 games are listed in `tools/balance/job.json` of commit fd4d71d. Pushing that file starts a batch on GitHub; only one can wait, a newer push replaces it.
+- `node --import tsx tools/balance/quick.mts` tells in under a minute whether a change makes the game harder or easier. It does not tell how many sieges are won. Older batches: `docs/design/balance-runs.md`.
