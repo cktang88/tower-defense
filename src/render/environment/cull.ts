@@ -4,6 +4,8 @@
 import * as THREE from 'three/webgpu';
 import { ScatterMesh } from '../instances';
 import { clustered } from '../far';
+import { farOf } from './propMat';
+import { goPlain } from './plain';
 
 /** what can be culled: three's own, or ours that share a shader */
 export type Scattered = THREE.InstancedMesh | ScatterMesh;
@@ -21,7 +23,7 @@ export const VEILS = 24;
 /** what stands no higher than this casts no shadow from afar (metres) */
 const LOW = 1.3;
 
-interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean; sparse: boolean; /** how steeply to look past each piece, for each way of looking (props.ts, veilOf) */ veils?: Float32Array; /** height of the shape at size 1, for the veils */ high: number; /** it casts a shadow, and how high it stands (metres, the tallest of them) */ casts: boolean; tall: number; cells?: number; at: Float32Array | null }
+interface Family { mesh: Scattered; /** its own material, and the cheap one for when it is far (plain.ts) */ full: THREE.Material; cheap: THREE.Material | null; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean; sparse: boolean; /** how steeply to look past each piece, for each way of looking (props.ts, veilOf) */ veils?: Float32Array; /** height of the shape at size 1, for the veils */ high: number; /** it casts a shadow, and how high it stands (metres, the tallest of them) */ casts: boolean; tall: number; cells?: number; at: Float32Array | null }
 
 /** The same shape with vertices merged on a grid of `cells` steps across: about a quarter of the triangles for a tree. */
 export function coarse(g: THREE.BufferGeometry, cells = 11): THREE.BufferGeometry | null {
@@ -39,7 +41,7 @@ function placed(M: Float32Array): Float32Array {
 
 export class SceneryCull {
   private fam: Family[] = [];
-  private dirty = true;
+  private dirty = true; private cheap = false;
   private at = new THREE.Vector3(1e9, 0, 0); private dir = new THREE.Vector3(); private d = new THREE.Vector3();
   private m = new THREE.Matrix4(); private planes = new Float64Array(16);
   /** where a shadow of something one metre high ends, from its foot (x, z): what stands out of view may still throw one into it */
@@ -51,7 +53,7 @@ export class SceneryCull {
   add(mesh: Scattered, o: { thin?: boolean; /** a pixel or two from afar: most are left out there */ sparse?: boolean; veils?: Float32Array; /** how high the shape is at size 1, for the veils */ high?: number; /** how fine the far shape stays: walls laid in courses crumple at the usual 11 */ cells?: number; /** the shape for afar, if it is not to be made from the near one */ far?: THREE.BufferGeometry } = {}): void {
     const n = shownOf(mesh);
     this.fam.push({
-      mesh, matrix: (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16), colour: tintsOf(mesh) ? (tintsOf(mesh)!.array as Float32Array).slice(0, n * 3) : null,
+      mesh, full: mesh.material as THREE.Material, cheap: farOf(mesh.material as THREE.Material), matrix: (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16), colour: tintsOf(mesh) ? (tintsOf(mesh)!.array as Float32Array).slice(0, n * 3) : null,
       ...this.shapes(shapeOf(mesh), n, o.cells), ...(o.far && { far: o.far }), thin: !!o.thin, sparse: !!o.sparse, veils: o.veils, high: o.high ?? 0, casts: mesh.castShadow, tall: this.height(mesh, n), cells: o.cells, at: null,
     });
     mesh.frustumCulled = false; // its instances are
@@ -77,6 +79,7 @@ export class SceneryCull {
 
   update(cam: THREE.Camera): void {
     cam.updateMatrixWorld();
+    const cheap = goPlain(cam); if (cheap !== this.cheap) { this.cheap = cheap; for (const f of this.fam) f.mesh.material = (cheap && f.cheap) || f.full; }
     const e = cam.matrixWorld.elements, p = this.d.set(e[12], e[13], e[14]);
     if (!this.dirty && p.distanceToSquared(this.at) < 4 && -(e[8] * this.dir.x + e[9] * this.dir.y + e[10] * this.dir.z) > 0.9997) return;
     if (this.dirty) for (const f of this.fam) f.at = null;
@@ -119,5 +122,5 @@ export class SceneryCull {
       for (const [a, w] of [[f.mesh.instanceMatrix, 16], [tintsOf(f.mesh), 3]] as const) if (a && k) { a.clearUpdateRanges(); a.addUpdateRange(0, k * w); a.needsUpdate = true; }
     }
   }
-  dispose(): void { for (const f of this.fam) { setShape(f.mesh, f.near); f.far?.dispose(); } }
+  dispose(): void { for (const f of this.fam) { f.mesh.material = f.full; setShape(f.mesh, f.near); f.far?.dispose(); } }
 }
