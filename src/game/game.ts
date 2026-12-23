@@ -27,7 +27,7 @@ import { LEVEL_BY_ID, levelPlan, winLevel, type LevelDef } from './levels';
 import { PLAIN_RELICS, closedParts, firstRoads, gentle, give, everything, noticeSteps, open, siegeOver, siegeSteps, startParts, startRack, type StepId } from './stages';
 import type { PowerId } from './powers';
 import { needWhy } from './hand';
-import { OLD_START, OWN_OFTEN, RUNE_SHARE, SATCHELS, SURE_RUNES, enoughTrios, rollRune, rollSatchels } from './satchels';
+import { OLD_START, OWN_OFTEN, RUNE_SHARE, SATCHELS, SURE_RUNES, enoughTrios, mayTake, rollRune, rollSatchels } from './satchels';
 import { INERT } from '../sim/inert';
 import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
 import {
@@ -1021,7 +1021,7 @@ export class Game {
     this.world.gold -= this.mutateCost();
     this.world.led.spend(id, this.mutateCost());
     const rnd = mulberry32(this.run.seed + id * 31 + this.run.wave);
-    const extra = ALL_MODS.filter((m) => this.run.unlocked.has(partKey('mod', m)) || MODS[m].rarity >= 2);
+    const extra = ALL_MODS.filter((m) => this.run.unlocked.has(partKey('mod', m)) || MODS[m].rarity >= 2).filter((m) => mayTake(t.recipe.mods, m));
     const m = extra[Math.floor(rnd() * extra.length)];
     t.recipe.mods.push(m);
     t.mutation = MUTATIONS[Math.floor(rnd() * MUTATIONS.length)];
@@ -1545,7 +1545,7 @@ export class Game {
   sanitize(b: Recipe): Recipe {
     const un = this.run.unlocked, ok = (cat: string, id: string) => un.has(partKey(cat as 'mod', id));
     const firstOf = <T extends string>(cat: string, all: readonly T[], cur: T) => ok(cat, cur) ? cur : all.find((x) => ok(cat, x)) ?? cur;
-    const out: Recipe = { ...b, mods: b.mods.filter((m) => ok('mod', m)) };
+    const out: Recipe = { ...b, mods: b.mods.filter((m, i) => ok('mod', m) && mayTake(b.mods.slice(0, i), m)) };
     out.delivery = firstOf('delivery', ALL_DELIVERIES, b.delivery);
     out.element = firstOf('element', ALL_ELEMENTS, b.element);
     if (out.when !== 'none' && (!ok('when', out.when) || !ok('what', out.what))) { out.when = 'none'; out.what = 'nova'; }

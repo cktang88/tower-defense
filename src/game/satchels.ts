@@ -4,8 +4,12 @@ import { INERT } from '../sim/inert';
 import { MODS, type DeliveryId, type ModId } from '../sim/components';
 import { mulberry32 } from '../sim/rng';
 
-const asked = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SATCHEL === '1' || (typeof location !== 'undefined' && /[?&]satchel=1/.test(location.search ?? ''));
-export const SATCHELS = { on: asked };
+const asked = (env: string, url: RegExp) => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[env] === '1' || (typeof location !== 'undefined' && url.test(location.search ?? ''));
+export const SATCHELS = { on: asked('SATCHEL', /[?&]satchel=1/) };
+/** also on trial, apart from the satchels (ONCE=1, ?once=1): a tower takes each rune once. One that has two already keeps them */
+export const ONCE = { on: asked('ONCE', /[?&]once=1/) };
+/** may a tower with these runes take this one too, in place `at` if that is given? */
+export const mayTake = (mods: readonly ModId[], m: ModId, at = -1) => !ONCE.on || !mods.some((x, i) => x === m && i !== at);
 
 /** the runes everyone used to begin with; now they are won like any other */
 export const OLD_START: readonly ModId[] = ['split', 'multishot', 'pierce', 'rapid', 'chain', 'explosive'];

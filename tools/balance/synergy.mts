@@ -15,6 +15,7 @@ import { compileRecipe, recipeCost } from '../../src/sim/recipe';
 import { INERT } from '../../src/sim/inert';
 import { EVENTS, RELIC_BY_ID, ROADS, partInfo } from '../../src/game/run';
 import { mergeTowers } from '../../src/game/absorb';
+import { ONCE, mayTake } from '../../src/game/satchels';
 import type { Tower } from '../../src/sim/types';
 
 /** where a job is done: guns see most of the killing ground, holders stand on its road, `far` is up the road, `feed` beside the guns */
@@ -150,7 +151,7 @@ export class Planner {
   recipe(r: Role, slots: number): Recipe | null {
     const d = this.has(`delivery:${r.d}`) ? r.d : ({ nova: 'arc', mine: 'cannon', beam: 'bolt', prism: undefined } as Partial<Record<DeliveryId, DeliveryId>>)[r.d], e = this.el(r);
     if (!d || !e || !this.has(`delivery:${d}`)) return null;
-    const own = (m: ModId) => this.has(`mod:${m}`) && !INERT[m]?.[d], order = this.runes.get(r) ?? r.mods.filter(own), mods = order.filter((m) => !INERT[m]?.[d]).slice(0, slots);
+    const own = (m: ModId) => this.has(`mod:${m}`) && !INERT[m]?.[d], order = this.runes.get(r) ?? r.mods.filter(own), mods = order.filter((m, i) => !INERT[m]?.[d] && mayTake(order.slice(0, i), m)).slice(0, slots);
     if (d === 'cannon' || d === 'bolt') mods.sort((a, b) => Number(a === 'split') - Number(b === 'split')); // what comes before Fracture rides on in the pieces
     const t = r.when && this.has(`when:${r.when}`) && this.has(`what:${r.what}`) && slots >= 3;
     return { delivery: d, element: e, mods, when: t ? r.when! : 'none', what: t ? r.what! : 'nova', ...(r.target ? { target: r.target } : {}) };
@@ -169,21 +170,21 @@ export class Planner {
       const have = [...t.recipe.mods] as ModId[], out: ModId[] = [...have]; let q = have;
       // runes once paid for stay in; only the open slots, and those the next levels open, are for choosing
       const lean = (m: ModId) => { const k = r.mods.indexOf(m); return k < 0 ? 0 : 0.015; };
-      let v = new Map(can.map((m) => [m, value(put(q, m)) + lean(m) - (q.includes(m) ? 0.02 : 0)]));
+      let v = new Map(can.filter((m) => mayTake(q, m)).map((m) => [m, value(put(q, m)) + lean(m) - (q.includes(m) ? 0.02 : 0)]));
       if (process.env.WHY) { const b = value(have); console.log(`TRIAL rune ${t.recipe.delivery} - ${can.map((m) => `${m}:${(v.get(m)! - lean(m) + (q.includes(m) ? 0.02 : 0) - b).toFixed(3)}`).join(' ')}`); }
       const slots = Math.max(t.stats.slots, Math.min(8, have.length + 2)), bare = process.env.TELL ? value(have) : 0;
       tell(() => `Runes tried on the level ${t.level} ${gun(t.recipe)} (${r.id}), which has ${runes(have)}: ${[...v].sort((a, b) => b[1] - a[1]).map(([m, x]) => `${runeName(m)} ${pts(x - bare)}`).join(', ')}.`);
-      if (WIDE && slots >= out.length + 2) { // two open slots: a rune that needs a partner shows only with it
+      if (WIDE && slots >= out.length + 2 && v.size) { // two open slots: a rune that needs a partner shows only with it
         const top = [...v].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => m);
         let best: [ModId, ModId] | null = null;
-        const one = put(q, top[0]), after = Math.max(...can.filter((m) => m !== top[0]).map((m) => this.sure(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: put(one, m) } } : c))) + lean(m)));
+        const one = put(q, top[0]), after = Math.max(...can.filter((m) => m !== top[0] && mayTake(q, m)).map((m) => this.sure(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: put(one, m) } } : c))) + lean(m)));
         let most = after + lean(top[0]) + 0.01;
-        for (const a of top.slice(1)) for (const b of can) if (a !== b && b !== top[0]) { const x = this.sure(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: put(put(q, a), b) } } : c))) + lean(a) + lean(b); if (x > most) { most = x; best = [a, b]; } }
-        if (best) { for (const m of best) { out.push(m); q = put(q, m); } }
+        for (const a of top.slice(1)) for (const b of can) if (a !== b && b !== top[0] && mayTake(q, b)) { const x = this.sure(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: put(put(q, a), b) } } : c))) + lean(a) + lean(b); if (x > most) { most = x; best = [a, b]; } }
+        if (best) { for (const m of best) { out.push(m); q = put(q, m); if (ONCE.on) v.delete(m); } }
       }
       while (out.length < slots && v.size) {
         const top = [...v].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([m]) => m), best = out.length === have.length ? top[0] : top.map((m) => [m, value(put(q, m)) + lean(m) - (q.includes(m) ? 0.02 : 0)] as const).sort((a, b) => b[1] - a[1])[0][0];
-        out.push(best); q = put(q, best); if (q.filter((x) => x === best).length >= 2) v.delete(best);
+        out.push(best); q = put(q, best); if (ONCE.on || q.filter((x) => x === best).length >= 2) v.delete(best);
       }
       this.runes.set(r, [...out, ...[...v].sort((a, b) => b[1] - a[1]).map(([m]) => m).filter((m) => !out.includes(m))]);
       if (process.env.WHY) console.log(`  ${g.run.wave + 1} runes of ${r.id}: has ${have.join(',') || 'none'}, then ${this.runes.get(r)!.slice(have.length, have.length + 4).join(',')}`);
@@ -339,7 +340,7 @@ export class Planner {
     if (![...this.wanted.keys()].some((k) => k.startsWith(`${this.g.run.wave}/`))) this.tune();
     const base = this.judge(now); let gain = 0;
     for (const r of this.plan.roles) {
-      const t = this.towers(r).sort((a, b) => b.damageDealt - a.damageDealt)[0]; if (!t || INERT[x]?.[t.recipe.delivery]) continue;
+      const t = this.towers(r).sort((a, b) => b.damageDealt - a.damageDealt)[0]; if (!t || INERT[x]?.[t.recipe.delivery] || !mayTake(t.recipe.mods, x)) continue;
       const at = this.g.world.towers.indexOf(t); gain = Math.max(gain, this.judge(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: x === 'split' ? [...c.recipe.mods, x] : [x, ...c.recipe.mods] } } : c))) - base);
     }
     if (WIDE) gain = Math.max(gain, this.further(x, now));

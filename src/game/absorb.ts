@@ -6,6 +6,7 @@ import { MODS, RUNES, type ElementId, type ModId, type Recipe } from '../sim/com
 import { CORE_BY_ID, CORE_SLOTS } from '../sim/cores';
 import { ELEMENT_WORD } from '../sim/surface';
 import { evolutionOf } from './run';
+import { mayTake } from './satchels';
 
 export interface Merge {
   recipe: Recipe; level: number;
@@ -15,14 +16,14 @@ export interface Merge {
 }
 /** the tower that comes out when `a` absorbs `b`. Changes neither. */
 export function mergeTowers(a: Tower, b: Tower): Merge {
-  const all = [...a.recipe.mods, ...b.recipe.mods], room = Math.max(a.recipe.mods.length, a.stats.slots + (RUNES.slots ? 1 : 2)), mods = all.slice(0, room), A = a.recipe, B = b.recipe;
+  const twice = b.recipe.mods.filter((m, i) => !mayTake([...a.recipe.mods, ...b.recipe.mods.slice(0, i)], m)), all = [...a.recipe.mods, ...b.recipe.mods.filter((m, i) => mayTake([...a.recipe.mods, ...b.recipe.mods.slice(0, i)], m))], room = Math.max(a.recipe.mods.length, a.stats.slots + (RUNES.slots ? 1 : 2)), mods = all.slice(0, room), A = a.recipe, B = b.recipe;
   const recipe: Recipe = { ...A, mods, element2: B.element !== A.element ? B.element : B.element2 ?? A.element2 };
   if (recipe.when === 'none' && B.when !== 'none') { recipe.when = B.when; recipe.what = B.what; }
   const cores: string[] = [], back: string[] = [];
   for (const id of a.cores ?? []) if (CORE_BY_ID[id]?.fits?.(recipe) !== false) cores.push(id); else back.push(id); // what it takes in can turn its own Keystone out
   const own = cores.length;
   for (const id of b.cores ?? []) if (cores.length < CORE_SLOTS && CORE_BY_ID[id]?.fits?.(recipe) !== false) cores.push(id); else back.push(id);
-  return { recipe, level: Math.max(a.level, b.level), cores, back, stones: cores.length - own, gained: mods.slice(A.mods.length), lost: all.slice(room) };
+  return { recipe, level: Math.max(a.level, b.level), cores, back, stones: cores.length - own, gained: mods.slice(A.mods.length), lost: [...all.slice(room), ...twice] };
 }
 
 export interface Figures { damage: number; dps: number; rate: number; range: number; level: number }

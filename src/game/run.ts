@@ -6,6 +6,7 @@ import {
 } from '../sim/components';
 import type { World } from '../sim/world';
 import { INERT } from '../sim/inert';
+import { mayTake } from './satchels';
 import { mulberry32, shuffle } from '../sim/rng';
 
 // ---------------------------------------------------------------------------------------------
@@ -274,7 +275,7 @@ export function randomRecipe(rnd: () => number, unlocked: Set<string>, slots: nu
   const pick = <T extends string>(cat: PartCat, arr: readonly T[]) => { const a = arr.filter((x) => unlocked.has(partKey(cat, x))); return a[Math.floor(rnd() * a.length)] ?? arr[0]; };
   const mods: ModId[] = [];
   const n = 1 + Math.floor(rnd() * slots);
-  for (let i = 0; i < n; i++) mods.push(pick('mod', ALL_MODS));
+  for (let i = 0; i < n; i++) { const m = pick('mod', ALL_MODS); if (mayTake(mods, m)) mods.push(m); }
   const when = pick('when', ALL_WHEN);
   return { delivery: pick('delivery', ALL_DELIVERIES), element: pick('element', ALL_ELEMENTS), mods, when, what: pick('what', ALL_WHAT) };
 }

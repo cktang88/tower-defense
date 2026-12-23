@@ -17,3 +17,5 @@ On trial behind `SATCHEL=1` (`?satchel=1` in the browser). Code: `src/game/satch
 **Rewards.** As many as before. The first two always show a rune that is new and works on a weapon the player owns; later ones do four times in five. Weapons that stand or are in the rack count three times.
 
 **Measuring.** `WIDE=1` lets the planning player of `tools/balance/synergy.mts` try runes in pairs and on towers it could buy; `SATCHEL=1` sets it too, and `BOUGHT=mod:giant,mod:hex` gives the player bought runes. Both sides of a comparison need it. The log line `TELL Owns after wave N` lists the runes of a run. Goal: no rune on more than half of the towers, and from wave 10 on no fewer runes than today.
+
+**The same rune once per tower.** A second trial with its own switch, `ONCE=1` (`?once=1`), with or without satchels: a tower takes each rune once, in the Forge, when a reward is fitted, from a Mutation and for the planning player. Towers that already hold two keep them.

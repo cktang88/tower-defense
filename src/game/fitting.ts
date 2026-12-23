@@ -10,6 +10,7 @@ import { inertReason, netStats, whenInertReason } from '../ui/forge-explain';
 import type { Tower } from '../sim/types';
 import type { Game } from './game';
 import { slotCap } from './stages';
+import { mayTake } from './satchels';
 
 /** a place on a tower: modifier number i, the element, the bonus spell's two halves, or a Keystone socket */
 export type Slot = `mod:${number}` | 'element' | 'when' | 'what' | 'core';
@@ -74,6 +75,7 @@ export function fitInSlot(g: Game, t: Tower, slot: Slot, key: string): Fit {
   }
   const i = Number(slot.split(':')[1]), mods = [...r.mods];
   if (mods[i] === id) return no(key, 'Already here');
+  if (!mayTake(mods, id as ModId, i)) return no(key, 'Already in this tower');
   mods[Math.min(i, mods.length)] = id as ModId;
   const n = { ...r, mods }, inert = inertReason(n, id as ModId);
   return inert ? no(key, `Does nothing on ${weapon}: ${inert}`) : weigh(g, t, key, n, r.mods[i] ?? null);
@@ -117,6 +119,7 @@ export function fitRune(g: Game, t: Tower, key: string): Fit {
   if (cat === 'delivery') return no(key, 'A weapon is for new towers: put it in a blueprint');
   if (cat === 'element') return fitInSlot(g, t, 'element', key);
   if (cat === 'when' || cat === 'what') return fitInSlot(g, t, cat, key);
+  if (!mayTake(r.mods, id as ModId)) return no(key, 'Already in this tower');
   if (r.mods.includes(id as ModId) && r.mods.length >= slotsOf(t, g)) return no(key, 'Already in, and its slots are full');
   if (r.mods.length < slotsOf(t, g)) return fitInSlot(g, t, `mod:${r.mods.length}`, key);
   return no(key, 'Its rune slots are full. Choose one to swap');

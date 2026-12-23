@@ -14,6 +14,7 @@ import { payloadIndices } from '../sim/recipe';
 import { partAir, recipeAir } from '../sim/air';
 import { mulberry32 } from '../sim/rng';
 import { surchargeLine } from '../game/fitting';
+import { mayTake } from '../game/satchels';
 import { evolutionOf, partInfo, partKey, randomRecipe, saveMeta, type PartCat } from '../game/run';
 import { jobBadge } from './jobs';
 import { explain, rateText, callouts, netStats, partTag, inertReason, whenInertReason, KEYWORDS, type NetStats } from './forge-explain';
@@ -75,7 +76,7 @@ export function previewRecipe(g: Game, r: Recipe, key: string | null): Recipe | 
   if (cat === 'element') n.element = id as ElementId;
   if (cat === 'when') n.when = id as Recipe['when'];
   if (cat === 'what') { n.what = id as Recipe['what']; if (n.when === 'none') n.when = 'kill'; }
-  if (cat === 'mod') { if (n.mods.length >= slotCap(g, g.compile(r).slots)) return null; n.mods.push(id as ModId); }
+  if (cat === 'mod') { if (n.mods.length >= slotCap(g, g.compile(r).slots) || !mayTake(n.mods, id as ModId)) return null; n.mods.push(id as ModId); }
   return n;
 }
 
@@ -190,7 +191,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
 function outHTML(g: Game, f: ForgeState): string {
   const r = f.recipe, compile = (x: Recipe) => g.compile(x);
   let key = f.preview ?? null, pr = previewRecipe(g, r, key);
-  const full = !pr && !!key && key.startsWith('mod:') && r.mods.length >= slotCap(g, compile(r).slots);
+  const twice = !pr && !!key && key.startsWith('mod:') && !mayTake(r.mods, key.slice(4) as ModId), full = !twice && !pr && !!key && key.startsWith('mod:') && r.mods.length >= slotCap(g, compile(r).slots);
   if (pr && JSON.stringify(pr) === JSON.stringify(r)) { pr = null; key = null; }
   const show = pr ?? r, ex = explain(show, compile), now = netStats(r, compile), next = pr ? netStats(pr, compile) : null, evo = evolutionOf(show), beam = show.delivery === 'beam';
   const num = (v: number) => (!isFinite(v) ? 'All' : v >= 1e4 ? `${(v / 1e3).toFixed(1)}k` : v >= 10 ? Math.round(v).toLocaleString() : (Math.round(v * 10) / 10).toString());
@@ -211,7 +212,7 @@ function outHTML(g: Game, f: ForgeState): string {
   const calls = callouts(show, compile).filter((c) => c.kind !== 'evo').sort((a, b) => order[a.kind] - order[b.kind]); // the title names the evolution
   const call = (c: (typeof calls)[number]) => `<div class="fg-call ${c.kind}" ${c.kw ? `data-tip="kw:${c.kw}"` : ''}>${icon(c.icon)}<span><b>${esc(c.title)}</b> ${glossed(c.text)}</span></div>`;
   const name = key ? (() => { const [c, id] = key!.split(':'); return c === 'unmod' ? `Without ${MODS[r.mods[Number(id)]].name}` : `With ${partInfo(key!)?.name ?? id}`; })() : '';
-  const badge = pr ? `<span class="fg-prev">${esc(name)}</span>` : full ? '<span class="fg-prev full">Slots are full: click one above to free it</span>' : '';
+  const badge = pr ? `<span class="fg-prev">${esc(name)}</span>` : twice ? '<span class="fg-prev full">Already in: a tower takes each rune once</span>' : full ? '<span class="fg-prev full">Slots are full: click one above to free it</span>' : '';
   const stat = (label: string, k: keyof NetStats, text: (v: number) => string, better: 1 | -1 = 1, tip = '') => { const [cls, d] = delta(k, better); return `<div class="fg-stat ${cls}" ${tip ? `data-tip="kw:${tip}"` : ''}><span>${label}</span><b>${text(S[k] as number)}${d}</b></div>`; };
   const all = !f.nums ? '' : `<div class="fg-stats">
       ${stat(beam ? 'Per second' : 'Per hit', 'hit', num)}${stat('Area', 'area', (v) => (v ? `${Math.round(v * 10) / 10} m` : 'Single'), 1, 'area')}${stat('Hit per shot', 'targets', num)}${stat('Critical', 'crit', (v) => `${Math.round(v * 100)}%`, 1, 'crit')}</div>

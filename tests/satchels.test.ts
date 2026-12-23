@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
-const { SATCHELS, TRIOS, OLD_START, BIG_THREE, SURE_RUNES, rollSatchels } = await import('../src/game/satchels');
+const { SATCHELS, TRIOS, OLD_START, BIG_THREE, SURE_RUNES, rollSatchels, ONCE } = await import('../src/game/satchels');
 const { Game } = await import('../src/game/game');
 const { INERT } = await import('../src/sim/inert');
 const { ALL_DELIVERIES, ALL_MODS } = await import('../src/sim/components');
@@ -116,4 +116,24 @@ test('bought runes come up in rewards more often; in the daily siege they count 
   const often = (g: any) => { let n = 0; for (let seed = 1; seed <= 120; seed++) { g.newRun(seed, { layout: 0 }); g.chooseDraft(0); g.run.unlocked.delete('mod:homing'); for (const w of [1, 3, 4]) { g.run.spoilWave = w; n += +g.rollSpoils(0).some((c: any) => c.id === 'mod:homing'); } } return n; };
   const plain = often(buy()), more = often(buy('homing')); assert.ok(more > 1.7 * plain, `${more} against ${plain}`);
   const g = buy('homing', 'giant'); g.newRun(77, { layout: 0, daily: '2026-12-23' }); assert.deepEqual([g.run.own, g.ownRunes()], [null, []]);
+});
+
+test('with ONCE a tower takes each rune once: when fitting, in the Forge, by Mutation and in saved blueprints', async () => {
+  const { fitInSlot, fitRune, optionsFor } = await import('../src/game/fitting'), { previewRecipe } = await import('../src/ui/forge'), { randomRecipe } = await import('../src/game/run'), { mulberry32 } = await import('../src/sim/rng'), { mergeTowers } = await import('../src/game/absorb');
+  SATCHELS.on = false; const g = new Game(); g.newRun(5, { layout: 0 }); g.world.gold = 9999;
+  const t = g.world.placeTower({ delivery: 'bolt', element: 'fire', mods: ['multishot', 'split'], when: 'none', what: 'nova' }, 0, 0)!;
+  t.stats.slots = 4; const twice = { ...t.recipe, mods: ['multishot', 'split', 'multishot'] as any };
+  try {
+    ONCE.on = false;
+    assert.equal(fitInSlot(g, t, 'mod:2', 'mod:multishot').why, ''); assert.equal(g.sanitize(twice).mods.length, 3);
+    ONCE.on = true;
+    assert.match(fitInSlot(g, t, 'mod:2', 'mod:multishot').why, /Already/); assert.match(fitInSlot(g, t, 'mod:1', 'mod:multishot').why, /Already/);
+    assert.match(fitRune(g, t, 'mod:split').why, /Already/); assert.equal(fitInSlot(g, t, 'mod:0', 'mod:rapid').why, '', 'another rune may still take its place');
+    assert.ok(!optionsFor(g, t, 'mod:2').some((f) => f.key === 'mod:multishot'));
+    assert.equal(previewRecipe(g, { ...t.recipe, mods: ['multishot'] }, 'mod:multishot'), null);
+    assert.deepEqual(g.sanitize(twice).mods, ['multishot', 'split']);
+    for (let i = 0; i < 200; i++) { const m = randomRecipe(mulberry32(i), g.run.unlocked, 5).mods; assert.equal(new Set(m).size, m.length); }
+    assert.deepEqual(mergeTowers(t, t).recipe.mods, ['multishot', 'split']); assert.deepEqual(mergeTowers(t, t).lost, ['multishot', 'split']);
+    g.mutate(t.id); assert.equal(new Set(t.recipe.mods).size, 3);
+  } finally { ONCE.on = false; SATCHELS.on = true; }
 });
