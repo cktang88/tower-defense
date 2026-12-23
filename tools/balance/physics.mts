@@ -45,12 +45,12 @@ export function spots() {
 
 export interface Foes { kinds: EnemyKind[]; hp: number; flow: number }
 /** health a second lost by those who march by, in the best of the directions the weapon can be turned */
-export function crowd(at: Place, b: Build, f: Foes, secs = 30): { v: number; way: number; fell: number; back: number } {
+export function crowd(at: Place, b: Build, f: Foes, secs = 30, seed = 5): { v: number; way: number; fell: number; back: number } {
   const m = mapOf(at.layout), ways = (() => { const w = new World(m, 5) as any, t = w.placeTower(b.r, at.x, at.z); t.level = b.level; t.specs = b.specs; w.recompile(t);
     const d = b.r.delivery; return d === 'wrecker' ? w.wreckers.linesOf(t).map((q: any) => q.key) : d === 'spring' ? w.plates.waysOf(t).map((q: any) => q.key) : d === 'boulder' ? w.boulders.waysOf(t).map((q: any) => q.key) : [undefined]; })() as (number | undefined)[];
   let best = { v: 0, way: 0, fell: 0, back: 0 };
   for (const way of ways) {
-    const w = new World(m, 5) as any, t = w.placeTower(b.r, at.x, at.z); if (way !== undefined) t.way = way; t.level = b.level; t.specs = b.specs; w.lives = 1e9; w.recompile(t);
+    const w = new World(m, seed) as any, t = w.placeTower(b.r, at.x, at.z); if (way !== undefined) t.way = way; t.level = b.level; t.specs = b.specs; w.lives = 1e9; w.recompile(t);
     const hp: number[] = [], ser: number[] = [], on: number[] = []; let took = 0, due = 0, n = 0, back = 0;
     for (let k = 0; k < (secs + 12) / STEP; k++) {
       for (due += f.flow * STEP; due >= 1; due--) {

@@ -42,10 +42,10 @@ export const WRECK = {
   /** blasts a pass (Detonator), and their share of the blow */ blasts: 6, blast: 0.75, /** Mitosis: chance that a blow counts twice */ twice: 0.4,
   /** bowling: who is thrown strikes those he comes down on, so many of them (one more for each enemy the ball would run through), within so many metres, for this share of the blow */
   under: 5, near: 2, bowl: 0.9,
-  /** an edge: so many a second go over it, and at most so many at once; the others are caught at the brink, take this share of the blow again and are flung back into the crowd */
-  over: 2.6, overMost: 4, brink: 2,
+  /** an edge: so many a second go over it, and at most so many at once; the others are caught at the brink, take this many blows more and are flung back into the crowd */
+  over: 2.6, overMost: 4, brink: 3,
   /** Spin-Up: gain in the beat with every pass that strikes somebody, and after how many it is at its fastest */ wound: 0.25, turns: 5,
-  /** Event Horizon: metres the hole reaches; a wider one would empty a bridge */ hole: 3.4,
+  /** Event Horizon: metres the hole reaches; a wider one would empty a bridge */ hole: 4.6,
   /** how much further who is too heavy to throw is shoved, and a boss or Warlord */ shove: 4.5, lords: 2.6,
   /** element left on the ground where it struck first, share of the blow; metres round it */ ground: 0.3, patch: 1.7,
   /** a burn lasts longer than the wait for the next pass */ burn: 0.6,
@@ -358,16 +358,20 @@ export class Wreckers {
       const f = t.flung![q]; if (w.time < f.at) continue;
       t.flung!.splice(q--, 1);
       const hits = w.nearAt(f.x, f.y + 0.8, f.z, WRECK.near).slice();
-      let n = 0;
+      let n = 0, sum = 0;
       for (const j of hits) {
         if (n >= WRECK.under + s.pierce) break;
         if (j === f.i || !w.eAlive[j] || w.eAir[j] || w.eBuried[j] || w.aloft(j)) continue;
         n++; w.eLastTower[j] = t.id;
         this.h.applyStatus(j, el, f.blow, by, el === 'fire' ? WRECK.burn : 1);
+        const was = w.eDmgAcc[j], had = w.eHp[j], shown = w.numbers.length;
         w.hurt(j, f.blow, el, t.id, false, f.gen);
+        // one number for the landing, not lost in the sum over the crowd
+        if (w.eAlive[j]) { sum += Math.max(0, w.eDmgAcc[j] - was); w.eDmgAcc[j] = was; } else { sum += Math.max(0, had); w.numbers.length = Math.min(w.numbers.length, shown); }
         if (w.eAlive[j] && n < 3 && ENEMY_TYPES[w.eType[j]].mass < WRECK.heavy) w.fling(j, f.dx, f.dz, 0.4, 5, by); // it loses its feet, and no road
       }
-      if (n) w.events.push({ t: 'spring', at: 'crash', id: t.id, plate: 0, x: f.x, y: f.y, z: f.z, r: 0.7, yaw: Math.atan2(f.dx, f.dz), n, element: el });
+      if (sum >= 1 && w.numbers.length < 300) w.numbers.push({ x: f.x, y: f.y + 1.4, z: f.z, amount: sum, crit: false, own: true, element: el });
+      if (n) w.events.push({ t: 'spring', at: 'crash', id: t.id, plate: 0, x: f.x, y: f.y, z: f.z, r: 1.1, yaw: Math.atan2(f.dx, f.dz), n, element: el });
     }
   }
 

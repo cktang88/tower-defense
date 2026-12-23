@@ -341,7 +341,7 @@ export class FxRenderer {
     for (let i = 0; i < input.events.length; i++) this.event(input.events[i]);
     for (let i = 0; i < input.numbers.length; i++) {
       const n = input.numbers[i];
-      this.numbers.spawn(n.x, n.y, n.z, n.amount, n.crit, n.element, false, !!n.dull);
+      this.numbers.spawn(n.x, n.y, n.z, n.amount, n.crit, n.element, false, !!n.dull, !!n.own);
     }
 
     this.drawTracers(dt);

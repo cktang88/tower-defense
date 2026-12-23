@@ -12,7 +12,8 @@ ones are shoved a step (never less than a fifth). Before every throw the landing
 road, or only up.
 
 **Its job: the narrow place.** Whoever is knocked away strikes up to five others where he comes down (0.9 of the blow, more from a heavy body), so a tight pack hurts itself.
-Beside a drop it sends 2.6 a second over the edge at most, four at once; everybody else is caught at the brink, takes the blow three times and is flung back into the pack.
+Beside a drop it sends 2.6 a second over the edge at most, four at once; everybody else is caught at the brink, takes the blow four times and is flung back into the pack.
+Every such landing shows a small ring, chips and a number of its own, also over a crowd whose other numbers are added up.
 Measured by `tools/balance/physics.mts` on three such spots and three open ones.
 
 **What you choose.** Where the crane stands and, with T, the line it swings along: across the road (all of its width, a narrow band), along it (a long strip, fewer

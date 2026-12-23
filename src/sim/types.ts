@@ -219,4 +219,4 @@ export interface BeamDraw {
 export const PSTYLE = { PIERCE: 1, SPLIT: 2, HOMING: 4, BOUNCE: 8, GIANT: 16, EXPLOSIVE: 32, RAPID: 64 } as const;
 
 /** Floating combat text, aggregated per enemy per ~0.15s by the sim. */
-export interface DamageNumber { x: number; y: number; z: number; amount: number; crit: boolean; /** armour stopped more than got through */ dull?: boolean; element: ElementId }
+export interface DamageNumber { x: number; y: number; z: number; amount: number; crit: boolean; /** armour stopped more than got through */ dull?: boolean; /** shown by itself even over a crowd, where the others are added up */ own?: boolean; element: ElementId }
