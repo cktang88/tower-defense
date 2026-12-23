@@ -69,6 +69,14 @@ test('a first loss at wave 8 opens a Master and moves other goals', () => {
   assert.equal(meta.dangerOpen(m), 0); G.openGift(m, 'rule:pacts'); assert.equal(meta.dangerOpen(m), 1);
 });
 
+test('a win opens Danger at once, however many gifts wait; a loss leaves it among them', () => {
+  wipe();
+  const m = loadMeta(), p = meta.prog(m);
+  record(m, { waves: 7, warlords: 1 }); assert.ok(p.waiting.includes('rule:pacts')); assert.equal(meta.dangerOpen(m), 0);
+  const rc = record(m, BOT); assert.equal(rc.opened, 1); assert.equal(meta.dangerOpen(m), 1); assert.ok(!p.waiting.includes('rule:pacts'));
+  assert.equal(record(m, BOT).opened, 0, 'said once');
+});
+
 test('level V takes many runs: ten wins like the first do not finish a counted ladder', () => {
   wipe();
   const m = loadMeta();

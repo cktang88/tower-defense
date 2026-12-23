@@ -65,6 +65,8 @@ export interface MetaProg {
   campaign?: Record<string, number>;
   /** combinations between towers seen to happen (sim/combos.ts); Evolutions are in Meta.evolutions */
   found: string[];
+  /** the goal proposed for the next siege (game/aims.ts); missing or no longer possible: the first that fits */
+  aim?: string;
   /** first-meeting lines already told (game/firsts.ts) */
   firsts?: string[];
 }
@@ -273,16 +275,19 @@ export function recordRun(m: Meta, s: RunSummary, essence: number): Recap {
   if (!p.mastersPlayed.includes(s.master)) p.mastersPlayed.push(s.master);
   if (!s.booked) { p.takenKeystones += s.keystones; p.lawsSworn += s.laws; }
   const gains = bank(m, t, s.booked, s.paid);
+  // whoever has won needs something harder next: Danger does not wait among the gifts then
+  if (p.deeds.wins > 0 && p.waiting.includes('rule:pacts')) { p.waiting = p.waiting.filter((k) => k !== 'rule:pacts'); p.rules.push('pacts'); if (!p.waiting.length) p.openings = 0; }
   // one Chronicle page per finished run; the last page only after a victory
   let lore: Recap['lore'] = null;
   const cap = s.win ? LORE.length : LORE.length - 1;
   if (p.lore < cap) { lore = LORE[p.lore]; p.lore++; }
-  return { essence, danger: s.danger, opened: open && dangerOpen(m) > open ? dangerOpen(m) : 0, was, gains, before, lore, next: nextGoals(m, 3) };
+  return { essence, danger: s.danger, opened: (open || p.deeds.wins > 0) && dangerOpen(m) > open ? dangerOpen(m) : 0, was, gains, before, lore, next: nextGoals(m, 3) };
 }
 
 /** every goal and where it stands, nearest to its next level first */
 export function standings(m: Meta): Standing[] { const p = prog(m); return GOALS.map((g) => standing(g, m, p)).sort(nearest); }
-export const nextGoals = (m: Meta, n: number) => standings(m).filter((s) => !s.done).slice(0, n);
+/** the nearest ones. A mark that is passed already comes by itself with the next run: nothing to aim for */
+export const nextGoals = (m: Meta, n: number) => standings(m).filter((s) => !s.done && !s.due).slice(0, n);
 
 /** what the player did on a battlefield so far, in a few words; empty for one not played yet */
 export function mapRecord(m: Meta, layout: number): string {

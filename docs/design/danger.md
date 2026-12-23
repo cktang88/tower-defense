@@ -13,7 +13,7 @@ Replaces Ascension (ten tiers, opened by winning, chosen on the title screen) an
 Lost with the board: choosing which hardship. Masters and Keepsakes still shape a run by choice.
 
 ## Rules
-- The first Warlord's fall brings Danger as a gift, as it brought Pacts. Later steps open the same way: by holding the first act (7 waves) at the highest open step. One step a run, won or lost.
+- The first Warlord's fall brings Danger as a gift, as it brought Pacts. The first win opens it at once if it still waits among the gifts. Later steps open the same way: by holding the first act (7 waves) at the highest open step. One step a run, won or lost.
 - Every step costs about the same, and no two in a row only add health.
 - Danger 0 is the normal game and does not change. Enemy health, numbers, speed and the price of a leak grow from nothing in wave 1 to full in wave 9, as before.
 - Goals double: **Glutton for Ruin** (hold the first act) and **The Long Climb** (win) both ask for Danger 1, 2, 4, 8, 16. The Spring Plate stays on "hold the first act at Danger 1". Nothing on the ladder makes the player stronger.

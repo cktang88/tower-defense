@@ -85,3 +85,9 @@
 .gm-end .gm-bar i { animation: gm-fill 1.4s 1.2s cubic-bezier(.3, 0, .2, 1) backwards; } @keyframes gm-fill { from { width: var(--was, 0%); } }
 .rc-play .gm-won { animation: gm-stamp .5s calc(.9s + var(--i) * .35s) cubic-bezier(.2, 1.5, .4, 1) backwards; } @keyframes gm-stamp { from { opacity: 0; transform: scale(1.35); } }
 @media (prefers-reduced-motion: reduce) { .gm-plaque, .gm-end .gm-bar i, .rc-play .gm-won { animation: none; } }
+
+/* what to try in the next siege, and how far this one has come with it */
+.gm-aim { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; padding: 6px 12px 8px 8px; background: linear-gradient(90deg, #14352f, #17120d 72%); border-left: 4px solid #6fd0b4; } .gm-aim > div { flex: 1; min-width: 0; }
+.gm-aim small { display: block; font: 700 15px/1.15 'Alegreya Sans'; color: #a5ecd6; } .gm-aim b { display: block; text-wrap: balance; font: 700 16px/1.15 'Cinzel', serif; color: #fff3da; } .gm-aim div > span { font-size: 17px; line-height: 1.2; color: #ecdcb8; }
+.gm-aim-pay { flex: none; display: grid; justify-items: center; max-width: 130px; text-align: center; } .gm-aim-pay .gm-rw { width: 40px; height: 40px; } .gm-aim-pay small { color: #ffe3a3; } .gm-aim .btn { flex: none; margin: 0; }
+.ts-aim { display: grid; grid-template-columns: auto minmax(120px, 1fr) 30px; align-items: center; gap: 12px; margin: 2px 0 8px; font-size: 16px; color: #ecdcb8; } .ts-aim .gm-rw { width: 30px; height: 30px; }

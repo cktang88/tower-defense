@@ -6,6 +6,7 @@ import { Blend, StepClock, STEP } from './clock';
 import { arriving, calmOf, LONGEST, LOOK_EVERY, type Sight } from './approach';
 import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
 import { LADDER, clampDanger, dangerEssence, hardshipsAt, oldHardships, pactPoints, stepOfBoth } from './danger';
+import { aimLine, aimOf, turnAim } from './aims';
 import { prog, MASTER_BY_ID, runRules, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, bankAbandoned, rewardInfo, type Recap } from './meta';
 import { ACT_ONE, FEAT, GOALS, midRunGift, withTally, type Tally } from './goals';
 import { World, STEP_PARTS } from '../sim/world';
@@ -245,9 +246,12 @@ export class Game {
     }
     this.run.handed = this.run.blueprints.map(recipeWord);
     if (!opts.idle && !level) { this.meta.runs++; saveMeta(this.meta); }
+    this.worth = !opts.idle && !slow && !level && !opts.daily ? aimLine(this.meta) : '';
     this.emit();
   }
 
+  /** what this siege is asked to try, to be said once its land is on the screen (main.ts); empty: nothing, or said already */
+  worth = '';
   /** the level being played, undefined in a long siege */
   get level(): LevelDef | undefined { return this.run?.level ? LEVEL_BY_ID[this.run.level] : undefined; }
   /** how often each level was lost since the page was opened */
@@ -1344,7 +1348,9 @@ export class Game {
     if (win) this.meta.wins++;
     this.unlockAchievements();
     recordBestiary(this.meta, Array.from(this.world.killsByType, (n, k) => n - (d.bookedTypes[k] ?? 0)));
+    const aim = everything(this.meta) ? aimOf(this.meta) : undefined;
     r.recap = recordRun(this.meta, { wave: r.wave, win, danger: r.danger, master: r.master, keystones: r.keystonesTaken, laws: r.laws.length, tally: t, booked: d.booked, paid: d.paid }, earned);
+    if (!d.booked) turnAim(this.meta, aim, t);
     if (r.recap.opened) this.toast(`Danger ${r.recap.opened} is open: ${LADDER[r.recap.opened - 1].name}`, 'epic', 0);
     r.news = [];
     if (win) { d.booked = t; d.bookedTypes = Array.from(this.world.killsByType); }

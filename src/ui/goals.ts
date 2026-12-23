@@ -12,6 +12,8 @@ import {
 import { CORE_BY_ID } from '../sim/cores';
 import { gloss } from './glossary';
 import { partTile, foePic, towerPic } from './art';
+import { aimHow, aimNow, aimOf, aims, nextAim } from '../game/aims';
+import { everything } from '../game/stages';
 import type { EnemyKind } from '../sim/enemies';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
@@ -105,11 +107,11 @@ const NEAR = 3;
 /** the list and the chosen goal, for foundryHTML's columns: the few nearest first, the rest folded, one fold open at a time */
 export function goalsTabHTML(g: Game): string {
   const m = g.meta, p = prog(m), all = standings(m), ladders = all.filter((s) => isLadder(s.goal)), feats = all.filter((s) => !isLadder(s.goal)).sort((a, b) => Number(b.done) - Number(a.done));
-  const done = ladders.filter((s) => s.done), open = ladders.filter((s) => !s.done), near = open.slice(0, NEAR), { fold } = goalState;
+  const done = ladders.filter((s) => s.done), open = ladders.filter((s) => !s.done), { fold } = goalState, soon = open.filter((s) => !s.due), near = (soon.length ? soon : open).slice(0, NEAR);
   const sel = all.find((s) => s.goal.id === goalState.sel) ?? near[0] ?? done[0];
   const tile = (s: Standing) => `<button class="cx-tile ${s === sel ? 'on' : ''}" data-act="goal" data-arg="${s.goal.id}">${medal(s.goal, s.level, 'md')}<span>${esc(s.goal.name)}</span>${s.done ? '' : `<small>${count(s)}</small>`}${p.unseen.includes(s.goal.id) ? '<em>New</em>' : ''}</button>`;
   const foldRow = (id: Fold, name: string, n: string) => `<button class="gm-fold" data-act="goalfold" data-arg="${id}" aria-expanded="${fold === id}"><i>${fold === id ? '▼' : '▶'}</i>${name}<small>${n}</small></button>`;
-  const folds: [Fold, string, string, Standing[]][] = [['more', 'More goals', `${open.length - near.length}`, open.slice(NEAR)], ['feats', 'Feats', `${feats.filter((s) => s.done).length} of ${feats.length}`, feats], ['done', 'Finished', `${done.length}`, done], ['looks', 'Titles, banners and metals', '', []]];
+  const folds: [Fold, string, string, Standing[]][] = [['more', 'More goals', `${open.length - near.length}`, open.filter((s) => !near.includes(s))], ['feats', 'Feats', `${feats.filter((s) => s.done).length} of ${feats.length}`, feats], ['done', 'Finished', `${done.length}`, done], ['looks', 'Titles, banners and metals', '', []]];
   const list = folds.map(([id, name, n, xs]) => (id !== 'looks' && !xs.length ? '' : `${foldRow(id, name, n)}${fold !== id ? '' : id === 'looks' ? `<div class="gm-looks">${wardrobe(m)}</div>` : `<div class="gm-tiles">${xs.map(tile).join('')}</div>`}`)).join('');
   const first = !near.length ? '' : fold ? foldRow('', 'Nearly there', `${near.length}`) : `<h3>Nearly there</h3>${near.map((s) => plaque(s, s === sel, p.unseen.includes(s.goal.id))).join('')}`;
   return `<div class="cx-list gm-list">${first}${list}</div>
@@ -128,8 +130,24 @@ export function goalsEarnedHTML(m: Meta, rc: Recap): string {
   const more = rest.length ? `<div class="gm-more">${rest.slice(0, 9).map((w) => `<span data-tip="goal:${w.id}">${medal(GOAL_BY_ID[w.id], w.level, 'sm')}</span>`).join('')}<small>${rest.length} more went up</small></div>` : '';
   return `<div class="gm-end">${won ? `<h3>Goals reached</h3><div class="gm-podium">${won}</div>${more}` : ''}${p.waiting.length ? giftHTML(m) : ''}</div>`;
 }
-/** The other half for the end screen: the two goals nearest to their next level, bars filling from where they stood before the run. */
-export function goalsNextHTML(rc: Recap | null | undefined): string {
+/** what to try in the next siege: another way to build, how to go about it, and what it brings */
+function aimHTML(m: Meta): string {
+  const s = aimOf(m); if (!s) return '';
+  const r = s.goal.rewards[s.level], more = aims(m).length > 1;
+  return `<div class="gm-aim" data-tip="goal:${s.goal.id}">${medal(s.goal, s.level, 'sm')}<div><small>Try another way</small><b>${esc(goalText(s.goal, s.level))}</b><span>${esc(aimHow(m, s))}</span></div><span class="gm-aim-pay">${rewardPic(r)}<small>${esc(rewardInfo(r).name)}</small></span>${more ? '<button class="btn small" data-act="aim">Something else</button>' : ''}</div>`;
+}
+/** goals that grow wave by wave; a choice of Master or Danger has nothing to count */
+const TELLS = new Set(['prisms', 'shatters', 'combos', 'melee', 'early', 'evolutions']);
+/** in the wave report: how far this siege has come with what was proposed */
+export function aimBarHTML(g: Game): string {
+  const m = g.meta, s = g.run.level || g.run.daily || !everything(m) ? undefined : aimOf(m); if (!s || !TELLS.has(s.goal.id)) return '';
+  const n = aimNow(m, s, g.tally());
+  return `<div class="ts-aim" data-tip="goal:${s.goal.id}"><span>${esc(goalText(s.goal, s.level))}</span>${bar({ ...s, cur: n, f: n / s.max })}${rewardPic(s.goal.rewards[s.level])}</div>`;
+}
+/** The other half for the end screen: on its first page (with `m`) what to try next, else the two goals nearest to their next level, bars filling from where they stood before the run. */
+export function goalsNextHTML(rc: Recap | null | undefined, m?: Meta): string {
+  const aim = m && everything(m) ? aimHTML(m) : '';
+  if (aim) return `<div class="gm-end">${aim}</div>`;
   if (!rc?.next.length) return '';
   const next = rc.next.slice(0, 2).map((s) => { const g = s.goal, was = Math.min(s.f, (rc.before[g.id] ?? 0) / s.max);
     return `<div class="gm-next" data-tip="goal:${g.id}">${medal(g, s.level, 'sm')}<div><b>${esc(g.name)}${isLadder(g) ? ` ${NUMERAL[s.level]}` : ''}<small>${esc(goalText(g, s.level))}</small></b>${bar(s, was)}</div>${s.done ? '' : rewardPic(g.rewards[s.level])}</div>`; }).join('');
@@ -165,6 +183,7 @@ export function goalsSeen(m: Meta) { const p = prog(m); if (!p.unseen.length) re
 /** true when the click was ours; the caller saves */
 export function handleGoalAct(m: Meta, act: string, arg: string): boolean {
   switch (act) {
+    case 'aim': nextAim(m); return true;
     case 'goal': goalState.sel = arg; return true;
     case 'goalfold': goalState.fold = goalState.fold === arg ? '' : arg as Fold; return true;
     case 'wear': wear(m, arg); return true;

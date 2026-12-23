@@ -97,6 +97,34 @@ the best battle, then the siege, lost in wave 12.
 
 A tower in the hand now slides to the nearest good place within 3 m (`Game.spotNear`): two in five of the places that said "On road" or "Too steep" have one.
 
+## Hours two to five: sieges 2 to 7 on one save
+
+`tools/balance/career.mts` plays sieges one after another on the same save and opens, buys and chooses between them as a player would. Three careers of six or seven sieges, played by bots
+that grow from careless to competent; end screens, wave report and the start of a siege looked at in pictures. No person has played these hours yet.
+
+| Siege | New | What the end screen gave to aim for, before | A reason to build differently? |
+|---|---|---|---|
+| 1 (lost, wave 7 to 10) | the Pyrewright, two runes won | the next battle on the road | |
+| 2 (lost, 9 to 11) | a new Master to play, a rune after wave 3 | combinations, 25 waves | yes: the Pyrewright has no frost |
+| 3 (lost, 9 to 12) | Sky Anchor and the Tinkerer won, back to the Engineer | 12,000 gold, 5 Keystones, 1,000 champions: a tale each | **no** |
+| 4 (lost, 8 to 16) | the Tinkerer, no Siege Orb | 50 waves, 9 waves without a loss: a title, a tale | the Master, nothing else |
+| 5 (won twice, lost in 21) | 11 or 12 goals at once, 7 or 8 of them looks and tales | three bars, most of them full already | **no** |
+| 6, 7 (two won, two lost) | Danger 1, five to nine goals | bars that were full already | Danger asks for more, not for other |
+
+**The dullest stretch is siege 3 to 5.** Goals, Foundry and Danger did not pull in different directions, they were one list that ticked itself: waves, gold, kills, champions,
+Keystones and damage rise whatever one builds. The goals that do ask for another way (Prisms, frost, three effects at once) pay the Lenswright, the Rimewarden and three Keystones, and were never named,
+because the end screen showed what was nearest and they stood at nothing. The Rimewarden came once in three careers, by luck; the Lenswright never.
+
+- *Now* one such goal is proposed at a time, with how to do it and what it brings: "Try another way" on the end screen, one line as the siege begins, a bar in the wave report. "Something else"
+  shows the next (`src/game/aims.ts`). A bot that built what was proposed won the Lenswright in siege 3 and the Rimewarden in siege 4. It also plays better than the one in
+  the table, so this shows that the way is open, not how much faster it is.
+- *A full bar as an aim:* a goal rises one level a run, so what was passed twice stood there at 100% with nothing left to do. *Now* it is not shown among the aims.
+- *Danger could stay shut after a win,* waiting behind Masters and runes among the gifts, one or two a siege. *Now* the first win opens it.
+- *Mind the Gap was out of reach:* 0 to 56 falls up to wave 14 against 500 for the first level and 1,500 for the Voidwright. *Now* 120, 400, 1,000, 3,000, 8,000.
+
+**Open.** The first win still brings 11 or 12 goals in one evening; the tools among them are handed out two a siege, up to ten waiting. The Foundry's starting runes are there in every run from
+the first wave, which makes runs start alike and a little stronger each time; the satchels on trial answer that. Throwing enemies into the chasm on purpose hardly works before wave 14.
+
 ## A whole siege on High, played with the mouse by a returning player (two runs, The Quarry)
 
 Defeat in wave 14 (9,154 killed), then in wave 16 (15,214 killed). Enemies in waves 11 to 16: 1,426, 2,323, 737, 1,786, 2,276, 3,217, with Menace up to 3.

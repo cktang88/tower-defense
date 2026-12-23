@@ -21,6 +21,15 @@ These are from before the cut to about 6 Keystones a run and the change against 
 Until December 2026 Combos also counted the reaction callouts, about as many again as the kills, and Damage counted overkill
 (about a tenth). Neither does now, so the marks of Perfect Storm were halved. Gold now includes smelters, interest and spoils.
 
+Mind the Gap, measured again in December 2026: eleven sieges, ten of them with plans that throw. Up to wave 14 it is 0 to 56 falls,
+in sieges that got to wave 18 or further 8, 40, 125 and 660. The marks were 500, 1,500, 3,000, 6,000, 12,000, so its rune, Master and Keystone were out of reach; they are now a quarter to two thirds of that.
+
+## What the game proposes
+Most ladders fill whatever one builds, so they are no reason to build differently. `src/game/aims.ts` lists the goals that are: another Master, Prisms, frost,
+three effects at once, Danger, combinations, and the feats. One at a time is proposed on the end screen ("Try another way", with how to go about it and what it brings),
+said once as the siege begins, and counted in the wave report. "Something else" proposes the next. What was hardly tried makes room for another by itself.
+Only what the chosen Master allows is proposed. A goal whose mark is passed already is never shown as one to aim for.
+
 ## Ladders
 | Goal | Counts | I | II | III | IV | V |
 |---|---|---|---|---|---|---|
@@ -33,7 +42,7 @@ Until December 2026 Combos also counted the reaction callouts, about as many aga
 | **Engine of Ruin**: Deal n damage in one run | best run | 10 million: Notes on a Crater | 18 million: Storm Covenant **(tool)** | 30 million: Ember Banner | 60 million: Engine of Ruin | 120 million: Obsidian Towers |
 | **Brittle Season**: Shatter n frozen enemies in one run | best run | 1,000: On Shatter **(tool)** | 2,000: The Rimewarden **(tool)** | 4,000: Glass Season | 8,000: Frostbound Banner | 16,000: Winter Itself |
 | **Bent Light**: Bend n shots through Prisms in one run | best run | 1,500: The Lenswright **(tool)** | 4,000: Law of Refraction **(tool)** | 10,000: The Lenswright’s Apology | 20,000: Lenswright’s Banner | 40,000: Bender of Light |
-| **Mind the Gap**: Throw n enemies into the chasm | all runs | 500: Event Horizon **(tool)** | 1,500: The Voidwright **(tool)** | 3,000: Horizon Shard **(tool)** | 6,000: The Ledge | 12,000: Chasm Banner |
+| **Mind the Gap**: Throw n enemies into the chasm | all runs | 120: Event Horizon **(tool)** | 400: The Voidwright **(tool)** | 1,000: Horizon Shard **(tool)** | 3,000: The Ledge | 8,000: Chasm Banner |
 | **Perfect Storm**: Slay n enemies while three effects hold them | all runs | 750: Burning, Frozen, Struck by Lightning | 2,500: Infinite Regress **(tool)** | 5,000: Homeward Seal **(tool)** | 10,000: Stormcaller | 20,000: Silvered Towers |
 | **Shield Wall**: Slay n enemies with the militia | all runs | 100: Standing Orders for the Militia | 300: Sergeant | 800: 40 Essence | 2,000: Gravemoss Banner | 4,000: Captain of the Gate |
 | **Not One Step**: Clear n waves in a row without losing a life | best run | 5: 20 Essence | 9: The Quiet Week | 13: 40 Essence | 17: Untouched | 21: Dawnwatch Banner |

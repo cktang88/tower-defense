@@ -677,6 +677,7 @@ export class App {
     f.open = st.screen === 'game' && !homelandOpen();
     f.at = this.groundValid && st.placing === null && !st.arming && st.routing === null && !st.forge ? this.ground : null;
     this.guide.frame(f);
+    if (this.guide.visible && g.worth) { g.toast(g.worth, 'info', 1); g.worth = ''; }
     if (this.guide.visible && !s.routesTold) { s.routesTold = true; saveMeta(g.meta); g.toast('Arrows show the roads the next wave takes. P shows or hides them', 'info', 1, 'routes'); }
   }
   private viewProj = new THREE.Matrix4();

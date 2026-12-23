@@ -146,7 +146,7 @@ export const LADDERS: Goal[] = [
   ladder('prisms', 'Bent Light', (n) => `Bend ${n} shots through Prisms in one run`, 'run', 'tower:prism:lightning', 'frost', (d) => d.refractions,
     [1500, 4000, 10e3, 20e3, 40e3], 'master:lenswright keystone:lenslaw page:lenses banner:prism title:opticist'),
   ladder('chasm', 'Mind the Gap', (n) => `Throw ${n} enemies into the chasm`, 'all', 'icon:e-gravity', 'peaks', (d) => d.fell,
-    [500, 1500, 3000, 6000, 12000], 'part:mod:vortex master:voidwright keystone:horizon title:ledge banner:void'),
+    [120, 400, 1000, 3000, 8000], 'part:mod:vortex master:voidwright keystone:horizon title:ledge banner:void'),
   ladder('combos', 'Perfect Storm', (n) => `Slay ${n} enemies while three effects hold them`, 'all', 'icon:evolution', 'rift', (d) => d.combos,
     [750, 2500, 5000, 10e3, 20e3], 'page:elements keystone:regress keystone:homeward title:storm finish:silver'),
   ladder('melee', 'Shield Wall', (n) => `Slay ${n} enemies with the militia`, 'all', 'icon:militia', 'forge', (d) => d.melee,

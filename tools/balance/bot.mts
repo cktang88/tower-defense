@@ -44,6 +44,8 @@ const seed = Number(process.argv[2] || 1), mode = process.argv[3] || 'naive';
 const asc = Number(process.argv[4] || 0);
 // optional 4th arg: map layout index (default: the seed's own layout), e.g. `bot.mts 2 smart 0 5`
 const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefined;
+const SAVE = process.env.SAVE, fs = await import('node:fs'); // SAVE=<file>: this player's save, read before the siege and written after it (career.mts)
+if (SAVE && fs.existsSync(SAVE)) Object.assign(store, JSON.parse(fs.readFileSync(SAVE, 'utf8')));
 const g = new Game();
 if (process.env.FRESH) { (await import('../../src/game/stages')).enrol(g.meta, false); const { LEVELS, SIEGE_AFTER, winLevel } = await import('../../src/game/levels'); for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(g.meta, l, 12); } // FRESH=1: a first siege after the four battles before it, tools opening one at a time (use with novice)
 for (const part of (process.env.BOUGHT || '').split(',').filter(Boolean)) g.meta.unlocked.push(part); // BOUGHT=mod:giant,mod:hex: runes this player has bought in the Foundry
@@ -141,6 +143,7 @@ function cast() {
     if (best.m >= 40) { g.castAbility(a, best.x, best.z); return; }
   }
 }
+const mids: string[] = []; if (SAVE) { const own = (): string[] => { const p = (g.meta as any).prog; return [...p.parts, ...p.keystones, ...p.masters, ...p.rules]; }, had = new Set(own()), done = g.update.bind(g); g.update = (dt: number) => { const n = g.run.phase; done(dt); if (n === 'wave' && g.run.phase !== 'wave' && !g.run.recap) for (const k of own()) if (!had.has(k)) { had.add(k); mids.push(`${k} (after wave ${g.run.wave})`); } }; }
 let steps = 0;
 const heavies = plan ? (await import('./heavies.mts')).watchHeavies(g.world) : null; // what brings down Warlords and Juggernauts
 const from = g.run.wave;
@@ -245,6 +248,8 @@ if (called) console.log('EARLY', called);
 console.log('OWNED', [...g.run.unlocked].filter((k) => k.startsWith('mod:') && !g.run.banned.includes(k)).map((k) => k.slice(4)).join(' '));
 console.log('BUILDS', JSON.stringify(g.world.towers.map((t) => ({ d: t.recipe.delivery, e: t.recipe.element, m: t.recipe.mods, t: t.recipe.when === 'none' ? '' : `${t.recipe.when}>${t.recipe.what}`, s: t.specs ?? [], c: t.cores ?? [], l: t.level, dmg: Math.round(t.damageDealt) }))));
 { // what the Goals count, and the Essence of the run
-  const d = (g as any).tally(g.run.phase === 'victory'); console.log('GOALS', `gold=${Math.round(d.gold)} damage=${(d.damage / 1e6).toFixed(1)}M keystones=${d.keystones} kills=${d.kills} champions=${d.champions} essence=${g.run.essence}`);
+  const d = (g as any).tally(g.run.phase === 'victory'); console.log('GOALS', `gold=${Math.round(d.gold)} damage=${(d.damage / 1e6).toFixed(1)}M keystones=${d.keystones} kills=${d.kills} champions=${d.champions} shatters=${d.shatters} bent=${d.refractions} fell=${d.fell} combos=${d.combos} militia=${d.melee} essence=${g.run.essence}`);
 }
+if (SAVE) console.log('RECAP', JSON.stringify({ gains: (g.run as any).recap?.gains, mid: mids }));
+if (SAVE) fs.writeFileSync(SAVE, JSON.stringify(store));
 console.log('RESULT', seed, mode, `layout=${g.run.layout}`, g.run.phase, 'wave', g.run.wave);

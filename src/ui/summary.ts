@@ -10,6 +10,7 @@ import { towerPic } from './art';
 import { HEAT_CSS } from '../game/heatscale';
 import { comboFound, together } from '../game/combos';
 import { togetherHTML } from './combos';
+import { aimBarHTML } from './goals';
 
 const icon = (name: string) => `<i class="gi gi-${name}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -138,7 +139,7 @@ export class Summary {
     return `<div class="ts-shade" data-act="rp-close"></div><div class="panel ornate ts-panel" role="dialog" aria-label="Tower report">
       <button class="btn small close" data-act="rp-close" aria-label="Close">${icon('close')}</button>
       <div class="ts-title">${step(-1, 'Earlier wave')}<h1>${run ? 'The whole run' : `Wave ${this.which}`}</h1>${step(1, 'Later wave')}<button class="btn small ${run ? 'on' : ''}" data-act="rp-run">Whole run</button></div>
-      ${top}<div class="ts-tabs">${tab('damage', 'Damage')}${tab('value', 'Damage per gold', PER_GOLD)}${tab('blueprint', 'By blueprint', 'Towers with the same parts, added up. A tower you changed counts as what it is now.')}</div>
+      ${top}${aimBarHTML(g)}<div class="ts-tabs">${tab('damage', 'Damage')}${tab('value', 'Damage per gold', PER_GOLD)}${tab('blueprint', 'By blueprint', 'Towers with the same parts, added up. A tower you changed counts as what it is now.')}</div>
       ${body}
       <div class="ts-foot"><button class="ts-check" data-act="toggle" data-arg="quietReport" role="checkbox" aria-checked="${this.quiet}"><i>${this.quiet ? '✓' : ''}</i>Don't show automatically</button>
         ${this.over ? '' : `<button class="btn" data-act="rp-map">Show on the map</button>`}<button class="btn primary" data-act="rp-close">Continue <kbd>Enter</kbd></button></div></div>`;
