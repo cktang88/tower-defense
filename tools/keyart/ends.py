@@ -4,10 +4,22 @@ SKY = {'defeat': ((.05, .075, .10), .5), 'victory': ((.30, .36, .42), .55)}
 MIST = (5, 900)
 
 
+def snag(seed, kept={}):
+    """what fire and shells leave of a tree: a thick trunk, bent, broken off at some height, a few stumps of boughs"""
+    if seed in kept: return kept[seed]
+    q = np.random.default_rng(seed + 50); B = Build(); top = q.uniform(.30, .85); n = 7; bend = q.normal(0, .06, 2); at = lambda h: np.array([bend[0] * h * h * 2, bend[1] * h * h * 2, h]); R = lambda h: .030 * (1 - .75 * h)
+    def limb(a, b, r0, r1, k=6): d = b - a; d = d / np.linalg.norm(d); s = np.cross(d, (.3, .9, .1)); s /= np.linalg.norm(s); t = np.cross(d, s); g = np.arange(k) / k * 6.2832; ring = lambda c, r_: [c + (s * math.cos(e) + t * math.sin(e)) * r_ for e in g]; B.put(ring(a, r0) + ring(b, r1), [(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)], 0)
+    hs = np.linspace(-.04, top, n)
+    for a, b in zip(hs, hs[1:]): limb(at(a), at(b), R(max(a, 0)), R(b))
+    for i in range(5): e = i / 5 * 6.2832; p = at(top) + np.array([math.cos(e), math.sin(e), 0]) * R(top) * .6; limb(p - (0, 0, .02), p + np.array([q.normal(0, .008), q.normal(0, .008), q.uniform(.02, .10)]), R(top) * .5, .0008, 4)
+    for i in range(int(q.integers(4, 11))): h_ = q.uniform(.18, top * .97); e = q.uniform(0, 6.2832); l = q.uniform(.03, .17) * (1.15 - h_); p = at(h_); m = p + np.array([math.cos(e) * l * .6, math.sin(e) * l * .6, l * q.uniform(-.1, .35)]); limb(p, m, .0085, .006, 4); limb(m, m + np.array([math.cos(e + .5) * l * .5, math.sin(e + .5) * l * .5, l * q.uniform(-.3, .5)]), .006, .001, 4)
+    kept[seed] = B.mesh('snag', [Nodes('char').bsdf((.016, .013, .011), .9)]); return kept[seed]
+
+
 def make(which, W, H):
     s = reset(); r = np.random.default_rng(3); win = which == 'victory'; c, k = SKY[which]; bg = s.world.node_tree.nodes['Background'].inputs; bg[0].default_value = (*c, 1); bg[1].default_value = k
     camera((0, 0, 0), (0, 100, 0), 46, W, H, shift=(0, -.03 * H / W)); V = math.tan(math.radians(23)) # the horizon a good third down: the lower half belongs to the words
-    if win: sun((.62, 1, .20), (1, .60, .30), 6, 1.0); sun((.3, -1, .5), (1, .80, .60), .9, 10); sun((-1, -.6, .8), (.5, .66, .85), .8, 15)
+    if win: sun((-.09, 1, .215), (1, .64, .32), 7, 1.0); sun((-.8, -1, .55), (1, .74, .46), 4.2, 6); sun((-1, -.6, .8), (.5, .66, .85), .8, 15)
     else: sun((-.8, -.3, .8), (.40, .58, .80), .75, 15); sun((.7, .8, .35), (.45, .62, .85), 1.6, 6) # storm light on the edges
     FX, FY, FZ, FS = (-62, 600, 2, .82) if win else (-86, 340, -2, .92)
     def h(x, y):
@@ -20,9 +32,14 @@ def make(which, W, H):
     fortress.RUIN[0] = 0.0 if win else .62; obj(fortress.foundry(win=14 if win else 3, fire=20), (FX, FY, FZ), .06, FS); fortress.RUIN[0] = 0.0
     lamp((FX, FY - 26 * FS, FZ + 27 * FS), (1, .36, .09), 140000, 3)
     n = int(1500 * max(Q, .4)); y = 70 * (600 / 70) ** r.random(n); x = (r.random(n) * 2 - 1) * .55 * y; ok = (np.hypot(x - FX, y - FY) > 105 * FS) & (fbm(x * .02, y * .02, 0, 4, 15) > .47) & (np.abs(x / y) > .10)
-    for q in np.where(ok)[0]: dead = not win or r.random() < .2; obj(pine(int(r.integers(6)), dead), (x[q], y[q], z(x[q], y[q]) - .3), r.uniform(0, 6.28), r.uniform(6, 13))
+    for q in np.where(ok)[0]: 
+        if r.random() < (.62 if not win else .5): continue
+        kind = r.random(); lean = (r.normal(0, .10), r.normal(0, .10)); at = (x[q], y[q], z(x[q], y[q]) - .3)
+        if win and kind < .62: obj(pine(int(r.integers(6)), False, tiers=26, full=1.25), at, r.uniform(0, 6.28), r.uniform(6, 13))
+        elif kind < .86: obj(snag(int(r.integers(7))), at, r.uniform(0, 6.28), r.uniform(5, 12), tilt=lean)
+        else: obj(pine(int(r.integers(6)), True), at, r.uniform(0, 6.28), r.uniform(5, 12), tilt=lean)
     if win:
-        L = obj(model('boss-7', tint=.9, glow=.6, sat=.9), (0, 0, 0), 0, 30); L.rotation_euler = (0, 0, .38); c_ = np.mean([v.co for v in L.data.vertices], 0) * 30; a_ = .38; L.location = (3 - c_[0] * math.cos(a_) + c_[1] * math.sin(a_), 58 - c_[0] * math.sin(a_) - c_[1] * math.cos(a_), z(3, 58) - .8 - 30 * float(np.percentile([v.co.z for v in L.data.vertices], 22)))
+        L = obj(model('boss-7', tint=.9, glow=.6, sat=.9), (0, 0, 0), 0, 30); L.rotation_euler = (0, 0, .38); c_ = np.mean([v.co for v in L.data.vertices], 0) * 30; a_ = .38; lamp((-9, 38, 9), (1, .70, .40), 5200, 3); L.location = (3 - c_[0] * math.cos(a_) + c_[1] * math.sin(a_), 58 - c_[0] * math.sin(a_) - c_[1] * math.cos(a_), z(3, 58) - .8 - 30 * float(np.percentile([v.co.z for v in L.data.vertices], 22)))
         teal = (.012, .085, .095); [obj(g, (x, y, z_), .3 - .2 * i, k, tilt=(.03, .05 - .05 * i)) for i, (x, y, z_, k) in enumerate(((-9.5, 40, z(-9.5, 40), 1.5), (-3.5, 74, z(-3.5, 74), 1.7), (15.5, 46, z(15.5, 46), 1.4), (-17, 74, z(-17, 74), 1.6), (24, 90, z(24, 90), 1.6))) for g in banner(20 + i, color=teal)]
         for i in range(70): y = r.uniform(18, 95); x = r.uniform(-.44, .44) * y; q = ('orc-8', 'goblin-6', 'skeleton-5')[i % 3]; obj(model(q, tint=.7, sat=.7, glow=.2), (x, y, z(x, y) - .05), r.uniform(0, 6.28), {'o': 2.6, 'g': 1.7, 's': 2.4}[q[0]])
     else:

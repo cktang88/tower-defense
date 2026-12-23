@@ -1,6 +1,6 @@
 {
-  "run": 11,
+  "run": 12,
   "jobs": [
-    { "script": "homes", "scenes": ["warrens", "tuskhold", "barrow", "hellgate", "anvilwrack"], "prefix": "H", "w": 960, "samples": 16, "q": 0.5 }
+    { "script": "ends", "scenes": ["victory", "defeat"], "prefix": "E", "w": 960, "samples": 16, "q": 0.5 }
   ]
 }
