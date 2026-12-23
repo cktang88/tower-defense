@@ -7,6 +7,7 @@ const store: Record<string, string> = {};
 const { Game } = await import('../src/game/game');
 const { prog } = await import('../src/game/meta');
 const { saveMeta } = await import('../src/game/run');
+const { LAYOUTS, canBuild, pathPoint } = await import('../src/sim/map');
 type G = InstanceType<typeof Game>;
 
 const fresh = (seed = 5) => { for (const k in store) delete store[k]; const g = new Game(); g.newRun(seed); return g; };
@@ -217,9 +218,33 @@ test('a save from when there was a golem loads and plays on, and what he slew st
   const s = JSON.parse(store[RUN]);
   s.world.hero = { x: 4, y: 1, z: 50, tx: 4, tz: 50, route: [4, 50], px: 4, pz: 50, chase: 7, think: 0.2, yaw: 1, hp: 300, maxHp: 420, slamCd: 0, slamAnim: 0, respawn: 3, walking: true, engaged: 2, cdShatter: 5, cdHold: 9, hold: 3, wallYaw: 0, element: 'fire', round: deeds, run: deeds };
   s.free = ['hero', 'barricade']; store[RUN] = JSON.stringify(s);
-  for (const layout of [s.layoutRev, -1]) { // as it was, and on a battlefield that was rebuilt since
-    store[RUN] = JSON.stringify({ ...s, layoutRev: layout });
+  for (const rev of [s.rev, -1]) { // as it was, and on a battlefield that was rebuilt since
+    store[RUN] = JSON.stringify({ ...s, rev });
     const h = new Game(); assert.ok(h.loadSave()); assert.equal(prog(h.meta).deeds.melee, 1700); assert.ok(store[META].includes('golem'), 'an unknown step does no harm');
     assert.ok(!('hero' in h.world.snapshot())); h.startWave(); for (let k = 0; k < 200; k++) h.update(0.05); h.autosave(); assert.ok(new Game().loadSave());
+  }
+});
+
+test('a run left on a battlefield that was rebuilt since goes on there: towers on good ground, and the enemies on the new roads, none at the gate', () => {
+  const RUN = 'cataclysm-foundry-run-v1';
+  for (let layout = 0; layout < LAYOUTS.length; layout++) if (LAYOUTS[layout].rev) {
+    const g = new Game(); g.toast = () => {}; g.newRun(5, { layout, startWave: 6 }); g.world.gold = 5000; g.world.lives = g.world.maxLives = 1e5;
+    while (g.run.phase === 'draft') g.skipDraft(); while (g.run.keystoneOffer) g.chooseKeystone(-1);
+    for (let k = 0, n = 0; k < 900 && n < 6; k++) if (g.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, ((k * 37) % 150) - 75, ((k * 53) % 140) - 60)) n++;
+    g.placeBarricade(...((p) => [p[80], p[81]] as [number, number])(g.map.paths[0].pts));
+    g.startWave(); for (let k = 0; k < 6000 && !g.canCallEarly(); k++) g.update(0.05);
+    g.callEarly();
+    const s = JSON.parse(store[RUN]), towers = s.towers.length; assert.ok(s.horde.length > 5);
+    s.rev = -1; for (const t of s.towers) { t.x += 9; t.z -= 14; } // as if the hills and roads had been elsewhere, and one road more
+    for (const e of s.horde) { if (e[1] >= 0) e[1] += 1; e[7] += 400; e[11] = 40; e[12] = 40; }
+    for (const b of s.world.barricades) b.yaw += 1;
+    store[RUN] = JSON.stringify(s);
+    const h = new Game(); h.toast = () => {}; assert.ok(h.loadSave(), `${LAYOUTS[layout].name} opens`);
+    const w = h.world, P = { x: 0, z: 0, tx: 0, tz: 0 }; assert.equal(h.run.essence, s.essence); assert.equal(w.towers.length, towers); assert.equal(w.aliveCount, s.horde.length);
+    for (const t of w.towers) assert.ok(canBuild(h.map, t.x, t.z));
+    for (const b of w.barricades) assert.equal(b.yaw, w.roadYaw(b.x, b.z, b.y));
+    for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.ePath[i] >= 0) { pathPoint(h.map.paths[w.ePath[i]], w.eS[i], P); assert.ok(Math.hypot(P.x - w.eX[i], P.z - w.eZ[i]) < 1); }
+    const leaked = w.stats.leaked; for (let k = 0; k < 40; k++) h.update(0.05);
+    assert.equal(w.stats.leaked, leaked, 'nobody is at the gate at once');
   }
 });

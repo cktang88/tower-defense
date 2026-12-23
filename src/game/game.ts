@@ -10,7 +10,7 @@ import { prog, MASTER_BY_ID, runRules, keystonePool, partKnown, SEALED_PARTS, re
 import { ACT_ONE, FEAT, GOALS, midRunGift, withTally, type Tally } from './goals';
 import { World, STEP_PARTS } from '../sim/world';
 import { blockText, towerName } from './circuit-text';
-import { generateMap, heightAt, floorAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
+import { generateMap, heightAt, floorAt, canBuild, pathPoint, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
 import { PUSH, planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipHorde, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, LANE_THEMES, type WavePlan } from '../sim/waves';
 import { STRATA } from '../sim/strata';
 import { recipeCost, compileRecipe } from '../sim/recipe';
@@ -1340,9 +1340,13 @@ export class Game {
     const keep = (list: { x: number; z: number }[] = [], kept: unknown[] = [], ok: (x: number, z: number) => boolean, pay: number) => {
       for (let k = list.length - 1; k >= 0; k--) if (!ok(list[k].x, list[k].z)) { list.splice(k, 1); kept.splice(k, 1); w.gold += pay; moved++; }
     };
-    for (const h of s.horde ?? []) if (h[1] >= this.map.paths.length) h[1] %= this.map.rifts; // from a road that is no more
     keep(s.barricades, s.world?.barricades, (x, z) => w.canBarricade(x, z), PRICE.barricade[0] + PRICE.barricade[1]);
     keep(s.posts, s.world?.posts, (x, z) => w.canPost(x, z), PRICE.post[0] + PRICE.post[1]);
+    // whoever was on the old roads goes on from as far along the new ones, and not from the middle of a hill; a road that is gone hands them to another
+    const P = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (const e of s.horde ?? []) if (e[1] >= 0) { if (e[1] >= this.map.paths.length) e[1] %= this.map.rifts; const p = this.map.paths[e[1]]; e[7] = Math.max(0, Math.min(e[7], p.length - 40)); pathPoint(p, e[7], P); e[11] = P.x; e[12] = P.z; }
+    (s.world?.posts ?? []).forEach((p: { soldiers: { x: number; y: number; z: number }[] }, k: number) => { for (const so of p.soldiers) so.y = floorAt(this.map, so.x, so.z, s.posts[k].y); });
+    for (const b of s.world?.barricades ?? []) delete b.yaw; // it stands across the new road
     if (s.world) {
       const now = w.snapshot();
       Object.assign(s.world, { projectiles: [], fields: [], pending: [], corpses: [], corpseHues: [], bridgeHp: now.bridgeHp, bridgeMax: now.bridgeMax, bridgeDown: now.bridgeDown, bridgeGrace: now.bridgeGrace });
@@ -1379,7 +1383,8 @@ export class Game {
       Object.assign(w.stats, s.stats);
       r.elitesKilled = s.champions ?? 0; r.rerolls = s.rerolls ?? 0; r.owed = s.owed ?? []; r.spoilWave = s.spoilWave ?? s.wave; r.handed = s.handed ?? r.handed;
       w.killsByType.set(s.killsByType ?? r.deed.bookedTypes); // an older save: at least what was booked when the run was won
-      if ((s.rev ?? 0) !== this.map.rev) this.newGround(s);
+      const rebuilt = (s.rev ?? 0) !== this.map.rev;
+      if (rebuilt) this.newGround(s);
       for (const tt of s.towers) {
         const t = w.placeTower(tt.recipe, tt.x, tt.z);
         t.level = tt.level; t.xp = tt.xp; t.kills = tt.kills; t.mutation = tt.mutation; t.targetMode = toAim(tt.targetMode); t.way = tt.way; t.specs = tt.specs; t.dmgMul = tt.dmgMul; t.cores = tt.cores;
@@ -1394,6 +1399,7 @@ export class Game {
       for (const p of s.posts ?? []) w.placePost(p.x, p.z, p.hp, p.dmg, p.y);
       for (const m of s.smelters ?? []) w.smelters.push({ id: w.smelterId++, x: m.x, z: m.z, paid: m.paid ?? 0 });
       if (s.world) w.restore(s.world); // clocks, bridges, tower runtime and ids, soldiers, shots in flight
+      if (rebuilt) for (const t of w.towers) { const to = t.link !== undefined && t.link >= 0 ? w.towerById(t.link) : undefined; if (to && w.routeBlock(t, to) === 'range') t.link = -1; }
       w.led.load(s.world?.ledger, w.towers, s.wave);
       if (!s.world?.ledger) for (const t of w.towers) w.led.spend(t.id, this.invested(t));
       this.hitStop = s.hitStop ?? 0;
