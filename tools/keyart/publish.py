@@ -21,6 +21,14 @@ def publish(name, layers, move, extra=''):
     t = open(TS).read(); key = f"'{name}'" if '-' in name else name; line = f"  {key}: {{ {extra}widths: {[w for w in WIDTHS if 1280 < w <= W]}, layers: {json.dumps(boxes)} }},\n"; t = re.sub(rf"  {key}: .*\n", '', t).replace('} as const;', line + '} as const;'); open(TS, 'w').write(t)
 
 
+def readme(a, name):
+    """1280 wide for the README, 250 kB at most"""
+    im = to8(a).resize((1280, 720), Image.LANCZOS); f = os.path.join(HERE, f'../../docs/art/{name}.webp'); os.makedirs(os.path.dirname(f), exist_ok=True)
+    for q in (84, 78, 72, 66, 60):
+        im.save(f, quality=q, method=6)
+        if os.path.getsize(f) < 250e3: break
+
+
 def tiny(a, q=30):
     import base64, io; b = io.BytesIO(); to8(a).resize((32, 18), Image.LANCZOS).resize((96, 54), Image.BICUBIC).save(b, 'WEBP', quality=q, method=6); return base64.b64encode(b.getvalue()).decode()
 
@@ -43,12 +51,12 @@ if __name__ == '__main__':
     def show(a, n): to8(a).resize((min(W, 1920), min(W, 1920) * 9 // 16), Image.LANCZOS).save(f'{WORK}/{n}.png')
     if what == 'mist': mist()
     if what == 'title':
-        import paint_title; st, m = paint_title.paint(f'{WORK}/{RAW}', W, H, t); publish('title', split(st, m), (4, 9, 16, 30)); blurred(st[0][..., :3]); to8(st[-1]).save(f'{WORK}/title.png')
+        import paint_title; st, m = paint_title.paint(f'{WORK}/{RAW}', W, H, t); publish('title', split(st, m), (4, 9, 16, 30)); blurred(st[0][..., :3]); to8(st[-1]).save(f'{WORK}/title.png'); readme(st[-1], 'title')
     if what == 'map':
-        import paint_map; f = f'{WORK}/{RAW}-map.exr'; a, b = paint_map.paint(f, W, H, t), paint_map.paint(f, W, H, t, True); show(a, 'map'); show(b, 'map-veil'); publish('map', [a, b], (0, 0))
+        import paint_map; f = f'{WORK}/{RAW}-map.exr'; a, b = paint_map.paint(f, W, H, t), paint_map.paint(f, W, H, t, True); show(a, 'map'); show(b, 'map-veil'); readme(a, 'map'); publish('map', [a, b], (0, 0))
     if what in ('victory', 'defeat'):
-        import paint_ends; publish(what, [paint_ends.paint(f'{WORK}/{RAW}', what, W, H, t)], (0,))
+        import paint_ends; a = paint_ends.paint(f'{WORK}/{RAW}', what, W, H, t); show(a, what); readme(a, what); publish(what, [a], (0,))
     if what.startswith('battle-'):
-        import paint_battles; a = paint_battles.paint(f'{WORK}/{RAW}', what[7:], W, H, t); show(a, what); publish(what, [a], (0,), f"blur: '{tiny(a)}', ")
+        import paint_battles; a = paint_battles.paint(f'{WORK}/{RAW}', what[7:], W, H, t); show(a, what); readme(a, what); publish(what, [a], (0,), f"blur: '{tiny(a)}', ")
     if what.startswith('home-'):
         import paint_homes; n = what[5:]; a, D = paint_homes.paint(f'{WORK}/{RAW}', n, W, H, t); to8(a).resize((960, 540), Image.LANCZOS).save(f'{OUT}/{what}-small.webp', quality=74, method=6); publish(what, paint_homes.peel(a, D, paint_homes.CUTS[n], W), (.35, .8, 1.7))

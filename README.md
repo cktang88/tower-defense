@@ -6,6 +6,16 @@ A 3D roguelike horde tower defense that runs in your browser. Finding broken com
 
 ### [▶ Play now](https://cktang88.github.io/tower-defense/)
 
+## Paintings, rendered from the game's own models
+
+These are artwork, not screenshots: the same towers, monsters and landmarks as in the game, lit and path-traced in Blender. You meet them on the title, on the loading screens and on the map. What it looks like while you play is under "In the game" below.
+
+<img src="docs/art/title.webp" width="100%" alt="The Abyssal Warlord walks out of the fog behind his horde">
+
+## In the game
+
+Real screenshots from here on.
+
 ![The Hellgate of Ash, home of the Abyssal Warlord](docs/screenshots/inspector-homeland-hellgate.jpg)
 
 ![A wave of goblins on the Frostbitten Wastes, with poison spreading along the road](docs/screenshots/element-game-wave9.jpg)

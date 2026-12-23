@@ -18,6 +18,7 @@ import { Sleeper } from './render/sleep';
 import { manageKit } from './render/structures/kit';
 import { breathe, inSlices, runSteps as load, stepTimes } from './load/loader';
 import { LoadingScreen } from './load/screen';
+import { loadingPicture } from './load/pictures';
 import { net } from './load/net';
 import { CODE_SHARE } from './load/share';
 import { bootSteps, runSteps, afterTitle, planAhead, blueprints, newWorldPlans, wantKind, worldKey, warmHidden } from './load/steps';
@@ -260,7 +261,7 @@ export class App {
     const at: { seed: number; layout?: number; biome: string; roads?: number[] } | null = lv ?? (o.continue ? this.game.savedWorld() : { seed: o.land ?? o.seed!, layout: o.daily ? undefined : o.layout ?? flags.layout, biome: 'barrows' });
     if (!this.quick && at && this.standing !== worldKey(at.seed, at.layout ?? layoutIndex(at.seed), at.biome, at.roads)) {
       this.busy = true;
-      await this.screen.open(); // covered first: making the run's map takes a moment too
+      await this.screen.open(loadingPicture(o.level, at.biome, at.seed + this.game.meta.runs)); // covered first: making the run's map takes a moment too
       await inSlices(mapAhead(at.seed, lv?.biome ?? 'barrows', at.layout ?? undefined, at.roads));
       this.busy = false;
     }
@@ -326,7 +327,7 @@ export class App {
     this.busy = true;
     window.__ready = false;
     void (async () => {
-      if (!this.screen.up) await this.screen.open();
+      if (!this.screen.up) await this.screen.open(loadingPicture(g.level?.id, g.biome, g.map.seed));
       await load(runSteps(this), this.screen);
       this.clearBuilt();
       this.frames = 0;

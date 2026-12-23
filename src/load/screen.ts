@@ -2,9 +2,12 @@
 // loaded. Everything that moves is a CSS transform or opacity, which the browser animates off the main thread: it stays
 // smooth while the game builds.
 import { net } from './net';
+import { PAINTINGS } from '../ui/paintings';
 
 /** length of the fade in and out (index.html has the same number) */
 const FADE_MS = 420;
+
+const BASE = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
 
 export class LoadingScreen {
   private el = document.getElementById('loading')!;
@@ -15,9 +18,10 @@ export class LoadingScreen {
   up = true;
   constructor() { this.startWatch(); }
 
-  /** cover the game; resolves once it can no longer be seen */
-  async open(): Promise<void> {
+  /** cover the game; resolves once it can no longer be seen. `picture`: a battle's (ui/gallery.ts, loadingPicture), else the title's */
+  async open(picture?: string): Promise<void> {
     this.up = true;
+    this.art(picture);
     this.value = 0;
     this.el.classList.add('still'); // back to empty without an animation
     this.fill(0);
@@ -26,6 +30,16 @@ export class LoadingScreen {
     this.say('Regathering the world', '');
     this.startWatch();
     await wait(FADE_MS * 0.6);
+  }
+  private title = this.q('.ld-art').innerHTML; private shown = '';
+  /** its blurred copy is in the code and stands there at once; the sharp one fades in over it */
+  private art(level = ''): void {
+    const n = `battle-${level}`, p = (PAINTINGS as Record<string, { widths: readonly number[]; blur?: string }>)[n], box = this.q('.ld-art');
+    if (this.shown === (p ? n : '')) return;
+    this.shown = p ? n : ''; this.el.classList.toggle('battle', !!p);
+    box.style.backgroundImage = p?.blur ? `url('data:image/webp;base64,${p.blur}')` : '';
+    const at = (w: number, t = 'avif') => `${BASE}assets/ui/key/${n}-0-${w}.${t}`;
+    box.innerHTML = p ? `<picture><source type="image/avif" media="(max-width: 900px), (max-height: 480px)" srcset="${at(1280)}"><source type="image/avif" srcset="${p.widths.map((w) => `${at(w)} ${w}w`).join(', ')}" sizes="max(100vw, 177.7vh)"><img src="${at(1920, 'webp')}" alt="" fetchpriority="low" onload="this.className='in'"></picture>` : this.title;
   }
   /** fade out over the first drawn frame */
   async close(): Promise<void> {

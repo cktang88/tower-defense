@@ -104,7 +104,7 @@ jobs:
           path: work/s
           merge-multiple: true
       - run: touch work/start && python tools/keyart/publish.py ${{ matrix.what }} ${{ matrix.nx }} ${{ matrix.ny }}
-      - run: mkdir -p out && cp work/*.png out/ && find public/assets/ui/key -newer work/start -type f -exec cp {} out/ \; && grep "'\?${{ matrix.what }}'\?:" src/ui/paintings.ts > out/${{ matrix.what }}.line
+      - run: mkdir -p out && cp work/*.png out/ && find public/assets/ui/key docs/art -newer work/start -type f -exec cp {} out/ \; && grep "'\?${{ matrix.what }}'\?:" src/ui/paintings.ts > out/${{ matrix.what }}.line
       - uses: actions/upload-artifact@v7
         with:
           name: picture-${{ matrix.what }}

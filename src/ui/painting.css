@@ -13,6 +13,11 @@
 .pt-fire.torch { width: 9%; height: 16%; animation-duration: .9s; } .pt-fire.torch.a { left: 45%; top: 60.5%; } .pt-fire.torch.b { left: 91.9%; top: 54%; animation-duration: 1.3s; }
 .pt-fire.blast { left: 48%; top: 55%; width: 15%; height: 22%; animation-duration: 1.7s; } .pt-fire.ice { left: 49%; top: 71%; width: 17%; height: 25%; background: radial-gradient(closest-side, #a8ecff66, #38b8ff22 50%, transparent); animation-duration: 1.4s; }
 @keyframes pt-flick { 0% { opacity: .35; } 22% { opacity: .8; } 41% { opacity: .5; } 63% { opacity: 1; } 80% { opacity: .55; } 100% { opacity: .9; } }
+/* the battles' pictures over the title one (ui/gallery.ts): the side of the menu stays dark on every one of them */
+.pt-turn { position: absolute; inset: 0; opacity: 0; transition: opacity 2s ease-in-out; will-change: opacity; } .pt-turn.in { opacity: 1; } .pt-title.away .pt-in { visibility: hidden; }
+.pt-turn picture, .pt-turn img { display: block; width: 100%; height: 100%; } .pt-turn .pt-in { animation: pt-near 30s ease-out both; }
+.pt-turn .pt-mist.front { opacity: .2; } .pt-turn::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #05080ae6 0, #05080ac4 26%, #05080a5c 44%, transparent 62%), linear-gradient(transparent 72%, #05080a8c); }
+@keyframes pt-near { from { scale: 1; } to { scale: 1.045; } }
 .pt-embers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .pt-mist, .pt-fire { animation: none; } .pt-embers { display: none; } .pt-title .pt-l { transform: none; } }
 /* the campaign map: the same land under mist lies over the clear one, cut open by a mask (mistMask) */
@@ -24,6 +29,7 @@
 /* a phone held upright: the picture above, the menu on the dark below it */
 @media (max-aspect-ratio: 1/1) {
   .pt-title .pt-in { top: 0; width: 196vw; transform: translate(calc(var(--at) * -1), 0); }
+  .pt-turn .pt-in { top: 0; width: 196vw; transform: translate(calc(var(--at) * -1), 0); } .pt-turn::after { background: linear-gradient(#05080a99, transparent 30vw 60vw, #060a0c 100vw); }
   #menu .pt::after { background: linear-gradient(transparent 60vw, #060a0c 100vw); }
   #menu { place-items: end center !important; padding: 0 0 14px !important; } #menu .sub { display: none; } #menu .logo { margin-bottom: 30px; }
 }

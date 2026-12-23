@@ -14,7 +14,7 @@ export const COVER = 'max(100vw, 177.7vh)';
 const FIRST = `(min-resolution: 1.9dppx) 960px, (min-resolution: 1.2dppx) 1280px, min(${COVER}, 1920px)`;
 
 /** gets the 1280 files and nothing else */
-const PHONE = '(max-width: 900px), (max-height: 480px)';
+export const PHONE = '(max-width: 900px), (max-height: 480px)';
 
 /** `at`: the share of the width that stays in view when the window is narrower than the picture */
 export function painting(name: PaintingName, at = 50, between: (layer: number) => string = () => ''): string {
@@ -25,8 +25,11 @@ export function painting(name: PaintingName, at = 50, between: (layer: number) =
       <img src="${src(name, i, 1920, 'webp')}" alt="" decoding="async" draggable="false"></picture>${between(i)}`).join('')}</div></div>`;
 }
 
+/** one layer of a painting on its own, for a page that moves it itself */
+export const picture = (name: PaintingName | string, i = 0, sizes = COVER): string => { const p = (PAINTINGS as Record<string, { widths: readonly number[] }>)[name]; return `<picture><source type="image/avif" media="${PHONE}" srcset="${src(name, i, 1280)}"><source type="image/avif" srcset="${p.widths.map((w) => `${src(name, i, w)} ${w}w`).join(', ')}" sizes="${sizes}"><img src="${src(name, i, 1920, 'webp')}" alt="" draggable="false"></picture>`; };
+
 /** the title: mist drifts between the ridges, the fires flicker, sparks rise */
-export const titlePainting = (): string => painting('title', 72, (i) => (i === 0 ? '<i class="pt-mist far"></i>' : i === 1 ? '<i class="pt-fire maw"></i><i class="pt-mist mid"></i>' : i === 2 ? '<i class="pt-fire blast"></i><i class="pt-mist low"></i>' : '<i class="pt-fire beam"></i><i class="pt-fire ice"></i><i class="pt-fire torch a"></i><i class="pt-fire torch b"></i><i class="pt-mist front"></i>')) + '<canvas class="pt-embers" aria-hidden="true"></canvas>';
+export const titlePainting = (): string => painting('title', 72, (i) => (i === 0 ? '<i class="pt-mist far"></i>' : i === 1 ? '<i class="pt-fire maw"></i><i class="pt-mist mid"></i>' : i === 2 ? '<i class="pt-fire blast"></i><i class="pt-mist low"></i>' : '<i class="pt-fire beam"></i><i class="pt-fire ice"></i><i class="pt-fire torch a"></i><i class="pt-fire torch b"></i><i class="pt-mist front"></i>')) + '<div class="pt pt-turns" aria-hidden="true"></div><canvas class="pt-embers" aria-hidden="true"></canvas>';
 
 /** the map's mist lies over every place that is still closed and opens along the road: a small mask, drawn once per map */
 export function mistMask(stops: [number, number, boolean][]): string {
@@ -55,7 +58,7 @@ function sharpen(root: HTMLElement): void {
 /** starts the parts that need a script once `root` shows a title, stops by itself when that is gone */
 export function livePainting(root: HTMLElement): void {
   sharpen(root);
-  const c = root.querySelector<HTMLCanvasElement>('.pt-embers'), pt = c?.previousElementSibling as HTMLElement | null;
+  const c = root.querySelector<HTMLCanvasElement>('.pt-embers'), pt = root.querySelector<HTMLElement>('.pt-title');
   if (!c || !pt || running === pt || still.matches) return;
   running = pt;
   const g = c.getContext('2d')!, N = 76, NEAR = 12, s = new Float32Array(N * 5), W = 640, H = 360; c.width = W; c.height = H;
