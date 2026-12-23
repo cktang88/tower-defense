@@ -11,6 +11,7 @@ import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
 import { goalPlaqueHTML, goalState } from './goals';
+import { strayClick } from './twice';
 import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, settleSlot, satchelCount, satchelHTML, socketRowHTML, swapsIn, trayHTML } from './runes';
 import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct, metaState, spendTab } from './meta';
 import { goHTML, wavePanelHTML } from './wave';
@@ -580,6 +581,7 @@ export class UI {
   // =================================================================== input
   private onClick(e: MouseEvent) {
     const el = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
+    if (strayClick(e.detail, el?.dataset.act ?? '')) { e.stopPropagation(); return; }
     if (!el) return;
     const act = el.dataset.act!, arg = el.dataset.arg ?? '';
     const g = this.game, st = this.state, r0 = g.run?.blueprints ?? [];

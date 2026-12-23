@@ -50,3 +50,12 @@ test('the Forge: a second click takes a rune out, +1 puts in another, filling th
   for (let i = 0; i < 6; i++) F.forgeAct(g, f, 'again', 'mod:chain');
   assert.equal(f.tab, 'mod'); assert.ok(f.recipe.mods.length >= 1);
 });
+
+test('the second click of a double click reaches nothing new and takes no choice back; fast clicks on one button count', async () => {
+  const { strayClick } = await import('../src/ui/twice');
+  assert.equal(strayClick(1, 'pick'), false); assert.equal(strayClick(2, 'pick'), true, 'the card of the next step');
+  assert.equal(strayClick(1, 'draft'), false); assert.equal(strayClick(2, 'start'), true, 'the button behind the reward');
+  assert.equal(strayClick(1, 'level'), false); assert.equal(strayClick(2, 'level'), false); assert.equal(strayClick(3, 'level'), false);
+  assert.equal(strayClick(1, 'pickrune'), false); assert.equal(strayClick(2, 'pickrune'), true); assert.equal(strayClick(1, 'pickrune'), false, 'a second click a little later lets go');
+  assert.equal(strayClick(0, 'pick'), false, 'keyboard');
+});
