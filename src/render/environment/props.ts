@@ -10,6 +10,8 @@ import {
 } from 'three/tsl';
 import { canBuild, FORTRESS, GORGE, MAP_HALF, CELL, LAYOUTS, roadAt, type MapData, overAt, overEdge } from '../../sim/map';
 import { mulberry32, fbm } from '../../sim/rng';
+import { bedsJob, type Beds } from './beds';
+import { RowCull } from './rows';
 import { runNow } from '../../perf/scheduler';
 import type { Layout } from './layout';
 import { fortressDist } from './layout';
@@ -184,7 +186,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     // what stands here changes the ground round it
     const [, r, kind, much] = GROUND_UNDER.find(([n]) => n.test(name)) ?? [];
     if (r) for (const p of list) cover.stamp(p.x, p.z, r * p.s, kind!, much!, 0.1);
-    if (!/^(grass|tufts|outcrops)$/.test(name)) {
+    if (!/^(grass|tufts)$/.test(name)) {
       // where its lowest metre touches the ground, on a grid of 40 cm: small round things and long walls alike
       const P = geo.getAttribute('position'), foot = new Map<string, [number, number]>();
       for (let i = 0; i < P.count; i++) if (P.getY(i) < 0.9) foot.set(`${Math.round(P.getX(i) / 0.4)},${Math.round(P.getZ(i) / 0.4)}`, [P.getX(i), P.getZ(i)]);
@@ -561,47 +563,23 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     return g;
   };
   // broken rock in the steep banks (ledges.ts), as in the battle paintings, and what fell from it at the foot. Dice of their own; Low goes without
-  const fallen: Inst[] = [];
+  const fallen: Inst[] = []; let beds: Beds | null = null, bedMesh: ScatterMesh | null = null; const seen = new RowCull();
   if (L.clear) {
-    const dice = mulberry32(seed * 11 + 507 + map.layout), rock: Inst[] = [], clear = L.clear;
+    const dice = mulberry32(seed * 11 + 507 + map.layout), clear = L.clear;
     const open = (x: number, z: number): number => clear[Math.round((z + MAP_HALF) / CELL) * L.N + Math.round((x + MAP_HALF) / CELL)];
-    // the banks along the roads first, the hills behind them after that
-    const spots: [number, number][] = [];
-    for (const p of map.paths) for (let i = 3, n = p.pts.length / 2; i < n - 3; i++) for (const side of [-1, 1]) {
-      const tx = p.pts[i * 2 + 2] - p.pts[i * 2 - 2], tz = p.pts[i * 2 + 3] - p.pts[i * 2 - 1], d = (4.9 + dice() * 5) * side / (Math.hypot(tx, tz) || 1); spots.push([p.pts[i * 2] + tz * d, p.pts[i * 2 + 1] - tx * d]);
-    }
-    // the walls of the gorge, from its rim downwards
-    for (let x = -MAP_HALF + 8; x < MAP_HALF - 8; x += 1.1) for (const side of [-1, 1]) spots.push([x + dice(), map.chasmZ(x) + side * (L.chasmHalfWidth(x) - 1.3 + dice() * 4.4)]);
-    for (let z = 8 - MAP_HALF; z < MAP_HALF - 8; z += 2.7) for (let x = 8 - MAP_HALF; x < MAP_HALF - 8; x += 2.7) spots.push([x + dice() * 2, z + dice() * 2]);
-    let i = 0;
-    for (const [x, z] of spots) {
-      if (++i % 300 === 0) yield;
-      if (Math.max(Math.abs(x), Math.abs(z)) > MAP_HALF - 7 || L.slopeAt(x, z) < 0.6) continue;
-      if (nearPortal(x, z, 9) || fortressDist(x, z) < FORTRESS.r + 3 || overEdge(map, x, z) < 4) continue;
-      if (open(x, z) < 0.4 || rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (1.05 * (q.s + 0.4)) ** 2)) continue;
-      let p: Inst | null = null; const deep = L.chasmDepth(x, z) > 0.3, most = (deep ? 1.1 : 0.85) + dice(), turn = (dice() - 0.5) * 0.3, slant = (dice() - 0.5) * 0.12;
-      for (const s of [most, most * 0.72, most * 0.5, ...(deep || L.slopeAt(x, z) > 1.2 ? [most * 0.36] : [])]) {
-        const e = (deep ? 0.8 : 1.7) * s, h = L.hAt(x, z), gx = (L.hAt(x + e, z) - L.hAt(x - e, z)) / (2 * e), gz = (L.hAt(x, z + e) - L.hAt(x, z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g < 0.55) continue;
-        const ry = Math.atan2(-gx, -gz) + turn, c = Math.cos(ry), d = Math.sin(ry), lean = Math.hypot(1, g), tall = Math.min(deep ? 3 : 1.4, Math.max(1, g)), run = 2.05 * s * tall * Math.hypot(1, tall) / (tall * lean); // steep: drawn out upwards, so that its steps stay level
-        // no corner of it on a road or a building place, and the ground under it as even as the piece is: none sticks out into the air
-        let ok = true, sink = 0; for (const [u, v] of [[-2.3 * s, 0], [2.3 * s, 0], [0, run], [0, -run], [-1.4 * s, run * 0.7], [1.4 * s, run * 0.7]]) { const X = x + u * c + v * d, Z = z + v * c - u * d, off = (L.hAt(X, Z) - (h - v * g)) * 1.41 / lean; if (L.roadDistAt(X, Z) < 3.9 || open(X, Z) < 0.3 || off < (v < 0 ? -3 : -1.4) * s || off > (deep ? 1.5 : 1) * s) { ok = false; break; } if (v >= 0) sink = Math.max(sink, (-off - 0.45 * s) * lean / 1.41); } // on a round hill it lies deeper, so that its ends are covered
-        // one that would hide a road goes deeper into the hill, so that it looks out by half; if that is still too much, a smaller one may do
-        if (ok && L.roadDistAt(x, z) < 34 && hidesRoad(map, L, { x: x - d * s, y: h - sink, z: z - c * s }, 1.7 * s, 1.6 * s, false)) {
-          const deeper = Math.max(sink, 0.6 * s * lean / 1.41); if (hidesRoad(map, L, { x: x - d * s * 0.5, y: h, z: z - c * s * 0.5 }, 0.45 * s, 0.6 * s, false)) ok = false; else sink = deeper;
-        }
-        if (ok) { p = { x, y: h - sink, z, ry, s, sy: tall * (0.9 + dice() * 0.2), lies: true, tilt: Math.atan(g) - Math.atan(tall) + slant }; break; }
-      }
-      if (!p) continue;
-      const { s } = p; if (rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < ((deep ? 0.85 : 1.05) * (q.s + s)) ** 2)) continue;
-      rock.push(p);
-    }
+    // where rock looks out: patches with grass between them, in the gorge nearly everywhere
+    const keep = (x: number, z: number): number => (L.chasmDepth(x, z) > 0.3 ? 0.42 : 0.2) + 0.9 * fbm(x * 0.09, z * 0.09, seed + 91, 3);
+    const bare = (x: number, z: number): boolean => nearPortal(x, z, 9) || fortressDist(x, z) < FORTRESS.r + 3 || overEdge(map, x, z) < 4 || (!!ISLAND && Math.hypot(x - ISLAND.x, z - ISLAND.z) < ISLAND.R + 4);
+    const tint = (x: number, z: number): [number, number, number] => { const sun = cover.sunAt(x, z); return [0, 1, 2].map((c) => (S.clouded[c] + (S.sunny[c] - S.clouded[c]) * sun) ** (1 / 1.3)) as [number, number, number]; }; // the rock's material raises it to 1.3
+    beds = yield* bedsJob(map, L, open, tint, keep, bare);
+    // one piece, drawn with the shader of the other rocks
+    const mesh = bedMesh = new ScatterMesh(beds.geo, matRock, 1); mesh.setMatrixAt(0, new THREE.Matrix4()); mesh.name = 'outcrops'; mesh.castShadow = shadows; mesh.receiveShadow = true; mesh.frustumCulled = false; objects.push(mesh); geos.push(beds.geo);
     // what fell from the banks lies at their foot, along the roads
     for (const p of map.paths) for (let i = 3, n = p.pts.length / 2; i < n - 3; i++) for (const side of [-1, 1]) {
       const tx = p.pts[i * 2 + 2] - p.pts[i * 2 - 2], tz = p.pts[i * 2 + 3] - p.pts[i * 2 - 1], l = side / (Math.hypot(tx, tz) || 1), d = 4.3 + dice() * 1.5, s = 0.2 + dice() ** 2 * 0.24, x = p.pts[i * 2] + tz * d * l, z = p.pts[i * 2 + 1] - tx * d * l;
       if (dice() < 0.35 || p.lvl[i] || Math.max(Math.abs(x), Math.abs(z)) > MAP_HALF - 7 || L.roadDistAt(x, z) < 3.4 + 2 * s || L.slopeAt(x + tz * l * 2.2, z - tx * l * 2.2) < 0.7 || L.hAt(x + tz * l * 2.5, z - tx * l * 2.5) < L.hAt(x, z) + 1 || L.chasmDepth(x, z) > 0.05 || nearPortal(x, z, 9) || open(x, z) < 0.7 || overEdge(map, x, z) < 4) continue;
       fallen.push({ x, y: L.hAt(x, z), z, ry: dice() * 6.28, s: s * 2, sy: 0.7 + dice() * 0.5, tilt: (dice() - 0.5) * 0.5 });
     }
-    addFamily('outcrops', G.topFirst(G.outcropGeo(seed + 71)), matRock, rock);
   }
   const BOULDERS = ['boulder', 'slab', 'mossy_1', 'mossy_2', 'mossy_4', 'mossy_5', 'rock07', 'stone'];
   const boulderList = yield* pickN(S.snow > 0 ? 70 : 200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2);
@@ -802,7 +780,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   }
   // what is seen from afar, where merging corners on a grid would not do
   const afar: Record<string, () => THREE.BufferGeometry> = {
-    grass: () => G.tuftGeo(seed + 40, true), outcrops: () => G.topFirst(G.outcropGeo(seed + 71, true)),
+    grass: () => G.tuftGeo(seed + 40, true),
     ...(shadows && S.hour && { pines: () => G.topFirst(G.pineGeo(S, seed + 10, false, true, true)), ...(S.id !== 'inferno' && { firs: () => G.topFirst(G.pineGeo(S, seed + 19, false, true, true)) }) }),
   };
   for (const { mesh } of registry) { cull.add(mesh, { veils: veils.find((v) => v.mesh === mesh)?.now, high: TALL[mesh.name]?.[0], thin: /^(grass|tufts|cobbles)$/.test(mesh.name), sparse: /^(tufts|cobbles)$/.test(mesh.name), far: afar[mesh.name]?.(), cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : mesh.name === 'fallen-stones' ? 2 : undefined }); yield; }
@@ -819,13 +797,13 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
         const M = cull.matrices(mesh)!, hides = eye && !/^(grass|tufts)/.test(mesh.name) ? shapeOf(mesh).getAttribute('position') : null;
         const gone = (i: number) => { if (!whole.has(mesh)) whole.set(mesh, M.slice()); M.fill(0, i * 16, i * 16 + 16); changed = true; };
         list.forEach((p, i) => {
-          if (mesh.name === 'outcrops' && p.y + 1.5 * p.s < y) return; // rock in the bank below a tower stays: it carries the tower
           if (hides && M[i * 16 + 15] && (p.x - x) ** 2 + (p.z - z) ** 2 < 900 && (shades(hides, M, i * 16, eye!, x, y, z, r) || (low < y - 0.2 && shades(hides, M, i * 16, eye!, x, low, z, r)))) { gone(i); return; }
           const w = p.wide ?? 0, c = Math.cos(p.ry), d = -Math.sin(p.ry), t = w ? Math.max(-w, Math.min(w, (x - p.x) * c + (z - p.z) * d)) : 0, R = r + (p.pad ?? 0);
           if ((p.x + c * t - x) ** 2 + (p.z + d * t - z) ** 2 < R * R) gone(i);
         });
         if (changed) cull.touch();
       }
+      beds?.clear(x, y, z, r);
       // what stands here now is not to be hidden either: the trees round about learn to draw back for it
       for (const { list, size: [H, W], now } of veils) list.forEach((p, i) => {
         const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d > BEHIND || d < 0.5) return;
@@ -834,8 +812,11 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       });
       if (veils.length) cull.touch();
     },
-    regrow() { for (const [m, a] of whole) cull.matrices(m)!.set(a); whole.clear(); for (const v of veils) v.now.set(v.roads); cull.touch(); },
-    see(camera) { cull.update(camera); },
+    regrow() { beds?.regrow(); for (const [m, a] of whole) cull.matrices(m)!.set(a); whole.clear(); for (const v of veils) v.now.set(v.roads); cull.touch(); },
+    see(camera) {
+      cull.update(camera); if (!beds || !bedMesh) return;
+      seen.look(camera as THREE.PerspectiveCamera); const [a, n] = beds.range(seen.box[2] - 6, seen.box[3] + 6, cull.far); bedMesh.material = (cull.cheap && farOf(matRock)) || matRock; bedMesh.geometry.setDrawRange(a, n); bedMesh.visible = n > 0; // 6 m: shadows from outside the picture
+    },
     update(_dt, t) {
       lights.forEach((l, i) => {
         l.intensity = base[i] * (0.82 + 0.12 * Math.sin(t * 9.3 + i * 1.7) + 0.06 * Math.sin(t * 23.1 + i * 3.1));

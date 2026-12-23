@@ -188,8 +188,8 @@ The battle paintings are the measure: `docs/screenshots/land-paintings.webp` (pa
 All of this is drawn only, and only from Medium up. The sim's heights, roads, building places and lines of fire do not change.
 
 - `ledges.ts` breaks steep banks into beds of 2.4 m, by 1.1 m at most. Roads stay within 1 cm, building places within 10 cm, but for a few slivers narrower than a cell.
-  The land's grid is 78 cm wide, so this alone still looks soft: the sharp edges come from the outcrops.
-- `outcropGeo` is made for a slope of 45 degrees and tilted to the real one. Its ends lie under the ground, and it is refused where the ground is less even than itself. Otherwise pieces hang in the air: look from the side too.
+  The land's grid is 78 cm wide, so this alone still looks soft: the sharp edges come from the beds of rock.
+- `beds.ts` lays them as beds of rock along the contour lines of the drawn ground: every face goes down into the ground under it, and on cliffs one piece goes on into the next. Ready-made pieces set into the banks looked like brackets on a wall from the side, so look from the side too (`LR_PITCH=0.3`).
   On steeper walls (the gorge too) it is drawn out upwards instead of tipped, so its steps stay level. One that would hide a road is set deeper into the hill, then tried smaller; on a round hill it sinks until its ends are covered.
   Each step has a slanted rim that stays bare and a cushion of moss or snow behind it (`drifts` in `propMat.ts`: bluer where thin): flat white steps looked like torn paper. A tower clears only the rock that rises above its foot.
 - Firs stand where nothing can be built, each as tall as it can be without hiding a road from the usual side. Turned or tipped so that one would hide a road or a standing tower, it draws back,

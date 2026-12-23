@@ -1,7 +1,7 @@
 // Firs under a low sun (propGeo.ts pineGeo): full and layered as in the battle paintings, within a budget of corners.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { outcropGeo, pineGeo, topFirst } from '../src/render/environment/propGeo';
+import { pineGeo, topFirst } from '../src/render/environment/propGeo';
 import { BIOMES } from '../src/render/environment/biomes';
 import { atHour, hourOf } from '../src/render/environment/hours';
 
@@ -16,9 +16,9 @@ test('firs are dark within and paler at the hem, no wider than before, and cheap
   }
 });
 
-test('from afar firs and broken rock have a third to half of the triangles, in the same outline; top first changes no triangle', () => {
+test('from afar firs have a third to half of the triangles, in the same outline; top first changes no triangle', () => {
   const S = atHour(BIOMES.barrows, hourOf('barrows', 0)), tris = (g: { index: { count: number } | null; attributes: Record<string, { count: number }> }): number => (g.index?.count ?? g.attributes.position.count) / 3;
-  for (const [near, far] of [[pineGeo(S, 5), pineGeo(S, 5, false, true, true)], [outcropGeo(7), outcropGeo(7, true)]] as const) {
+  for (const [near, far] of [[pineGeo(S, 5), pineGeo(S, 5, false, true, true)]] as const) {
     assert.ok(tris(far) < tris(near) * 0.56, `${tris(far)} of ${tris(near)}`);
     near.computeBoundingBox(); far.computeBoundingBox();
     for (const k of ['x', 'y', 'z'] as const) assert.ok(Math.abs(far.boundingBox!.max[k] - near.boundingBox!.max[k]) < 0.75 && Math.abs(far.boundingBox!.min[k] - near.boundingBox!.min[k]) < 0.75, `${k}: ${far.boundingBox!.min[k].toFixed(2)}..${far.boundingBox!.max[k].toFixed(2)} for ${near.boundingBox!.min[k].toFixed(2)}..${near.boundingBox!.max[k].toFixed(2)}`);

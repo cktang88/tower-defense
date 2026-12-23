@@ -150,37 +150,6 @@ export function topFirst(g: THREE.BufferGeometry): THREE.BufferGeometry {
   g.setIndex(new THREE.BufferAttribute(index, 1)); return g;
 }
 
-/**
- * Broken beds of stone on a slope of 45 degrees that runs down to +z through the origin: about 5 m along x, 4 m high. Each bed looks out of the hill
- * in the middle and runs into it at both ends, so nothing hangs in the air. Its corners carry light and dark alone: the colour comes from the scan.
- */
-export function outcropGeo(seed: number, far = false): THREE.BufferGeometry {
-  const rnd = mulberry32(seed), gb = new GeoBuilder(), shade = (k: number): void => { gb.color = [k, k * 0.95, k * 0.88]; }, BEDS = 6, n = 6, UP = V(0, 1, 0), RIM = V(0, 0.45, 0.9).normalize();
-  let y = -2.1;
-  for (let b = 0; b < BEDS; b++) {
-    const h = (b % 3 === 1 ? 1.05 : 0.38) * (0.75 + rnd() * 0.6), mid = 1 - Math.abs(b - (BEDS - 1) / 2) / BEDS, wide = (1.3 + 1.6 * mid) * (0.6 + rnd() * 0.6), off = (rnd() - 0.5) * 2.4, out = 0.15 + 0.85 * mid * rnd() + (b % 3 === 1 ? 0.25 : 0), low: THREE.Vector3[] = [], top: THREE.Vector3[] = [], rim = Array.from({ length: n + 1 }, () => 0.14 + rnd() * 0.3);
-    // the broken front from left to right, corner by corner; its ends lie under the ground
-    for (let i = 0; i <= n; i++) {
-      const end = i % n === 0, u = i / n * 2 - 1, x = off + wide * (u + (end ? 0 : (rnd() - 0.5) * 0.3)), z = end ? -0.75 : out * (1 - u * u * 0.6) + (rnd() - 0.5) * 0.5, up = end ? h * 0.8 : h * (0.8 + rnd() * 0.4);
-      low.push(V(x, y - 0.3, z - y - (b ? 0.1 : 0.9))); top.push(V(x + (rnd() - 0.5) * 0.12, y + up, z - y - 0.12));
-    }
-    if (far) { // seen from afar and for shadows: the same outline from every second corner, each step one slab
-      for (let i = 0; i < n; i += 2) {
-        const back = -y - h - 0.7, a = top[i], c = top[i + 2]; shade((rnd() + rnd()) * 0.13 + 0.36); rnd(); rnd(); gb.quad(low[i], low[i + 2], c, a);
-        shade(0.56); const d = V(c.x, y + h * 1.02 + 0.06, back), e = V(a.x, y + h * 1.02 + 0.06, back); gb.tri(a, c, d, UP, UP, UP); gb.tri(a, d, e, UP, UP, UP);
-      }
-    } else for (let i = 0; i < n; i++) {
-      shade(0.36 + rnd() * 0.26); gb.quad(low[i], low[i + 1], top[i + 1], top[i]);
-      // the step: a slanted rim that stays bare, and behind it a cushion of moss or snow
-      const back = -y - h - 0.7, a = top[i], c = top[i + 1], in0 = V(a.x * 0.97, a.y + 0.1, a.z - rim[i]), in1 = V(c.x * 0.97, c.y + 0.1, c.z - rim[i + 1]);
-      shade(0.54 + rnd() * 0.16); gb.tri(a, c, in1, RIM, RIM, UP); gb.tri(a, in1, in0, RIM, UP, UP); gb.quad(in0, in1, V(c.x, y + h * 1.02 + 0.06, back), V(a.x, y + h * 1.02 + 0.06, back));
-    }
-    shade(0.45); const k = -y - h - 0.7, a = top[0], c = top[n]; gb.quad(V(c.x, y - 0.6, k), V(a.x, y - 0.6, k), V(a.x, y + h * 1.02, k), V(c.x, y + h * 1.02, k)); // its back, where it stands over a crest, and what throws its shadow
-    y += h * 0.95;
-  }
-  return gb.build();
-}
-
 /** Jagged rock spike / shard (gorge walls, sun-baked sandstone in inferno, ice in frost). Height ~5. */
 export function spikeGeo(S: BiomeStyle, seed: number, kind: 'rock' | 'obsidian' | 'ice'): THREE.BufferGeometry {
   const rnd = mulberry32(seed);

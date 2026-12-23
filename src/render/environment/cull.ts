@@ -41,7 +41,9 @@ function placed(M: Float32Array): Float32Array {
 
 export class SceneryCull {
   private fam: Family[] = [];
-  private dirty = true; private cheap = false;
+  private dirty = true; /** the cheap material stands in (plain.ts) */ cheap = false;
+  /** the coarse shapes are drawn */
+  far = false;
   private at = new THREE.Vector3(1e9, 0, 0); private dir = new THREE.Vector3(); private d = new THREE.Vector3();
   private m = new THREE.Matrix4(); private planes = new Float64Array(16);
   /** where a shadow of something one metre high ends, from its foot (x, z): what stands out of view may still throw one into it */
@@ -91,7 +93,7 @@ export class SceneryCull {
       this.reach[k] = Math.max(0, P[k * 4] * this.cast.x + P[k * 4 + 2] * this.cast.y - P[k * 4 + 1]);
     }
     // how far the view looks: distance to the ground along the middle of the picture
-    const look = this.dir.y < -0.05 ? Math.min(400, p.y / -this.dir.y) : 400, far = look > FAR, thinTo = Math.min(1, (70 / look) ** 1.5);
+    const look = this.dir.y < -0.05 ? Math.min(400, p.y / -this.dir.y) : 400, far = this.far = look > FAR, thinTo = Math.min(1, (70 / look) ** 1.5);
     this.count.drawn = this.count.all = 0;
     const level = Math.min(1, Math.max(0, (this.dir.y + 0.3) / 0.1)); // looking along the ground (under 12 degrees) everything stands; from 17 on, what hides a road draws back
     for (const f of this.fam) {
