@@ -11,22 +11,22 @@ export interface Hard {
 export interface Hardship { id: string; name: string; ico: string; blurb: string; does: Hard; /** in full from wave 1, not growing until wave 9 */ atOnce?: true }
 
 export const LADDER: Hardship[] = [
-  { id: 'thick', name: 'Thickened Blood', ico: 'heart', blurb: 'Enemies have 20% more health.', does: { hp: 1.2 } },
-  { id: 'swell', name: 'Swollen Ranks', ico: 'greed', blurb: 'Waves are 25% larger.', does: { count: 1.25 } },
+  { id: 'tough', name: 'Thickened Blood', ico: 'heart', blurb: 'Enemies have 15% more health.', does: { hp: 1.15 } },
+  { id: 'throng', name: 'Swollen Ranks', ico: 'greed', blurb: 'Waves are 15% larger.', does: { count: 1.15 } },
   { id: 'purse', name: 'Empty Coffers', ico: 'gold', blurb: 'Start with half the gold.', does: { startGold: 0.5 } },
   { id: 'price', name: 'Brittle Heart', ico: 'warning', blurb: 'Enemies that get through cost 40% more lives.', does: { leak: 1.4 } },
-  { id: 'iron', name: 'Iron Hides', ico: 'armour', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
+  { id: 'hides', name: 'Iron Hides', ico: 'armour', blurb: 'Enemies have a further +15% health.', does: { hp: 1.15 } },
   { id: 'miser', name: 'Poor Pickings', ico: 'treasure', blurb: 'Kills pay 20% less gold.', does: { pay: 0.8 } },
   { id: 'haste', name: 'Quickened Horde', ico: 'speed', blurb: 'Enemies move 15% faster.', does: { speed: 1.15 } },
   { id: 'meagre', name: 'Meagre Rewards', ico: 'reroll', blurb: 'One fewer reward card after each wave.', does: { cards: -1 } },
-  { id: 'anger', name: 'Warlord’s Wrath', ico: 'crown', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
+  { id: 'fury', name: 'Warlord’s Wrath', ico: 'crown', blurb: 'Enemies have a further +15% health.', does: { hp: 1.15 } },
   { id: 'cold', name: 'Cold Furnace', ico: 'smelter', blurb: 'Smelters cannot be built.', does: { noSmelter: true } },
   { id: 'wound', name: 'Open Wounds', ico: 'skull', blurb: 'You get no lives back after a wave.', does: { noMend: true } },
   { id: 'dear', name: 'Dear Iron', ico: 'level', blurb: 'Tower levels cost 20% more gold.', does: { levels: 1.2 } },
-  { id: 'stone', name: 'Hearts of Stone', ico: 'road-bones', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
+  { id: 'hearts', name: 'Hearts of Stone', ico: 'road-bones', blurb: 'Enemies have a further +15% health.', does: { hp: 1.15 } },
   { id: 'brittle', name: 'Cracked Heart', ico: 'r-heartstone', blurb: 'The Heart starts with 15 fewer lives.', does: { lives: -15 } },
-  { id: 'march2', name: 'Endless March', ico: 'swords', blurb: 'Waves are a further 25% larger.', does: { count: 1.25 } },
-  { id: 'end', name: 'The Cataclysm', ico: 's-cataclysm', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
+  { id: 'march3', name: 'Endless March', ico: 'swords', blurb: 'Waves are a further 15% larger.', does: { count: 1.15 } },
+  { id: 'last', name: 'The Cataclysm', ico: 's-cataclysm', blurb: 'Enemies have a further +15% health.', does: { hp: 1.15 } },
 ];
 export const MAX_DANGER = LADDER.length;
 /** Essence on top for each step */
@@ -38,6 +38,13 @@ export const hardshipsAt = (n: number): string[] => LADDER.slice(0, clampDanger(
 
 /** hardships that left the ladder or changed their numbers: a run that began with one keeps it as it was */
 const OLD: Hardship[] = [
+  { id: 'thick', name: 'Thickened Blood', ico: 'heart', blurb: 'Enemies have 20% more health.', does: { hp: 1.2 } },
+  { id: 'swell', name: 'Swollen Ranks', ico: 'greed', blurb: 'Waves are 25% larger.', does: { count: 1.25 } },
+  { id: 'iron', name: 'Iron Hides', ico: 'armour', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
+  { id: 'anger', name: 'Warlord’s Wrath', ico: 'crown', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
+  { id: 'stone', name: 'Hearts of Stone', ico: 'road-bones', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
+  { id: 'march2', name: 'Endless March', ico: 'swords', blurb: 'Waves are a further 25% larger.', does: { count: 1.25 } },
+  { id: 'end', name: 'The Cataclysm', ico: 's-cataclysm', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
   { id: 'toll', name: 'Brittle Heart', ico: 'warning', blurb: 'Enemies that get through cost 50% more lives.', does: { leak: 1.5 } },
   { id: 'fate', name: 'Fixed Fate', ico: 'reroll', blurb: 'Reward cards cannot be rerolled.', does: { noReroll: true } },
   { id: 'dim', name: 'Dim Keystones', ico: 'core', blurb: 'Keystone finds offer one choice fewer.', does: { choices: -1 } },

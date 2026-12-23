@@ -117,7 +117,7 @@ test('every hardship and every Keepsake changes the run', () => {
   const plain = offers(run({}));
   for (const [k, v] of Object.entries(plain)) assert.ok(v !== undefined && !Number.isNaN(v), `${k} was not measured`);
   const changed = (o: Parameters<typeof run>[0]) => { const now = offers(run(o)); return Object.keys(plain).filter((k) => now[k] !== plain[k]); };
-  const want: Record<string, string> = { thick: 'hp', swell: 'bodies', purse: 'gold', price: 'leak', iron: 'hp', miser: 'pay', haste: 'speed', meagre: 'cards', anger: 'hp', cold: 'smelter', wound: 'mended', dear: 'levels', stone: 'hp', brittle: 'lives', march2: 'bodies', end: 'hp', locket: 'finds', die: 'price', scale: 'scrap', map: 'roads', notes: 'runes', crucible: 'choices' };
+  const want: Record<string, string> = { tough: 'hp', throng: 'bodies', purse: 'gold', price: 'leak', hides: 'hp', miser: 'pay', haste: 'speed', meagre: 'cards', fury: 'hp', cold: 'smelter', wound: 'mended', dear: 'levels', hearts: 'hp', brittle: 'lives', march3: 'bodies', last: 'hp', locket: 'finds', die: 'price', scale: 'scrap', map: 'roads', notes: 'runes', crucible: 'choices' };
   for (const p of LADDER) assert.ok(changed({ hard: [p.id] }).includes(want[p.id]), `${p.name} should change ${want[p.id]}, not ${changed({ hard: [p.id] })}`);
   for (const k of KEEPSAKES) assert.ok(changed({ keepsakes: [k.id] }).includes(want[k.id]), `${k.name} should change ${want[k.id]}, not ${changed({ keepsakes: [k.id] })}`);
 });

@@ -39,6 +39,12 @@ test('every step adds one hardship, keeps those before it and pays more', () => 
   g.newRun(5, { danger: 3, daily: '2026-01-01' }); assert.equal(meta.dangerPick(g.meta), 0);
 });
 
+test('a run begun on the ladder before the harder horde keeps its own numbers', () => {
+  const r = D.hardRules(['thick', 'swell', 'iron', 'anger', 'stone', 'march2', 'end']);
+  assert.ok(Math.abs(r.hp - 1.2 * 1.25 ** 4) < 1e-9 && Math.abs(r.count - 1.25 ** 2) < 1e-9);
+  const now = D.hardRules(D.hardshipsAt(16)); assert.ok(Math.abs(now.hp - 1.15 ** 5) < 1e-9 && Math.abs(now.count - 1.15 ** 2) < 1e-9);
+});
+
 test('steps open one a run, by holding the first act at the highest one, won or lost', () => {
   wipe(); const m = loadMeta(), p = meta.prog(m);
   assert.equal(meta.dangerOpen(m), 0); assert.equal(dangerHTML(m), '', 'nothing to see before it is won');

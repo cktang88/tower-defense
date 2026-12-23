@@ -1,6 +1,6 @@
 // What does each step of the Danger ladder cost when it is the only one?   node --import tsx tools/balance/hardships.mts [bot] [seeds] [id,id,...]
 // Every hardship alone, waves 1 to 10, a few seeds. A run that never bleeds shows nothing, so the horde is made PUSH times tougher in all
-// games alike, the Heart gets 1000 extra lives, and what counts is how many lives are lost. Health at known strengths (+30%, +60%, +108%) is the ruler:
+// games alike, the Heart gets 1000 extra lives (LIVES=6000: enough for the harder horde), and what counts is how many lives are lost. Health at known strengths (+30%, +60%, +108%) is the ruler:
 // "like +n% health" is where a hardship falls on it. About half a minute a game, JOBS at a time.
 import { spawn } from 'node:child_process';
 import { LADDER } from '../../src/game/danger';
@@ -9,7 +9,7 @@ const PUSH = process.env.PUSH || '1.5', WAVES = process.env.WAVES || '10', JOBS 
 const sets = [...new Set(['', 'blood', 'wrath', 'blood,wrath', ...(only ?? LADDER.map((x) => x.id))])];
 type Row = { lost: number; gold: number; secs: number };
 const play = (hard: string, seed: string) => new Promise<Row>((done) => {
-  const p = spawn('node', ['--import', 'tsx', 'tools/balance/bot.mts', seed, bot], { env: { ...process.env, HARD: hard, LIVES: '1000', HP: PUSH, WAVES } });
+  const p = spawn('node', ['--import', 'tsx', 'tools/balance/bot.mts', seed, bot], { env: { ...process.env, HARD: hard, LIVES: process.env.LIVES || '1000', HP: PUSH, WAVES } });
   let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.pipe(process.stderr);
   p.on('close', () => {
     const lost = [...(out.match(/^LIVES LOST (.*)$/m)?.[1] ?? '').matchAll(/:(\d+)/g)].reduce((n, m) => n + Number(m[1]), 0);
