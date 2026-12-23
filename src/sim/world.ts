@@ -6,7 +6,7 @@ import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
-import { DELIVERIES, RUNES, WANE, FUSE, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
+import { DELIVERIES, RUNES, WANE, FUSE, LITTER, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
 import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM, MINE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
@@ -3627,7 +3627,7 @@ export class World implements HordeView {
     if (crit && t.stats.trigger.when === 'crit') this.fireTrigger(t, x, y, z, p.gen, idx);
     if (t.stats.trigger.when === 'hit' && this.rnd() < t.stats.trigger.chance) this.fireTrigger(t, x, y, z, p.gen, idx);
     const spent = t.stats.beside < 1 && p.pierce <= 0; // a Longshot's familiar on its last bite has none to share
-    if (p.dupe > 0 && p.kind === 'familiar' && idx >= 0 && !spent && (RUNES.mitosis ? p.gen === 0 && p.hitN === 2 : !this.eAlive[idx]) && this.familiarCount < MAX_FAMILIARS) {
+    if (p.dupe > 0 && p.kind === 'familiar' && idx >= 0 && !spent && (RUNES.litter ? !this.eAlive[idx] && this.litter(t) < LITTER : RUNES.mitosis ? p.gen === 0 && p.hitN === 2 : !this.eAlive[idx]) && this.familiarCount < MAX_FAMILIARS) {
       const c = this.newProj(t, x, y, z, -p.vx, 3, -p.vz, RUNES.mitosis ? p.gen + 1 : p.gen);
       this.pup(c, p, t);
       this.familiarCount++;
@@ -3644,6 +3644,9 @@ export class World implements HordeView {
     c.kind = 'familiar'; c.life = 10; c.homing = 8;
     c.pierce = t.stats.beside < 1 ? p.pierce - 1 : 6; c.prey = p.prey; c.preyHp = p.preyHp; c.dupe = -1;
   }
+
+  /** how many familiars of this Kiln are about */
+  private litter(t: Tower) { let n = 0; for (const p of this.projectiles) if (p.active && p.kind === 'familiar' && p.towerId === t.id) n++; return n; }
 
   /** Halo on trial: what the next lap of a shot still does to an enemy it has hit before */
   private wane(p: Proj, i: number) {

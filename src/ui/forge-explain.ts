@@ -220,7 +220,7 @@ function modLine(m: ModId, d: DeliveryId): PartLine {
     case 'rapid':      return { line: `${pct(b.rate / a.rate - 1)} fire rate, ${pct(b.damage / a.damage - 1)} damage${d === 'cannon' ? `; never faster than one orb in ${n1(1 / SIEGE.fastest)}s, the rest goes into the damage` : ''}`, kws: [], num: pct(b.rate / a.rate - 1) };
     case 'giant':      return { line: `Huge shots: ${pct(b.damage / a.damage - 1)} damage, ${pct(b.rate / a.rate - 1)} fire rate, knocks enemies back`, kws: ['knockback'], num: pct(b.damage / a.damage - 1) };
     case 'lingering':  return { line: `Impacts leave ${b.lingering}s of elemental ground`, kws: ['field'], num: `${b.lingering}s` };
-    case 'duplicate':  return { line: d === 'summon' ? `Familiars split in two ${RUNES.mitosis ? 'after two hits' : 'when they kill'}` : `${Math.round(twin() * 100)}% chance to fire a twin shot`, kws: ['twin'] };
+    case 'duplicate':  return { line: d === 'summon' ? `Familiars split in two ${RUNES.mitosis && !RUNES.litter ? 'after two hits' : 'when they kill'}` : `${Math.round(twin() * 100)}% chance to fire a twin shot`, kws: ['twin'] };
     case 'shatter':    return { line: 'Its kills burst into 6 shards (30% of full health)', kws: ['shatter'] };
     case 'resonator':  return { line: `Towers within 14m: +${tuned()}% damage, +10% fire rate${RUNES.resonance ? '' : '. This one −25%'}`, kws: ['aura'] };
     case 'vortex':     return { line: `Every ${b.vortexEvery}th shot is a black hole`, kws: ['blackhole'] };

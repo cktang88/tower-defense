@@ -57,6 +57,13 @@ test('The cards tell what the switches do', () => {
 /** what an armoured row loses to one tower, with a switch off and on */
 const both = <T>(k: keyof typeof RUNES, f: () => T) => { RUNES[k] = false; try { const off = f(); RUNES[k] = true; return [off, f()]; } finally { RUNES[k] = was[k]; } };
 
+test('A Kiln with Longshot spares nobody, and Mitosis there splits on every kill, but only a small pack', () => {
+  const hp = (mods: ModId[], health: number, n: number) => { const w = marked(R('summon', mods), 0, n), t = w.towers[0]; for (let i = 0; i < n; i++) { w.eHp[i] = w.eMaxHp[i] = health; w.eSpeed[i] = 0; } let most = 0;
+    for (let k = 0; k < 40 * 30; k++) { w.tick(1 / 30); w.drain(); t.hp = t.maxHp; most = Math.max(most, w.familiarCount); } return { dealt: t.damageDealt, most }; };
+  on3('longshot', () => { const [few, all] = both('litter', () => hp(['longshot'], 1e6, 14).dealt); assert.ok(all > 2 * few, `${few.toFixed(0)} -> ${all.toFixed(0)}`); });
+  on3('mitosis', () => on3('litter', () => { const one = hp([], 1, 60).most, two = hp(['duplicate'], 1, 60).most; assert.ok(two > one && two <= 34, `${one} -> ${two} familiars at once`); }));
+});
+
 test('Detonator, Mitosis and Ricochet do more to a crowd with their switch on', () => {
   for (const [k, m, d] of [['detonator', 'explosive', 'nova'], ['detonator', 'explosive', 'cannon'], ['mitosis', 'duplicate', 'summon'], ['ricochet', 'bounce', 'bolt']] as [keyof typeof RUNES, ModId, DeliveryId][]) {
     const [off, now] = both(k, () => sum(losses(R(d, [m]), 9, 20)));

@@ -22,6 +22,7 @@ export const RUNES = { /** five modifier slots at most, not seven */ slots: tria
   /** a Rail Slug keeps more of its damage on the way through */ line: trial('LINE'), /** Fracture's pieces hit a lone heavy enemy again */ again: trial('AGAIN'),
   /** a Seeker hits harder */ seek: trial('SEEK'), /** a Volley with a Seeker: every shot needs its own enemy as well */ lone: trial('LONE'),
   /** a Halo's shot does less to an enemy with every lap */ wane: trial('WANE'),
+  /** a Kiln's Longshot spares nobody, and Mitosis there splits on every kill while the pack is small */ litter: trial('LITTER'),
   /** relics and a Keystone. Plague Censer: whoever dies poisoned bursts */ censer: only('CENSER'), /** Eternal Pyre: fires never go out */ pyre: only('PYRE'),
   /** Twin Souls: familiars come in pairs */ twins: only('TWINS'), /** Echo Chamber: bonus effects hit twice as hard as well */ echo: only('ECHO') };
 
@@ -80,6 +81,8 @@ export interface Part {
 export const BESIDE = 0.4;
 /** Halo on trial: each further lap of the same shot does this much of its last to an enemy, down to `least` */
 export const WANE = { keep: 0.5, least: 0.1 };
+/** Mitosis on a Kiln, on trial: a familiar splits only while its Kiln has fewer than this many */
+export const LITTER = 12;
 /** Catalyst on trial: seconds before the same tower can set the same enemy off again */
 export const FUSE = 0.5;
 const pc = (v: number) => `${Math.round(v * 100)}%`;
@@ -129,11 +132,11 @@ export const MODS: Record<ModId, Part & { slots?: number }> = {
   rapid:      { id: 'rapid',      name: 'Hasten',       icon: '»', cost: 40, rarity: 0, blurb: '+40% fire rate, −10% damage.' },
   giant:      { id: 'giant',      name: 'Colossus',     icon: '▲', cost: 45, rarity: 1, blurb: 'Shots ×2 size, 35% wider explosions, +40% damage, −30% speed, −17% fire rate. Knocks enemies back.' },
   lingering:  { id: 'lingering',  name: 'Residue',      icon: '♨', cost: 40, rarity: 1, blurb: 'Impacts leave ground of its element for 3s: flames, ice, poison, static or a gravity well.' },
-  duplicate:  { id: 'duplicate',  name: 'Mitosis',      icon: '⧉', cost: 70, rarity: 2, get blurb() { return RUNES.mitosis ? 'Familiars split in two after two hits. Shots and zaps: 50% chance to fire a second, identical one.' : 'Familiars split in two when they kill, but the second one does not split again. Shots and zaps: 25% chance to fire a second, identical one.'; } },
+  duplicate:  { id: 'duplicate',  name: 'Mitosis',      icon: '⧉', cost: 70, rarity: 2, get blurb() { return RUNES.mitosis ? `Familiars split in two ${RUNES.litter ? `with every kill while their Kiln has fewer than ${LITTER}; the second one does not split again` : 'after two hits'}. Shots and zaps: 50% chance to fire a second, identical one.` : 'Familiars split in two when they kill, but the second one does not split again. Shots and zaps: 25% chance to fire a second, identical one.'; } },
   shatter:    { id: 'shatter',    name: 'Brittle Hex',  icon: '✶', cost: 55, rarity: 2, blurb: 'Enemies killed by this tower burst into 6 shards of its element (30% of full health each).' },
   resonator:  { id: 'resonator',  name: 'Resonance Crystal', icon: '❖', cost: 75, rarity: 2, get blurb() { return RUNES.resonance ? 'Amplifier: every other tower within 14m deals +35% damage and fires +10% faster (a second one adds half as much).' : 'Amplifier: every other tower within 14m deals +20% damage and fires +10% faster (a second one adds half as much). This tower deals 25% less.'; } },
   vortex:     { id: 'vortex',     name: 'Event Horizon',icon: '◍', cost: 80, rarity: 3, blurb: 'Every 4th shot becomes a small black hole that drags enemies in, then throws them.' },
-  longshot:   { id: 'longshot',   name: 'Longshot Scope', icon: '⌖', cost: 50, rarity: 1, get blurb() { return `Sniper: +50% range, ×5 damage, −78% fire rate, 2.5× shot speed. Ignores armour; +20% critical hit chance on elites and bosses; double damage to enemies below a third of their health. ${RUNES.longshot ? `Only one enemy takes the full shot: blasts and jumps deal ${pc(BESIDE)} of it to the others. ` : ''}The round also takes 8% of the full health of every enemy it runs through (2% on bosses), at most 30% of its own damage again. What a kill did not need carries on to the next enemy in line.`; } },
+  longshot:   { id: 'longshot',   name: 'Longshot Scope', icon: '⌖', cost: 50, rarity: 1, get blurb() { return `Sniper: +50% range, ×5 damage, −78% fire rate, 2.5× shot speed. Ignores armour; +20% critical hit chance on elites and bosses; double damage to enemies below a third of their health. ${RUNES.longshot ? `Only one enemy takes the full shot: blasts and jumps deal ${pc(BESIDE)} of it to the others. ${RUNES.litter ? 'Familiars hit every enemy with full damage. ' : ''}` : ''}The round also takes 8% of the full health of every enemy it runs through (2% on bosses), at most 30% of its own damage again. What a kill did not need carries on to the next enemy in line.`; } },
   rail:       { id: 'rail',       name: 'Rail Slug',    icon: '═', cost: 55, rarity: 2, get blurb() { return `Gatling shots become instant rails that hit every enemy on the line out to full range, keeping ${RUNES.line ? 92 : 75}% of their damage after each. +10% damage, ignores half of armour.`; } },
   spinup:     { id: 'spinup',     name: 'Spin-Up Barrels', icon: '✇', cost: 50, rarity: 1, blurb: 'Machine gun: barrels wind up from ×0.5 to ×2 fire rate over 2s (×1.6 on average), −10% damage. Every hit chips armour off for good, down to half of it. Sprays the crowd around the target. 4s at full spin overheats, and it stops for 1s to cool.' },
   serrated:   { id: 'serrated',   name: 'Serrated Edge', icon: '⟆', cost: 40, rarity: 0, blurb: 'Hits cause Bleed: up to 10 stacks, each 8% of its hit per second for 4s. Bleeds 1.5× faster while the enemy walks.' },
