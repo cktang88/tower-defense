@@ -3,7 +3,7 @@
 // Prints how much of the crowd's own picture is left: the same foes drawn with and without the effects, each against the same
 // picture without foes. 1 = as if nobody fired. Also how bright they are against what is behind them, and what share of every
 // pixel they touch, faint ones included, stands clear of the ground.
-//   TRAIL=2,5 [SPEED=3]: does the steady pass (post/steady.ts) smear what moves by itself? The camera pans by 2 and 5 pixels a frame; the same
+//   TRAIL=2,5 [SPEED=3, 0 is pause] [ONLY='plate|bars']: does the steady pass (post/steady.ts) smear what moves by itself? The camera pans by 2 and 5 pixels a frame; the same
 //   frame is then drawn with and without the pass. For every kind of thing: strength kept (1 = as drawn) and what is left around it that
 //   is not there (0..255 beside its edge, less what plain land shows there).
 import { installGlobals, fakeCanvas } from './env.mts';
@@ -28,7 +28,7 @@ scene.add(buildFortress(engine, FORTRESS.x, FORTRESS.h, FORTRESS.z).group); engi
 const { RECIPES } = await import('../perf/stage.mts'), { World } = await import('../../src/sim/world.ts'), { ENEMY_TYPES } = await import('../../src/sim/enemies.ts'), { canBuild } = await import('../../src/sim/map.ts'), { HordeRenderer } = await import('../../src/render/horde/index.ts'), { FxRenderer } = await import('../../src/render/fx/index.ts');
 const { ElementFx } = await import('../../src/render/elements/index.ts'), { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
 // towers where the roads leave the bridges, the horde on the bridges
-const w: any = new World(map, 3), kinds = ['goblin', 'skeleton', 'goblin', 'orc', 'skeleton', 'goblin', 'shaman', 'skeleton', 'orc', 'imp', 'goblin', 'ogre'];
+const w: any = new World(map, 3), kinds = ['goblin', 'skeleton', 'goblin', 'orc', 'skeleton', 'goblin', 'shaman', 'skeleton', 'orc', 'imp', 'goblin', 'ogre', ...(process.env.TRAIL ? ['wraith', 'wraith'] : [])];
 w.diff.hp = Number(process.env.HP ?? 30); w.lives = w.maxLives = 1e9; let placed = 0;
 const heads = map.paths.map((q: any) => { let k = 0; for (let i = 0; i < q.pts.length / 2; i++) if (Math.abs(q.pts[i * 2 + 1] - map.chasmZ(q.pts[i * 2])) < Math.abs(q.pts[k * 2 + 1] - map.chasmZ(q.pts[k * 2]))) k = i; return k; });
 map.paths.forEach((q: any, n: number) => { for (const off of [7, -7, 10, -10]) for (let k = heads[n] + 14; k < heads[n] + 40 && placed < (n + 1) * TOWERS / 3; k += 6) {
@@ -45,11 +45,11 @@ const mid = map.paths[1] ?? map.paths[0], mk = heads[1] ?? heads[0]; let tx = mi
 if (process.env.LR_TARGET) [tx, tz] = process.env.LR_TARGET.split(',').map(Number);
 const ty = Math.max(0, heightAt(map, tx, tz)), p = 0.98;
 const look = (d: number) => { camera.position.set(tx, ty + Math.sin(p) * d, tz + Math.cos(p) * d); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld(); env.update(0.016, 4); env.setShadowFocus(tx, tz, Math.min(110, Math.max(60, d * 0.9))); };
-let t = 10;
+let t = 10, plate: any = null;
 const step = (dt: number, sim = true) => {
   t += dt; if (sim) w.tick(dt); const { events, numbers } = w.drain();
   el.beginFrame(dt, t); horde.update(w, dt, t); towers.sync(w.towers, dt, t);
-  fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, numbers: [], dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers } as any); el.update(w, 12, dt, events); void numbers;
+  fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, platesOf: () => [], ghost: plate, numbers: [], dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers } as any); el.update(w, 12, dt, events); void numbers;
 };
 const list = zooms.split(',').map(Number); look(list[0]);
 for (let i = 0; i < Number(process.env.SECONDS ?? 3) * 40; i++) step(1 / 40);
@@ -68,14 +68,18 @@ const show = (list: any[], on: boolean) => list.forEach((o) => { if (on) { o.vis
 if (process.env.TRAIL) {
   const { heightAt: H0 } = await import('../../src/sim/map.ts'), speed = Number(process.env.SPEED ?? 1);
   const named = (re: RegExp): any[] => { const o: any[] = []; scene.traverse((x: any) => { if (re.test(x.name) && !o.some((p) => { let q = x.parent; while (q) { if (q === p) return true; q = q.parent; } return false; })) o.push(x); }); return o; };
-  const kinds: [string, any[]][] = [['shots', named(/^fx-proj$/)], ['sparks and glows', named(/^fx-(add|sprites|ribbons)$/)], ['smoke', named(/^fx-(alpha|flip)/)], ['ground effects', [...named(/^fx-(glowdecals|darkdecals|fields|area|walls)$/), el.group]], ['signs on foes', named(/^horde-(status|shield)/)], ['health bars', named(/^horde-bars/)], ['foes', foes], ['tower ghost', []]];
+  const kinds: [string, any[]][] = [['shots', named(/^fx-proj$/)], ['sparks and glows', named(/^fx-(add|sprites|ribbons)$/)], ['smoke', named(/^fx-(alpha|flip)/)], ['ground effects', [...named(/^fx-(glowdecals|darkdecals|fields|area|walls)$/), el.group]], ['signs on foes', named(/^horde-(status|shield)/)], ['health bars', [horde.bars.mesh]], ['foes', foes], ['tower ghost', []], ['wraiths', named(/^horde-wraith/)], ['turned plate', named(/^fx-plate/)]];
+  const free = [...Array(900).keys()].map((i) => { const a = i * 2.4, q = Math.sqrt(i); return [tx + Math.sin(a) * q, tz + Math.cos(a) * q]; }).find(([x, z]) => canBuild(map, x, z) && canBuild(map, x + 4, z) && w.towers.every((o: any) => Math.hypot(o.x - x, o.z - z) > 6)) ?? [tx, tz];
+  if (process.env.ONLY) for (let i = kinds.length - 1; i >= 0; i--) if (!new RegExp(process.env.ONLY).test(kinds[i][0])) kinds.splice(i, 1);
+  // everybody is hurt, so that everybody has a bar; the plate in the hand is turned in every single picture, as if T were hammered
+  const turn = (i: number) => { const a = i * 2.4, px = free[0] + Math.sin(a) * 2, pz = free[1] + Math.cos(a) * 2; for (let k = 0; k < w.eCount; k++) w.eHp[k] = Math.min(w.eHp[k], w.eMaxHp[k] * 0.6); plate = { plates: [{ x: px, y: H0(map, px, pz) + 0.1, z: pz, dx: Math.sin(a), dz: Math.cos(a), tx: Math.cos(a), tz: -Math.sin(a), rise: 0, half: 2.4 }], x: free[0], y: H0(map, free[0], free[1]), z: free[1], element: 'gold' }; };
   for (const d of list) for (const px of process.env.TRAIL.split(',').map(Number)) {
-    const m = px * 2 * d * Math.tan(19 * Math.PI / 180) / H; towers.showGhost(RECIPES[0], tx + 8, H0(map, tx + 8, tz + 14), tz + 14, true, 14); kinds[7][1] = [towers.ghost.root, towers.ghostRing.mesh];
+    const m = px * 2 * d * Math.tan(19 * Math.PI / 180) / H; towers.showGhost(RECIPES[0], tx + 8, H0(map, tx + 8, tz + 14), tz + 14, true, 14); (kinds.find((k) => k[0] === 'tower ghost') ?? [])[1] = [towers.ghost.root, towers.ghostRing.mesh];
     const at = tx; engine.post.setSteady(true); let on: any;
-    for (let i = 0; i < 7; i++) { tx = at + (i - 6) * m; look(d); step(speed / 60); engine.time.value += speed / 60; towers.showGhost(RECIPES[0], at + 8 + i * m * 2, H0(map, at + 8, tz + 14), tz + 14, true, 14); engine.render(); await renderer.backend.device?.queue.onSubmittedWorkDone(); }
+    for (let i = 0; i < 7; i++) { tx = at + (i - 6) * m; look(d); turn(i); step(speed / 60); engine.time.value += speed / 60; towers.showGhost(RECIPES[0], at + 8 + i * m * 2, H0(map, at + 8, tz + 14), tz + 14, true, 14); engine.render(); await renderer.backend.device?.queue.onSubmittedWorkDone(); }
     const one = async () => { engine.render(); const px2: any = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H), row = px2.length === W * H * 4 ? W * 4 : Math.ceil(W * 4 / 256) * 256, o = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) o.set(px2.subarray(y * row, y * row + W * 4), y * W * 4); return o; };
     // the last of the seven once more, one step on, and kept
-    tx = at + m; look(d); step(speed / 60); engine.time.value += speed / 60; on = await one(); engine.post.setSteady(false); const off = await one(); save(on, `z${d}-${px}-on`); save(off, `z${d}-${px}-off`);
+    tx = at + m; look(d); turn(7); step(speed / 60); engine.time.value += speed / 60; on = await one(); engine.post.setSteady(false); const off = await one(); save(on, `z${d}-${px}-on`); save(off, `z${d}-${px}-off`);
     const lum = (o: any, i: number) => 0.3 * o[i] + 0.59 * o[i + 1] + 0.11 * o[i + 2], any = new Uint8Array(W * H), sig: Float32Array[] = [];
     for (const [, l] of kinds) { show(l, false); const without = await one(); show(l, true); const e = new Float32Array(W * H); for (let i = 0; i < W * H; i++) { e[i] = lum(off, i * 4) - lum(without, i * 4); if (Math.abs(e[i]) > 6) any[i] = 1; } sig.push(e); }
     const near = (e: Float32Array, i: number, r: number, t: number) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (Math.abs(e[i + y * W + x] ?? 0) > t) return true; return false; };
