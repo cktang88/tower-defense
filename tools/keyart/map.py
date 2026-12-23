@@ -76,7 +76,7 @@ def make(W, H):
     def fort(at, dx, dy, plan, k, wins=mats): # small keeps out of the title's masonry
         B = Build(); q = np.random.default_rng(9); [fortress.tower(B, a, b, 0, c, e_, f_, 8, 3, q) for a, b, c, e_, f_ in plan[0]]; [fortress.wall(B, *w, 0, 11, 3, .3, 5) for w in plan[1]]; x, y = at[0] + dx, at[1] + dy; obj(B.mesh('fort', wins), (x, y, z(x, y)), 0, k); lamp((x, y - 1.6, z(x, y) + .9), (1, .45, .14), 40, .2)
     # every place is known by one thing that stands behind its pin: a mill, a tomb, a gate, a mine, a war camp, a smelter, a shrine, three towers, the bridge
-    village(S_['light'], 11, 1); put('lm-colossus', S_['light'], -3.6, 5.6, 6.4, .4); village(S_['lean'], 7, 20); put('lm-mill', S_['lean'], .6, 5.2, 8.2, -.3); lamp((S_['lean'][0] - 2, S_['lean'][1] + 1.6, z(*S_['lean']) + 1.2), (1, .42, .12), 90, .2)
+    village(S_['light'], 11, 1); put('lm-colossus', S_['light'], -3.8, 6.0, 8.0, .4); village(S_['lean'], 7, 20); put('lm-mill', S_['lean'], .6, 5.2, 8.2, -.3); lamp((S_['lean'][0] - 2, S_['lean'][1] + 1.6, z(*S_['lean']) + 1.2), (1, .42, .12), 90, .2)
     village(S_['hand'], 4, 40); put('mine', S_['hand'], -1.2, 4.8, 5.6, .3); put('scaffolding', S_['hand'], 3.0, 3.4, 2.4); village(S_['winter'], 5, 60); put('h_shrine', S_['winter'], .4, 4.6, 6.6); fort(S_['wings'], -.4, 4.0, ([(0, 0, 5, 26, 0), (-9, 5, 3.4, 14, 0)], [(-9, 5, 0, 0), (0, 0, 9, 4)]), .115); [put('h_post_skull', S_['wings'], a, b, 1.7) for a, b in ((-3.6, 2.2), (2.6, 2.6), (3.9, .8))]
     from title import banner, flame
     put('lm-skeleton', S_['tide'], -1.0, 5.4, 4.4, .12); put('lm-tree', S_['drop'], -3.4, 4.6, 8.6)

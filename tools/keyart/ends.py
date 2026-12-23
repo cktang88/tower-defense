@@ -7,7 +7,7 @@ MIST = (5, 900)
 def make(which, W, H):
     s = reset(); r = np.random.default_rng(3); win = which == 'victory'; c, k = SKY[which]; bg = s.world.node_tree.nodes['Background'].inputs; bg[0].default_value = (*c, 1); bg[1].default_value = k
     camera((0, 0, 0), (0, 100, 0), 46, W, H, shift=(0, -.03 * H / W)); V = math.tan(math.radians(23)) # the horizon a good third down: the lower half belongs to the words
-    if win: sun((.42, 1, .17), (1, .60, .30), 6, 1.0); sun((-1, -.6, .8), (.5, .66, .85), .8, 15)
+    if win: sun((.62, 1, .20), (1, .60, .30), 6, 1.0); sun((.3, -1, .5), (1, .80, .60), .9, 10); sun((-1, -.6, .8), (.5, .66, .85), .8, 15)
     else: sun((-.8, -.3, .8), (.40, .58, .80), .75, 15); sun((.7, .8, .35), (.45, .62, .85), 1.6, 6) # storm light on the edges
     FX, FY, FZ, FS = (-62, 600, 2, .82) if win else (-86, 340, -2, .92)
     def h(x, y):
@@ -22,7 +22,7 @@ def make(which, W, H):
     n = int(1500 * max(Q, .4)); y = 70 * (600 / 70) ** r.random(n); x = (r.random(n) * 2 - 1) * .55 * y; ok = (np.hypot(x - FX, y - FY) > 105 * FS) & (fbm(x * .02, y * .02, 0, 4, 15) > .47) & (np.abs(x / y) > .10)
     for q in np.where(ok)[0]: dead = not win or r.random() < .2; obj(pine(int(r.integers(6)), dead), (x[q], y[q], z(x[q], y[q]) - .3), r.uniform(0, 6.28), r.uniform(6, 13))
     if win:
-        L = obj(model('boss-7', tint=.9, glow=.6, sat=.9), (0, 0, 0), 0, 30); L.rotation_euler = (0, 0, .70); c_ = np.mean([v.co for v in L.data.vertices], 0) * 30; a_ = .70; L.location = (3 - c_[0] * math.cos(a_) + c_[1] * math.sin(a_), 58 - c_[0] * math.sin(a_) - c_[1] * math.cos(a_), z(3, 58) - .8 - 30 * float(np.percentile([v.co.z for v in L.data.vertices], 22)))
+        L = obj(model('boss-7', tint=.9, glow=.6, sat=.9), (0, 0, 0), 0, 30); L.rotation_euler = (0, 0, .38); c_ = np.mean([v.co for v in L.data.vertices], 0) * 30; a_ = .38; L.location = (3 - c_[0] * math.cos(a_) + c_[1] * math.sin(a_), 58 - c_[0] * math.sin(a_) - c_[1] * math.cos(a_), z(3, 58) - .8 - 30 * float(np.percentile([v.co.z for v in L.data.vertices], 22)))
         teal = (.012, .085, .095); [obj(g, (x, y, z_), .3 - .2 * i, k, tilt=(.03, .05 - .05 * i)) for i, (x, y, z_, k) in enumerate(((-9.5, 40, z(-9.5, 40), 1.5), (-3.5, 74, z(-3.5, 74), 1.7), (15.5, 46, z(15.5, 46), 1.4), (-17, 74, z(-17, 74), 1.6), (24, 90, z(24, 90), 1.6))) for g in banner(20 + i, color=teal)]
         for i in range(70): y = r.uniform(18, 95); x = r.uniform(-.44, .44) * y; q = ('orc-8', 'goblin-6', 'skeleton-5')[i % 3]; obj(model(q, tint=.7, sat=.7, glow=.2), (x, y, z(x, y) - .05), r.uniform(0, 6.28), {'o': 2.6, 'g': 1.7, 's': 2.4}[q[0]])
     else:

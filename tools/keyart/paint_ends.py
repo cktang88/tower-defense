@@ -4,7 +4,7 @@ from clouds import march
 
 
 def paint(prefix, which, W, H, tiles=None):
-    win = which == 'victory'; V = View(W, H, 46, -.03 * H / W); r = 4 if W > 1000 else 2; c, m = load(prefix, which, tiles); D = 5 + 895 * m; X, Y, Z = V.rays(2 if W > 2000 else 1); f = f'{prefix}-{which}-clouds-{W}.npz'; S = np.array([.42, 1, .17] if win else [-.1, 1, .35]); S /= np.linalg.norm(S)
+    win = which == 'victory'; V = View(W, H, 46, -.03 * H / W); r = 4 if W > 1000 else 2; c, m = load(prefix, which, tiles); D = 5 + 895 * m; X, Y, Z = V.rays(2 if W > 2000 else 1); f = f'{prefix}-{which}-clouds-{W}.npz'; S = np.array([.62, 1, .20] if win else [-.1, 1, .35]); S /= np.linalg.norm(S)
     if not os.path.exists(f): np.savez(f, *march(X, Y, Z, S, seed=6 if win else 5, cover=.50 if win else .74, steps=90 if W > 1000 else 50))
     q = np.load(f); L, A, F = (blur(q[n], 1.1) if W > 1000 else q[n] for n in ('arr_0', 'arr_1', 'arr_2')); d = np.hypot(X - S[0], (Z - S[2]) * 1.4)[..., None]; near, wide, high = np.exp(-d * 13), np.exp(-d * 3.6), ss(0, .34, Z)[..., None]; A = A[..., None]; far = np.exp(-F / (17 if win else 22))[..., None]
     if win: base = lin('#e9b98a') * (1 - high) * .9 + lin('#4f7f98') * high * .8 + lin('#ffd08a') * wide * .7 + lin('#fff0cf') * near * 2; cl = L[..., None] * (lin('#ffd9a0') * (wide * 1.5 + .15)) + lin('#7d93a4') * .42; cool, warm, amt = lin('#8fa6b2'), lin('#ffc98c'), 1.0
