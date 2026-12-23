@@ -6,7 +6,7 @@ export default function skeleton(c) {
   for (const [s, d] of [[1, 'l'], [-1, 'r']]) {
     c.set({ rough: 0.6 });
     c.tube([{ p: [s * 0.09, 0.94, 0], r: [0.042, 0.042], bone: `thigh_${d}`, hex: BONE }, { p: [s * 0.1, 0.51, 0.02], r: [0.045, 0.045], bone: `calf_${d}`, hex: BONE }, { p: [s * 0.1, 0.06, -0.02], r: [0.032, 0.032], bone: `foot_${d}`, hex: BONE_DK }], n, [0, 0, 1], { open: 3 });
-    c.spike([[s * 0.06, 0.005, -0.06], [s * 0.16, 0.005, -0.06], [s * 0.105, 0.09, -0.04]], [s * 0.12, 0.01, 0.2], `foot_${d}`, BONE_DK);
+    if (!far) c.spike([[s * 0.06, 0.005, -0.06], [s * 0.16, 0.005, -0.06], [s * 0.105, 0.09, -0.04]], [s * 0.12, 0.01, 0.2], `foot_${d}`, BONE_DK);
     c.tube([{ p: [s * 0.2, 1.44, 0], r: [0.042, 0.042], bone: `upperarm_${d}`, hex: BONE }, { p: [s * 0.47, 1.43, -0.02], r: [0.04, 0.04], bone: `lowerarm_${d}`, hex: BONE }, { p: [s * 0.72, 1.43, 0], r: [0.036, 0.036], bone: `hand_${d}`, hex: BONE }, { p: [s * 0.86, 1.42, 0.01], r: [0.03, 0.055], bone: `hand_${d}`, hex: BONE_DK }], n, [0, 1, 0], { open: 1 });
     // iron over the left shoulder
     c.set({ rough: 0.55, metal: 0.4 });
