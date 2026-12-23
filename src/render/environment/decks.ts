@@ -210,9 +210,15 @@ export function applyDeckFade(m: THREE.MeshStandardNodeMaterial, spans: readonly
   const clear: N = uniformArray(new Array(MAX_DECKS).fill(0), 'float'), half: N = uniformArray(Array.from({ length: MAX_DECKS }, (_, i) => new THREE.Vector2(spans[i]?.hl ?? 1, spans[i]?.hw ?? 1)), 'vec2');
   const base: N = m.colorNode, i: N = attribute('aDeck', 'float').add(0.5).toInt(), at: N = attribute('aCut', 'vec2');
   m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; // the cut shows the thickness of the stone
-  m.colorNode = Fn(() => {
+  /** how far open, and metres outside the hole */
+  const hole = (): [N, N] => {
     const open: N = clear.element(i).toVar(), h: N = half.element(i), box: N = h.mul(open.clamp(0, 1)).toVar(), round: N = min(box.x, box.y).mul(0.6).toVar();
-    const q: N = abs(at).sub(box).add(round), d: N = max(q, vec2(0)).length().add(min(max(q.x, q.y), 0)).sub(round).toVar(); // metres outside the hole
+    const q: N = abs(at).sub(box).add(round);
+    return [open, max(q, vec2(0)).length().add(min(max(q.x, q.y), 0)).sub(round).toVar()];
+  };
+  (m as N).maskShadowNode = Fn(() => { const [open, d] = hole(); return open.greaterThan(0.01).and(d.lessThan(0)).not(); })(); // light falls through it (shadowcut.ts)
+  m.colorNode = Fn(() => {
+    const [open, d] = hole();
     If(open.greaterThan(0.01).and(d.lessThan(0)), () => { Discard(); });
     const lip: N = smoothstep(0.24, 0.32, d).oneMinus().mul(smoothstep(0.01, 0.1, open));
     return base.rgb.mul(lip.mul(1.9).add(1));

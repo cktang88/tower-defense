@@ -39,6 +39,7 @@ export function applyBridgeDamage(m: THREE.MeshStandardNodeMaterial, S: BiomeSty
   const sec: N = _ss(0.0, w2, f2.y).oneMinus().mul(ss(0.5, 0.9, crack)).mul(0.6).mul(aa2);
   const fiss: N = main.max(sec).mul(cover).mul(ss(0.0, 0.2, crack));
   const fissCore: N = _ss(0.0, crack.mul(0.04).add(0.001), f.y).oneMinus().mul(aa1).mul(cover).mul(ss(0.3, 0.8, crack));
+  (m as N).maskShadowNode = broken.greaterThan(0.0).and(gone).not(); // the gap lets the light through (shadowcut.ts)
   m.colorNode = Fn(() => {
     If(broken.greaterThan(0.0).and(gone), () => { Discard(); });
     return baseColor.mul(float(1).sub(fiss.mul(0.85)));

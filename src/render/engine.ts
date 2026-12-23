@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { FXSystem } from 'rollshade';
 import { flags } from '../flags';
 import { health } from './health';
+import { solidShadows } from './shadowcut';
 import { PostStack, POST_QUALITY, BLOOM_OPTS } from './post/stack';
 import type { BiomeId, MapData } from '../sim/map';
 
@@ -58,6 +59,7 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = quality !== 'low' && !flags.noshadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  solidShadows(renderer);
   container.appendChild(renderer.domElement);
   health.attach(renderer);
   await renderer.init();
