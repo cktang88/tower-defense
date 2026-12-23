@@ -1478,14 +1478,23 @@ export class World implements HordeView {
   private qPool: number[][] = [];
   private qDepth = 0;
 
+  /** One pass over the grid in the order of nearAt(), so of two as near the same one wins. Distance is asked first: stone and `skip` matter only for
+   *  whoever would be chosen, and a lightning jump in a crowd has hundreds in reach. Leaves this.query alone */
   private nearestExcept(x: number, y: number, z: number, r: number, skip: Int32Array | null, skipN: number, also = -1, /** the farthest instead */ far = false): number {
-    this.nearAt(x, y, z, r);
-    let best = -1, bd = 1e9;
-    outer: for (const i of this.query) {
-      if (i === also) continue;
-      if (skip) for (let k = 0; k < Math.min(skipN, skip.length); k++) if (skip[k] === i) continue outer;
-      const d = (this.eX[i] - x) ** 2 + (this.eZ[i] - z) ** 2;
-      if (far ? best < 0 || d > bd : d < bd) { bd = d; best = i; }
+    const N = GRID_N, { cellStart, cellItems, eX, eZ } = this, r2 = r * r, stone = this.map.over !== null, m = skip ? Math.min(skipN, skip.length) : 0;
+    const x0 = clamp(((x - r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1), x1 = clamp(((x + r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+    const z0 = clamp(((z - r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1), z1 = clamp(((z + r + MAP_HALF) / GRID_CELL) | 0, 0, N - 1);
+    let best = -1, bd = far ? -1 : 1e9, f = 0, lv = -1;
+    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+      const c = cz * N + cx;
+      search: for (let k = cellStart[c], end = cellStart[c + 1]; k < end; k++) {
+        const i = cellItems[k], dx = eX[i] - x, dz = eZ[i] - z, d = dx * dx + dz * dz;
+        if ((far ? d <= bd : d >= bd) || i === also || !this.eAlive[i] || this.eBuried[i]) continue;
+        if (d > r2) { const rr = r + WIDE[this.eType[i]]; if (d > rr * rr) continue; }
+        for (let q = 0; q < m; q++) if (skip![q] === i) continue search;
+        if (stone) { if (lv < 0) { f = floorAt(this.map, x, z, y); lv = levelAt(this.map, x, z, y); } if (this.apart(i, f, lv)) continue; }
+        bd = d; best = i;
+      }
     }
     return best;
   }

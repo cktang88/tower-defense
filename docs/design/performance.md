@@ -183,6 +183,15 @@ Unminified builds by turns, four runs each, mean ms a frame. Runs of one build l
   about 600) is left: mostly numbers handed from one function to another.
 - Tried and dropped: one loop per row of the grid in `near()`. No faster.
 
+### What a tower's path costs
+`node --import tsx tools/perf/pathcost.mts` (23 Dec): ms a sim step for one level 9 tower with a path, over the same tower without. Four runes that make many hits
+(multishot, chain, split, explosive), each battle three times over with each step's best time. A bare step is 3 to 4 ms at 2,500 foes, 5 to 7 at 5,000.
+
+- No path of any weapon costs 1 ms. The dearest is Storm of Steel: 0.56 and 0.74 ms at 2,500 and 5,000 foes, now 0.28 and 0.50, because a lightning jump finds the
+  nearest foe in one pass (`nearestExcept`; same hashes in 117 path battles and six others). Most others stay under 0.2; where a run said more, a second one mostly did not.
+- Fourteen towers with fourteen different paths at 5,000 foes, 1,200 steps, three sets: 7.0 to 7.2 ms a step, the slowest single one 13.4. Each step's best of four:
+  in a single playing the slowest was 27.8, and what the machine did meanwhile is in that.
+
 ### Hitches in a whole wave
 Wave 16 to the card after it. Let the calm before the wave finish first: a tool that starts at once sees shaders being built that a player never waits for.
 
