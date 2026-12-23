@@ -77,7 +77,7 @@ const FLOCKS = 100;
 function flock(n: number, plan: WavePlan): string {
   const by = new Map<EnemyKind, number>();
   for (const q of plan.groups) if (ENEMY_TYPES[ENEMY_INDEX[q.kind]].flying) by.set(q.kind, (by.get(q.kind) ?? 0) + q.count);
-  const top = [...by].sort((x, y) => y[1] - x[1])[0]; if (!top || top[1] < FLOCKS || top[1] < plan.total * 0.3) return '';
+  const top = [...by].sort((x, y) => y[1] - x[1])[0]; if (!top || top[1] < FLOCKS || top[1] < plan.total * 0.2) return '';
   const d = ENEMY_TYPES[ENEMY_INDEX[top[0]]], less = (Object.entries(d.resist) as [ElementId, number][]).filter(([, v]) => v >= 0.3).map(([e]) => ELEMENTS[e].name);
   return airWarn(`Wave ${n} comes through the air: about ${top[1].toLocaleString('en')} ${esc(d.name)}s.${less.length ? ` <b>${less.join(', ').replace(/, ([^,]*)$/, ' and $1')} ${less.length > 1 ? 'hurt' : 'hurts'} them less.</b>` : ''}`);
 }

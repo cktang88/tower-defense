@@ -1,7 +1,7 @@
 // Themed lanes: what the preview promises is what marches, and element choice stays a per-road question.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { equipShare, equipWave, answersTo, HELD_THEMES, planWave, refreshLanes, provoke, nextMenace, menaceMul, MENACE, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId, PUSH, gathering } from '../src/sim/waves';
+import { equipShare, equipWave, answersTo, HELD_THEMES, planWave, airShare, AIR, refreshLanes, provoke, nextMenace, menaceMul, MENACE, waveCount, LANE_THEMES, laneResists, TOTAL_WAVES, type LaneThemeId, PUSH, gathering } from '../src/sim/waves';
 import { Game } from '../src/game/game';
 import { LAYOUTS, generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
@@ -25,7 +25,7 @@ test('lanes account for every body, and a themed road is mostly its own kind', (
     for (const l of p.lanes) {
       if (!l.theme) { assert.equal(l.count, l.bodies); continue; }
       const kinds = LANE_THEMES[l.theme].kinds;
-      const own = p.groups.filter((g) => g.path === l.path && g.kind in kinds).reduce((s, g) => s + g.count, 0);
+      const own = p.groups.filter((g) => g.path === l.path && (g.kind in kinds || (LANE_THEMES[l.theme!].cls === 'flyers' && g.hpMul !== undefined && !p.boss))) /* with those of the flock who walk */.reduce((s, g) => s + g.count, 0);
       if (calm) assert.ok(own / l.bodies >= 0.6, `wave ${n} seed ${seed}: ${own}/${l.bodies} of ${l.name} are its own`);
     }
   }
@@ -262,4 +262,22 @@ test('scouts: a kind that comes in force is announced two waves ahead, and never
     }
     assert.ok(told > 5 && told < 40, `${told}`);
   } finally { PUSH.scouts = false; }
+});
+
+test('at most half of what a wave can cost comes through the air, and in waves 7 and 8 from the same single side', () => {
+  for (const L of [[2, true], [2, false], [3, true], [3, false]] as const) for (let s = 0; s < 40; s++) for (let n = 1; n <= TOTAL_WAVES; n++) {
+    const p = planWave(n, 1000 + s * 577, 0, L[0], L[1]);
+    assert.ok(airShare(p) <= 0.5 + 1e-9, `${L} seed ${s} wave ${n}: ${airShare(p)}`);
+    if (n === 8) { const from = p.lanes.filter((l) => l.fliers); assert.equal(from.length, 1); assert.deepEqual(from.map((l) => l.path), planWave(7, 1000 + s * 577, 0, L[0], L[1]).lanes.filter((l) => l.fliers).map((l) => l.path)); }
+  }
+});
+test('who is taken out of the air walks: as many lives, as much health', () => {
+  const sum = (p: ReturnType<typeof planWave>) => p.groups.reduce((a, g) => { const d = ENEMY_TYPES[ENEMY_INDEX[g.kind]]; return [a[0] + g.count * d.lives, a[1] + g.count * d.hp * (g.hpMul ?? p.hpMul)]; }, [0, 0]);
+  const was = AIR.share;
+  try {
+    for (const [n, seed] of [[10, 468841], [17, 127278]]) {
+      AIR.share = 1; const flown = sum(planWave(n, seed, 0, 2, true)); AIR.share = was; const p = planWave(n, seed, 0, 2, true), now = sum(p);
+      assert.ok(p.groups.some((g) => g.kind === 'skeleton' && g.hpMul !== undefined)); assert.equal(now[0], flown[0]); assert.ok(Math.abs(now[1] / flown[1] - 1) < 1e-6);
+    }
+  } finally { AIR.share = was; }
 });

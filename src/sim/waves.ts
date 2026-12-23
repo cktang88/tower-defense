@@ -65,7 +65,7 @@ export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: 
   // the first kind listed is the theme's signature (the preview's headline)
   tide:  { name: 'Goblin Tide',     act: 1, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Crowds of weak enemies: use chains and blasts.' },
   bone:  { name: 'Bone Legion',     act: 1, cls: 'undead',  kinds: { skeleton: 1 },                              verb: 'Undead resist poison and ignore burning roads: blast or shock them.' },
-  wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Flyers over the cliffs, nearly fire-proof, out of reach of the militia: shock them, or drag them down with gravity.' },
+  wings: { name: 'Black Wings',     act: 1, cls: 'flyers',  kinds: { imp: 1 },                                   verb: 'Flyers over the cliffs, nearly fire-proof, out of reach of the militia: shock them, or drag them down with gravity. Goblins run below them.' },
   iron:  { name: 'Armoured Column', act: 1, cls: 'heavies', kinds: { orc: 1, ogre: 0.12, juggernaut: 0.02 },     verb: 'Armour stops much of every hit. Lightning ignores it.' },
   // a phalanx: one legionary in four carries a tower shield (TRAIT_BULWARK), so blast towers need a partner here.
   // Bearers must be the kind they cover: a horde of goblins outruns brutes with shields
@@ -73,7 +73,7 @@ export const LANE_THEMES: Record<LaneThemeId, { name: string; act: number; cls: 
   // one goblin in ten swings a censer (TRAIT_CENSER): the wall's twin, it punishes range as the wall punishes blasts
   smoke: { name: 'Smoke Host',      act: 2, cls: 'horde',   kinds: { goblin: 1 },                                verb: 'Towers further than 8 m cannot see into the smoke: use pulses, mines or familiars. Kill a bearer and its smoke is gone.' },
   delve: { name: 'Burrower Swarm',  act: 2, cls: 'buried',  kinds: { burrower: 1 },                              verb: 'Untargetable while buried: ice forces them up; mines wait for them.' },
-  rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Undead flyers that dodge shots and cannot be poisoned: use beams, or drag them down with gravity.' },
+  rime:  { name: 'Rime Host',       act: 2, cls: 'flyers',  kinds: { wraith: 1 },                                verb: 'Undead flyers that dodge shots and cannot be poisoned: use beams, or drag them down with gravity. Legionaries march below them.' },
   hex:   { name: 'Hex Coven',       act: 2, cls: 'undead',  kinds: { shaman: 0.12, skeleton: 0.88 },             verb: 'Shamans ward the legion: burst the wards or snipe the shamans.' },
 };
 /** themes built but kept out of real waves until they are drawn: a rule nobody can see reads as a bug */
@@ -154,6 +154,27 @@ export const PUSH = {
   /** a flock takes half a minute to arrive */ spread: true, /** scouts of the kinds that gather */ scouts: false,
   /** lives a siege begins with */ lives: 70, /** health on single maps, by layout: The Braid */ maps: { 7: 0.85 } as Record<number, number>,
 };
+
+/** what comes through the air ends runs at one blow: at most this share of a wave's lives. The rest of the flock walks, as many lives and as much health */
+export const AIR = { share: 0.5, /** in these waves flyers come from one side only, the same in both: the first answer to them pays twice */ oneSide: [7, 8] };
+const AFOOT: Partial<Record<EnemyKind, EnemyKind>> = { wraith: 'skeleton', imp: 'goblin' };
+const livesIn = (gs: WavePlan['groups']): number => gs.reduce((a, g) => a + g.count * ENEMY_TYPES[ENEMY_INDEX[g.kind]].lives * (g.affix & AFFIX.champion ? 2 : 1), 0);
+const inAir = (gs: WavePlan['groups']): WavePlan['groups'] => gs.filter((g) => ENEMY_TYPES[ENEMY_INDEX[g.kind]].flying);
+/** share of a wave's lives that comes through the air */
+export const airShare = (plan: Pick<WavePlan, 'groups'>): number => livesIn(inAir(plan.groups)) / Math.max(1, livesIn(plan.groups));
+/** takes what is too much out of the air, evenly from every flock, and returns those who walk instead, with their health next to the kind's own */
+function land(groups: WavePlan['groups']): { group: WavePlan['groups'][number]; hp: number }[] {
+  const flocks = inAir(groups).filter((g) => !g.affix && g.count >= 8), over = livesIn(inAir(groups)) - livesIn(groups) * AIR.share, share = over / livesIn(flocks);
+  if (over <= 0 || !flocks.length) return [];
+  const walk = flocks.map((g) => {
+    const kind = AFOOT[g.kind]!, a = ENEMY_TYPES[ENEMY_INDEX[g.kind]], b = ENEMY_TYPES[ENEMY_INDEX[kind]], each = a.lives / b.lives;
+    const down = Math.min(g.count - 1, Math.ceil(g.count * share)), count = down * each, span = g.interval * g.count;
+    g.count -= down; g.interval = span / g.count;
+    return { group: { ...g, kind, count, interval: span / count }, hp: a.hp / each / b.hp };
+  });
+  groups.push(...walk.map((q) => q.group));
+  return walk;
+}
 
 /** kinds that end runs when nothing on the field answers them: too fast and high, too heavy, or out of reach */
 const GATHER: EnemyKind[] = ['imp', 'wraith', 'burrower', 'ogre', 'juggernaut'];
@@ -389,12 +410,15 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   }
   // a kind in force takes half a minute to arrive: a gap costs lives slowly enough to do something about it
   if (PUSH.spread && !first) for (const g of groups) if (GATHER.includes(g.kind) && g.count >= 8 && !g.affix && g.interval * g.count < 28 && ENEMY_TYPES[ENEMY_INDEX[g.kind]].speed >= 2.2) { g.interval = 28 / g.count; g.start = Math.min(g.start, duration * 0.25); }
+  if (AIR.oneSide.includes(n)) { const side = Math.floor(mulberry32(seed * 131 + 7)() * roads); for (const g of inAir(groups)) g.path = side; }
+  const afoot = land(groups);
   // the slow ones set out early, so that a wave ends with a fight and not with a long wait for them
   for (const g of groups) if (ENEMY_TYPES[ENEMY_INDEX[g.kind]].speed < 2.2 && !(push && g.kind === 'ogre' && !g.siege && !g.affix)) { g.start *= 0.15; g.interval *= PUSH.spread && !first ? 0.7 : 0.4; }
   total = groups.reduce((s, g) => s + g.count, 0);
   // per-enemy hp: growth, discounted as the crowd swells (big hordes are many weak bodies, not walls)
   const thin = thinOf(n), crowd = Math.pow(classicCount(n) / classicCount(1), 0.42);
   const hpMul = (hpGrowth(n) / crowd) * thin * lean(n) * (first ? 1 : PUSH.hp[Math.min(3, act) - 1]);
+  for (const q of afoot) q.group.hpMul = Math.max(0.35, hpMul) * q.hp;
   // a champion is no crowd: with the full discount (÷8.8 by wave 21) splash meant for goblins killed it too
   // and they are as many as ever, so thinning the crowd does not thicken them
   const heavyMul = Math.pow(crowd, HEAVY_KEEP) / thin;

@@ -151,3 +151,18 @@ Defeat in wave 10. The Lens is a reward card; for this test it was given at the 
 - Open: scorch marks. With one fire Siege Orb the whole land between the towers is black by the end of a wave and the road can no longer be seen, only its pale kerb (waves 7 and 8, Barrows and snow).
 - Open: Rime Wraiths, pale blue, are hard to see against snow. Imps and burning wraiths are easy.
 - No grey dust over the road. In wave 8 a few round white puffs and one bright "Steam" cloud covered an ogre and part of a tower for a moment (Siege Orb and Harpoon fire on wet or frozen foes).
+
+### Changed after that: half on foot, and one side in waves 7 and 8
+
+- At most half of what a wave can cost in lives comes through the air (`AIR` in `src/sim/waves.ts`, tested on every kind of map, 40 seeds, 21 waves). The rest of the flock walks with the same lives and health:
+  a wraith becomes two legionaries, an imp a goblin. The Rime Host of wave 17 above: 1,120 wraiths instead of 1,773, and 1,306 more legionaries.
+- In waves 7 and 8 all flyers come from one side, the same in both; the counts are unchanged. Battles (of 24 for each set) that lose more than 15 lives to flyers:
+
+| | Orb + Gatling + Tesla | Orb + Tesla + Harpoon | Orbs only |
+| --- | --- | --- | --- |
+| Wave 7, towers for the road alone | 8, now 4 | 5, now 4 | 24, now 24 |
+| Wave 7, newest tower for the flyers | 0, now 0 | 0, now 1 | 16, now 1 |
+| Wave 8, towers for the road alone | 11, now 4 | 13, now 6 | 24, now 24 |
+| Wave 8, newest tower for the flyers | 8, now 3 | 12, now 6 | 24, now 21 |
+
+  Two sides instead of one were no better than all sides. `quick.mts`: 630.1 and 1354.2, before and after.
