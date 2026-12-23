@@ -135,3 +135,22 @@ test('ten cranes in a crowd of three hundred cost next to nothing', () => {
   cost(10); const none = Math.min(cost(0), cost(0)), ten = Math.min(cost(10), cost(10));
   assert.ok(ten < none + 0.6, `${ten.toFixed(2)} ms against ${none.toFixed(2)}`);
 });
+
+test('who is knocked away hurts those he comes down on', () => {
+  const { w, t, o } = crane(); put(w, o, 'goblin'); t.balls = undefined; const by: number[] = []; let due = 0, n = 0, most = 0;
+  for (let k = 0; k < 4 / DT; k++) {
+    w.tick(DT); for (const e of w.drain().events) if (e.t === 'spring' && e.at === 'crash') { n = Math.max(n, e.n ?? 0); most = Math.max(most, ...by.map((j) => w.eMaxHp[j] - w.eHp[j])); }
+    const f = t.flung?.[0]; if (due || !f) continue;
+    due = f.at; for (let a = 0; a < 8; a++) { const j = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1e4, o.s); w.eX[j] = f.x + Math.cos(a) * 0.9; w.eZ[j] = f.z + Math.sin(a) * 0.9; w.eY[j] = f.y; w.eSpeed[j] = 0; by.push(j); }
+  }
+  assert.ok(due > 0, 'the ball threw him');
+  assert.ok(n >= 3 && n <= WRECK.under && most > 0, `he came down on ${n} of 8`);
+});
+
+test('Spin-Up: a pass that strikes makes the next one faster, one that strikes nobody ends it', () => {
+  const { w, t, o } = crane(R({ mods: ['spinup'] })); put(w, o, 'goblin').forEach((i) => { w.eHp[i] = w.eMaxHp[i] = 1e9; });
+  let most = 0; run(w, 25, () => { most = Math.max(most, t.balls?.[0].wind ?? 0); });
+  assert.ok(most >= 1 && most <= WRECK.turns, `wound up ${most}`);
+  for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) w.eX[i] += 60;
+  run(w, 8); assert.equal(t.balls![0].wind, 0, 'it runs down');
+});

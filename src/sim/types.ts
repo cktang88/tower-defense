@@ -1,6 +1,6 @@
 // Contract between the simulation (src/sim/world.ts) and the renderer (src/render/*).
 // The renderer only READS these; it never mutates simulation state.
-import type { Ball } from './wrecker';
+import type { Ball, Flung } from './wrecker';
 import type { ElementId, Recipe, DeliveryId, TargetMode } from './components';
 import type { TowerStats } from './recipe';
 
@@ -100,7 +100,7 @@ export interface Tower {
   /** Boulder Cradle: seconds a loaded stone has waited for more of them to come along */
   held?: number;
   /** Wrecking Ball: its balls as they hang now (src/sim/wrecker.ts); Seeker: metres its boom is turned along the road, and is turning to */
-  balls?: Ball[]; lead?: number; leadTo?: number;
+  balls?: Ball[]; lead?: number; leadTo?: number; /** Wrecking Ball: how many it may still send over an edge, and who is in the air */ over?: number; flung?: Flung[];
   /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
   /** shots in the stream (STREAM): each shot adds one, and they drain away */
   stream?: number;

@@ -338,9 +338,10 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   if (homing && (r.delivery === 'bolt' || r.delivery === 'cannon')) damage *= RUNES.seek ? TRIAL.seek : CROWD.seeker;
   const giantslayer = ls * CROWD.giantShare;
   const hitscan = gun || (count('longshot') > 0 && r.delivery === 'bolt');
-  const spinup = count('spinup') > 0 && !gun && !stone;
+  const spinup = count('spinup') > 0 && !gun && (!stone || r.delivery === 'wrecker');
   let spray = 0, shred = 0;
-  if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG * (1 + 0.3 * (fade(count('spinup')) - 1)); damage *= 0.9; spray = 0.2 + 0.15 * count('spinup'); shred = count('spinup'); }
+  if (spinup && r.delivery === 'wrecker') { damage *= 0.95; shred = count('spinup'); } // every pass that strikes makes the next one faster (Wreckers.wound)
+  else if (spinup && r.delivery !== 'beam' && r.delivery !== 'nova') { rate *= SPIN_AVG * (1 + 0.3 * (fade(count('spinup')) - 1)); damage *= 0.9; spray = 0.2 + 0.15 * count('spinup'); shred = count('spinup'); }
   const bleed = fade(count('serrated')) * AFFLICT.bleed;
   const curse = count('hex');
   const catalystEvery = count('catalyst') ? Math.max(1, 5 - count('catalyst')) : 0;

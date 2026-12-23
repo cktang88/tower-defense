@@ -11,6 +11,10 @@ swing back over about three passes. Damage and throw go with the speed at the mo
 ones are shoved a step (never less than a fifth). Before every throw the landing is worked out; if it lay nearer to the gate, the body goes to the other side, back up the
 road, or only up.
 
+**Its job: the narrow place.** Whoever is knocked away strikes up to five others where he comes down (0.9 of the blow, more from a heavy body), so a tight pack hurts itself.
+Beside a drop it sends 2.6 a second over the edge at most, four at once; everybody else is caught at the brink, takes the blow three times and is flung back into the pack.
+Measured by `tools/balance/physics.mts` on three such spots and three open ones.
+
 **What you choose.** Where the crane stands and, with T, the line it swings along: across the road (all of its width, a narrow band), along it (a long strip, fewer
 abreast) or slanting. The arc is drawn beforehand, with the strip on the ground where it strikes. The crane leans its boom so that the ball passes clear of its mast; where
 a cliff or another tower is in the way it swings less far, and the drawing shows that too.
@@ -23,7 +27,7 @@ short knocks, damage every pass, best where a tight pack must walk through it fo
 A line is marked red only where an ordinary blow carries a goblin over an edge.
 
 **Runes.** Best: Volley (three balls), Event Horizon, Colossus (weight); on ogres Residue and Serrated. On a boss not even the best reach a fifth of a Focus Lens for the same gold.
-Rail Slug and Spin-Up do nothing and say so.
+Spin-Up: every pass that strikes somebody makes the next faster, one that strikes nobody ends it. Rail Slug does nothing (there is no barrel) and is not offered as if it did.
 
 **Cost.** Ten cranes among 300 enemies are not measurable beside the rest of a step. One crane is about 14,000 triangles (mast 9,900, ball, chain and boom 4,600), between a Harpoon Gun
 and a Tesla Coil; everything that hangs is seven instanced meshes and one strip for all cranes. See-through are only the shade and the streak, a few square metres each.

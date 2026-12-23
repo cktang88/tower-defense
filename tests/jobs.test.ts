@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { field, measure, goldOf, walk, type Build } from '../tools/balance/jobs.mts';
+import { crowd, GOOD, LATER, OPEN, type Place } from '../tools/balance/physics.mts';
 import { ALL_MODS, RUNES, type DeliveryId, type ElementId, type ModId } from '../src/sim/components';
 import { World } from '../src/sim/world';
 import { canBuild, pathPoint } from '../src/sim/map';
@@ -72,13 +73,16 @@ test('the Spring Plate: a helper for a crowd, weaker by itself than a Siege Orb,
   }
 });
 
-test('the Wrecking Ball: a helper for a crowd, weaker by itself than a Siege Orb, and next to nothing on one tough enemy whatever runes it carries', () => {
+test('the Wrecking Ball: for a narrow place, where it comes near a Siege Orb; on open road it stays well behind one, and it does next to nothing on one tough enemy whatever runes it carries', () => {
   const bare = (d: DeliveryId, secs: number) => perGold({ r: { delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, level: 1 }, 'swarm', secs);
   const orb = bare('cannon', 18), ball = bare('wrecker', 22), lens = perGold(LENS, 'boss', 15);
   assert.ok(ball > 0.15 * orb && ball < 0.8 * orb, `${ball.toFixed(0)} against ${orb.toFixed(0)} in a crowd`);
+  const set = (d: DeliveryId, p: Place) => { const b = B(d, 'arcane', ['multishot', 'giant', 'vortex'], [d === 'wrecker' ? 'flywheel' : 'heavyshot']); return crowd(p, b, LATER, 14).v / goldOf(b); };
+  const bridge = set('wrecker', GOOD[0]) / set('cannon', GOOD[0]), open = set('wrecker', OPEN[1]) / set('cannon', OPEN[1]);
+  assert.ok(bridge > 0.7 && bridge < 1.3 && open < 0.65, `with a good set, against a Siege Orb: ${bridge.toFixed(2)} by a bridge, ${open.toFixed(2)} on open road`);
   for (const mods of [['bounce', 'longshot', 'serrated'], ['giant', 'return', 'serrated'], ['multishot', 'serrated', 'hex'], ['bounce', 'bounce', 'serrated']] as ModId[][]) for (const spec of ['flywheel', 'sharpshooter']) {
     const v = perGold(B('wrecker', 'arcane', mods, [spec]), 'boss', 25);
-    assert.ok(v > 0 && v < 0.2 * lens, `${mods.join('+')} ${spec}: ${v.toFixed(0)} against ${lens.toFixed(0)}`);
+    assert.ok(v > 0 && v < 0.15 * lens, `${mods.join('+')} ${spec}: ${v.toFixed(0)} against ${lens.toFixed(0)}`);
   }
 });
 

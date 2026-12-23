@@ -20,5 +20,5 @@ export const INERT: Partial<Record<ModId, Partial<Record<DeliveryId, string>>>> 
   split:      { arc: 'zaps have no shot to break' },
   multishot:  { nova: 'one pulse per beat' },
   rail:       { wrecker: 'only Gatling bolts become rails', spring: 'only Gatling bolts become rails', boulder: 'only Gatling bolts become rails', harpoon: 'only Gatling bolts become rails', cannon: 'only Gatling bolts become rails', beam: 'only Gatling bolts become rails', arc: 'only Gatling bolts become rails', nova: 'only Gatling bolts become rails', mine: 'only Gatling bolts become rails', summon: 'only Gatling bolts become rails', meteor: 'only Gatling bolts become rails' },
-  spinup:     { wrecker: 'the ball keeps its own beat', spring: 'it throws once, then loads', boulder: 'it lets one stone go at a time', harpoon: 'it has one barrel to load', beam: 'beams fire continuously', nova: 'pulses keep one beat' },
+  spinup:     { spring: 'it throws once, then loads', boulder: 'it lets one stone go at a time', harpoon: 'it has one barrel to load', beam: 'beams fire continuously', nova: 'pulses keep one beat' },
 };

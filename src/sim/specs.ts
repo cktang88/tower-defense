@@ -79,8 +79,8 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('spring', 1, 'counterweight', 'Double Counterweight', '⚖', 'Lifts twice the weight before the throws get shorter, and everybody it throws falls on 2 more enemies.', (s) => { s.weight *= 2; s.pierce += 2; }),
   SIG('spring', 2, 'twinplates', 'Twin Plates', '◫', 'Lays a second plate beside the first. Both deal 15% more damage for every second between two throws.', (s) => { s.projectiles += 1; s.slow += 0.15; }),
   SIG('wrecker', 0, 'flywheel', 'Flywheel', '◍', 'Swings 25% faster. Hits deal 10% more damage.', (s) => { s.rate *= 1.25; s.damage *= 1.1; }),
-  SIG('wrecker', 1, 'deadweight', 'Dead Weight', '⬤', 'The ball is twice as heavy: enemies slow it half as much, and it knocks them further.', (s) => { s.weight *= 2; }),
-  SIG('wrecker', 2, 'twinballs', 'Second Chain', '⚭', 'Hangs a second ball beside the first. It swings the other way, so one of them is always coming.', (s) => { s.projectiles += 1; }),
+  SIG('wrecker', 1, 'deadweight', 'Dead Weight', '⬤', 'The ball is twice as heavy: enemies slow it half as much, and it knocks them further. Whoever it throws strikes 2 more where they land.', (s) => { s.weight *= 2; s.pierce += 2; }),
+  SIG('wrecker', 2, 'twinballs', 'Second Chain', '⚭', 'Hangs a second ball beside the first. It swings the other way. Both deal 15% more damage for every second between two passes.', (s) => { s.projectiles += 1; s.slow += 0.15; }),
   // a Prism fires nothing, so the generic paths would do nothing for it: it has six of its own (World.recompile applies them to the lens)
   SIG('prism', 0, 'beamsplitter', 'Beamsplitter', '⋔', 'Half of all shots leave with a full-strength copy for a second enemy.', () => {}),
   SIG('prism', 0, 'longfocus', 'Long Focus', '◎', '+35% range.', (s) => { s.range *= 1.35; }),
