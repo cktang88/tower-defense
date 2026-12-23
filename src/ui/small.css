@@ -13,8 +13,10 @@
 #ui.phone #towerpanel .tp-ask small { display: none; }
 /* a path to choose takes the whole side: the notice about it and Begin wave come back when it is chosen or closed */
 #ui.phone.choosing :is(#say, #wavepanel) { display: none !important; }
-#ui.phone #towerpanel:has(.tp-ask) { max-height: calc((100cqh - 66px) * var(--z) / 0.86); }
+#ui.phone #towerpanel:has(.tp-ask) { max-height: calc((100cqh - 60px) * var(--z) / 0.86); }
 #ui.phone #towerpanel :is(.tp-ask, h2) { margin: 0 0 2px; }
+#ui.phone #towerpanel:has(.tp-ask) :is(.spec-card small, .spec-card em, .tp-bars, .tp-bars *) { font-size: 15.3px; } /* the choice is read, not glanced at: 13 px of the screen */
+#ui.phone #towerpanel:has(.tp-ask) { width: 484px; } #ui.phone #towerpanel .spec-card { line-height: 1.05; padding-block: 0 1px; } #ui.phone #towerpanel .spec-card small { line-height: 1.05; }
 /* An open tower panel takes the whole side: Begin wave would lie over its paying button and the mana orb over Move, so Begin wave comes back when it closes.
    Its slots stand in one row; the button that puts a rune in stands beside the list, not under it. */
 #ui.phone #towerpanel { z-index: 3; width: 436px; max-height: calc((100cqh - 190px) * var(--z) / 0.86); }

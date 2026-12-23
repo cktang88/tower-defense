@@ -53,3 +53,9 @@ test('reward cards on a phone: real pixels, no word under 13 of them, and an off
   assert.match(own, /\.sm\.many \{ overflow-x: auto/); assert.match(own, /touch-action: pan-x/);
   assert.match(fs.readFileSync('src/ui/reward.ts', 'utf8'), /'--fit', \(1 \/ z\)/, 'the stage is drawn at the size of the screen');
 });
+
+test('the choice of a path on a phone: no word under 13 px', () => {
+  const st = css('small'), zoom = Number(/#ui\.phone #towerpanel \{ zoom: calc\(([\d.]+) \//.exec(st)?.[1]);
+  const size = Number(/#towerpanel:has\(\.tp-ask\) :is\(\.spec-card small, \.spec-card em, \.tp-bars, \.tp-bars \*\) \{ font-size: ([\d.]+)px/.exec(st)?.[1]), name = Number(/\.spec-card b \{ font-size: (\d+)px/.exec(css('panels'))?.[1]);
+  assert.ok(size * zoom >= 13 && name * zoom >= 13, `${size * zoom} and ${name * zoom} px`);
+});
