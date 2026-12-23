@@ -216,11 +216,14 @@ export class Plates {
   // ---- where the plate lies and how it is turned ----
   /** the ways a plate can be turned beside a spot that has no tower yet, or beside one that is about to be moved there (`id`) */
   waysAt(id: number, x: number, y: number, z: number, range: number, reach: number): readonly Throw[] {
+    this.settle();
     const at = plateSpot(this.w.map, x, y, z, range, (px, py, pz) => this.taken(id, px, py, pz));
     return at ? waysFrom(this.w.map, at, reach) : [];
   }
   /** all the plates of a tower in the hand that would throw like `on`: as they will lie, clear of palisades and of other plates */
   row(id: number, on: Throw, s: TowerStats) { return layPlates(this.w.map, on, s, (x, y, z) => this.taken(id, x, y, z, id >= 0)); }
+  /** lays what stands before a new one looks for room: after loading nobody may have asked for it yet */
+  private settle() { const t = this.w.towers.find((o) => o.recipe.delivery === 'spring'); if (t) this.look(t); }
   /** does something lie there? `side`: what is asked for is a second plate of tower `id`, which gives way to those of older towers and to every first plate */
   private taken(id: number, x: number, y: number, z: number, side = false): boolean {
     for (const o of this.w.towers) {

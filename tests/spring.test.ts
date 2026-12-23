@@ -218,3 +218,14 @@ test('a tower reforged into a Spring Plate has its plate at once: a wall put up 
   }
   assert.ok(seen);
 });
+
+test('a new plate finds the row of a Volley there also when nobody has asked for that row yet', () => {
+  const map = generateMap(5, 'barrows', 0); let tried = 0;
+  for (let k = 0; k < 4000 && tried < 12; k++) {
+    const x = ((k * 37) % 150) - 75, z = ((k * 53) % 140) - 60; if (!canBuild(map, x, z)) continue;
+    const w = new World(map, 5), t = w.placeTower(R({ mods: ['multishot', 'multishot'] }), x, z); w.plates.platesOf(t); if (t.way! < 0) continue;
+    const v = new World(map, 5), u = v.placeTower(R({ mods: ['multishot', 'multishot'] }), x, z); u.way = t.way; tried++; // as from a save
+    assert.deepEqual(v.plates.waysAt(-1, x + 6, t.y, z, 14, 7).map((q) => q.key), w.plates.waysAt(-1, x + 6, t.y, z, 14, 7).map((q) => q.key));
+  }
+  assert.ok(tried > 3);
+});
