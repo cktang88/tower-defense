@@ -105,7 +105,7 @@ export interface Tower {
   balls?: Ball[]; lead?: number; leadTo?: number; /** Wrecking Ball: how many it may still send over an edge, and who is in the air */ over?: number; flung?: Flung[];
   /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
   /** Ambush: seconds saved up. Sweep: the middle of its fan (yaw), found once */
-  saved?: number; fan?: number; /** Lone Giant: seconds it has grown. Cataclysm Engine: deaths counted */ grown?: number; tolls?: number;
+  saved?: number; fan?: number; /** Lone Giant: seconds it has grown. Cataclysm Engine: deaths counted */ grown?: number; tolls?: number; /** The Big One: shells saved, how many shots' worth is in the air, and until when */ shells?: number; vast?: number; vastT?: number;
   /** shots in the stream (STREAM): each shot adds one, and they drain away */
   stream?: number;
   /** Harpoon Gun: the enemies its last harpoons were aimed at (serials, newest first), and what is left of the damage one harpoon does to everybody else together */
@@ -163,6 +163,7 @@ export type FxEvent =
   /** somebody stepped on a mine: it goes off in a moment */
   | { t: 'click'; x: number; y: number; z: number; element: ElementId }
   /** a Siege Orb is on its way: where it will come down, how wide it bursts, and in how many seconds */
+  | /** Crater: a pit whose edge has to be climbed */ { t: 'pit'; x: number; y: number; z: number; radius: number; stay: number; element: ElementId }
   | { t: 'lob'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId }
   /** hop: 0 = leaves the tower, 1.. = chain jump n between enemies */
   | { t: 'arc'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; hop?: number }

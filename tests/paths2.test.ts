@@ -85,3 +85,22 @@ on('faster paths together are never more than four times as fast', () => {
   const w = world(), t = put(w, 'bolt', ['barrage', 'tempest'], px, pz); t.saved = 9; crowd(w, [[px + 2, pz]]); w.tick(1 / 30); w.saved = 9; assert.ok(w.pace(t, 1 / 30, 17) <= FASTEST);
 });
 on('a path that would work against another is not offered', () => { assert.ok(!specsForTier(2, 'nova', ['resonantpulse']).some((s) => s.id === 'apotheosis')); assert.ok(specsForTier(2, 'nova', []).some((s) => s.id === 'apotheosis')); });
+
+// ---- Siege Orb ----
+const marching = (w: W, n: number, kind = 'goblin', s0 = 40, step = 0.6) => Array.from({ length: n }, (_, k) => { const i = w.spawn((ENEMY_INDEX as any)[kind], 0, 0, 1, s0 + k * step); w.eHp[i] = w.eMaxHp[i] = 1e6; return i; });
+const go = (w: W, secs: number, watch?: (e: any[]) => void) => { for (let s = 0; s < secs * 30; s++) { w.tick(1 / 30); const e = w.drain().events; watch?.(e); } };
+on('Crater: whoever walks into the pit is slowed to half, for five seconds', () => {
+  const w = world(), t = put(w, 'cannon', ['heavyshot'], px, pz), i = marching(w, 1, 'goblin', 60)[0]; w.dig(w.eX[i], w.eY[i], w.eZ[i], 6, 5, 'gold', t.id); t.stats.range = 0.1;
+  const s0 = w.eS[i]; go(w, 1); const slow = w.eS[i] - s0; go(w, 6); const s1 = w.eS[i]; go(w, 1); const free = w.eS[i] - s1; assert.ok(slow / free < 0.65 && slow / free > 0.4, `${slow.toFixed(2)} against ${free.toFixed(2)}`);
+  const w2 = world(); put(w2, 'cannon', ['heavyshot'], px, pz); const c = crowd(w2, [[px + 12, pz]]); let pits = 0; run(w2, c, 8, (e) => { pits += e.filter((x) => x.t === 'pit').length; }); assert.ok(pits >= 2);
+});
+on('Cluster Shells: five bombs along fifteen metres of road', () => {
+  const w = world(); put(w, 'cannon', ['clustershell'], px + 8, pz + 6); const c = crowd(w, [[px, pz]]); const lobs: any[] = []; run(w, c, 5, (e) => lobs.push(...e.filter((x) => x.t === 'lob' && x.delay > 0.3 && x.delay < 0.7)));
+  assert.ok(lobs.length >= 5); const far = Math.hypot(lobs[0].x - lobs[4].x, lobs[0].z - lobs[4].z); assert.ok(far > 9 && far < 16, far.toFixed(1)); assert.ok(c[0].lost > 0);
+});
+on('The Big One: keeps six shells until the crowd is held, then all of them at once, twice as strong', () => {
+  const w = world(), t = put(w, 'cannon', ['siegebreaker'], px, pz), at = Array.from({ length: 8 }, (_, k) => [px + 11 + (k % 3), pz + (k >> 1)] as [number, number]), c = crowd(w, at, 1e6, 'goblin');
+  run(w, c, 9); assert.equal(t.shotCounter, 0); assert.ok(t.shells >= 3); const n = t.shells; let shots = 0;
+  for (let k = 0; k < 10; k++) { for (const p of c) w.eStun[p.i] = 1; run(w, c, 1 / 30); shots = Math.max(shots, w.projectiles.filter((p: any) => p.kind === 'orb').length); } assert.equal(shots, n);
+  assert.ok(Math.abs(w.projectiles[0].damage / t.stats.damage - 2) < 0.01);
+});

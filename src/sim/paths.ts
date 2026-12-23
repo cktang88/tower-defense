@@ -17,6 +17,9 @@ export interface PathRules {
   /** Sweep: a Gatling that does not aim */ sweep?: boolean;
   /** Ricochet Rounds: how many towers a round may bounce off */ walls?: number;
   /** Storm of Steel: a barrel for every enemy round it */ ring?: boolean;
+  /** Crater: seconds the pit under each blast stays */ pit?: number;
+  /** Cluster Shells: bombs a shell drops along the road */ rain?: number;
+  /** The Big One: shells it saves for a crowd that cannot run */ hoard?: number;
 }
 export const NO_PATH: Readonly<PathRules> = Object.freeze({});
 /** paths that make a tower faster never do so more than this many times together */
@@ -37,6 +40,12 @@ export const SWEEP = { half: Math.PI / 3, time: 1.5, slice: 0.12, fast: 2 } as c
 export const WALLS = { most: 3, tower: 10, enemy: 12, harder: 2 } as const;
 export const STORM = { barrels: 8, share: 1 / 3 } as const;
 
+export const PIT = { secs: 5, wide: 0.75 } as const;
+/** bombs, metres of road they fall on, how wide and how hard each is against the whole shell, metres over the ground where it bursts */
+export const RAIN = { bombs: 5, road: 15, wide: 0.75, share: 0.4, high: 6 } as const;
+/** shells saved, how much harder they hit, how many small enemies held within `near` metres are worth it */
+export const HOARD = { most: 6, harder: 2, held: 5, near: 4 } as const;
+
 export interface NewPath { name: string; icon?: string; blurb: string; apply: (s: TowerStats) => void; /** weapons it would do nothing for */ not?: DeliveryId[]; /** paths it would work against: a tower with one is not offered it */ against?: string[] }
 const rule = (r: PathRules) => (s: TowerStats) => { s.path = { ...s.path, ...r }; };
 
@@ -52,4 +61,7 @@ export const NEW_PATHS: Record<string, NewPath> = {
   ricochet: { name: 'Ricochet Rounds', blurb: `Rounds bounce off other towers and fly on at a new enemy, twice as strong after each bounce, up to ${WALLS.most} times.`, apply: rule({ walls: WALLS.most }) },
   steelstorm: { name: 'Storm of Steel', blurb: `Shoots with ${STORM.barrels} barrels at once, all round, each at an enemy of its own. Each round does a third of its damage.`,
     apply: (s) => { s.damage *= STORM.share; s.projectiles += STORM.barrels - 1; s.own += STORM.barrels - 1; rule({ ring: true })(s); } },
+  heavyshot: { name: 'Crater', icon: '◡', blurb: `Each shell leaves a pit for ${PIT.secs} seconds. Whoever is in it moves at half speed.`, apply: rule({ pit: PIT.secs }) },
+  clustershell: { name: 'Cluster Shells', blurb: `The shell bursts in the air and drops ${RAIN.bombs} bombs along ${RAIN.road} m of road.`, apply: rule({ rain: RAIN.bombs }) },
+  siegebreaker: { name: 'The Big One', blurb: `Saves up to ${HOARD.most} shells until small enemies are held, slowed or stopped. Then it fires them all where most of them stand, each twice as strong.`, apply: rule({ hoard: HOARD.most }) },
 };
