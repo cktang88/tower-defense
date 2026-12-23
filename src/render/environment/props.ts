@@ -525,8 +525,8 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       const d = hw + (rnd() - 0.2) * 2.5;
       const sx = x + (rnd() - 0.5) * 1.5, sz = cz + sd * d;
       if (L.roadDistAt(sx, sz) < 6) continue;
-      const y = L.hAt(sx, sz);
-      spikes.push({ x: sx, y: y - 0.6, z: sz, ry: rnd() * 6, s: 0.45 + rnd() * 0.7, tilt: sd * (0.05 + rnd() * 0.2) });
+      const y = Math.min(L.hAt(sx, sz), L.hAt(sx, sz - 1.5), L.hAt(sx, sz + 1.5)); // the lowest ground under it, so that none hangs in the air
+      spikes.push({ x: sx, y: y - 0.2, z: sz, ry: rnd() * 6, s: 0.45 + rnd() * 0.7, tilt: sd * (0.05 + rnd() * 0.2) });
       // deeper shards on the walls
 
     }

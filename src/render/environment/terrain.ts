@@ -133,6 +133,8 @@ export function* skirtJob(L: Layout, map: MapData, style: BiomeStyle): Generator
     const far = sstep(200, 430, Math.hypot(x, z));
     const ridge2 = 1 - Math.abs(fbm(x * 0.022 + 7, z * 0.022, seed + 23, 4) * 2 - 1);
     let m = 26 + ridge * ridge * 95 * (0.4 + big) + ridge2 * ridge2 * ridge2 * 26 + fbm(x * 0.05, z * 0.05, seed + 5, 4) * 12;
+    // crags: small sharp ridges where the big ones are high, so that the skyline is broken and not a row of waves
+    const crag = 1 - Math.abs(fbm(x * 0.045 + ridge * 2, z * 0.045 - ridge2 * 2, seed + 27, 3) * 2 - 1); m += crag * crag * crag * 24 * sstep(30, 80, m);
     m *= 1 - far * 0.6;
     // inferno: lower jagged ash ranges; frost: tall
     if (style.id === 'inferno') m *= 0.75;
@@ -419,7 +421,9 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   // ---- snow, ash, peaks
   const snowY = S.id === 'frost' ? 16 : S.id === 'barrows' ? 52 : 999;
   const snowLine: N = ss(snowY, snowY + 14, P.y.add(det.mul(14)).add(rt.x.mul(8)));
-  const peakFlat: N = ss(0.35, 0.7, nrm.y.add(det.sub(0.5).mul(0.4)));
+  // on the far peaks it lies on every shelf and runs down the gullies in streaks; the steep faces between are bare rock with a clear edge
+  const gully: N = nz(vec2(xz.x.add(xz.y), P.y.mul(0.22)), 21, 0.6).x.sub(0.5);
+  const peakFlat: N = ss(0.56, 0.66, nrm.y.add(gully.mul(0.5)).add(det.sub(0.5).mul(0.1)).add(P.y.sub(70).mul(0.0022).clamp(-0.05, 0.12)));
   // Snow lies as deep as wind and slope let it: thick in hollows and in the lee, blown thin on crests, and what stands higher
   // than it (tussocks, stones, ledges) looks out. Drifts run across the wind
   const wind: N = vec2(xz.x.mul(0.8).add(xz.y.mul(0.6)), xz.y.mul(0.8).sub(xz.x.mul(0.6)).mul(0.34)), drift: N = S.snow > 0 ? nz(wind, 13).x.mul(0.7).add(nz(wind, 4.1, 0.3).x.mul(0.3)) : float(0);

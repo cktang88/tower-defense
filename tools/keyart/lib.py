@@ -89,7 +89,9 @@ def model(name, bare=False, kit=None, **kw):
             p = np.array(p, float); nor = np.array(nor, float); axe = (v == 17).astype(float); turn(np.array([-.42, .06, .54]), LIFT[0], axe); far = np.clip((-.17 - p[:, 0]) / .12, 0, 1); far = far * far * (3 - 2 * far) * (p[:, 2] > .40); turn(np.array([-.20, .1, .68]), LIFT[1], np.maximum(far, axe))
         m = mesh(name, p, f, [monster_mat(name.split('-')[0], **kw)], smooth=True, uv=np.stack([a['uv'][:, 0], 1 - a['uv'][:, 1]], -1))
         m.normals_split_custom_set_from_vertices(nor.tolist())
-    else: m = mesh(name, p, a['index'], [kit_mat(**kw)], attrs={'col': a['color'], 'mrg': a['mat'], 'ecol': a['ecol']})
+    else:
+        big = name[:3] == 'lm-'; m = mesh(name, p, a['index'], [kit_mat(**kw)], smooth=big, attrs={'col': a['color'], 'mrg': a['mat'], 'ecol': a['ecol']})
+        if big: m.normals_split_custom_set_from_vertices(np.asarray(yup(a['normal'])).tolist()) # the landmarks are carved: their folds are round
     _cache[key] = m; return m
 
 

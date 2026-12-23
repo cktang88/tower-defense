@@ -129,11 +129,21 @@ export function boulderGeo(S: BiomeStyle, seed: number, cluster = false): THREE.
 export function spikeGeo(S: BiomeStyle, seed: number, kind: 'rock' | 'obsidian' | 'ice'): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  const n = kind === 'rock' ? 3 : 5;
+  if (kind === 'rock') { // a crag at the foot of the gorge's wall: broad broken slabs side by side, sunk deep
+    const tone = hex(S.id === 'inferno' ? 0x9b7356 : S.id === 'frost' ? 0x5c6270 : 0x6a6458);
+    for (let i = 0; i < 4; i++) {
+      const h = i === 0 ? 4 : 1.4 + rnd() * 2, r = 0.9 + h * 0.2, a = rnd() * 6.3, d = i === 0 ? 0 : 1.1 + rnd() * 0.8, bits = Array.from({ length: 40 }, () => 0.72 + rnd() * 0.5);
+      gb.color = scaleRGB(tone, 0.62 + rnd() * 0.3);
+      gb.setMatrix(trs(Math.cos(a) * d, 0, Math.sin(a) * d, (rnd() - 0.5) * 0.35, rnd() * 6, (rnd() - 0.5) * 0.35));
+      gb.lathe([[r * 1.5, -5], [r * 1.35, -0.4], [r * 1.2, h * 0.3], [r * 0.82, h * 0.42], [r * 0.74, h * 0.78], [r * 0.42, h * 0.9], [r * 0.3, h], [0, h * 0.96]], 7, (ai, ri, rr) => rr * bits[(Math.round(ai * 7 / (Math.PI * 2)) % 7 + ri * 7 * 5 + 40) % 40], false);
+    }
+    return gb.identity().build();
+  }
+  const n = 5;
   for (let i = 0; i < n; i++) {
     const h = (i === 0 ? 5 : 1.8 + rnd() * 2.6);
     const r = h * (kind === 'ice' ? 0.16 : 0.24);
-    const seg = kind === 'ice' ? 6 : kind === 'obsidian' ? 7 : 5;
+    const seg = kind === 'ice' ? 6 : 7;
     if (kind === 'obsidian') gb.color = scaleRGB(hex(0xa8764e), 0.8 + rnd() * 0.45);
     else if (kind === 'ice') gb.color = mixRGB(hex(0x9fd8f0), hex(0xd8f4ff), rnd());
     else gb.color = scaleRGB(hex(S.id === 'inferno' ? 0x9b7356 : S.id === 'frost' ? 0x5c6270 : 0x6a6458), 0.75 + rnd() * 0.4);
