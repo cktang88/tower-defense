@@ -105,7 +105,7 @@ export const AFFIX_ICON: Record<number, string> = {
 };
 export const AFFIX_TEXT: Record<number, string> = {
   1: 'Three times the health, a tenth more of each hit stopped if it wears armour, and it costs twice the lives at the gate.',
-  2: 'A ward soaks damage worth a quarter of its health, and comes back every few seconds.',
+  2: 'A ward soaks damage worth a third of its health. It grows back after four seconds without a hit, twice at most.',
   4: 'Heals when an enemy dies beside it, by 10% of that enemy’s health.',
   8: 'Bursts into four goblins when it dies.',
   16: 'Moves 60% faster.',

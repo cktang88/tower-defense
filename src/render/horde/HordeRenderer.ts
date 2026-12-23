@@ -571,12 +571,13 @@ export class HordeRenderer {
         S[q + 4] = Math.max(R * 1.2, Hh * 0.4); S[q + 5] = Hh * 0.58; S[q + 6] = 0; S[q + 7] = 1;
       }
       // health bar: damaged elites / big types; chip (delayed white) bar decays toward hp
-      const showBar = hpFrac < 0.999 && (v.eAffix[i] !== 0 || this.isBig[t]);
+      const ward = v.eAffix[i] !== 0 ? v.eShield[i] / Math.max(1, v.eMaxHp[i]) / 0.4 : 0; // a champion begins with a ward of 40% of its health
+      const showBar = (hpFrac < 0.999 || (ward > 0 && ward < 0.99)) && (v.eAffix[i] !== 0 || this.isBig[t]);
       if (this.chip[i] < hpFrac) this.chip[i] = hpFrac; else this.chip[i] = Math.max(hpFrac, this.chip[i] - dt * 0.6);
       if (showBar && this.bars.ensure(this.bars.count)) {
         const Hb = this.bars.data, q = this.bars.count++ * 8;
         Hb[q] = x; Hb[q + 1] = y + hov + Hh + 0.35 + Hh * 0.04; Hb[q + 2] = z; Hb[q + 3] = hpFrac;
-        Hb[q + 4] = Math.max(1.0, R * 1.5); Hb[q + 5] = t === 7 ? 2 : (v.eAffix[i] ? 1 : 0); Hb[q + 6] = this.chip[i]; Hb[q + 7] = 0;
+        Hb[q + 4] = Math.max(1.0, R * 1.5); Hb[q + 5] = t === 7 ? 2 : (v.eAffix[i] ? 1 : 0); Hb[q + 6] = this.chip[i]; Hb[q + 7] = Math.min(1, ward);
       }
     }
     st.end(v, time);

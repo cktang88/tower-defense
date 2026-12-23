@@ -186,6 +186,9 @@ export const MAX_RESIST = 0.8;
 export const slowFelt = (kind: string, affix: number) => (affix & AFFIX.frozenSoul ? 1 - MAX_RESIST : kind === 'boss' ? 0.4 : 1);
 export const WALL_HALF = 5.2, POST_LEASH = 9, VORTEX_REACH = 1.3;
 
+/** a champion's ward grows back to this share of its health once nothing has hurt it for so many seconds, and only so often in its life */
+export const WARD = { back: 0.25, calm: 4, times: 2 };
+
 /** a weapon made for one enemy leaves only this share of its element on everybody else */
 const ASIDE = 0.3;
 /** bites of a Longshot's familiar: it bakes 4.5 times as slowly and bites 5 times as hard */
@@ -213,6 +216,8 @@ export class World implements HordeView {
   eFlash = new Float32Array(MAX_ENEMIES);
   eFrozen = new Float32Array(MAX_ENEMIES);
   eChill = new Float32Array(MAX_ENEMIES);
+  /** a champion's own ward (AFFIX.shielded): seconds since anything hurt it, how often the ward has grown back, seconds since the first hit on it */
+  eCalm = new Float32Array(MAX_ENEMIES); eWardN = new Uint8Array(MAX_ENEMIES); eWardT = new Float32Array(MAX_ENEMIES);
   eBurn = new Float32Array(MAX_ENEMIES); eBurnDps = new Float32Array(MAX_ENEMIES);
   ePoison = new Float32Array(MAX_ENEMIES); ePoisonT = new Float32Array(MAX_ENEMIES);
   eShield = new Float32Array(MAX_ENEMIES);
@@ -490,6 +495,7 @@ export class World implements HordeView {
     this.eAir[i] = 0; this.eSpin[i] = 0; this.eFlash[i] = 0; this.eFrozen[i] = 0; this.eChill[i] = 0;
     this.eBurn[i] = 0; this.eBurnDps[i] = 0; this.ePoison[i] = 0; this.ePoisonT[i] = 0;
     this.eShield[i] = affix & AFFIX.shielded ? hp * 0.4 : 0;
+    this.eCalm[i] = 99; this.eWardN[i] = 0; this.eWardT[i] = 0;
     this.eAffix[i] = affix;
     this.eBuried[i] = def.burrows ? 1 : 0;
     this.eDying[i] = 0;
@@ -752,11 +758,16 @@ export class World implements HordeView {
   }
 
   private enemyAffixes(i: number, aff: number, dt: number) {
+    // the Last Stand bone shield is granted once; it must not regenerate like the Shielded affix (made bosses unkillable)
+    if ((aff & AFFIX.shielded) && this.ePhase[i] < 2) {
+      if (this.eCalm[i] < 1 || this.eWardT[i] > 0) this.eWardT[i] += dt;
+      this.eCalm[i] += dt;
+      const full = this.eMaxHp[i] * WARD.back;
+      if (this.eCalm[i] >= WARD.calm && this.eWardN[i] < WARD.times && this.eShield[i] < full) { this.eShield[i] = full; this.eWardN[i]++; this.eCalm[i] = 0; }
+    }
     this.eAffixT[i] -= dt;
     if (this.eAffixT[i] <= 0) {
       this.eAffixT[i] = 4 + this.rnd() * 2;
-      // the Last Stand bone shield is granted once; it must not regenerate like the Shielded affix (made bosses unkillable)
-      if ((aff & AFFIX.shielded) && this.ePhase[i] < 2) this.eShield[i] = Math.max(this.eShield[i], this.eMaxHp[i] * 0.25);
       if ((aff & AFFIX.teleporter) && !this.eAir[i] && this.ePath[i] >= 0) {
         const P = this.tmpP;
         this.eS[i] += 9;
@@ -1158,7 +1169,7 @@ export class World implements HordeView {
   /** metres of road a foe on foot has left to the gate */
   private toGate(i: number): number { return this.ePath[i] < 0 ? 0 : this.map.paths[this.ePath[i]].length - this.eS[i]; }
   /** how much of its way to the gate it has behind it, 0..1 (a flyer's way is the straight line) */
-  private wayGone(i: number): number {
+  wayGone(i: number): number {
     const on = this.ePath[i] >= 0, p = this.map.paths[on ? this.ePath[i] : this.eRift[i]] ?? this.map.paths[0];
     if (on) return Math.min(1, this.eS[i] / p.length);
     const n = p.pts.length, gx = p.pts[n - 2], gz = p.pts[n - 1];
@@ -1493,6 +1504,7 @@ export class World implements HordeView {
     if (RUNES.ramjet && towerId > 0) amount *= this.ram(towerId, i, dot);
     const whole = (amount *= beside);
     if (!this.eAlive[i] || amount <= 0) return 0;
+    this.eCalm[i] = 0;
     amount *= this.coverFor(i, element, cover);
     const def = ENEMY_TYPES[this.eType[i]];
     const tower = towerId > 0 ? this.towerById(towerId) : undefined;
@@ -5077,15 +5089,16 @@ export class World implements HordeView {
   saveHorde(): number[][] {
     const out: number[][] = [];
     for (let i = 0; i < this.eCount; i++) if (this.eAlive[i]) out.push([this.eType[i], this.ePath[i], this.eAffix[i], this.eTrait[i], Number(this.lords.has(this.eSerial[i])), this.eBuried[i], this.ePhase[i],
-      ...[this.eS[i], this.eHp[i], this.eMaxHp[i], this.eShield[i], this.eX[i], this.eZ[i], this.eSpeed[i], this.eArmor[i], this.eCarry[i]].map((v) => Math.round(v * 100) / 100)]);
+      ...[this.eS[i], this.eHp[i], this.eMaxHp[i], this.eShield[i], this.eX[i], this.eZ[i], this.eSpeed[i], this.eArmor[i], this.eCarry[i], this.eWardN[i]].map((v) => Math.round(v * 100) / 100)]);
     return out;
   }
   loadHorde(all: number[][]) {
-    for (const [type, path, affix, trait, lord, buried, phase, s, hp, max, shield, x, z, speed, armor, carry] of all) {
+    for (const [type, path, affix, trait, lord, buried, phase, s, hp, max, shield, x, z, speed, armor, carry, grown] of all) {
       const i = this.spawn(type, Math.max(0, path), affix, 1, s, trait);
       if (i < 0) return;
       this.eMaxHp[i] = max; this.eHp[i] = Math.max(0.01, hp); this.eShield[i] = shield; this.eX[i] = x; this.eZ[i] = z; this.eSpeed[i] = speed; this.eArmor[i] = armor < 1 ? Math.min(this.armorOf(i), armor) : this.armorOf(i); // a save from when armour was a flat number
       this.eBuried[i] = buried; this.ePhase[i] = phase; this.eCarry[i] = carry;
+      this.eWardN[i] = grown ?? 0;
       if (lord) this.lords.add(this.eSerial[i]);
     }
   }

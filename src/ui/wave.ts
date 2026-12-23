@@ -15,6 +15,8 @@ import { flyerLines } from './air';
 import { foePic } from './art';
 import { FOR_ONE } from './jobs';
 import { DELIVERIES } from '../sim/components';
+import { DEAR, livesOf } from '../game/warnings';
+import { AFFIX } from '../sim/enemies';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -76,8 +78,10 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
   const counts = new Map<string, number>();
   for (const gr of plan.groups) counts.set(gr.kind, (counts.get(gr.kind) ?? 0) + gr.count);
   const kinds = [...counts.entries()].map(([k, n]) => ({ k: k as EnemyKind, n, d: ENEMY_TYPES[ENEMY_INDEX[k as EnemyKind]] })).sort((a, b) => b.d.hp - a.d.hp); // worst first
+  // whoever takes many lives says so; champions of the kind take twice as many
+  const cost = (k: EnemyKind) => { const n = livesOf(w, k), c = plan.groups.some((q) => q.kind === k && (q.affix ?? 0) & AFFIX.champion) ? livesOf(w, k, true) : n; return n <= DEAR ? '' : `<em>costs ${c > n ? `${n} to ${c}` : n} lives</em>`; };
   const few = gentle(g) && !s.more && !inWave && kinds.length > 5, foes = (few ? kinds.slice(0, 4) : kinds)
-    .map(({ k, n, d }) => `<span class="foe ${d.hp >= 1000 ? 'big' : ''}" title="${n.toLocaleString('en')} ${esc(d.name)}">${foePic(k)}<b>${num(n)}</b><small>${esc(d.name.split(' ').pop()!)}</small></span>`).join('') + (few ? `<span class="foe rest"><b>+${kinds.length - 4}</b><small>kinds</small></span>` : '');
+    .map(({ k, n, d }) => `<span class="foe ${d.hp >= 1000 ? 'big' : ''}" title="${n.toLocaleString('en')} ${esc(d.name)}">${foePic(k)}<b>${num(n)}</b><small>${esc(d.name.split(' ').pop()!)}</small>${cost(k)}</span>`).join('') + (few ? `<span class="foe rest"><b>+${kinds.length - 4}</b><small>kinds</small></span>` : '');
   const hillLine = (path: number) => { // Corpse Strata: what lies on the road, and the torch
     const q = g.hillNews(path);
     return !q ? '' : `<small class="hill ${q.undead ? 'rise' : ''}">${icon('skull')} ${esc(q.text)}${r.phase === 'build' && w.strata.torches > 0 ? ` <button class="btn small" data-act="torch" data-arg="${path}" title="One torch a wave, for all roads. Burn this road now, or keep the torch and blow up one hill during the wave by clicking it.">Burn</button>` : ''}</small>`;

@@ -1,4 +1,6 @@
 import { uiZoom } from './ui/scale';
+import { FoeTag } from './ui/foetag';
+import { STALL, livesOf, ogreAtGate, wardStalls } from './game/warnings';
 import "./ui/style.css";
 // self-hosted OFL fonts (no CDN needed)
 import "@fontsource/cinzel/500.css";
@@ -30,7 +32,7 @@ import { panelAhead } from './render/fx/spring';
 import { ballAhead, rockAhead } from './render/structures/stone';
 import { ElementFx } from './render/elements';
 import { MUZZLE } from './sim/muzzles';
-import { ENEMY_TYPES } from './sim/enemies';
+import { AFFIX, ENEMY_TYPES } from './sim/enemies';
 import { StrataGreybox } from './render/strata/greybox';
 import { nearGate } from './render/environment/gates';
 import { BarricadeRenderer } from './render/barricades';
@@ -114,6 +116,8 @@ export class App {
   /** boss spawn serial -> time first noticed (or -1 once its intro card has played) */
   private bossSeen = new Map<number, number>();
   private frenzyShown = false;
+  private foeTag: FoeTag | null = null;
+  private gateWarned = -1;
   private extraShake = 0;
   economy!: EconomyRenderer;
   aim!: AimRenderer;
@@ -744,6 +748,29 @@ export class App {
     }
     this.aim.show(this.game.world, this.aimed);
   }
+  /** a ward that keeps standing says why; an ogre on the last stretch gets the title a Warlord gets, once a wave */
+  private warn(real: number) {
+    const g = this.game, w = g.world, tag = this.foeTag ??= new FoeTag(this.ui.root), on = this.ui.state.screen === 'game' && g.run.phase === 'wave';
+    if (on && !g.paused) {
+      const i = wardStalls(g); if (i >= 0) tag.say(STALL.text, w.eSerial[i]);
+      if (this.gateWarned !== g.run.wave) {
+        const o = ogreAtGate(w);
+        if (o >= 0) {
+          this.gateWarned = g.run.wave;
+          this.ui.banner(`${ENEMY_TYPES[w.eType[o]].name} near the gate`, `It costs ${livesOf(w, 'ogre', (w.eAffix[o] & AFFIX.champion) !== 0)} lives if it gets through`, 'boss');
+          this.extraShake = Math.max(this.extraShake, 0.4);
+        }
+      }
+    }
+    if (tag.serial < 0) return;
+    let at: { x: number; y: number } | null = null;
+    if (on) for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eSerial[i] === tag.serial) {
+      const v = this.tmpV.set(w.eX[i], w.eY[i] + ENEMY_TYPES[w.eType[i]].height * w.eScale[i] + 1.6, w.eZ[i]).project(this.engine.camera), z = uiZoom(g.meta.settings);
+      if (v.z < 1 && Math.abs(v.x) < 0.9 && v.y < 0.75 && v.y > -0.7) at = { x: ((v.x + 1) / 2 * innerWidth) / z, y: ((1 - v.y) / 2 * innerHeight) / z };
+      break;
+    }
+    tag.frame(on ? real : 99, at);
+  }
   /** the place a crane or a plate in the hand is about: the card at the cursor keeps off it */
   private willHit: THREE.Vector3 | null = null; private willHitAt = new THREE.Vector3();
   private aimX = NaN; private aimY = 0; private aimZ = NaN;
@@ -1137,11 +1164,12 @@ export class App {
         }
       }
     }
+    this.warn(real);
     // rising edge (was frenzyT > 14.9: at 3x speed a slow frame eats more than 0.1 s and the banner/hit-stop never fired)
     if (w.frenzyT > 0 && !this.frenzyShown) { this.frenzyShown = true; g.hitStop = 0.5; this.extraShake = Math.max(this.extraShake, 1.4); this.ui.banner("The Heart's Last Stand", w.towers.length ? 'The Foundry erupts — every tower fires much faster for 15 seconds' : 'The Foundry erupts and throws them back', 'boss'); }
     if (w.frenzyT <= 0) this.frenzyShown = false;
     if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
-    if (g.run.phase !== 'wave') this.bossSeen.clear();
+    if (g.run.phase !== 'wave') { this.bossSeen.clear(); this.gateWarned = -1; }
     perf.begin('effects');
     this.fx.frame({ platesOf: this.platesOf, ghost: this.plateGhost, cranes: { world: w, back: (1 - g.clock.alpha) * STEP, ghost: this.craneGhost }, stones: w.boulders.stones, projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });
     this.strataBox?.update(simDt);

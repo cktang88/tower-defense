@@ -60,6 +60,7 @@ import { settingsHTML, settingsState, onSlide } from './settings';
 import { speak, inForceHTML, type Voice } from './voice';
 import './voice.css';
 import './turn.css';
+import { wayWords } from '../sim/spring';
 import { uiZoom, upright, smallForge } from './scale';
 import './combos.css';
 import './edge.css';
@@ -154,7 +155,7 @@ export class UI {
     const B = this.game.world.plates, all = B.waysOf(t), on = B.throwOf(t);
     if (!on) return `<div class="tp-warn">${icon('warning')} No free road here for its plate</div>`;
     const what = (l: typeof on.far) => (l.gone ? '<b>into the chasm</b>' : l.back > 1 ? `<b>${Math.round(l.back)} m</b> back` : 'off the road');
-    return `<div class="circuit"><div class="ct-words">Throws small enemies ${what(on.far)}, Tusk Brutes ${what(on.near)}</div>${all.length < 2 ? '' : `<div class="btnrow"><button class="btn small" data-act="target" title="Turn the way it throws (T). The arc shows where they come down.">Turn <kbd>T</kbd> <small>${all.indexOf(on) + 1}/${all.length}</small></button></div>`}</div>`;
+    return `<div class="circuit"><div class="ct-words">Throws <b>${wayWords(on)}</b>. Small enemies land ${what(on.far)}, Tusk Brutes ${what(on.near)}</div>${all.length < 2 ? '' : `<div class="btnrow"><button class="btn small" data-act="target" title="Turn the way it throws (T). The arc shows where they come down.">Turn <kbd>T</kbd> <small>${all.indexOf(on) + 1}/${all.length}</small></button></div>`}</div>`;
   }
   private lineHTML(t: Tower): string {
     const W = this.game.world.wreckers, all = W.linesOf(t), on = W.lineOf(t);

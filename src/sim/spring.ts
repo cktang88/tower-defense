@@ -151,6 +151,14 @@ function throwsFrom(map: MapData, at: Spot, reach: number): Throw[] {
   }
   return out.sort((a, b) => b.score - a.score || a.turn - b.turn);
 }
+/** which way it throws, in words: along the road, or to which side of it. No two turns of one plate say the same */
+export function wayWords(c: Pick<Throw, 'turn' | 'dx' | 'dz' | 'tx' | 'tz'>): string {
+  if (c.turn === 0) return 'back up the road';
+  if (c.turn === 4) return 'on down the road';
+  const along = c.dx * c.tx + c.dz * c.tz, x = c.dx - along * c.tx, z = c.dz - along * c.tz;
+  const side = Math.abs(x) > Math.abs(z) ? (x < 0 ? 'west' : 'east') : z < 0 ? 'north' : 'south';
+  return c.turn === 2 || c.turn === 6 ? `sideways, to the ${side}` : `${c.turn === 1 || c.turn === 7 ? 'back' : 'on'} and to the ${side}`;
+}
 /** the way that was asked for; the best one if none was, or if it is not to be had there */
 export const pickThrow = (l: readonly Throw[], way = -1): Throw | null => (way >= 0 ? l.find((c) => c.turn === way % 8) : undefined) ?? l[0] ?? null;
 

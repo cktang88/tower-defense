@@ -82,7 +82,7 @@ export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
   const mv = cameraViewMatrix.mul(vec4(iPos.xyz, 1)) as N;
   const depth = mv.z.negate();
   const w = max(iSz.x, depth.mul(0.03));
-  const h = max(w.mul(0.12), depth.mul(0.0055));
+  const h = max(w.mul(0.12), depth.mul(0.0055)).mul(step(0.001, iSz.w).mul(0.8).add(1)); // two layers need room
   const off = (positionGeometry as N).xy.mul(vec2(w, h));
   m.vertexNode = cameraProjectionMatrix.mul(vec4(mv.xy.add(off), mv.z, 1));
   const u = uv() as N;
@@ -97,7 +97,11 @@ export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
   const friend = step(2.5, kind);
   const frame = mix(vec3(0.05, 0.04, 0.04), mix(vec3(0.85, 0.62, 0.18), vec3(1.0, 0.3, 0.15), step(1.5, kind)), step(0.5, kind).sub(friend));
   const bg = vec3(0.12, 0.03, 0.03);
-  const c = mix(frame, mix(mix(bg, vec3(0.95, 0.85, 0.7), chip), mix(red, vec3(0.2, 0.68, 0.16), friend), fill), inner);
+  const life = mix(mix(bg, vec3(0.95, 0.85, 0.7), chip), mix(red, vec3(0.2, 0.68, 0.16), friend), fill);
+  // a ward lies over the health as a layer of its own: the upper half, pale blue, with a dark line between the two
+  const has = step(0.001, iSz.w), over = step(0.5, u.y).mul(has), seam = step(0.44, u.y).mul(step(u.y, 0.5)).mul(has);
+  const warded = mix(vec3(0.05, 0.09, 0.14), mix(vec3(0.3, 0.66, 1.0), vec3(0.8, 0.95, 1.0), smoothstep(0.5, 1.0, u.y)), step(ix, iSz.w));
+  const c = mix(frame, mix(mix(life, warded, over), vec3(0.03, 0.03, 0.05), seam), inner);
   m.colorNode = vec4(c as N, 0.95);
   return m;
 }

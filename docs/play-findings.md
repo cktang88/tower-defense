@@ -9,19 +9,7 @@ From the last three opening battles, played by mouse on their own advice, and fr
 
 1. **"Keep one storm for his ward" is easily missed.** In The Warlord two storms cast at once, before he raises his ward, and too few
    towers lose the battle at 20 lives: one step of his through the gate is the end. The line is there; whoever follows it wins with 20 of 20.
-2. **The Spring Plate says how far it throws, not where to.** Its panel reads "9 m back" for each of its three turns. The arc on the ground tells
-   them apart, the words do not.
-
-## Between two runs, after the third loss
-
-Seen as a player with two short runs behind them who has just lost at wave 8, and set beside Slay the Spire, Balatro and Hades.
-Slay the Spire adds the score of a lost run to a bar that opens new cards and relics. Balatro shows in its collection what is still to
-be opened and how. In Hades a death leads home, where what the run brought is spent at once. In all three the next run is a different one.
-Drawn with `/tools/ui/preview.html?s=defeat&save=third`. Biggest gap first; all five are repaired.
-
-1. **The best news was hidden.** A gift (a new Master, a new rune) stood behind a small "Open gift", on a page of statistics, and a new
-   Master could be played only by way of the main menu and the Foundry. *Now* the gifts lie open on the first page with what they do, and a new Master is one click from the next run.
-2. **Nothing said "further than last time".** Wave 8 looked the same after a best of 7 and after a best of 15. *Now* the wave and the kills stand beside your best.
+2. **The Spring Plate says how far it throws, not where to.** *Done:* "Throws back and to the west. Small enemies land 9 m back, Tusk Brutes 4 m back."
 3. **Nothing near to aim for.** As soon as something was won, the closest goals moved to Details, and nothing said what Essence buys.
    *Now* the two nearest goals with their prizes are always there, and Essence that pays for a Keepsake says so.
 4. **"Try again" was the same run again:** the same waves and the same cards. *Now* it is the same battlefield with a new horde and new cards,
@@ -103,5 +91,8 @@ Defeat in wave 14 (9,154 killed), then in wave 16 (15,214 killed). Enemies in wa
 - Fixed: a spell's click could land on "Call next wave"; the monster's portrait had black behind it; a path's numbers stayed on the bars and were shown for the
   next tower; Menace, which rises by itself after flawless waves, was named only behind the wave panel's arrow.
 - Lives go to very few bodies: three ogres took the last 18 lives while 3,000 imps took none. What killed the run was missing single-target damage.
-- A warded champion lived for 90 s in wave 15 beside nine towers, its ward growing back as fast as it was worn down. Nothing on screen says what to do about it.
+- A warded champion lived for 90 s in wave 15 beside nine towers, its ward growing back as fast as it was worn down. *Now* it grows back to 25% of its health only after
+  4 s without any hit, burning and poison included, and twice in its life. It lies over the health bar as a blue layer; the first one that stands for 15 s under fire says why.
+  **Balance numbers:** strength measured before the commit "A champion's ward is no stalemate" (23 December 2026) still has the ward that came back every 4 to 6 s.
+- The wave panel says what a dear enemy costs ("costs 4 to 8 lives"), and the first ogre on the last fifth of its road gets a title like the Warlord's, once a wave.
 
