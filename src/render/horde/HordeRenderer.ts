@@ -52,6 +52,7 @@ for (let f = 1; f < 256; f++) {
 }
 
 const SHAMAN = ENEMY_TYPES.findIndex((d) => d.kind === 'shaman');
+const WRAITH = ENEMY_TYPES.findIndex((d) => d.kind === 'wraith');
 
 /**
  * Types whose sculpted model has passed review and is drawn by default (the others keep the procedural mesh).
@@ -232,7 +233,7 @@ export class HordeRenderer {
     const ta = this.animTypes[d.kind], joint = ta.jointNames?.indexOf('Head') ?? -1;
     this.heads[t] = joint < 0 ? null : { c: FACE_CENTRE[d.kind], joint, width: ta.width, data: (tex.image as { data: Uint16Array }).data, k: d.height / md.height, modelHeight: md.height };
     // the procedural head/weapon boosts address KayKit joint indices: the sculpts are already proportioned
-    const spec = { ...m.spec, headK: 1, weaponK: 1, weather: false }, near = { ...spec, weather: m.spec.weather && this.shadows }; // dirt and mud: not on Low, and only on the detailed body
+    const spec = { ...m.spec, headK: 1, weaponK: 1, weather: false, ghost: false }, near = { ...spec, weather: m.spec.weather && this.shadows }; // dirt and mud: not on Low, and only on the detailed body. Ghosts are solid here, or snow shines through them; the portrait alone is see-through
     this.skin[t] = md.lods.map((l, li) => {
       this.costs[t * 3 + li] = l.tris;
       const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec: li ? spec : near, modelHeight: md.height, height: d.height, anim: tex, twoClips: li === 0, far: li === 2, cheap: li > 0 && !spec.ghost && !this.isHeavy[t], ...(li > 0 && md.paint && l.geom.attributes.uv ? { paint: md.paint } : {}) }), t === 7 ? 4 : 256);
@@ -543,8 +544,8 @@ export class HordeRenderer {
         // elites/bosses get a glowing ground ring around the shadow (gold champion, red warlord)
         const ring = !alive ? 0 : t === 7 ? 2 : hov > 0 ? 0 : (aff & AFFIX.champion) ? 1 : (aff & AFFIX.molten) ? 4 : (aff & AFFIX.vampiric) ? 6
           : (aff & AFFIX.frozenSoul) ? 5 : (aff & AFFIX.hasted) ? 7 : 0;
-        const bs = R * (hov > 0 ? 1.7 : 2.6);
-        B[q + 4] = ring ? bs * 1.45 : bs; B[q + 5] = (hov > 0 ? 0.45 : 0.8) * (1 - dissolve); B[q + 6] = ring; B[q + 7] = ring ? 1 / 1.45 : 1;
+        const lone = t === WRAITH, bs = R * (lone ? 2.6 : hov > 0 ? 1.7 : 2.6); // a dark robe over snow needs its shadow to be seen flying
+        B[q + 4] = ring ? bs * 1.45 : bs; B[q + 5] = (hov > 0 && !lone ? 0.45 : 0.8) * (1 - dissolve); B[q + 6] = ring; B[q + 7] = ring ? 1 / 1.45 : 1;
       }
       // shaman: a faint aura ring at its ward radius (6 m, see World shaman ward); shamans walking together share one
       if (alive && t === SHAMAN && this.ward.show(i, x, z) && this.blobs.ensure(this.blobs.count)) {

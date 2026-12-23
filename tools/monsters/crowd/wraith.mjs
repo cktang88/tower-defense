@@ -1,6 +1,6 @@
 // The wraith of the crowd: from above a pale cowl with a black mouth under a crown of ice, long bone arms with hooked claws, and
-// a dark shroud torn into strips that stream out behind. The shroud is mid-dark and the cowl near white: it reads on snow and ash.
-const ROBE = 0x2f435c, ROBE_DK = 0x18232f, COWL = 0x9db4c8, BONE = 0xa9b7c0, VOID = 0x05080c, ICE = 0xbfefff, EYE = 0x8af0ff, CLAW = 0x2c4252, TIP = 0x4a6680;
+// a dark shroud torn into strips that stream out behind. The shroud is a deep blue and the cowl near white: it reads on snow and ash.
+const ROBE = 0x1a2b4c, ROBE_DK = 0x0f1a30, COWL = 0xc4d6e4, BONE = 0xa9b7c0, VOID = 0x05080c, ICE = 0xbfefff, EYE = 0x8af0ff, CLAW = 0x2c4252, TIP = 0x283f62;
 
 export default function wraith(c) {
   const far = c.far, n = far ? 4 : 5;
