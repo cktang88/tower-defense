@@ -140,6 +140,9 @@ export function* skirtJob(L: Layout, map: MapData, style: BiomeStyle): Generator
     if (style.id === 'inferno') m *= 0.75;
     if (style.id === 'frost') m *= 1.12;
     m *= 1 - pass * 0.8;
+    // Behind the castle the range steps back: from the field its crests stay below the castle's towers (tests/ridges.test.ts), and rise again to both sides.
+    // `line` is the height of a sight line from a low eye on the field that just clears half the castle; the range keeps its shape and is only made small enough
+    const back = FORTRESS.z - z; if (back > 0) { const d = Math.hypot(x, z), line = 8 + d * 0.1, k = (1 - sstep(0.45, 0.85, Math.abs(x) / d)) * sstep(0, 25, back); m += (line * (0.25 + 0.75 * sstep(18, 95, m)) - m) * k; }
     const h = base + (m - base) * t;
     // dip slightly under the board edge so the board mesh always wins the overlap
     return out < 0 ? base - 0.6 : h;

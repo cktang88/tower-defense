@@ -488,7 +488,7 @@ function* mapJob(seed: number, biome: BiomeId, layout: number, roads?: number[])
     for (const q of def.hills ?? []) if (q.h > 0 && !q.wall) h = lerp(base + q.h, h, smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z)));
     // edges rise into mountains that frame the board
     const edge = Math.max(Math.abs(x), Math.abs(z));
-    if (edge > 78) h += smoothstep(78, 100, edge) * 26 * (0.6 + fbm(x * 0.05, z * 0.05, seed + 5) * 0.8);
+    if (edge > 78) h += smoothstep(78, 100, edge) * 26 * (0.6 + fbm(x * 0.05, z * 0.05, seed + 5) * 0.8) * (z < -92 ? 1 - 0.85 * smoothstep(92, 98, -z) * (1 - smoothstep(16, 52, Math.abs(x))) : 1); // falls away behind the castle, beyond the last tower spot: it stands against the sky
     // fortress plateau
     const fd = hypot2(x - FORTRESS.x, z - FORTRESS.z);
     h = lerp(FORTRESS.h, h, smoothstep(FORTRESS.r, FORTRESS.r + 10, fd));

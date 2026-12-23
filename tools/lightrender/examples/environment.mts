@@ -1,5 +1,6 @@
 // Battlefield environment in plain Node (no browser). Env vars:
 //   LR_BIOME=barrows|frost|inferno   LR_SEED=3   LR_CAM=x,y,z,tx,ty,tz (default: gameplay camera on the map centre)
+//   LR_CASTLE=1 puts the castle in its place
 //   LR_DIST=60 (gameplay camera distance when LR_CAM is unset)   LR_TARGET=x,z
 // Surface scans are decoded with Python/PIL (WebP) and injected before the materials are built.
 import type * as T from 'three/webgpu';
@@ -67,6 +68,7 @@ export default async (THREE: typeof T, given?: any) => { // `given`: a real engi
   const env = bake ? await (await import('../../../src/perf/scheduler.ts')).runAsync((await import('../../../src/render/environment/index.ts')).environmentJob(engine, map, true)) : buildEnvironment(engine, map);
   if (map.gates) env.setGate(Number(process.env.LR_GATE ?? 1)); // which way is shut (The Two Gates)
   if (bake) env.enter();
+  if (process.env.LR_CASTLE) { await (await import('../../structures-scenes/node-assets.mts')).useNodeAssets(THREE); const { FORTRESS: F } = await import('../../../src/sim/map.ts'); (await import('../../../src/render/structures/fortress.ts')).buildFortress(engine, F.x, F.h, F.z).update(0.05, 10, 1); }
   await rockShapes();
   await new Promise((r) => setTimeout(r, 0)); // let the props swap in the scanned rock geometry
   env.update(0.016, 4);

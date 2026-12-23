@@ -637,13 +637,13 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     objects, lights, drawCalls,
     growOn(g, half, x = 0, z = 0) { lookAt.value = g.look; formAt.value = g.form; square.value.set(x, z, half); },
     clearArea(x, z, r, eye) {
-      const y = L.hAt(x, z);
+      const y = L.hAt(x, z); let low = y; for (let a = 0; a < 12; a++) low = Math.min(low, L.hAt(x + Math.cos(a * 0.5236) * (r - 1), z + Math.sin(a * 0.5236) * (r - 1))); // on a slope its lower edge can be hidden when its middle is not
       for (const { mesh, list } of registry) {
         let changed = false;
         const M = cull.matrices(mesh)!, hides = eye && !/^(grass|tufts)/.test(mesh.name) ? shapeOf(mesh).getAttribute('position') : null;
         const gone = (i: number) => { if (!whole.has(mesh)) whole.set(mesh, M.slice()); M.fill(0, i * 16, i * 16 + 16); changed = true; };
         list.forEach((p, i) => {
-          if (hides && M[i * 16 + 15] && (p.x - x) ** 2 + (p.z - z) ** 2 < 900 && shades(hides, M, i * 16, eye!, x, y, z, r)) { gone(i); return; }
+          if (hides && M[i * 16 + 15] && (p.x - x) ** 2 + (p.z - z) ** 2 < 900 && (shades(hides, M, i * 16, eye!, x, y, z, r) || (low < y - 0.2 && shades(hides, M, i * 16, eye!, x, low, z, r)))) { gone(i); return; }
           const w = p.wide ?? 0, c = Math.cos(p.ry), d = -Math.sin(p.ry), t = w ? Math.max(-w, Math.min(w, (x - p.x) * c + (z - p.z) * d)) : 0, R = r + (p.pad ?? 0);
           if ((p.x + c * t - x) ** 2 + (p.z + d * t - z) ** 2 < R * R) gone(i);
         });
