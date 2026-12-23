@@ -2,7 +2,8 @@
 import {
   DELIVERIES, ELEMENTS, MODS, TRIGGER_WHEN, TRIGGER_WHAT, BASE_MOD_SLOTS, RUNES, slotsGained,
   type Recipe, type ModId, type ElementId, type DeliveryId,
-  BESIDE,
+  BESIDE, WANE,
+  FUSE,
 } from './components';
 
 export interface TowerStats {
@@ -120,7 +121,8 @@ export const fade = (n: number) => (n > 0 ? 2 - Math.pow(2, 1 - n) : 0);
 /** seconds a shot stays in the stream (Belt-Fed, Tempest) */
 export const STREAM = 3;
 /** the paths that read finished numbers: once every part, Keystone and law has had its say */
-export function settle(s: TowerStats) {
+export function settle(s: TowerStats, plain = s.damage) { // `plain`: the damage before paths and Keystones
+  if (s.stick > 0 && s.damage > plain) { const more = s.damage / plain - 1; s.damage = plain * (1 + more / s.stack); s.stack += more; } // on a Harpoon Gun they add to the blow like runes do
   if (s.keen) s.critMult += s.keen * s.crit;
   s.damage *= (1 + s.salvo * (s.projectiles - 1)) * (1 + s.quick * s.rate) * (1 + (s.rate > 0 ? s.slow * Math.min(5, 1 / s.rate) : 0)) * (1 + s.mass * s.aoe) * (1 + s.jumpy * s.chain);
 }
@@ -161,6 +163,8 @@ export const CROWD = {
   /** Fracture: a fragment's damage, as a share of what the shot still had */
   fragment: 0.4,
 } as const;
+/** a Cataclysm shot, as a multiple of the tower's hit */
+export const CATACLYSM = 4;
 /** a Boomerang's hits on the way home, as a share of the way out */
 export const HOMEWARD = 0.6;
 /** Familiar Kiln: bites before a familiar fades, extra damage per bite taken, seconds of life a kill gives back,
@@ -383,38 +387,55 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
   return s;
 }
 
+/** what is left of a tower's damage when it deals `a` hits' worth at a time (World.spread) */
+export const thinned = (d: DeliveryId, a: number) => {
+  const gun = d === 'beam' || d === 'harpoon', reach = gun ? 1.5 : 3;
+  return a <= reach ? 1 : (reach / a) * (1 + (gun ? 0.2 : 0.5) * Math.log(a / reach));
+};
+/** paper: how far away the road within range is on average, over 308 good building places on eight maps */
+export const halfway = (range: number) => Math.min(range, 3 + 0.54 * range);
+/** paper: the lone enemy lives this long, so wounds and venom take time to add up; [from, to] in seconds */
+const FIGHT = [3, 33] as const;
+/** paper: burning on one enemy against half its hottest hit. A blast lights the ground as well, and mines lie close together (measured) */
+const FLAME: Partial<Record<DeliveryId, number>> = { bolt: 0.8, cannon: 1.3, mine: 3.5, meteor: 2.6, nova: 2.3, arc: 1.9, summon: 1.75, harpoon: HARPOON.status };
+/** paper: what a Vortex's hole does, in hits of the shot that opens it, and shots per hole against `vortexEvery` */
+const HOLE: Partial<Record<DeliveryId, number>> = { arc: 1.96, cannon: 1.3, meteor: 1.1, bolt: 0.35, harpoon: -1.3 };
+
 /**
  * Paper DPS from the rules World applies per delivery (updateTowers, updateBeam, impact, nova).
  * Stats a delivery ignores are not counted: pierce/bounce only on bolts, familiars (and pierce on
  * beams), Fracture and blasts never on zaps, Volley never on pulses, Mitosis twins only on bolts/orbs.
  * `dpsSingle` is one lone foe (tests/dps.test.ts holds it to the measured sim); `dps` adds a crowd
- * estimate for extra foes reached. Bleed (on a rooted foe) and Curse are counted; element damage over time,
- * Catalyst bursts, fields and bonus casts are not.
+ * estimate for extra foes reached. The lone foe is a tough one (elite, Juggernaut, Warlord) that stands still
+ * `dist` away (as far as the road within range is on average) for half a minute and wears no armour. Burn, venom, bleed, Curse, Residue, Vortex, Halo's laps and
+ * Longshot's share of its health are counted; venom in Catalyst bursts, freezing and bonus casts are not. tools/balance/paper.mts compares.
  * Called by compileRecipe and again by World.recompile once specs, cores and auras are applied.
  */
-export function refreshDps(s: TowerStats, d: DeliveryId) {
+export function refreshDps(s: TowerStats, d: DeliveryId, dist = halfway(s.range)) {
   if (d === 'cannon' && s.rate > SIEGE.fastest) { s.damage *= s.rate / SIEGE.fastest; s.rate = SIEGE.fastest; }
-  const critF = 1 + Math.max(0, s.crit) * (critOf(s) - 1);
-  // what the paths feed on, at a steady stream, a foe at two thirds of the range, and the ailments this tower lays itself
+  const aimed = d === 'bolt' || d === 'arc' || d === 'summon' || d === 'harpoon'; // hits that land on somebody, not on the ground: only those crit tough ones more, and take a share of their health
+  const crit = Math.max(0, Math.min(1, s.crit + (aimed || d === 'mine' || (d === 'cannon' && s.orbit) ? s.eliteCrit : 0))), critF = 1 + crit * (critOf(s) - 1);
+  // what the paths feed on, at a steady stream, the foe `dist` away, and the ailments this tower lays itself
   const own = s.elements.filter((e) => e === 'fire' || e === 'frost' || e === 'poison').length + (RUNES.ruin ? 0 : Number(s.bleed > 0) + Number(s.curse > 0));
-  const fed = (1 + s.streak * STREAM * s.rate) * (1 + (s.far * s.range * 2) / 3) * (1 + s.ail * own);
+  const fed = (1 + (s.streak * STREAM * s.rate) / s.stack) * (1 + (s.far * dist) / s.stack) * (1 + (s.ail * own) / s.stack);
   const hit = s.damage * critF * fed;
-  const shots = d === 'nova' ? 1 : s.projectiles, lone = s.projectiles - s.own, splash = d === 'harpoon' ? HARPOON.splash : CROWD.splash;
-  let single: number, rampMax = 1;
+  const shots = d === 'nova' ? 1 : s.projectiles, volley = s.projectiles - s.own, lone = d === 'summon' ? 1 + (volley - 1) * s.beside : volley, splash = d === 'harpoon' ? HARPOON.splash : CROWD.splash;
+  let single: number, rampMax = 1, cold = 0;
   switch (d) {
     case 'beam': {
       const base = (hit * s.rate) / 10; // updateBeam: damage × rate / 10 per second
       // the pierce line also covers the target (+60%); a blast every 0.25s tick adds 25% × 4
       // only the hold itself builds up: the line and the blast stay as strong as a cold beam
+      cold = base;
       const extra = (s.pierce > 0 ? BEAM_LINE : 0) + (s.aoe > 0 ? CROWD.splash * PACK.alone : 0);
       single = s.orbit ? base * HALO_BEAM * s.projectiles * 0.15 : base * (1 + extra);
       rampMax = s.orbit ? 1 : (1 + beamRampCap(s.accel) * (s.growing > 1 ? 1.5 : 1) + extra) / (1 + extra);
       break;
     }
-    case 'nova': single = PACK.alone * hit * (s.growing > 1 ? 1.6 : 1) * s.rate; break;
+    case 'nova': single = PACK.alone * hit * s.rate; break;
     case 'arc': single = hit * s.rate * (lone + twin() * s.duplicate) * ((s.beside < 1 && !RUNES.jolt ? 1 : TESLA.first) + (s.aoe > 0 ? ZAP_BLAST * PACK.alone : 0)); break;
     case 'summon': single = hit * s.rate * lone; break; // extra zaps / familiars all reach a lone foe
-    case 'meteor': single = PACK.alone * hit * s.rate * (1 + 0.5 * (lone - 1)); break; // extra meteors land scattered
+    case 'meteor': single = PACK.alone * hit * s.rate * lone; break; // extra meteors land close enough
     case 'mine': single = PACK.alone * hit * s.rate; break;
     case 'boulder': single = hit * s.rate * (1 + s.accel * 0.25) * s.projectiles * (s.returns ? 1 + HOMEWARD : 1); break; // it breaks on a lone tough one; the burst is mostly wasted
     case 'spring': single = hit * s.rate * (s.returns ? 1 + HOMEWARD : 1); break; // a lone one is on one plate at a time
@@ -422,15 +443,55 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
     default: // bolt, cannon: one shot per volley meets a lone foe unless they home; boomerangs hit it twice
       single = (s.lobbed ? PACK.alone : s.aoe > 0 ? 1 - splash * (1 - PACK.alone) : 1) * hit * s.rate * (s.homing > 0 ? lone : 1) * (s.returns && !s.lobbed ? 1 + HOMEWARD : 1) * (1 + twin() * s.duplicate);
   }
-  if (RUNES.again && s.split > 0 && PIECES.has(d)) single *= 1 + TRIAL.again; // Fracture's pieces come back to a lone heavy one
+  // what one hit gains on its way: familiars are full grown before they bite
+  const grown = s.growing <= 1 ? 1 : d === 'summon' ? s.growing * 0.95 : d === 'bolt' ? Math.min(s.growing, 1 + (0.9 * dist) / s.speed) : d === 'nova' ? 1.6 : d === 'cannon' && s.orbit ? 1 + (s.growing - 1) * 0.9 : 1; // a shell on a ring flies long enough to grow up
+  single *= grown;
+  if (s.orbit && d !== 'beam') { const laps = s.lobbed ? Math.max(0, Math.min(1, 1.75 * Math.log(Math.max(1, dist / 2.3)) + Math.max(0, 6 - dist / 8) * 14 / dist + s.aoe / dist - 5.28)) /* the 6 s it flies may not take it round from beside the foe to the foe */ : Math.max(1, (6 * 14) / (2 * Math.PI * dist)), k = RUNES.wane ? WANE.keep : 1; single *= k < 1 ? (1 - Math.pow(k, laps)) / (1 - k) : laps; }
   // afflictions on a lone foe: Curse settles at its cap (or what the hit rate keeps up) and amplifies
   // everything; Bleed holds 10 stacks of 25% of a hit while hits land inside its 4s timer (rooted foe)
   const beam = d === 'beam'; // a beam lands four quarter-second hits a second
-  const landed = beam ? 4 : hit > 0 ? single / hit : 0; // hits per second on the one foe
-  const perHit = beam ? (hit * s.rate) / 40 : s.damage * fed;
-  const curseF = s.curse > 0 ? 1 + AFFLICT.curseAmp * Math.min(AFFLICT.curseMax, s.curse * landed * AFFLICT.curseTime) : 1;
-  const bleedDps = s.bleed > 0 && landed > 0 ? (landed * AFFLICT.bleedTime >= 1 ? AFFLICT.bleedMax : 1) * s.bleed * perHit : 0;
-  single = (single + bleedDps) * curseF * (1 + s.ram * 0.4); // Ramjet on trial: enemies cross the middle of the range more than its edge
+  // what one hit keeps on a lone foe, and hits per second
+  const keeps = grown * (d === 'nova' || d === 'mine' || d === 'meteor' || s.lobbed ? PACK.alone : d === 'arc' ? (s.beside < 1 && !RUNES.jolt ? 1 : TESLA.first) : 1);
+  const landed = beam ? 4 : hit > 0 ? single / (hit * keeps) : 0;
+  const perHit = beam ? (hit * s.rate) / 40 : hit * keeps;
+  if (RUNES.again && s.split > 0 && PIECES.has(d)) single *= 1 + TRIAL.again; // Fracture's pieces come back to a lone heavy one, but bring no element
+  // stacks on the foe, averaged over the fight: every hit adds some and refreshes the lot, so they reach their cap unless the hits come too seldom
+  const stacks = (most: number, each: number, time: number) => {
+    if (landed * time < 1) return each * landed * time;
+    const full = most / (each * landed); // seconds until the cap
+    return most * (full < FIGHT[1] ? 1 - full / (2 * FIGHT[1]) : FIGHT[1] / (2 * full));
+  };
+  const curseF = s.curse > 0 ? 1 + AFFLICT.curseAmp * stacks(AFFLICT.curseMax, s.curse, AFFLICT.curseTime) : 1;
+  // Catalyst: seconds from one burst to the next; each spends the burn and the bleed that are there
+  const kinds = Number(s.elements.includes('fire')) + Number(s.elements.includes('poison')) + Number(s.bleed > 0);
+  const bang = RUNES.catalyst && s.catalystEvery > 0 && kinds > 1 && landed > 0 ? Math.max(FUSE, s.catalystEvery / landed) : 0;
+  const open = Math.min(AFFLICT.bleedMax, landed * bang); // the wounds a burst finds
+  const wounds = s.bleed <= 0 ? 0 : bang > 0 ? open / 2 : stacks(AFFLICT.bleedMax, 1, AFFLICT.bleedTime);
+  const bleedDps = s.bleed > 0 ? wounds * s.bleed * perHit : 0;
+  const has = (e: ElementId) => s.elements.includes(e);
+  const flat = s.damage * fed, lay = keeps * (s.aoe > 0 && aimed && s.stick <= 0 ? CROWD.splash : 1); // with a Detonator the blast brings the element, not the round
+  let dots = bleedDps, venom = 0;
+  if (has('fire') && !beam) { // the hottest hit burns on; the ground it lights goes out sooner with a slow or heavy weapon (embers)
+    const F = FLAME[d] ?? 1, ground = Math.max(0, F - 1) * (s.embers / (d === 'cannon' ? SIEGE.embers : 1)), hot = 0.5 * flat;
+    const burn = hot * lay * (Math.min(1, F) * s.heat + ground) * (1 + (critOf(s) - 1) * Math.min(1, crit * landed * FIGHT[1]));
+    dots += burn * Math.min(1, 3 * landed);
+    if (bang > 0) dots += (Math.max(0, 3 - 1 / landed) * burn * TRIAL.kind * kinds) / bang; // what is left of the burn of the hit before
+    if (s.cataclysmEvery > 0) dots += Math.max(0, hot * CATACLYSM * PACK.alone * 3 * s.heat - burn) * Math.min(1, (3 * s.rate) / s.cataclysmEvery);
+  }
+  if (bang > 0) dots += (open * s.bleed * perHit * AFFLICT.bleedTime * TRIAL.kind * kinds) / bang;
+  if (has('poison')) {
+    const doses = lay / keeps * perHit * landed * (s.stick > 0 ? HARPOON.status : 1) + (s.lingering > 0 && !beam ? 0.46 * s.embers * flat * s.rate * s.lingering : 0); // damage that brings venom, per second
+    venom = 0.22 * doses * (landed < 0.2 ? 5 : s.vortexEvery > 0 && s.rate < 0.4 ? Math.min(18, s.vortexEvery / 2 / s.rate) : (FIGHT[0] + FIGHT[1]) / 2) * rampMax; // it adds up while a hit lands every 5 seconds; the shot that is a vortex instead leaves a gap
+  }
+  if (s.lingering > 0 && !beam) dots += (has('arcane') ? 0.19 : has('gold') ? 0.11 : 0) * s.embers * flat * s.rate * s.lingering * (d === 'nova' ? 0.8 : d === 'meteor' ? lone : 1);
+  if (s.vortexEvery > 0) dots += ((HOLE[d] ?? 0) * flat * s.rate) / s.vortexEvery;
+  if (s.cataclysmEvery > 0) dots += (CATACLYSM * PACK.alone * flat * s.rate) / s.cataclysmEvery;
+  // one tower's force has its limit (World.spread); Ramjet on trial: enemies cross the middle of the range more than its edge
+  const ram = 1 + s.ram * (dist / s.range) ** 2, back = s.chain > 0 && keeps === PACK.alone * grown ? 1.22 : 1; // the arc from a blast may jump straight back to whom it struck
+  const all = beam ? ((single + bleedDps) * rampMax + dots - bleedDps) * ram : (single * ram + dots) * back;
+  const force = beam ? cold * (1 + beamRampCap(s.accel) * (s.growing > 1 ? 1.5 : 1)) : hit * s.rate * (d === 'nova' ? 1 : lone) * (d === 'summon' ? FAMILIAR.bites / 10 : 1);
+  const thin = force > 0 ? thinned(d, (all + venom * (s.lone ? 1 : 0.5)) / force) : 1;
+  single = (((all + venom) * thin) / rampMax + ((aimed || (d === 'cannon' && s.orbit)) && s.giantslayer > 0 ? CROWD.giantCap * single : 0)) * curseF;
   // crowd: extra foes each shot reaches through the parts this delivery actually uses
   const flies = d === 'bolt' || d === 'summon' || d === 'harpoon' || d === 'boulder';
   const along = (n: number) => (n > 0 && d !== 'summon' ? (s.keep * (1 - Math.pow(s.keep, n))) / (1 - s.keep) : n); // foes down the line, each struck softer
@@ -445,7 +506,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId) {
   const perSec = d === 'beam' ? (hit * s.rate) / 10 : hit * s.rate;
   const twins = d === 'bolt' || d === 'cannon' || d === 'arc' || d === 'harpoon' ? 1 + twin() * s.duplicate : 1;
   s.dpsSingle = single;
-  s.dps = d === 'harpoon' ? single : Math.max(single, (perSec * shots * spread * twins * (d === 'boulder' || d === 'spring' || d === 'wrecker' ? 3 : 1) + bleedDps) * curseF); // a stone meets a road full of them
+  s.dps = d === 'harpoon' ? single : Math.max(single, (perSec * shots * spread * twins * (d === 'boulder' || d === 'spring' || d === 'wrecker' ? 3 : 1) + dots + venom) * curseF); // a stone meets a road full of them
   s.rampMax = rampMax;
 }
 

@@ -1,7 +1,7 @@
 // Tower specialisations: at levels 3, 6 and 9 the player picks one of two paths per tier
 // (Bloons-style crosspaths): two generic paths that combine with any recipe, plus one signature
 // path per delivery type.
-import { VOLLEY, type TowerStats } from './recipe';
+import { CATACLYSM, VOLLEY, type TowerStats } from './recipe';
 import { RUNES, SPRING_ON, WRECKER_ON, type DeliveryId } from './components';
 
 export interface Spec {
@@ -17,8 +17,7 @@ export interface Spec {
 
 export const SPEC_LEVELS = [3, 6, 9] as const;
 
-/** a Cataclysm shot, as a multiple of the tower's hit */
-export const CATACLYSM_HIT = 4;
+export { CATACLYSM as CATACLYSM_HIT };
 /** the rule both stream paths share */
 const stream = (pct: number) => `Every shot adds ${pct}% damage to the shots after it. That bonus loses a third every second.`;
 
@@ -37,7 +36,7 @@ export const SPECS: Spec[] = [
     apply: (s) => { s.rate *= 1.2; s.streak += 0.008; } },
   { id: 'apotheosis', tier: 2, name: 'Apotheosis', icon: '☀', blurb: 'Triggers fire twice as often. +10% critical hit chance, and every 10% of that chance adds ×0.3 to critical damage.',
     apply: (s) => { s.trigger.chance = Math.min(1, s.trigger.chance * 2); s.trigger.cd *= 0.5; s.crit = Math.min(0.95, s.crit + 0.1); s.keen += 3; } },
-  { id: 'cataclysm', tier: 2, name: 'Cataclysm Engine', icon: '☄', blurb: `Every 12th shot calls down a meteor of the tower’s element (×${CATACLYSM_HIT} damage).`,
+  { id: 'cataclysm', tier: 2, name: 'Cataclysm Engine', icon: '☄', blurb: `Every 12th shot calls down a meteor of the tower’s element (×${CATACLYSM} damage).`,
     apply: (s) => { s.cataclysmEvery = 12; } },
 ];
 
@@ -68,7 +67,7 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('summon', 2, 'alpha', 'Alpha', '♛', 'Familiars grow 50% larger, last 3 more hits and deal 15% more damage for every second between two of them.', (s) => { s.size *= 1.5; s.pierce += 3; s.slow += 0.15; }),
   SIG('meteor', 0, 'starfall', 'Starfall', '✦', '+1 meteor each time.', (s) => { s.projectiles += 1; }),
   SIG('meteor', 1, 'crater', 'Impact Crater', '◍', 'Impacts 20% wider that leave ground of its element for 4s, and 6% more damage for every metre of radius.', (s) => { s.aoe *= 1.2; s.lingering += 4; s.mass += 0.06; }),
-  SIG('meteor', 2, 'extinction', 'Extinction Event', '☄', `Every 6th shot calls one more meteor for ×${CATACLYSM_HIT} damage, and hits deal 15% more for every second between its shots.`, (s) => { s.cataclysmEvery = 6; s.slow += 0.15; }),
+  SIG('meteor', 2, 'extinction', 'Extinction Event', '☄', `Every 6th shot calls one more meteor for ×${CATACLYSM} damage, and hits deal 15% more for every second between its shots.`, (s) => { s.cataclysmEvery = 6; s.slow += 0.15; }),
   SIG('harpoon', 0, 'barbs', 'Barbs', '⋔', 'The harpoon sticks for 10s and opens three quarters of the armour. +10% damage.', (s) => { s.stick = 10; s.open = 0.75; s.damage *= 1.1; }),
   SIG('harpoon', 1, 'winch', 'Winch', '⚙', 'Loads 25% faster and stops tough enemies twice as long.', (s) => { s.rate *= 1.25; s.stop *= 2; }),
   SIG('harpoon', 2, 'whaler', 'Whaler', '♆', '+25% damage, and double damage to enemies below a third of their health.', (s) => { s.damage *= 1.25; s.execute += 1; }),

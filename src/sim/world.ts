@@ -7,7 +7,7 @@ import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, RUNES, WANE, FUSE, LITTER, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
-import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM, MINE } from './recipe';
+import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, thinned, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM, MINE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
@@ -39,11 +39,6 @@ const MAX_PROJECTILES = 6000;
 const SWEEP_SIDE = 0.8;
 const MAX_FIELDS = 400;
 const MAX_FAMILIARS = 500;
-/**
- * A tower's shots deal this many times their own hit in full. What they spread beyond it still adds, by its logarithm:
- * every doubling is worth about a third of that reach. A gun or a beam is made for one enemy at a time and has half the reach.
- */
-const REACH = 3, REACH_ONE = 1.5, SPREAD = 0.5, SPREAD_ONE = 0.2;
 /** how much of poison at work counts towards that: it is meant to grow and pass from one to the next, but not without end */
 const PLAGUE_COUNTS = 0.5;
 /** when three in ten are left, the rest begin to run: faster the fewer they are, up to this much faster, and slows hold them only half as well. A Warlord speeds up less */
@@ -2454,8 +2449,7 @@ export class World implements HordeView {
       L.damageMul *= (t.dmgMul ?? 1) * (t.evolution ? 1.25 : 1) * (res ? 1 + 0.2 * res : 1);
       this.lensCache.set(t.id, L);
     }
-    if (t.stats.stick > 0 && t.stats.damage > plain) { const s = t.stats, more = s.damage / plain - 1; s.damage = plain * (1 + more / s.stack); s.stack += more; } // paths and Keystones add to the blow like runes do
-    settle(t.stats);
+    settle(t.stats, plain);
     refreshDps(t.stats, t.recipe.delivery); // paper DPS after specs, cores and auras
   }
 
@@ -3102,8 +3096,7 @@ export class World implements HordeView {
     const own = t.force ?? 0;
     if (own <= 0) return 1;
     t.dealt = (t.dealt ?? 0) + amount;
-    const gun = t.recipe.delivery === 'beam' || t.recipe.delivery === 'harpoon', reach = gun ? REACH_ONE : REACH, a = t.dealt / own; // hits' worth dealt lately, this one included
-    return a <= reach ? 1 : (reach / a) * (1 + (gun ? SPREAD_ONE : SPREAD) * Math.log(a / reach));
+    return thinned(t.recipe.delivery, t.dealt / own); // hits' worth dealt lately, this one included
   }
   /** what a path adds to one hit: distance flown, ailments on the foe, the stream behind the shot */
   private fed(t: Tower, i: number): number {

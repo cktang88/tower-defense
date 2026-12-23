@@ -13,8 +13,8 @@ import { INERT } from '../../src/sim/inert';
 import { writeFileSync, readFileSync } from 'fs';
 const map = generateMap(3), path = map.paths[0], STEP = 1 / 30;
 const DIST = Number(process.env.DIST || 7), spotsAt = new Map<number, { x: number; z: number; s: number }>();
-function place(d: DeliveryId, level: number) {
-  const far = DIST <= 1 ? DIST * compileRecipe(mk(d, 'fire', []), level).range : DIST, had = spotsAt.get(far); if (had) return had;
+export function place(d: DeliveryId, level: number, away?: number) {
+  const far = away ?? (DIST <= 1 ? DIST * compileRecipe(mk(d, 'fire', []), level).range : DIST), had = spotsAt.get(far); if (had) return had;
   const p = { x: 0, z: 0, tx: 0, tz: 0 };
   for (const turn of [0, 0.35, -0.35, 0.7, -0.7]) for (let s = 40; s < path.length - 40; s += 2) { // straight out from the road, or at a slant when nothing is free there
     pathPoint(path, s, p); const c = Math.cos(turn), q = Math.sin(turn), nx = -p.tz * c - p.tx * q, nz = p.tx * c - p.tz * q;
@@ -29,12 +29,12 @@ const HP = Number(process.env.HP || (process.env.WALK ? 60 : 15)); // health aga
 export function ranked(r: Recipe, level: number, job: Job): string[][] {
   let sets: string[][] = [[]];
   for (let tier = 0; tier < 3 && level >= SPEC_LEVELS[tier]; tier++) sets = sets.flatMap((s) => specsForTier(tier, r.delivery).map((x) => [...s, x.id]));
-  return sets.map((ids) => { const s = compileRecipe(r, level); for (const id of ids) SPEC_BY_ID[id].apply(s); settle(s); refreshDps(s, r.delivery);
+  return sets.map((ids) => { const s = compileRecipe(r, level), plain = s.damage; for (const id of ids) SPEC_BY_ID[id].apply(s); settle(s, plain); refreshDps(s, r.delivery);
     const v = job === 'boss' || job === 'team' ? s.dpsSingle * s.rampMax : job === 'swarm' ? s.dps : Math.sqrt(s.dps * s.dpsSingle * s.rampMax); return { ids, v }; }).sort((a, b) => b.v - a.v).map((x) => x.ids);
 }
 export const paths = (r: Recipe, level: number, job: Job) => process.env.PATHS ? process.env.PATHS.split(',') : ranked(r, level, job)[0];
 const FOES: Record<Job, [string, number][]> = { boss: [['juggernaut', 1]], team: [['juggernaut', 1]], column: [['orc', 10], ['ogre', 2]], warded: [['orc', 10], ['ogre', 2]], loose: [['orc', 14]], strays: [['goblin', 24]], swarm: [['goblin', 70]], mixed: [['goblin', 30], ['orc', 12], ['skeleton', 8], ['ogre', 2], ['imp', 6]] };
-function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level: number, job: Job, specs: string[], secs: number, warm: number, seed: number) {
+export function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level: number, job: Job, specs: string[], secs: number, warm: number, seed: number) {
   const w = new World(map, seed) as any, p = { x: 0, z: 0, tx: 0, tz: 0 };
   let t: any = null;
   if (r) { t = w.placeTower(r, at.x, at.z); t.level = level; t.specs = specs; t.hp = t.maxHp = 1e12; w.recompile(t); }
@@ -48,7 +48,7 @@ function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level:
   }
   const mid = at.s, spots: { type: number; s: number; off: number; i: number; back: number; x: number; z: number; y: number; ser: number }[] = [];
   const list = FOES[job].flatMap(([k, n]) => Array<string>(n).fill(k)), n = list.length;
-  const born = (q: any) => { const i = w.spawn(q.type, 0, 0, HP, q.s); if (i < 0) return; pathPoint(path, q.s, p); w.eX[i] = p.x - p.tz * q.off; w.eZ[i] = p.z + p.tx * q.off; w.eSpeed[i] = 0;
+  const born = (q: any) => { const i = w.spawn(q.type, 0, 0, HP, q.s); if (i < 0) return; pathPoint(path, q.s, p); w.eX[i] = p.x - p.tz * q.off; w.eZ[i] = p.z + p.tx * q.off; w.eSpeed[i] = 0; if (process.env.NAKED) { w.eArmor[i] = 0; w.soakOf = () => 0; }
     if (q.x0 !== undefined) { w.eX[i] = q.x0; w.eZ[i] = q.z0; w.eY[i] = heightAt(map, q.x0, q.z0); if (job === 'warded') w.eShield[i] = w.eMaxHp[i] * 0.4; } q.i = i; q.x = w.eX[i]; q.z = w.eZ[i]; q.y = w.eY[i]; q.ser = w.eSerial[i]; };
   list.forEach((k, j) => { const h = (j * 37) % n; const q = { type: (ENEMY_INDEX as any)[k], s: n === 1 ? mid + 3 : mid - 9 + (18 * h) / n, off: n === 1 ? 0 : (((h * 7) % 11) / 11) * 5 - 2.5, i: -1, back: 0, x: 0, z: 0, y: 0, ser: 0 }; 
     // made to measure: a column one behind the other, straight out from the tower; a loose group, nobody within 6 m (goblins: 4 m) of the next
@@ -76,7 +76,7 @@ function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level:
     } else if (k % 5 === 0) for (const q of spots) {
       const alive = q.i >= 0 && w.eAlive[q.i] && w.eSerial[q.i] === q.ser;
       if (!alive) { if (q.back <= 0) q.back = 0.67; else if ((q.back -= 5 * STEP) <= 0) born(q); }
-      else { if (k % 20 === 0) { w.eX[q.i] = q.x; w.eZ[q.i] = q.z; w.eY[q.i] = q.y; w.eAir[q.i] = 0; w.eVx[q.i] = w.eVz[q.i] = w.eVy[q.i] = 0; } if (job === 'boss' || job === 'team') w.eHp[q.i] = w.eMaxHp[q.i] * 0.9; }
+      else { w.eStuck[q.i] = 0; /* or the game takes it for caught on something and moves it */ if (k % 20 === 0) { w.eX[q.i] = q.x; w.eZ[q.i] = q.z; w.eY[q.i] = q.y; w.eAir[q.i] = 0; w.eVx[q.i] = w.eVz[q.i] = w.eVy[q.i] = 0; } if (job === 'boss' || job === 'team') w.eHp[q.i] = w.eMaxHp[q.i] * 0.9; }
     }
     w.tick(STEP); w.drain();
   }

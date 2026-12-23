@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { generateMap, canBuild, pathPoint } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ENEMY_INDEX } from '../src/sim/enemies';
-import { CROWD, compileRecipe } from '../src/sim/recipe';
+import { CROWD, compileRecipe, refreshDps } from '../src/sim/recipe';
 import type { Recipe } from '../src/sim/components';
 
 const R = (o: Partial<Recipe>): Recipe => ({ delivery: 'bolt', element: 'arcane', mods: [], when: 'none', what: 'nova', ...o });
@@ -34,8 +34,8 @@ function dummyWorld(dist = 7) {
 function measure(r: Recipe, warm = 3, secs = 30, dist = 7) {
   const { w, e, x, z } = dummyWorld(dist);
   w.eArmor[e] = 0;
-  w.eMaxHp[e] = 1; // Longshot's share of the target's health is not in paper DPS
   const t = w.placeTower(r, x, z);
+  t.stats.eliteCrit = 0; refreshDps(t.stats, r.delivery, dist); // an ogre is not tough enough for Longshot's extra crits
   t.hp = 1e12; // nothing may wreck the test tower
   const step = 1 / 30;
   for (let k = 0; k < warm / step; k++) { w.tick(step); w.drain(); }
