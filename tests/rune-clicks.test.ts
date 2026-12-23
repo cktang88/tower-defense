@@ -59,3 +59,11 @@ test('the second click of a double click reaches nothing new and takes no choice
   assert.equal(strayClick(1, 'pickrune'), false); assert.equal(strayClick(2, 'pickrune'), true); assert.equal(strayClick(1, 'pickrune'), false, 'a second click a little later lets go');
   assert.equal(strayClick(0, 'pick'), false, 'keyboard');
 });
+
+test('taking back a rune just won puts it in the hand again; one from the satchel stays there', () => {
+  const { g, t } = withTower(['pierce']);
+  g.fresh = 'mod:chain'; R.runeAct(g, 'fitin', 'mod:1|mod:chain', t.id); assert.equal(g.fresh, null);
+  R.runeAct(g, 'unfit', '', t.id); assert.deepEqual(t.recipe.mods, ['pierce']); assert.equal(g.fresh, 'mod:chain');
+  g.fresh = null; R.runeAct(g, 'fitin', 'mod:1|mod:rapid', t.id); R.runeAct(g, 'unfit', '', t.id);
+  assert.deepEqual(t.recipe.mods, ['pierce']); assert.equal(g.fresh, null);
+});

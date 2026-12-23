@@ -16,7 +16,7 @@ const coin = (n: number | string) => `<i class="coin"></i>${n}`;
 const coreOf = (key: string) => (key.startsWith('core:') ? CORE_BY_ID[key.slice(5)] : undefined);
 
 /** what is open; the towers a tray offers are worked out once per change, never per frame */
-export const runeState = { slot: null as Slot | null, satchel: false, undo: null as Undo | null,
+export const runeState = { slot: null as Slot | null, satchel: false, undo: null as Undo | null, /** the undo that puts a rune just won back in the hand */ won: null as Undo | null,
   /** the part picked in the open list, or 'none' to take out what is in. Nothing is paid before the button at the foot */ pick: null as string | null,
   /** a won rune was carried to this tower: its panel opens with the rune picked */ offer: null as { id: number; slot: Slot; key: string } | null };
 
@@ -177,10 +177,10 @@ export function runeAct(g: Game, act: string, arg: string, selected: number | nu
     case 'fitin': {
       const t = selected === null ? undefined : g.world.towerById(selected), [slot, key] = arg.split('|') as [Slot, string];
       const f = t && key && (key === 'none' ? takeOut(g, t, slot) : optionsFor(g, t, slot).find((x) => x.key === key));
-      if (t && f && !f.why) { if (g.world.gold < f.cost - f.back) { g.toast('Not enough gold', 'bad', undefined, 'runecost'); return true; } put(t, f); s.pick = null; if (g.fresh === key) g.fresh = null; } // the list stays: nothing else moves under the pointer
+      if (t && f && !f.why) { if (g.world.gold < f.cost - f.back) { g.toast('Not enough gold', 'bad', undefined, 'runecost'); return true; } put(t, f); s.pick = null; if (g.fresh === key) { g.fresh = null; s.won = s.undo?.label === key ? s.undo : null; } } // the list stays: nothing else moves under the pointer
       return true;
     }
-    case 'unfit': if (s.undo && undoFit(g, s.undo)) s.undo = null; return true;
+    case 'unfit': { const u = s.undo; if (u && undoFit(g, u)) { if (s.won === u) g.fresh ??= u.label; s.undo = s.won = null; } return true; } // a rune just won waits for its tower again
     case 'fitlater': g.fresh = null; return true;
     case 'satchel': if (s.satchel) closeSatchel(g); else s.satchel = true; return true;
     case 'take': g.fresh = arg; closeSatchel(g); return true;

@@ -56,7 +56,7 @@
 .ist small { color: var(--txt2); }
 .ist.bad b { color: #9fd8ff; }
 .insp-tabs { display: flex; gap: 2px; margin: 4px 0 4px; }
-.insp-tabs .tog { flex: 1; font: 700 15px 'Alegreya Sans'; height: 32px; letter-spacing: 0.02em; }
+.insp-tabs .tog { flex: 1 1 auto; font: 700 15px 'Alegreya Sans'; height: 32px; letter-spacing: 0.02em; }
 .insp-tab { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; padding: 2px 4px 4px; min-height: 60px; font-size: 15px; line-height: 1.3; }
 .insp-foot { display: flex; align-items: center; gap: 2px; padding-top: 6px; background: var(--divider) center top / 100% 6px no-repeat; }
 .insp-foot .tog { flex: 1; min-width: 44px; height: 46px; padding: 3px 0 0; display: flex; flex-direction: column; align-items: center; } .insp-foot .tog .gi { width: 20px; height: 20px; } .insp-foot .tog small { font: 600 13px/1 'Alegreya Sans'; letter-spacing: 0; text-transform: none; }

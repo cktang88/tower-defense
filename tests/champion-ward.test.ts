@@ -50,7 +50,7 @@ test('the wave panel says what the dear ones cost, and only those', () => {
   const g = new Game(); g.newRun(3, { layout: 2 }); const w = g.world, q = g.run.plan.groups[0];
   g.run.plan.groups = [{ ...q, kind: 'goblin', count: 9, affix: 0 }, { ...q, kind: 'ogre', count: 2, affix: 0 }];
   const html = () => wavePanelHTML(g, { more: false, tab: false }).html;
-  assert.equal(html().match(/<em>/g)?.length, 1); assert.match(html(), /costs 4 lives/);
+  assert.equal(html().match(/<em /g)?.length, 1); assert.match(html(), /costs 4 lives/);
   g.run.plan.groups.push({ ...q, kind: 'ogre', count: 1, affix: AFFIX.champion });
   assert.match(html(), /costs 4 to 8 lives/); assert.equal(livesOf(w, 'ogre', true), 8);
 });

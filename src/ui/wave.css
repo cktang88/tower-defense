@@ -4,6 +4,8 @@
 .wp.open .wp-more, .wp:has(.wp-say:hover, .wp-more:hover) .wp-more { display: block; }
 /* what one of them takes from the Heart */
 .foe em { margin-top: 3px; font: 700 13px/1 'Alegreya Sans', sans-serif; text-align: center; color: #9c1410; }
+/* faces in one row leave no room for the words: the lives it takes over a heart */
+.foe em u { display: none; text-decoration: none; } .foe em u .gi { display: block; width: 13px; height: 13px; margin: 1px auto 0; }
 .wp.open .foe em, .wp:has(.wp-say:hover, .wp-more:hover) .foe em { display: none; }
 /* with the roads open the faces shrink to one row */
 .foe.rest { align-content: center; } .foe.rest b { font-size: 21px; }
@@ -52,7 +54,7 @@
 .wp-more { max-height: calc(100cqh - 420px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6b4a24 #d8c79c; }
 @container ui (max-height: 620px) {
   #wavepanel { width: 290px; border-width: 18px; }
-  .wp .foes-list { grid-template-columns: repeat(9, 1fr); margin-bottom: 2px; } .wp .foe .fp { width: 31px; height: 31px; } .wp .foe small { display: none; } .wp .foe b { font-size: 15px; }
+  .wp .foes-list { grid-template-columns: repeat(9, 1fr); margin-bottom: 2px; } .wp .foe .fp { width: 31px; height: 31px; } .wp .foe small { display: none; } .wp .foe b { font-size: 15px; } .wp .foe em span { display: none; } .wp .foe em u { display: block; }
   .wp-head h3 { font-size: 16px; } .wp-more { max-height: calc(100cqh - 380px); } .wp-say { font-size: 16px; }
   .unlock { width: 430px; }
 }
@@ -63,4 +65,5 @@
   .wp:has(.foe:nth-child(6)):has(> .gearwarn) .foe .fp { width: 31px; height: 31px; }
   .wp:has(.foe:nth-child(6)):has(> .gearwarn) .foe small { display: none; }
   .wp:has(.foe:nth-child(6)):has(> .gearwarn) .foe b { font-size: 15px; }
+  .wp:has(.foe:nth-child(6)):has(> .gearwarn) .foe em span { display: none; } .wp:has(.foe:nth-child(6)):has(> .gearwarn) .foe em u { display: block; }
 }

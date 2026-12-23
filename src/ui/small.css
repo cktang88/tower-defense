@@ -5,7 +5,7 @@
 #ui.phone #wavebox :is(.wn small, .wl2), #ui.phone .orb small, #ui.phone #help .pace, #ui.phone #help .pace b { font-size: var(--least); }
 #ui.phone .sock .cost { font-size: var(--least); }
 #ui.phone #wavepanel { width: 312px; }
-#ui.phone #wavepanel :is(h3, .wp-tab span, i.v, b, .wp-say, .wp-say span, .wp-say i.v, .btn, .btn b, .wp-stone, .gearwarn, .gearwarn b, small, dt, dd, p, .foe b, .foe small) { font-size: var(--under84); }
+#ui.phone #wavepanel :is(h3, .wp-tab span, i.v, b, .wp-say, .wp-say span, .wp-say i.v, .btn, .btn b, .wp-stone, .gearwarn, .gearwarn b, small, dt, dd, p, .foe b, .foe small, .foe u) { font-size: var(--under84); }
 #ui.phone #wavepanel .btn { letter-spacing: 0; padding-inline: 4px; }
 #ui.phone :is(.say, .unlock) :is(small, .btn) { font-size: var(--least); }
 /* the panels of a tower and of an enemy: their smallest words are 14 px, so 0.86 of a real pixel each */
