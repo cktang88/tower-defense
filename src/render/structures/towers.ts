@@ -11,8 +11,10 @@ import { SpritePool } from './particles';
 import { markQuick } from '../post/ink';
 import { loadKit } from './kit';
 import { jobs, PRI, runNow } from '../../perf/scheduler';
-import { GeoBuilder, hashStr, stoneRing } from './geo';
-import { heightAt, type MapData } from '../../sim/map';
+import { GeoBuilder, hashStr } from './geo';
+import type { MapData } from '../../sim/map';
+import { drawnGround } from '../environment/ledges';
+import { plinthAt, plinthGeo } from './plinth';
 import { MUZZLE, type MuzzleSpec } from '../../sim/muzzles';
 import { GIANT } from '../../sim/paths';
 import { clusterJob, SHADOW_ONLY } from '../far';
@@ -23,7 +25,7 @@ interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: 
 export interface TowerInst {
   /** the size it is drawn at (Tower.grown) */ grown?: number;
   /** what it throws on the ground round it */ lamp?: Lamp;
-  design: TowerDesign; /** the plinth below it, and the spot it was made for */ foot?: THREE.Mesh; footAt?: number;
+  design: TowerDesign; /** the plinth below it, and the spot it was made for */ foot?: THREE.Mesh; footAt?: string;
   root: THREE.Group;
   meshes: THREE.Mesh[];
   /** the simpler shapes, once they are made; `off`: the camera sees those */ far?: { mesh: THREE.Mesh; far: THREE.Mesh }[]; off?: boolean;
@@ -389,16 +391,16 @@ export class TowerRenderer {
   }
 
   /** the ground towers stand on */ map: MapData | null = null;
-  private foot: THREE.BufferGeometry | null = null;
   /** where the ground falls away under a tower, its plinth goes on down to it */
+  /** the plinth under a tower on a slope, made for its place and size; it stays put when the tower turns */
   private footing(inst: TowerInst, t: Tower) {
-    const m = this.map; if (!m || inst.footAt === t.x * 1000 + t.z) return; inst.footAt = t.x * 1000 + t.z;
-    let low = 0; for (let a = 0; a < 8; a++) low = Math.max(low, t.y - heightAt(m, t.x + Math.cos(a * Math.PI / 4) * 1.7, t.z + Math.sin(a * Math.PI / 4) * 1.7));
-    if (low > 0.25 && !inst.foot) {
-      if (!this.foot) { const b = new GeoBuilder(7); stoneRing(b, { r: 2, rTop: 1.8, y0: -4.6, h: 4.62, courses: 6, blocks: 12, depth: 0.4, stone: 0x77705f, stone2: 0x5f594d }); this.foot = b.build(); }
-      const f = inst.foot = new THREE.Mesh(this.foot, structureMaterial()); f.castShadow = false; f.receiveShadow = this.shadows; f.userData.st = inst.st; inst.root.add(f);
+    const k = inst.root.scale.x, at = `${t.x},${t.y},${t.z},${k}`;
+    if (this.map && inst.footAt !== at) {
+      inst.footAt = at; inst.foot?.removeFromParent(); inst.foot?.geometry.dispose(); inst.foot = undefined;
+      const ground = drawnGround(this.map), r = 1.8 * k, p = plinthAt(ground, t.x, t.y, t.z, r);
+      if (p) { const f = inst.foot = new THREE.Mesh(plinthGeo(ground, t.x, t.y, t.z, r, p), structureMaterial()); f.scale.setScalar(1 / k); f.position.y = -p.deep / k; f.castShadow = false; f.receiveShadow = this.shadows; f.userData.st = inst.st; inst.root.add(f); }
     }
-    if (inst.foot) inst.foot.visible = low > 0.25;
+    if (inst.foot) inst.foot.rotation.y = -inst.root.rotation.y;
   }
 
   private add(t: Tower): TowerInst {
@@ -437,7 +439,7 @@ export class TowerRenderer {
   private remove(id: number) {
     const inst = this.insts.get(id);
     if (!inst) return;
-    inst.root.removeFromParent();
+    inst.root.removeFromParent(); inst.foot?.geometry.dispose();
     this.insts.delete(id);
     retire(this.retired, inst);
   }

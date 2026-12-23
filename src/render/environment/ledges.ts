@@ -11,6 +11,11 @@ export const ROAD_CLEAR = 4.6, BUILD_CLEAR = 1.7;
 const drawn = new WeakMap<Float32Array, Float32Array>();
 /** the heights as drawn, for things that lie on the land; the sim's where nothing was broken */
 export const drawnHeights = (map: MapData): Float32Array => drawn.get(map.heights) ?? map.heights;
+/** height of the drawn ground at x, z */
+export function drawnGround(map: MapData): (x: number, z: number) => number {
+  const H = drawnHeights(map), W = GRID + 1, to = (v: number): number => Math.min(GRID - 1e-3, Math.max(0, (v + MAP_HALF) / CELL));
+  return (x, z) => { const u = to(x), v = to(z), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * W + i; return (H[k] * (1 - a) + H[k + 1] * a) * (1 - b) + (H[k + W] * (1 - a) + H[k + W + 1] * a) * b; };
+}
 
 /** breaks `heights` in place. Returns the metres from each point of the grid to the nearest building place (9 or more: 9) */
 export function* breakBanks(map: MapData, heights: Float32Array, roadDist: Float32Array, chasmDepth: (x: number, z: number) => number): Generator<void, Float32Array> {
