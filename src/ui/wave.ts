@@ -105,5 +105,5 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
     <div class="wp-more">${lanes}${menace}${greed}</div>
     <button class="wp-say" data-act="wavemore" data-tip="bar:roads" aria-expanded="${s.more}"><span>${waveSentence(g, plan)}${r.greed ? ` <b>Greed ${r.greed}.</b>` : ''}</span><i class="v">${s.more ? '▼' : '▲'}</i></button>
     ${lostLine(g)}${waveWarning(g, plan)}${stone}${todoHTML(g)}
-    <div class="ts-go">${w.led.waves.length && open(g, 'report') && !gentle(g) ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}${BEGIN}</div></div>` };
+    <div class="ts-go">${w.led.waves.length && open(g, 'report') && (!gentle(g) || g.meta.settings.quietReport) ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}${BEGIN}</div></div>` };
 }

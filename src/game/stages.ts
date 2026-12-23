@@ -203,11 +203,11 @@ export function news(g: Game): StepId | null {
 export function named(g: Game, line: string): void {
   if (g.run.opened.length) g.run.opened = g.run.opened.filter((id) => !line.includes(`<b>${STEPS[id].name}</b>`));
 }
-/** what a siege opens because of how it goes: the first tower that may specialise, the first wave worth a report (never on top of the first cards) */
+/** what a siege opens because of how it goes: the first tower that may specialise, and the report from the first wave on */
 export function noticeSteps(g: Game, waveDone = false): void {
   if (g.run.level || everything(g.meta)) return;
   if (g.world.towers.some((t) => pendingSpecTier(t.level, t.specs) >= 0)) give(g, ['spec']);
-  if (waveDone && g.run.wave >= 3 && g.world.towers.length >= 2) give(g, ['report']);
+  if (waveDone) give(g, ['report']);
 }
 /** a siege is over: the rest of the game around it opens, and after the second (or a win) nothing is held back */
 export function siegeOver(m: Meta, win: boolean): void {

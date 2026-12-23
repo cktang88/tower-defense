@@ -89,7 +89,7 @@ the best battle, then the siege, lost in wave 12.
 - **The siege took lives and never said where.** Only the end screen named the road. *Now:* the wave panel says "Wave 9 cost you 20 lives, mostly on the South road."
 - **The Hollow Road's two relics came without their names,** one of them Bloodmoon Pact, which makes the horde 25% tougher. *Now:* both are named, and that one is never given.
 - **"You get Tesla Coil", and the next battle had none.** *Now:* the card adds "It waits for you in the Long Siege" when that is so.
-- **The damage report opened by itself in wave 3** and was switched off. *Now:* not while one still learns; Y still colours the map by damage.
+- The damage report opened by itself in wave 3 and was switched off with its own box. That stays: it opens after every wave of a siege, for everybody.
 - **The third path was cut off** in a low window between waves. *Now:* all three show down to 615 pixels.
 
 Open: the ground does not show where one may build until something is in hand and over it ("On road" on what looked like grass, "Too steep" on what looked flat);

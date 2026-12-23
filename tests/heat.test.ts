@@ -85,3 +85,16 @@ test('it opens in a real run too, where the panels are redrawn whenever the game
     S.render(true); assert.equal(G.run.phase, 'draft'); assert.ok(S.open); assert.equal(S.which, 2);
   }
 });
+
+test('it opens after the first wave of a first siege, with one tower; after a wave in which none did damage it stays away', async () => {
+  const { prog } = await import('../src/game/meta');
+  for (const hit of [true, false]) {
+    store.clear(); const G = new Game() as Any; prog(G.meta).steps = []; G.newRun(3); G.world.gold = 1e5;
+    const S = new Summary(G, el()) as Any; S.render(true); let t: Any = null;
+    for (let z = -40; z < 40 && !t; z += 6) for (let x = -40; x < 40 && !t; x += 6) if (G.canPlace(x, z)) t = G.placeTower(G.run.blueprints[0], x, z);
+    G.startWave(); S.render(true);
+    if (hit) { const i = G.world.spawn(0, 0, 0, 100, 20); G.world.rebuildGrid(); G.world.hurt(i, 70, 'arcane', t.id, false, 0); }
+    G.finishWave(); S.render(true); assert.equal(S.open, hit);
+  }
+  store.clear();
+});
