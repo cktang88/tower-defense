@@ -95,6 +95,7 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
     }
   }
 
+  if (fx && !post) fx.photosensitive = true; // the library draws the picture then, and with it a flash of the whole screen: kept faint
   if (post) health.usePlainShading = () => { post!.setAO(false); post!.setAO = () => {}; }; // no contact shading, and the settings can't bring it back
 
   let drawnAt = 0;

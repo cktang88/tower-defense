@@ -302,3 +302,5 @@ Seen twice in a staged late battle: a white column that bleached a tower and par
 - With the game slowed to 0.0001 the picture whitens by itself, 3% to 27% in 13 frames, and the additive sparks (`fx-add`) fill all 16,000 places. Something adds light per drawn frame and not per second. Which effect it is was not found.
 - Ruled out: 40 frost explosions of Powder Kegs at one spot, on both drawing paths, leave the picture clear (0.1 and 1.7%).
 - The Meteors on snow (orange-white for about 0.7 s, wave 8) were photographed in a similar way: look at them in a running game before changing anything.
+- **Settled.** The trails of shots, sparks of homing and ricochet, lens bolts and rising sigils were let off per drawn frame; they go by the second now (`tests/persecond.test.ts`, `tools/perf/persecond.mts`). In the staged battle, slowed to a standstill, the sparks stay at 225 and the picture at 0.1% above 0.9 for 40 frames.
+- The Meteors on snow were real: 25% of the picture above 0.9 in a running game. Large bright places are now held back and keep their colour (`GLARE` in `src/render/post/stack.ts`): 7%. `tests/glare.test.ts` holds it.

@@ -11,7 +11,7 @@
 // rollshade's feel effects keep running: its post object holds their uniforms, and its pipelines are swapped for ours.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, float, vec2, vec3, vec4, uv, uniform, mix, max, min, smoothstep, clamp, dot, pow, step, length, normalize, exp, abs, select,
+  Fn, If, texture, float, vec2, vec3, vec4, uv, uniform, mix, max, min, smoothstep, clamp, dot, pow, step, length, normalize, exp, abs, select,
   pass, mrt, output, rtt, renderOutput, perspectiveDepthToViewZ
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -45,6 +45,8 @@ export const POST_QUALITY: Record<'high' | 'ultra', PostQuality> = {
 const BLOOM_OPTS = { bloom: 'scene' as const, strength: 0.55, radius: 0.35, threshold: 0.85 };
 export { BLOOM_OPTS };
 /** at an hour of the paintings: only what shines by itself, and wider */
+/** the ceiling for added light. lamp: the brightest a pixel counts for in the glow; haze: the most the glow adds; from, full: how much light round a place makes it hold back; lit: what is dimmer stays as it is; top: how bright a large place gets (its luminance, with the exposure in it) */
+const GLARE = { lamp: 2.5, haze: 0.6, from: 0.12, full: 0.55, lit: 0.65, top: 0.52 };
 const HOUR_GLOW = { strength: 0.8, radius: 0.6, threshold: 1.1 };
 
 const luma = (c: N) => dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -61,7 +63,7 @@ export class PostStack {
     lift: uniform(new THREE.Color()), gamma: uniform(1), gain: uniform(new THREE.Vector3(1, 1, 1)), contrast: uniform(0.2),
     bgSat: uniform(0.8), bgGain: uniform(0.9), actorSat: uniform(1.1), actorGain: uniform(1.08),
     hazeNear: uniform(85), hazeFar: uniform(320), haze: uniform(0.4), ao: uniform(0.85),
-    waves: uniform(0), film: uniform(1),
+    waves: uniform(0), film: uniform(1), expo: uniform(0.6),
   };
   /** live tuning hook (window.app.engine.post.debug) */
   debug = { ink: 1, ao: 1, grade: 1 };
@@ -97,17 +99,19 @@ export class PostStack {
       flashAmount: uniform(0), flashColor: uniform(new THREE.Color(1, 1, 1)), vignette: uniform(0.45),
     };
     const glow: N = this.glow = bloom(color, BLOOM_OPTS.strength, BLOOM_OPTS.radius, BLOOM_OPTS.threshold);
-    glow.setResolutionScale(q.bloomScale);
+    glow.setResolutionScale(q.bloomScale); glow.bloomTintColors[4].setScalar(0.35); // the widest halo reaches over the whole screen
     // the glow's first picture is a quarter of the size: all sixteen pixels under each of its own are read. three reads the middle
     // four, so the halo of a small lamp flared and went out as the camera crept
     glow.highPassFn = ({ input, threshold, smoothWidth }: N): N => Fn(() => {
       const sum: N = vec3(0).toVar(), step4 = 0.25 / q.bloomScale;
       for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const c: N = input.sample(uv().add(u.pixel.mul(vec2(ox * step4, oy * step4)))).level(0).rgb.toVar();
+        c.mulAssign(min(float(GLARE.lamp).div(max(max(c.r, c.g), max(c.b, 1e-4))), 1)); // whatever burns brighter throws no wider glow: a heart of 50 laid a veil over the whole screen
         sum.addAssign(c.mul(smoothstep(threshold, threshold.add(smoothWidth), dot(c, vec3(0.2126, 0.7152, 0.0722)))));
       }
       return vec4(sum.mul(0.25), 1);
     })();
+    const broad: N = texture(glow._renderTargetsVertical[3].texture);
     const read = (t: N, at: N): N => t.sample(at).level(0); // allowed inside branches, and there are no smaller levels anyway
     // (three writes a depth read with a level wrongly for WebGL2, where a plain one is allowed)
     const gl = !!(renderer.backend as N).isWebGLBackend, readDepth = (at: N): N => (gl ? depth.sample(at) : read(depth, at)).r;
@@ -165,7 +169,15 @@ export class PostStack {
       // ---- glow, very bright things held back so they keep their colour, flashes, darker corners
       const top: N = max(max(c.r, c.g), c.b), over: N = max(top.sub(1.6), 0);
       c.mulAssign(select(top.greaterThan(1.6), float(1.6).add(over.div(over.div(1.6).add(1))).div(max(top, 1e-4)), float(1)));
-      c.addAssign(glow.rgb.add(X.flashColor.mul(min(X.flashAmount, 0.04)))); // a breath of light: overlapping spells may not wash the battle out
+      const halo: N = glow.rgb.toVar(); // soft lights add up to a haze: together they come to `haze` and no further
+      c.addAssign(halo.div(max(halo.r, max(halo.g, halo.b)).div(GLARE.haze).add(1))); // the library's flash of the whole screen (X.flashAmount) is left out on purpose
+      // one ceiling for all light together: a spark may be white, a large bright place is held back and takes the colour of the light round it.
+      // `wide` is how much light there is some metres about, from the glow's own small pictures
+      const wide: N = read(broad, st).rgb.toVar(), much: N = max(wide.r, max(wide.g, wide.b)).toVar(), high: N = max(c.r, max(c.g, c.b)).toVar();
+      const hold: N = smoothstep(GLARE.from, GLARE.full, much).mul(smoothstep(GLARE.lit, GLARE.lit * 2, high.mul(u.expo))).toVar();
+      const hue: N = mix(c.div(high.max(1e-4)), wide.div(much.max(1e-4)), 0.6), two: N = hue.mul(hue), heat: N = top.mul(u.expo).toVar(); heat.divAssign(heat.add(3)); // its heart stays paler and brighter than its skin
+      const deep: N = mix(two.mul(hue), two, heat).mul(high).toVar(); // squared and cubed: deeper in its colour
+      c.assign(mix(c, deep.mul(min(heat.mul(GLARE.top).div(luma(deep).mul(u.expo).max(1e-4)), 1)), hold));
       If(X.frameMode.greaterThan(0), () => { // two frames of negative on the heaviest blow
         const neg: N = vec3(1).sub(clamp(c, 0, 1)).mul(1.4), mono: N = vec3(smoothstep(0.25, 0.4, dot(c, vec3(0.299, 0.587, 0.114)))).mul(2.2);
         c.assign(mix(neg, mono, step(1.5, float(X.frameMode))));
@@ -234,7 +246,7 @@ export class PostStack {
     u.pixel.value.set(1 / Math.max(1, size.x), 1 / Math.max(1, size.y));
     this.near?.update(cam, size.x, size.y); this.still.update(cam, size.x, size.y, this.passed); this.air.update(cam);
     const from = lookingDown(cam.matrixWorld.elements[9]); shine.value = this.hour ? 1.5 + 1.3 * (1 - from) : 1;
-    if (this.hour) u.film.value = opened(this.hour, from);
+    if (this.hour) u.film.value = opened(this.hour, from); u.expo.value = this.hour ? u.film.value : 0.6; // three's curve has that in it
     if (this.lift) u.actorGain.value = this.lift[0] + (this.lift[1] - this.lift[0]) * from; // level, foes stand half in shade as they would; from above they must be read
     u.inkFar.value = this.still.away(cam);
     u.inkPx.value = Math.min(2.2, Math.max(1, size.y / 820));
