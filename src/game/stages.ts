@@ -6,7 +6,7 @@ import type { PowerId, SpellId } from './powers';
 import type { Recipe } from '../sim/components';
 import type { Tower } from '../sim/types';
 import { ALL_PART_IDS, STARTER_PARTS, saveMeta, type Meta } from './run';
-import { prog } from './meta';
+import { openRewards, prog } from './meta';
 import { pendingSpecTier } from '../sim/specs';
 import { pathPoint } from '../sim/map';
 import { toAim } from '../sim/components';
@@ -97,6 +97,9 @@ export function enrol(m: Meta, saved: boolean): void {
   if (!real) m.runs = 0;
   saveMeta(m);
 }
+/** the same, and with it every reward: weapons, Keystones, Masters, Keepsakes, Danger and looks (Settings) */
+export function unlockAll(m: Meta): void { openRewards(m); unlockEverything(m); }
+/** every tool, held back no longer */
 export function unlockEverything(m: Meta): void { const p = prog(m); p.steps = [...new Set([...(p.steps ?? []), 'all'])]; saveMeta(m); }
 
 const POWER_STEP: Partial<Record<PowerId, StepId>> = { post: 'militia', absorb: 'experiments' };

@@ -16,7 +16,7 @@ import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundry
 import { BEGIN, wavePanelHTML } from './wave';
 import './coach.css';
 import { coach, type Hint } from '../game/coach';
-import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type Step, type StepId, unlockEverything, named, news } from '../game/stages';
+import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type Step, type StepId, unlockAll, unlockEverything, named, news } from '../game/stages';
 import { LEVELS, wonWith } from '../game/levels';
 import { livePainting, titlePainting } from './painting';
 import { campaign, campaignHTML, levelEndHTML, roadSoFar, stepStop } from './campaign';
@@ -588,7 +588,8 @@ export class UI {
       case 'siege-go': if (met(g.meta, 'maps')) { this.from = 'menu'; st.screen = 'maps'; } else { st.screen = 'game'; this.onStart?.({ layout: 0 }); } break;
       case 'open-ask': campaign.sure = !campaign.sure; break;
       case 'open-all': unlockEverything(g.meta); campaign.sure = false; campaign.at = ''; break;
-      case 'screen': settingsState.erase = false; if (arg === 'menu') this.back(); else { this.from = st.screen === 'game' ? 'game' : 'menu'; st.screen = arg as UIState['screen']; } break;
+      case 'open-whole': unlockAll(g.meta); campaign.sure = false; campaign.at = ''; g.toast('Everything is unlocked. The Foundry holds enough Essence for every starting rune.', 'epic', 2); break;
+      case 'screen': settingsState.erase = false; campaign.sure = false; if (arg === 'menu') this.back(); else { this.from = st.screen === 'game' ? 'game' : 'menu'; st.screen = arg as UIState['screen']; } break;
       case 'book': this.guide(arg); break;
       case 'meta': g.buyMetaUnlock(arg, metaCost(arg)); break;
       case 'quality': g.meta.settings.quality = arg; this.saveSettings(); this.onQuality(arg as QualityId); break;

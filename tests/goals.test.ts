@@ -158,3 +158,25 @@ test('goal news: each goal once a run, never the same twice', () => {
   for (let k = 0; k < 5; k++) (g as any).announceGoals();
   assert.equal(g.run.news.filter((n) => n.kind === 'goal' && n.id === 'gold').length, 1);
 });
+
+test('"Unlock everything" opens all that goals and Essence give, once, and claims no goal', async () => {
+  wipe();
+  const { unlockAll, everything } = await import('../src/game/stages');
+  const { MAX_DANGER } = await import('../src/game/danger');
+  const { ALL_PART_IDS, metaCost } = await import('../src/game/run');
+  const m = loadMeta(), p = meta.prog(m); p.steps = [];
+  assert.equal(meta.allRewards(m), false);
+  const levels = JSON.stringify(p.levels), deeds = JSON.stringify(p.deeds);
+  unlockAll(m);
+  assert.ok(everything(m) && meta.allRewards(m));
+  for (const g of G.GOALS) for (const r of g.rewards) if (r.kind !== 'essence') assert.ok(G.owned(m, p, r), `${r.kind}:${r.id} is still shut`);
+  assert.equal(meta.knownParts(m).length, ALL_PART_IDS.length);
+  assert.equal(meta.keystonePool(m).length, CORES.length);
+  assert.equal(meta.dangerOpen(m), MAX_DANGER);
+  assert.equal(p.masters.length, meta.MASTERS.length); assert.equal(p.keepsakes.length, meta.KEEPSAKES.length);
+  assert.ok(m.essence >= ALL_PART_IDS.filter((k) => !m.unlocked.includes(k)).reduce((a, k) => a + metaCost(k), 0), 'every starting rune can be bought');
+  assert.equal(JSON.stringify(p.levels), levels); assert.equal(JSON.stringify(p.deeds), deeds, 'no goal is claimed');
+  // it survives the save, and a finished run finds nothing left to hand out twice
+  const back = loadMeta(); assert.ok(meta.allRewards(back) && everything(back)); assert.equal(meta.dangerOpen(back), MAX_DANGER);
+  record(back, BOT); assert.equal(meta.prog(back).waiting.length, 0);
+});

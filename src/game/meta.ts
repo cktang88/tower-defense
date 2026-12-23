@@ -7,8 +7,8 @@
 // Before a run the player picks a Master (an alternate start with its own rule and ban), Keepsakes and
 // a step of Danger (danger.ts: harder runs for more Essence, and goals that ask for it).
 import type { Meta } from './run';
-import { RELIC_BY_ID, ALL_PART_IDS, partInfo, EVOLUTIONS, filled } from './run';
-import { clampDanger, hardRules } from './danger';
+import { RELIC_BY_ID, ALL_PART_IDS, partInfo, metaCost, EVOLUTIONS, filled } from './run';
+import { clampDanger, hardRules, MAX_DANGER } from './danger';
 import { KEYSTONE_STARTER, CORE_BY_ID, CORES } from '../sim/cores';
 import { SPRING_ON, WRECKER_ON, type Recipe } from '../sim/components';
 import {
@@ -141,7 +141,7 @@ export const MASTER_BY_ID: Record<string, Master> = Object.fromEntries(MASTERS.m
 
 // ------------------------------------------------------------------------------------------------ danger
 /** the highest step the player may choose. A Warlord's fall opens the first; holding the first act at the highest opens the next, won or lost */
-export const dangerOpen = (m: Meta) => { const p = prog(m); return p.rules.includes('pacts') ? clampDanger(Math.max(1, p.deeds.danger + 1)) : 0; };
+export const dangerOpen = (m: Meta) => { const p = prog(m); return p.rules.includes('danger:all') ? MAX_DANGER : p.rules.includes('pacts') ? clampDanger(Math.max(1, p.deeds.danger + 1)) : 0; };
 /** the step chosen for the next run */
 export const dangerPick = (m: Meta) => clampDanger(prog(m).danger ?? 0, dangerOpen(m));
 export function chooseDanger(m: Meta, n: number) { prog(m).danger = clampDanger(n, dangerOpen(m)); }
@@ -310,6 +310,28 @@ export function toggleKeepsake(m: Meta, id: string) {
   if (p.equipped.includes(id)) p.equipped = p.equipped.filter((x) => x !== id);
   else { p.equipped = [...p.equipped, id]; while (p.equipped.length > keepsakeSlots(m)) p.equipped.shift(); }
 }
+
+/** what the purse needs for every starting rune the player does not have */
+const runePrice = (m: Meta) => ALL_PART_IDS.filter((k) => !m.unlocked.includes(k)).reduce((a, k) => a + metaCost(k), 0);
+/**
+ * Settings, "Unlock everything": all that goals open and Essence buys, at once. Starting runes are paid for but not taken,
+ * because a run that begins with every rune has nothing left to find: the purse holds enough for all of them. Goals keep
+ * counting from what was really done, and secret combinations stay to be found.
+ */
+export function openRewards(m: Meta) {
+  const p = prog(m), all = (have: string[], more: string[]) => [...new Set([...have, ...more])], of = (kind: Reward['kind']) => GOALS.flatMap((g) => g.rewards).filter((r) => r.kind === kind).map((r) => r.id);
+  p.parts = all(p.parts, [...SEALED_PARTS, ...of('part')]);
+  p.keystones = all(p.keystones, CORES.map((c) => c.id).filter((k) => !KEYSTONE_STARTER.includes(k)));
+  p.masters = all(p.masters, MASTERS.map((k) => k.id));
+  p.keepsakes = all(p.keepsakes, KEEPSAKES.map((k) => k.id));
+  p.rules = all(p.rules, [...of('rule'), 'danger:all', ...of('keepsake').map((k) => `keepsake:${k}`)]);
+  p.looks = all(p.looks, (['title', 'banner', 'finish', 'page'] as const).flatMap((k) => of(k).map((id) => `${k}:${id}`)));
+  p.lore = LORE.length;
+  p.waiting = []; p.openings = 0;
+  m.essence = Math.max(m.essence, runePrice(m));
+}
+/** is there anything openRewards would still open? */
+export const allRewards = (m: Meta): boolean => prog(m).rules.includes('danger:all');
 
 /** every rune that can show up in a run for this meta (for the codex and the shop) */
 export const knownParts = (m: Meta) => ALL_PART_IDS.filter((k) => partKnown(m, k));
