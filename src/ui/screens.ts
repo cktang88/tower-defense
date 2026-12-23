@@ -10,12 +10,15 @@ import './runes.css';
 import './wave.css';
 import './coach.css';
 import './circuit.css';
+import './air.css';
 import './end.css';
 import './danger.css';
 import './goals.css';
 import './collection.css';
 import './settings.css';
+import './voice.css';
 import './combos.css';
+import './edge.css';
 
 export { goalPlaqueHTML } from './goals';
 export { chronicleHTML, foundryHTML, handleMetaAct, keystoneModalHTML, metaTipHTML, spendTab } from './meta';
@@ -30,3 +33,4 @@ export { Inspector } from './inspector';
 export { hideHomeland, homelandOpen, homelandPicture, showHomeland } from './homeland';
 export { goHTML, wavePanelHTML } from './wave';
 export { bagsFly, firstRunesHTML } from './first-runes';
+import './small.css'; // last: what a phone does otherwise
