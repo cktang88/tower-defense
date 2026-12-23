@@ -129,3 +129,11 @@ Average lives lost per wave:
 | 0.1 | 0.8 | 0.8 | 0.1 | 0.3 | 0.6 | 4.7 | 0.6 | 1.8 | 0.7 | 0.8 | 2.0 | 2.0 | 3.4 | 7.5 | 6.2 | 3.8 | 5.4 | 3.2 | 5.7 | 15.7 |
 
 These games had wave 14's boss at 1.9 times his old health. It went live at 2.4, together with a Meteor Storm that takes at least a tenth of any boss's health; the batch after this one checks both.
+
+## 24 games on the live game: bba8d17 and again on 810ce46
+
+GitHub runs 51225909829 and 51231032538: 24 of the 48 games above, played twice. **9 of 24 won, 38% (21-57).** Before the switch the same 24 games won 10.
+
+- **The second run is no new evidence.** Every game came out the same to the last life. The corrected damage number of the Forge does not reach these players: they try towers out on a marching horde (`arena()` in `synergy.mts`). Kiln and Ricochet changed nothing in these games.
+- Wave 14's boss, at 2.4 times his old health, never got through in 23 meetings. Waves 15 and 20 cost the most lives, 12 and 13.5 at the mean.
+- focus and hunters won 3 of 4 each, livewire, plague and shatter 1 of 4, rift none of 4.
