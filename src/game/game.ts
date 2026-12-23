@@ -763,6 +763,17 @@ export class Game {
     const l = this.level, first = l && !l.sites && !this.world.towers.length ? l.hints.find((h) => h.when === 'placing')?.spot : undefined; // the glowing spot of the very first tower
     return (this.sites ?? (first ? [first] : [])).map((s) => ({ s, d: Math.hypot(s[0] - x, s[1] - z) })).filter((q) => q.d < SITE_R).sort((a, b) => a.d - b.d)[0]?.s;
   }
+  /** where a tower held over (x, z) goes: there, or on the nearest ground within 3 m that takes it, at about the same height; null when there is none */
+  spotNear(x: number, z: number, moving = -1): [number, number] | null {
+    if (this.canPlace(x, z, moving)) return [x, z];
+    if (this.sites) return null; // a level's own spots catch the tower themselves
+    const y = heightAt(this.map, x, z);
+    for (let r = 0.5; r <= 3; r += 0.5) for (let k = 0, n = Math.round(r * 8); k < n; k++) {
+      const a = (k / n) * Math.PI * 2, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r;
+      if (this.canPlace(u, v, moving) && Math.abs(heightAt(this.map, u, v) - y) < 3) return [u, v];
+    }
+    return null;
+  }
   canPlace(x: number, z: number, moving = -1): boolean {
     const sites = this.sites;
     if (sites) { const s = this.siteAt(x, z); return !!s && !this.world.towers.some((t) => t.id !== moving && Math.hypot(t.x - s[0], t.z - s[1]) < 2); }

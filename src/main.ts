@@ -916,8 +916,17 @@ export class App {
     return best;
   }
 
-  /** march the mouse ray over the heightfield */
+  /** the ground under the cursor. A tower or a Smelter in the hand slides to the nearest place that takes it: from far above nobody sees where the road or a slope ends */
   pick() {
+    this.pickGround();
+    const st = this.ui.state, g = this.game;
+    if (st.screen !== 'game' || !this.groundValid || (st.placing === null && st.moving == null && st.arming !== 'smelter')) return;
+    const G = this.ground, at = g.canPlace(G.x, G.z, st.moving ?? -1) || this.towerUnder(2.4) ? null : g.spotNear(G.x, G.z, st.moving ?? -1); // a click on a tower is for the tower
+    if (at) G.set(at[0], heightAt(g.map, at[0], at[1]), at[1]);
+  }
+
+  /** march the mouse ray over the heightfield */
+  private pickGround() {
     const cam = this.engine.camera;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(this.mouse, cam);
