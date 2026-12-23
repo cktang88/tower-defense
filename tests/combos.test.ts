@@ -14,6 +14,7 @@ const { Ledger } = await import('../src/sim/ledger');
 const { STEP } = await import('../src/game/clock');
 const { ENEMY_INDEX } = await import('../src/sim/enemies');
 const { compileRecipe } = await import('../src/sim/recipe');
+const { LIGHTHOUSE } = await import('../src/sim/world');
 const { pathPoint } = await import('../src/sim/map');
 const { speak, FOUND_MS } = await import('../src/ui/voice');
 import type { ComboId } from '../src/sim/combos';
@@ -115,4 +116,14 @@ test('the guide gets one entry each: short when found, a riddle without names wh
   for (const id of COMBO_IDS) assert.ok(foundHTML(id).replace(/<[^>]*>/g, '').split(/\s+/).length <= 22, id);
   assert.equal(names.length, COMBO_IDS.length);
   const s = compileRecipe(R('bolt', 'fire'), 1); assert.ok(s && COMBO_INDEX.tune === COMBO_IDS.length - 1);
+});
+
+test('the named recipes say what they do, with the new rune rules and without', () => {
+  const say = (id: string) => EVOLUTIONS.find((e) => e.id === id)!.blurb;
+  const old = { ...RUNES } as Record<string, boolean>, set = (v: boolean) => { for (const k of ['halo', 'mitosis', 'ramjet']) (RUNES as any)[k] = v; };
+  try {
+    set(true); assert.match(say('lighthouse'), /second beam turns/); assert.doesNotMatch(say('hydrakiln'), /exponential/); assert.match(say('railgun'), /further/); assert.doesNotMatch(say('railgun'), /ramps/);
+    set(false); assert.match(say('lighthouse'), /rotating/); assert.match(say('hydrakiln'), /exponential/); assert.match(say('railgun'), /ramps/);
+  } finally { Object.assign(RUNES, old); }
+  assert.equal(EVOLUTIONS.find((e) => e.id === 'lighthouse')!.name, LIGHTHOUSE);
 });

@@ -3,7 +3,7 @@
 // tests/combos.test.ts makes every one of them happen. A riddle hints at an effect and never names a rune or a tower.
 import { RUNES, type ElementId, type Recipe } from '../sim/components';
 import { COMBO_IDS, type ComboCount, type ComboId } from '../sim/combos';
-import { AFFLICT } from '../sim/recipe';
+import { AFFLICT, TRIAL } from '../sim/recipe';
 import { VERB } from '../sim/surface';
 import { RESONANCE_R, type WaveRecord } from '../sim/ledger';
 import { FOCUS } from '../sim/refraction';
@@ -56,7 +56,7 @@ export const COMBO_TEXT: Record<ComboId, ComboText> = {
   ailing: { name: 'Salt in the Wound', brief: 'The more others have made them suffer, the harder it hits.', get says() { return RUNES.ruin ? 'A tower on the path of Ruin hits harder for each burn, poison, chill and freeze other towers have left on its enemy.' : 'A tower on the path of Ruin hits harder for every ailment other towers have left on its enemy.'; }, riddle: 'Let the others hurt it first, in as many ways as they can.',
     facts: [['spec', '+35%', 'for each different ailment']], halves: ['poison', 'spec/gold'], see: ['cashin'], words: `ruin burn poison chill${RUNES.ruin ? ' freeze' : ' bleed'}` },
   cashin: { name: 'All at Once', brief: 'All the suffering others had in store for it lands at once.', says: 'One tower sets off all the burning, poison and bleeding that other towers have left on an enemy.', riddle: 'Why wait for what it would suffer anyway?',
-    facts: [['m-catalyst', `×${AFFLICT.catalystMul}`, 'what was still to come']], halves: ['poison', 'm-catalyst/arcane'], see: ['ailing'], words: 'detonate burn poison bleed' },
+    facts: [['m-catalyst', `×${RUNES.catalyst ? TRIAL.kind * 2 : AFFLICT.catalystMul}`, `what was still to come${RUNES.catalyst ? ', from two ailments' : ''}`]], halves: ['poison', 'm-catalyst/arcane'], see: ['ailing'], words: 'detonate burn poison bleed' },
   glass: { name: 'Through the Glass', brief: 'A shot bends through the crystal and comes out stronger.', says: 'A tower shoots into a Prism, and the shot leaves it stronger, for where the Prism is looking.', riddle: 'It never fires, and yet it hits.',
     facts: [['d-prism', `+${pct(FOCUS)}`, 'damage at least']], halves: ['d-prism/frost', 'swords/stone'], see: ['tune'], words: 'prism bend route' },
   tune: { name: 'In Tune', brief: 'The crystal hums, and the towers around it hit harder.', says: 'A tower that carries a Resonance Crystal makes the towers around it stronger and faster.', riddle: 'It hums, and the neighbours sing along.',
@@ -75,7 +75,7 @@ export const EVO_TEXT: Record<string, { riddle: string; ex: Recipe }> = {
   hydrakiln: { riddle: 'Small helpers who never come alone.', ex: R('summon', 'fire', ['duplicate']) },
   capitalcannon: { riddle: 'Throw money at the problem, from high above.', ex: R('cannon', 'gold') },
   armageddon: { riddle: 'The sky falls, and it brings friends.', ex: R('meteor', 'fire', ['split'], 'hit', 'nova') },
-  railgun: { riddle: 'Straight through all of them, and hotter every moment.', ex: R('beam', 'lightning', ['pierce', 'accelerate']) },
+  railgun: { riddle: RUNES.ramjet ? 'Straight through all of them, and hotter the further it goes.' : 'Straight through all of them, and hotter every moment.', ex: R('beam', 'lightning', ['pierce', 'accelerate']) },
   boomerang: { riddle: 'Through their chests, and home through their backs.', ex: R('bolt', 'fire', ['return', 'pierce']) },
   prismlance: { riddle: 'One lucky strike calls for the next.', ex: R('bolt', 'arcane', [], 'crit', 'recast') },
   spectral: { riddle: 'One goes in, and many different ones come out.', ex: R('prism', 'arcane', ['split', 'pierce']) },

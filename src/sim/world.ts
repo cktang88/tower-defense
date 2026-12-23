@@ -12,7 +12,7 @@ import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type 
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
 import { asFractions, hypot2, hypot3 } from './fmath';
-import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, nearestComet, type MuzzleSpec } from './muzzles';
+import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, nearestComet, cometAngle, ringCentre, ringPoint, type MuzzleSpec } from './muzzles';
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
 import { TRAIT_BULWARK, TRAIT_CENSER, Surface, SURF, VERB } from './surface';
 import { Strata, STRATA } from './strata';
@@ -26,6 +26,8 @@ import { emitterWorld, meteorSkyOrigin, MUZZLES, SUMMON_EXIT_SPEED, SUMMON_EXIT_
 /** kinds with something of their own to do every step (World.enemySpecial) */
 const SPECIAL = Uint8Array.from(ENEMY_TYPES, (d) => (d.kind === 'shaman' || d.kind === 'boss' || d.kind === 'juggernaut' || d.burrows ? 1 : 0));
 const GRID_CELL = 4;
+/** the named recipe with a turning beam of its own (EVOLUTIONS in game/run.ts) */
+export const LIGHTHOUSE = 'Lighthouse of Ruin';
 /** snapshots kept per foe, one a second, for Arcane's rewind */
 const HIST = 5;
 /** World.eTrait values: ELEMENT_INDEX + 1 of the element worn against (names and texts in TRAITS) */
@@ -4267,17 +4269,29 @@ export class World implements HordeView {
     if (s.vortexEvery && i >= 0 && t.shotCounter % (s.vortexEvery * 4) === 0) this.singularity(this.eX[i], this.hitY(i), this.eZ[i], 5, 3, s.damage * 0.25, t.id);
     this.cataclysm(t, i, hit);
   }
+  /** the Lighthouse of Ruin's own reward: one comet of its ring throws a beam out to the edge of the range, turning with the ring. Whoever it touches takes
+   *  a place among the few the ring may burn, so it reaches further and never burns more of them */
+  private swept: number[] = []; // nearest first
+  private sweep(t: Tower, range: number): number[] {
+    const a = cometAngle(t, 0), dx = Math.sin(a), dz = Math.cos(a), c = this.tmpE, out = this.swept; out.length = 0;
+    ringPoint(t, ringCentre(t), a, c);
+    const ex = t.x + dx * range, ez = t.z + dz * range;
+    this.beams.push({ x0: c.x, y0: c.y, z0: c.z, x1: ex, y1: heightAt(this.map, ex, ez) + 1, z1: ez, width: t.stats.size * 0.8, element: t.recipe.element, intensity: 0.8, src: 1 });
+    this.near(t.x, t.z, range); const pool = this.inSight(t), along = (i: number) => (this.eX[i] - t.x) * dx + (this.eZ[i] - t.z) * dz;
+    for (const i of pool) { const d = along(i); if (d > 0 && d < range && Math.abs((this.eX[i] - t.x) * dz - (this.eZ[i] - t.z) * dx) < 1.2 + ENEMY_TYPES[this.eType[i]].radius) out.push(i); }
+    return out.sort((p, q) => along(p) - along(q) || p - q);
+  }
   /** Halo on a Focus Lens, on trial: a ring of light round the tower burns the nearest enemies, beside the beam and without its build-up */
-  private ringOfLight(t: Tower, dt: number, dps: number, tick: boolean) {
+  private ringOfLight(t: Tower, dt: number, dps: number, tick: boolean, range: number) {
     const r = t.stats.ring, el = t.recipe.element;
     t.orbitAngle += dt * 1.7;
     this.nearAt(t.x, t.y, t.z, r);
     const hits = this.takeQuery(), far = (i: number) => (this.eX[i] - t.x) ** 2 + (this.eZ[i] - t.z) ** 2;
     hits.sort((a, b) => far(a) - far(b) || a - b);
-    if (hits.length > TRIAL.ringMost) hits.length = TRIAL.ringMost; // a Focus Lens is not a crowd weapon
+    const line = t.evolution === LIGHTHOUSE ? this.sweep(t, range) : NO_HITS;
     const on = t.ringOn ??= []; on.length = 0;
-    for (const i of hits) {
-      on.push(i);
+    for (const i of [...line, ...hits.filter((q) => !line.includes(q))].slice(0, TRIAL.ringMost)) { // a Focus Lens is not a crowd weapon
+      if (!line.includes(i)) on.push(i);
       this.hurt(i, dps * dt * TRIAL.ringPart, el, t.id, false, 1, true);
       if (tick && this.eAlive[i]) this.applyStatus(i, el, dps * 0.25 * TRIAL.ringPart, this.led.row(t.id));
     }
@@ -4312,7 +4326,7 @@ export class World implements HordeView {
       t.firing = 0.6;
       return;
     }
-    if (s.ring > 0) this.ringOfLight(t, dt, dps, tick);
+    if (s.ring > 0) this.ringOfLight(t, dt, dps, tick, range);
     if (t.link !== undefined && t.link >= 0) { const R = this.routeOf(t); if (R) { this.beamRouted(t, R, dt, dps, tick); return; } }
     let target = t.beamTarget;
     if (target < 0 || !this.eAlive[target] || this.eBuried[target] || (this.eX[target] - t.x) ** 2 + (this.eZ[target] - t.z) ** 2 > range * range || this.unseen(target, t)) {

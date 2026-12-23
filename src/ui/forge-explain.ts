@@ -169,7 +169,7 @@ function lensModLine(m: ModId): PartLine {
     case 'growing': return { line: `Bent shots grow up to ×${L.growing}`, kws: [], num: `×${L.growing}` };
     case 'serrated': return { line: `Bent hits bleed: ${Math.round(L.bleed * 100)}% of the hit a second, stacking`, kws: ['bleed'] };
     case 'hex': return { line: `Bent hits lay ${L.curse} curse: +${Math.round(AFFLICT.curseAmp * 100)}% damage taken each`, kws: ['curse'] };
-    case 'catalyst': return { line: `Every ${L.catalyst}th bent hit detonates its burns, poison and bleeds`, kws: ['detonate'] };
+    case 'catalyst': return { line: `Every ${L.catalyst}th bent hit detonates ${RUNES.catalyst ? 'an enemy with two of burn, poison and bleed' : 'its burns, poison and bleeds'}`, kws: ['detonate'] };
     case 'duplicate': return { line: `${Math.round(L.twin * 100)}% of bent shots gain a full-strength twin`, kws: ['twin'] };
     case 'resonator': return { line: `Towers within 14m: +${tuned()}% damage, +10% fire rate (bent shots: +${tuned()}% damage)`, kws: ['aura'] };
     default: return { line: MODS[m].blurb, kws: [] };
@@ -418,7 +418,7 @@ export function explain(r: Recipe, compile: Compile = plain): Explanation {
 
   // 4. extras
   if (works('vortex')) { clauses.push(`every ${s.vortexEvery}th ${d === 'beam' ? 'burst' : noun} ${d === 'spring' ? 'leaves' : 'becomes'} a black hole`); flow.push({ icon: 'm-vortex', label: `Every ${s.vortexEvery}th: black hole`, kw: 'blackhole', kind: 'bonus' }); }
-  if (works('duplicate')) { clauses.push(d === 'summon' ? 'familiars split in two when they kill' : d === 'spring' ? '25% of throws load the next at once' : '25% of shots fire a twin'); flow.push({ icon: 'm-duplicate', label: d === 'summon' ? 'Kill: split' : 'Twin 25%', kw: 'twin', kind: 'bonus' }); }
+  if (works('duplicate')) { clauses.push(d === 'summon' ? `familiars split in two ${RUNES.mitosis ? 'after two hits' : 'when they kill'}` : d === 'spring' ? '25% of throws load the next at once' : `${Math.round(twin() * 100)}% of shots fire a twin`); flow.push({ icon: 'm-duplicate', label: d === 'summon' ? (RUNES.mitosis ? 'Two hits: split' : 'Kill: split') : `Twin ${Math.round(twin() * 100)}%`, kw: 'twin', kind: 'bonus' }); }
   if (s.rail > 0) { clauses[0] = clauses[0].replace(/bolts?/, (w) => (w === 'bolt' ? 'rail' : 'rails')); clauses.push(`each rail strikes every enemy in line out to ${Math.round(s.range * 1.15)}m`); flow.push({ icon: 'm-rail', label: 'Rail line', kw: 'rail', kind: 'spread' }); }
   if (s.spinup && d === 'wrecker') { clauses.push(`it swings faster with every pass that strikes somebody`); flow.unshift({ icon: 'm-spinup', label: 'Spin-up', kind: 'move' }); }
   else if (s.spinup) { clauses.push(`its barrels spin up to ${n1((s.rate * SPIN.max) / SPIN_AVG)} shots/s and spray the crowd, venting after 4s flat out`); flow.unshift({ icon: 'm-spinup', label: 'Spin-up', kw: 'spin', kind: 'move' }); }
@@ -499,8 +499,10 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
   const st = netStats(r, compile);
   if (st.bonusPerSec >= 0.5) out.push({ kind: 'mult', title: `~${n1(st.bonusPerSec)} bonus effects/s`, text: `${TRIGGER_WHEN[r.when].name} fires ${TRIGGER_WHAT[r.what].name} often while it has targets.`, icon: 'w-' + r.when, kw: 'bonus' });
   if (E.has('frost') && r.mods.includes('shatter')) out.push({ kind: 'combo', title: 'Frostburst', text: 'Frozen enemies it kills throw frost shards.', icon: 'm-shatter', kw: 'shatter' });
-  if (s.catalystEvery > 0 && !(E.has('fire') || E.has('poison') || s.bleed > 0)) out.push({ kind: 'warn', title: 'Nothing to detonate', text: 'Catalyst needs burn, poison or bleed. Add fire, poison or Serrated Edge, or pair it with a tower that does.', icon: 'm-catalyst', kw: 'detonate' });
-  if (s.catalystEvery > 0 && s.bleed > 0) out.push({ kind: 'combo', title: 'Bloodletting', text: 'Serrated stacks Bleed, Catalyst cashes it in every few hits.', icon: 'm-catalyst', kw: 'detonate' });
+  const ails = +E.has('fire') + +E.has('poison') + +(s.bleed > 0);
+  if (RUNES.catalyst && s.catalystEvery > 0 && ails < 2) out.push({ kind: 'warn', title: 'Too little to detonate', text: `Catalyst needs two of burn, poison and bleed on the enemy. This tower leaves ${ails ? 'only one' : 'none'}; other towers can leave the rest.`, icon: 'm-catalyst', kw: 'detonate' });
+  else if (s.catalystEvery > 0 && !ails) out.push({ kind: 'warn', title: 'Nothing to detonate', text: 'Catalyst needs burn, poison or bleed. Add fire, poison or Serrated Edge, or pair it with a tower that does.', icon: 'm-catalyst', kw: 'detonate' });
+  if (s.catalystEvery > 0 && s.bleed > 0 && (!RUNES.catalyst || ails > 1)) out.push({ kind: 'combo', title: 'Bloodletting', text: 'Serrated stacks Bleed, Catalyst cashes it in every few hits.', icon: 'm-catalyst', kw: 'detonate' });
   if (s.curse > 0 && s.catalystEvery > 0) out.push({ kind: 'combo', title: 'Doom', text: 'Each Curse stack adds +10% to the detonation.', icon: 'm-hex', kw: 'curse' });
   if (s.rail > 0 && s.armorPierce > 0) out.push({ kind: 'combo', title: 'Gauss rifle', text: 'An armour-piercing rail through the whole line.', icon: 'm-rail', kw: 'rail' });
   if (s.bleed > 0 && s.bounce > 0 && r.delivery === 'bolt') out.push({ kind: 'combo', title: 'Red rain', text: 'Every bounce opens a fresh wound: one shot sets a whole crowd bleeding, and they bleed faster the more they run.', icon: 'm-serrated' });

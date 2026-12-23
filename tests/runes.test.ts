@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { World } from '../src/sim/world';
+import { World, LIGHTHOUSE } from '../src/sim/world';
 import { canBuild, generateMap, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { compileRecipe } from '../src/sim/recipe';
@@ -284,4 +284,19 @@ test('Halo and Catalyst go on after a save in the middle of a wave', () => {
     const dealt = (w: any) => { const d = w.stats.damage; return step(w, 10).stats.damage - d; }, x = dealt(b), y = dealt(load()), z = dealt(a);
     assert.equal(x, y, 'the same save plays the same twice'); assert.ok(Math.abs(x / z - 1) < 0.15, `and much like the battle it was taken from: ${x.toFixed(0)} against ${z.toFixed(0)}`);
   }));
+});
+
+test('The Lighthouse of Ruin turns a second beam that reaches further than its ring, and never burns more than the ring may', () => {
+  const [plain, named] = on3('halo', () => [undefined, LIGHTHOUSE].map((name) => {
+    const MAP = generateMap(3), P = { x: 0, z: 0, tx: 0, tz: 0 }, w = new World(MAP, 3) as any; w.gold = 1e9;
+    let t: any;
+    for (let s = 40; s < 120 && !t; s += 5) for (const k of (pathPoint(MAP.paths[0], s, P), [5, 6, 7, -5, -6, -7])) if (!t && canBuild(MAP, P.x - P.tz * k, P.z + P.tx * k)) t = w.placeTower(R('beam', ['orbit']), P.x - P.tz * k, P.z + P.tx * k);
+    t.evolution = name; w.recompile(t); t.hp = t.maxHp = 1e9;
+    for (let a = 0; a < 40; a++) { const i = w.spawn(ENEMY_INDEX.orc, 0, 0, 1e6, 60), r = 3 + (a % 5) * 3; w.eX[i] = t.x + Math.sin(a) * r; w.eZ[i] = t.z + Math.cos(a) * r; }
+    const xs = w.eX.slice(0, 40), zs = w.eZ.slice(0, 40); let most = 0, beams = 0; const burnt = new Set<number>(), hurt = w.hurt.bind(w);
+    let now = 0; w.hurt = (i: number, ...a: any[]) => { if (a[4] === 1 && a[5] === true) { now++; if (Math.hypot(xs[i] - t.x, zs[i] - t.z) > 10) burnt.add(i); } return hurt(i, ...a); };
+    for (let k = 0; k < 240; k++) { w.eX.set(xs); w.eZ.set(zs); now = 0; w.tick(1 / 40); w.drain(); most = Math.max(most, now); beams = Math.max(beams, w.beams.length); }
+    return { most, beams, far: burnt.size };
+  }));
+  assert.deepEqual(plain, { most: 3, beams: 1, far: 0 }); assert.equal(named.most, 3); assert.equal(named.beams, 2); assert.ok(named.far >= 5, `${named.far} beyond the ring`);
 });
