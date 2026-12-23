@@ -1,5 +1,5 @@
 // node --import tsx tools/balance/breaker.mts <weapons,> <jobs,> [element] [level] [slots] [out.json]
-// AGAIN=<folder of an earlier run>: no search, its leaders fight once more on many other seeds (slow weapons land few shots per fight). Same switches and DIST as that run! SEED0=61 takes other seeds.
+// RESCORE=<folder of an earlier run>: no search, its leaders fight once more on many other seeds (slow weapons land few shots per fight). Same switches and DIST as that run! SEED0=61 takes other seeds.
 // DIST=<metres, or a share of the bare weapon's range when 1 or less> between tower and fight; without it 7 m.
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem() {}, removeItem() {} };
@@ -22,7 +22,7 @@ function place(d: DeliveryId, level: number) {
   }
   throw new Error(`no place ${far} m from the road`);
 }
-export type Job = 'boss' | 'swarm' | 'mixed' | 'team';
+export type Job = 'boss' | 'swarm' | 'mixed' | 'team' | 'column' | 'warded' | 'loose' | 'strays';
 export const levelsCost = (n: number) => { let c = 0; for (let l = 1; l < n; l++) c += Math.round(36 * Math.pow(l, 1.3)); return c; };
 const HP = Number(process.env.HP || (process.env.WALK ? 60 : 15)); // health against wave 1
 // paths for this job, out of every pair: the best on paper first
@@ -33,7 +33,7 @@ export function ranked(r: Recipe, level: number, job: Job): string[][] {
     const v = job === 'boss' || job === 'team' ? s.dpsSingle * s.rampMax : job === 'swarm' ? s.dps : Math.sqrt(s.dps * s.dpsSingle * s.rampMax); return { ids, v }; }).sort((a, b) => b.v - a.v).map((x) => x.ids);
 }
 export const paths = (r: Recipe, level: number, job: Job) => process.env.PATHS ? process.env.PATHS.split(',') : ranked(r, level, job)[0];
-const FOES: Record<Job, [string, number][]> = { boss: [['juggernaut', 1]], team: [['juggernaut', 1]], swarm: [['goblin', 70]], mixed: [['goblin', 30], ['orc', 12], ['skeleton', 8], ['ogre', 2], ['imp', 6]] };
+const FOES: Record<Job, [string, number][]> = { boss: [['juggernaut', 1]], team: [['juggernaut', 1]], column: [['orc', 10], ['ogre', 2]], warded: [['orc', 10], ['ogre', 2]], loose: [['orc', 14]], strays: [['goblin', 24]], swarm: [['goblin', 70]], mixed: [['goblin', 30], ['orc', 12], ['skeleton', 8], ['ogre', 2], ['imp', 6]] };
 function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level: number, job: Job, specs: string[], secs: number, warm: number, seed: number) {
   const w = new World(map, seed) as any, p = { x: 0, z: 0, tx: 0, tz: 0 };
   let t: any = null;
@@ -48,8 +48,16 @@ function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level:
   }
   const mid = at.s, spots: { type: number; s: number; off: number; i: number; back: number; x: number; z: number; y: number; ser: number }[] = [];
   const list = FOES[job].flatMap(([k, n]) => Array<string>(n).fill(k)), n = list.length;
-  const born = (q: any) => { const i = w.spawn(q.type, 0, 0, HP, q.s); if (i < 0) return; pathPoint(path, q.s, p); w.eX[i] = p.x - p.tz * q.off; w.eZ[i] = p.z + p.tx * q.off; w.eSpeed[i] = 0; q.i = i; q.x = w.eX[i]; q.z = w.eZ[i]; q.y = w.eY[i]; q.ser = w.eSerial[i]; };
-  list.forEach((k, j) => { const h = (j * 37) % n; const q = { type: (ENEMY_INDEX as any)[k], s: n === 1 ? mid + 3 : mid - 9 + (18 * h) / n, off: n === 1 ? 0 : (((h * 7) % 11) / 11) * 5 - 2.5, i: -1, back: 0, x: 0, z: 0, y: 0, ser: 0 }; born(q); spots.push(q); });
+  const born = (q: any) => { const i = w.spawn(q.type, 0, 0, HP, q.s); if (i < 0) return; pathPoint(path, q.s, p); w.eX[i] = p.x - p.tz * q.off; w.eZ[i] = p.z + p.tx * q.off; w.eSpeed[i] = 0;
+    if (q.x0 !== undefined) { w.eX[i] = q.x0; w.eZ[i] = q.z0; w.eY[i] = heightAt(map, q.x0, q.z0); if (job === 'warded') w.eShield[i] = w.eMaxHp[i] * 0.4; } q.i = i; q.x = w.eX[i]; q.z = w.eZ[i]; q.y = w.eY[i]; q.ser = w.eSerial[i]; };
+  list.forEach((k, j) => { const h = (j * 37) % n; const q = { type: (ENEMY_INDEX as any)[k], s: n === 1 ? mid + 3 : mid - 9 + (18 * h) / n, off: n === 1 ? 0 : (((h * 7) % 11) / 11) * 5 - 2.5, i: -1, back: 0, x: 0, z: 0, y: 0, ser: 0 }; 
+    // made to measure: a column one behind the other, straight out from the tower; a loose group, nobody within 6 m (goblins: 4 m) of the next
+    if (job === 'column' || job === 'warded' || job === 'loose' || job === 'strays') {
+      pathPoint(path, mid, p); const len = Math.hypot(p.x - at.x, p.z - at.z), ux = (p.x - at.x) / len, uz = (p.z - at.z) / len, a = q as any;
+      if (job === 'column' || job === 'warded') { const f = 5 + j * 1.8; a.x0 = at.x + ux * f; a.z0 = at.z + uz * f; }
+      else { const g = job === 'loose' ? 6 : 4, wide = job === 'loose' ? 4 : 6, row = Math.floor(j / wide), col = j % wide - (wide - 1) / 2 + (row % 2) / 2, f = 5 + row * g * 0.87; a.x0 = at.x + ux * f - uz * col * g; a.z0 = at.z + uz * f + ux * col * g; }
+    }
+    born(q); spots.push(q); });
   let d0 = 0, due = 0;
   // WALK=1: a boss walks past again and again, a swarm marches past as thick as it otherwise stands; who is past the tower leaves unharmed, who is slowed stays under fire longer
   const walk = !!process.env.WALK && (job === 'swarm' || job === 'boss'), herd = job === 'swarm', FROM = mid - 20, TO = mid + (herd ? 40 : 20), line = new Map<number, number>();
@@ -132,7 +140,7 @@ export function repeat(q: any, d: DeliveryId, e: any, job: Job, level: number, s
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [, , ds, js, e = 'fire', lv = '6', sl = '3', out] = process.argv, all: any = {};
   for (const d of ds.split(',') as DeliveryId[]) for (const j of js.split(',') as Job[]) {
-    const t0 = Date.now(), q = process.env.AGAIN ? repeat(JSON.parse(readFileSync(`${process.env.AGAIN}/${d}-${e}-${j}.json`, 'utf8'))[`${d}/${j}`], d, e, j, +lv, +sl) : search(d, e, j, +lv, +sl); all[`${d}/${j}`] = q;
+    const t0 = Date.now(), q = process.env.RESCORE ? repeat(JSON.parse(readFileSync(`${process.env.RESCORE}/${d}-${e}-${j}.json`, 'utf8'))[`${d}/${j}`], d, e, j, +lv, +sl) : search(d, e, j, +lv, +sl); all[`${d}/${j}`] = q;
     const b = q.top[0];
     console.log(`${d}/${j}`.padEnd(13), `x${(b.v / q.bare.v).toFixed(1)}`.padStart(6), `${b.mods}[${b.specs}]`, `other ${(100 * (q.other?.per ?? 0) / b.per).toFixed(0)}% ${q.other?.mods}[${q.other?.specs}]`, `${q.n} sets ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     console.log('   alone:', q.singles.map((s) => `${s.m} ${s.x.toFixed(2)}`).join(', '));

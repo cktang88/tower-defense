@@ -53,7 +53,7 @@ Catalyst counts for each tower alone. Two or three such Gatlings do 45% and 42% 
 
 ## Repeat it
 
-`tools/balance/breaker.sh 0|A|B|2 <folder> 4` (about 4 minutes on four cores; 2 is RUNES2, `DIST=0.667` two thirds of the range, `WALK=1` walking), then the same line with `AGAIN=<folder>` and a new folder, `SEED0=61` for the second seeds. Then, with the same switches set, `node --import tsx tools/balance/breaker-table.mts <new folder>`. Raw numbers: `rune-search.json`. All tables below are from the first seeds.
+`tools/balance/breaker.sh 0|A|B|2 <folder> 4` (about 4 minutes on four cores; 2 is RUNES2, `DIST=0.667` two thirds of the range, `WALK=1` walking), then the same line with `RESCORE=<folder>` and a new folder, `SEED0=61` for the second seeds. Then, with the same switches set, `node --import tsx tools/balance/breaker-table.mts <new folder>`. Raw numbers: `rune-search.json`. All tables below are from the first seeds.
 
 | | Today | B | RUNES2, 7 m | RUNES2, two thirds |
 |---|---|---|---|---|

@@ -2,7 +2,7 @@
 # Which runes are best per weapon: 45 cases, nine weapons x (one boss, a swarm; fire, arcane) plus a mixed crowd with fire.
 # tools/balance/breaker.sh 0|A|B|2 out-folder [jobs at once]   0: every switch off; A: slots, Volley and Longshot switches; B: every rune and element switch too; 2: RUNES2, the whole package
 # DIST=0.667 fights at two thirds of each weapon's range instead of 7 m away; ONLY='boss|arc' runs the cases that match; TEAM=1 adds a boss with three neighbours
-# OFF='LONGSHOT CATALYST' leaves switches out (not with 2); WALK=1 lets the swarm and the boss walk past the tower instead of standing. The AGAIN pass measures each set's paths; the search takes them from paper
+# OFF='LONGSHOT CATALYST' leaves switches out (not with 2); WALK=1 lets the swarm and the boss walk past the tower instead of standing. The RESCORE pass measures each set's paths; the search takes them from paper
 O=${2:?folder}; mkdir -p "$O"
 [ "$1" = 2 ] && export RUNES2=1
 [ "$1" = 0 ] || [ "$1" = 2 ] || export SLOTS=1 VOLLEY=1 LONGSHOT=1
