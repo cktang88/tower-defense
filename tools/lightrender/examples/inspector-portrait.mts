@@ -1,7 +1,7 @@
 // Inspector portrait framing: what the close-up camera (src/render/inspect-view.ts portraitPose) sees for every
 // enemy kind, standing in a small crowd so the near-plane cut is exercised.
 //   node --import tsx tools/lightrender/shot.mts tools/lightrender/examples/inspector-portrait.mts out.png 360 160
-// env: ASPECT=2.25 (window shape), TYPES=goblin,orc,... (default: all ten)
+// env: ASPECT=2.05 (window shape), TYPES=goblin,orc,... (default: all ten)
 import type * as T from 'three/webgpu';
 
 export default async (THREE: typeof T) => {
@@ -19,7 +19,7 @@ export default async (THREE: typeof T) => {
   const engine = { scene, camera, quality: 'low' } as any;
   const view = new InspectView(engine);
   view.portraitCam.layers.enableAll(); // framing only: the crowd and the ground belong in this picture
-  view.portraitCam.aspect = Number(process.env.ASPECT ?? 2.25);
+  view.portraitCam.aspect = Number(process.env.ASPECT ?? 2.05);
   const horde = new HordeRenderer(engine, { assets: false });
   const { loadHordeAssetsNode } = await import('../../horde/assets-node.mts');
   const a = await loadHordeAssetsNode();

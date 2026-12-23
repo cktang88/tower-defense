@@ -43,7 +43,7 @@ export default async (THREE: typeof T) => {
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
     return t;
   };
-  const camera = new THREE.PerspectiveCamera(30 / Number(process.env.ZOOM ?? 1), Number(process.env.ASPECT ?? 1.6), 0.1, 140);
+  const camera = new THREE.PerspectiveCamera(30 / Number(process.env.ZOOM ?? 1), Number(process.env.ASPECT ?? 2.05), 0.1, 140);
   const frames = kinds.map((kind, n) => {
     const t = ENEMY_TYPES.findIndex((d) => d.kind === kind), d = ENEMY_TYPES[t];
     const buf = fs.readFileSync(path.join(dir, `${kind}.glb`));
@@ -66,7 +66,9 @@ export default async (THREE: typeof T) => {
     console.log(kind, geo.index!.count / 3, 'tris');
     return { t: n, before: () => {
       const p = portraitPose({ x, y: 0, z: 0, yaw, h: d.height * R, r: d.radius * R, lift: 0, type: t });
-      camera.position.set(p.px, p.py, p.pz); camera.near = 0.1; camera.lookAt(p.tx, p.ty, p.tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+      camera.position.set(p.px, p.py, p.pz); camera.near = p.near; camera.far = p.dist + Math.max(d.height * R, d.radius * R * 2) * 1.6; camera.lookAt(p.tx, p.ty, p.tz); camera.setViewOffset(100, 100, 6, p.rise, 100, 100); // as InspectView.aim()
+      camera.aspect = Number(process.env.ASPECT ?? 2.05); // setViewOffset made it 1
+      camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     } };
   });
   return { scene, camera, frames };

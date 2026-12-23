@@ -17,23 +17,24 @@ export interface Rect { x: number; y: number; w: number; h: number }
 
 /** Where each walking monster's face is, per ENEMY_TYPES index: head centre height, forward reach and head radius over
  *  body height, the sine of the pitch the face looks along, and how many head radii of air the shot needs (horns,
- *  crowns, legs). The first four are measured from the baked walk clips by tools/monsters/face-frame.mts. */
-const FACE: readonly [number, number, number, number, number][] = [
-  [0.724, 0.365, 0.101, -0.32, 7.2], // goblin
-  [0.782, 0.215, 0.068, -0.15, 8.8], // orc
-  [0.807, 0.049, 0.062, -0.04, 9], // skeleton
-  [0.859, 0.258, 0.079, -0.26, 9.5], // imp
-  [0.751, 0.382, 0.099, -0.3, 8.6], // ogre
-  [0.544, 0.817, 0.186, -0.11, 9.5], // burrower
-  [0.677, 0.24, 0.069, -0.32, 11], // shaman
-  [0.696, 0.088, 0.062, 0.06, 12.5], // boss
-  [0.811, 0.133, 0.078, -0.15, 9.5], // wraith
-  [0.401, 0.428, 0.097, -0.28, 9.5], // juggernaut
+ *  crowns, legs), and how far above the middle of the window the face sits, in hundredths of its height (below, where
+ *  a crest or horns stand over it). The first four are measured from the baked walk clips by tools/monsters/face-frame.mts. */
+const FACE: readonly [number, number, number, number, number, number][] = [
+  [0.724, 0.365, 0.101, -0.32, 7, 4], // goblin
+  [0.782, 0.215, 0.068, -0.15, 8.4, 4], // orc
+  [0.807, 0.049, 0.062, -0.04, 8.8, -4], // skeleton
+  [0.859, 0.258, 0.079, -0.26, 9.6, -6], // imp
+  [0.751, 0.382, 0.099, -0.3, 7.8, 13], // ogre
+  [0.544, 0.817, 0.186, -0.11, 11.2, 1], // burrower
+  [0.677, 0.24, 0.069, -0.32, 11.2, -8], // shaman
+  [0.696, 0.088, 0.062, 0.06, 14, -7], // boss
+  [0.811, 0.133, 0.078, -0.15, 8.4, -5], // wraith
+  [0.401, 0.428, 0.097, -0.28, 11.8, -1], // juggernaut
 ];
 
 /** Where the portrait camera sits for a unit: in front of its face, a little to one side, and as low as the face looks. */
-export function portraitPose(f: Focus & { type?: number }, out = { px: 0, py: 0, pz: 0, tx: 0, ty: 0, tz: 0, dist: 0, near: 0.1 }) {
-  const [up, fwd, rad, pitch, air] = FACE[f.type ?? 0] ?? [0.8, 0.1, 0.08, 0, 10];
+export function portraitPose(f: Focus & { type?: number }, out = { px: 0, py: 0, pz: 0, tx: 0, ty: 0, tz: 0, dist: 0, near: 0.1, rise: 5 }) {
+  const [up, fwd, rad, pitch, air, rise] = FACE[f.type ?? 0] ?? [0.8, 0.1, 0.08, 0, 10, 5];
   const fx = Math.sin(f.yaw), fz = Math.cos(f.yaw);
   const r = f.h * rad, dist = r * air;
   out.tx = f.x + fx * f.h * fwd; out.ty = f.y + f.lift + f.h * up; out.tz = f.z + fz * f.h * fwd;
@@ -42,7 +43,7 @@ export function portraitPose(f: Focus & { type?: number }, out = { px: 0, py: 0,
   const s = pitch * 0.75, c = Math.sqrt(1 - s * s);
   out.px = out.tx + Math.sin(a) * dist * c; out.pz = out.tz + Math.cos(a) * dist * c;
   out.py = Math.max(f.y + f.lift + f.h * 0.12, out.ty + s * dist);
-  out.dist = dist;
+  out.dist = dist; out.rise = rise;
   // the near plane slices away the crowd standing between the lens and the face, never the head itself
   out.near = Math.max(0.1, dist - Math.max(r * 2.4, f.r * 0.9 + 0.25));
   return out;
@@ -138,7 +139,8 @@ export class InspectView {
     c.position.set(p.px, p.py, p.pz);
     c.near = p.near; c.far = p.dist + Math.max(f.h, f.r * 2) * 1.6; // what its neighbours wear stays out
     c.lookAt(p.tx, p.ty, p.tz);
-    c.setViewOffset(100, 100, 2, 5, 100, 100); // face a little left of the vitals, and up: the afflictions run along the bottom
+    const window = c.aspect; c.setViewOffset(100, 100, 6, p.rise, 100, 100); // face left of the vitals
+    c.aspect = window; c.updateProjectionMatrix(); // setViewOffset takes the shape of its 100 by 100
     c.updateMatrixWorld();
   }
 
