@@ -290,7 +290,7 @@ function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'
 function wornRoad(road: { c: N; h: N }, xz: N, roadD: N, earthH: N, snowy: boolean): { c: N; blown: N } {
   const big: N = nz(xz, 7.3, 1.1).x, small: N = nz(xz, 2.3, 0.4).x, wide: N = nz(xz, 19, 2.3).x, lie: N = big.mul(0.55).add(small.mul(0.45)).sub(0.5).toVar();
   // two wheel tracks, pressed dark, with ridges of drier earth between and beside them; the slabs that still show are paler on top
-  const track: N = exp(abs(roadD.add(lie.mul(0.7)).sub(1.35)).div(0.72).pow(2).negate()), clods: N = ss(0.2, 0.8, earthH).mul(1.3).add(0.4).mul(mix(float(1.5), float(0.6), track)).mul(ss(0.45, 0.95, road.h).mul(0.55).add(0.8)), hue: N = mix(snowy ? vec3(1.5, 1.02, 0.62) : vec3(1.6, 1, 0.5), snowy ? vec3(0.78, 1, 1.32) : vec3(1.05, 1, 0.92), ss(0.4, 0.62, wide.mul(0.6).add(big.mul(0.4))));
+  const track: N = exp(abs(roadD.add(lie.mul(0.7)).sub(1.35)).div(0.72).pow(2).negate()), clods: N = ss(0.2, 0.8, earthH).mul(1.3).add(0.4).mul(mix(float(1.5), float(0.6), track)).mul(ss(0.45, 0.95, road.h).mul(0.55).add(0.8)), hue: N = mix(snowy ? vec3(1.5, 1.02, 0.62) : vec3(1.38, 1, 0.68), snowy ? vec3(0.78, 1, 1.32) : vec3(1, 1, 1.02), ss(0.4, 0.62, wide.mul(0.6).add(big.mul(0.4))));
   const edge: N = ss(2.7, 3.35, roadD.add(lie.mul(2.6))), middle: N = ss(0.75, 0.25, roadD.add(lie.mul(1.4))).mul(ss(0.36, 0.56, wide)).mul(0.6), low: N = ss(0.05, 0.22, lie.sub(road.h.sub(0.5).mul(0.35))).mul(0.25);
   return { c: road.c.mul(clods).mul(hue), blown: edge.max(middle).max(low).mul(ss(0.75, 0.35, road.h.sub(edge.mul(0.5))).mul(0.45).add(0.55)).toVar() };
 }
