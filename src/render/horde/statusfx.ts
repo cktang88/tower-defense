@@ -143,7 +143,13 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
     const k = iSz.w.toVar();
     const burn = flameHeat(c.x, c.y.add(0.5), seed, T).toVar();
     const wall = flameHeat(c.x, c.y.add(0.5), seed, T, 'sheet').mul(ss(0, 0.2, c.y.add(0.5).sub(c.x.mul(c.x).mul(1.1)))).toVar(); // its foot is a bow, not a line
-    If(isK(SFX.FLAME, SFX.TONGUE, SFX.SHEET).and(flipOn.greaterThan(0.5)), () => { const f = flameColour(mix(burn, wall, isKf(SFX.SHEET))); rgb.assign(f.rgb.mul(k).mul(addGain)); a.assign(f.a.mul(k)); });
+    If(isK(SFX.FLAME, SFX.TONGUE, SFX.SHEET).and(flipOn.greaterThan(0.5)), () => { 
+      const y = c.y.add(0.5), h = mix(burn.mul(ss(0, 0.2, y.sub(c.x.mul(c.x).mul(1.2)))), wall, isKf(SFX.SHEET)).toVar(), f = flameColour(h), up = isKf(SFX.FLAME); // a round root, never a line
+      // small ones: the root glows, the tip goes out in smoke
+      const soot = ss(0.4, 0.72, y).mul(ss(1.02, 0.78, y)).mul(ss(0.4, 0.12, abs(c.x))).mul(ss(-0.15, 0.35, noise(vec3(c.x.mul(5), y.mul(4).sub(T.mul(2.2)), seed.mul(19))))).mul(up).toVar();
+      rgb.assign(f.rgb.mul(k).mul(addGain).mul(mix(float(1), mix(float(1.35), float(0.45), y), up)).add(vec3(0.02, 0.016, 0.014).mul(soot).mul(k)));
+      a.assign(max(f.a, soot.mul(0.55)).mul(k));
+    });
     If(isK(SFX.FLAME, SFX.TONGUE, SFX.SHEET).and(flipOn.lessThan(0.5)), () => {
       const y = c.y.add(0.5);
       const n = noise(vec3(c.x.mul(2.6), y.mul(1.8).sub(T.mul(3.0)), seed.mul(17)));
@@ -297,6 +303,10 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
   return m;
 }
 
+/** cells a side of the grid that finds packs of sick ones, and from how many within about 8 m on they are one */
+const PG = 64, PACK = 40;
+const packCell = (x: number, z: number): number => Math.min(PG - 2, Math.max(1, Math.floor(z / 4 + PG / 2))) * PG + Math.min(PG - 2, Math.max(1, Math.floor(x / 4 + PG / 2)));
+
 /** Per-frame builder: the horde renderer calls begin(), consider() for each unit with a status, then end(). */
 export class StatusFx {
   readonly pool: InstPool;
@@ -318,6 +328,8 @@ export class StatusFx {
   private heap = new Int32Array(FULL_UNITS); private heapN = 0;
   private fullAt = new Uint32Array(MAX_ENEMIES); private frame = 0;
   private cx = 0; private cz = 0;
+  /** where many sick ones stand together they share their fire, cloud or arcs: how many of each kind stand in a 4 m cell, and where */
+  private packN = new Float32Array(PG * PG * 5); private packAt = new Float32Array(PG * PG * 4); private packK = new Float32Array(PG * PG); private packs: number[] = [];
   private readonly pt = [0.5, 0.5, 0.5]; // doubles from the start: V8 then keeps them unboxed
 
   constructor() {
@@ -345,7 +357,7 @@ export class StatusFx {
   }
 
   begin(camX: number, camZ: number): void {
-    this.cover.cap = 0.35 - 0.3 * Math.min(1, Math.max(0, (this.candN - 60) / 190)); this.candN = 0; this.heapN = 0; this.litN = 0; this.cover.begin(); this.frame++; this.pool.count = 0; this.boil.begin();
+    this.cover.cap = 0.35 - 0.326 * Math.min(1, Math.max(0, (this.candN - 60) / 190)); this.candN = 0; this.heapN = 0; this.litN = 0; this.cover.begin(); this.frame++; this.pool.count = 0; this.boil.begin();
     this.cx = camX; this.cz = camZ;
     this.stats.full = this.stats.cue = 0;
   }
@@ -389,6 +401,7 @@ export class StatusFx {
 
   end(v: HordeView, time: number): void {
     const t0 = performance.now();
+    if (!(this.candN > 150 && time > this.keptAt && time - this.keptAt < 0.025)) this.gather(v);
     for (let k = 0; k < this.heapN; k++) { this.fullAt[this.heap[k]] = this.frame; this.emit(v, this.heap[k], time, true); this.stats.full++; } // the big ones never lose out to the cap
     const P = this.pool, Q = this.boil.pool;
     // the small ones are written every other frame and shown twice: in a sixtieth of a second none of them walks a pixel
@@ -403,6 +416,7 @@ export class StatusFx {
       if (this.fullAt[i] === this.frame || hash2(i, 3) > share) continue;
       if (this.stats.cue < CUE_UNITS && this.score[i] > 0.015 && this.pool.count < SPRITE_CAP - 64) { this.emit(v, i, time, false); this.stats.cue++; }
     }
+    for (const c of this.packs) if (this.packK[c] > 0.03) this.pack(c, time);
     if (this.candN > 150) { this.keep(0, P, from); this.keep(1, Q, fromQ); this.keptShare = this.cover.asked - asked; this.keptAt = time; } else this.keptAt = -1;
     this.done(t0);
   }
@@ -411,6 +425,62 @@ export class StatusFx {
     this.pool.commit(); this.boil.end();
     if (this.boil.pool.count) this.pool.mesh.visible = true;
     this.stats.ms = performance.now() - t0;
+  }
+
+  /** counts the sick small ones per cell; a pack takes over from its members in a third of a second and gives them back as slowly */
+  private gather(v: HordeView): void {
+    const N = this.packN, A = this.packAt, K = this.packK, L = this.packs, shock = v.eShock, grav = v.eGrav;
+    for (const c of L) { for (let e = 0; e < 5; e++) N[c * 5 + e] = 0; for (let e = 0; e < 4; e++) A[c * 4 + e] = 0; }
+    if (this.candN > PACK * 0.7) for (let q = 0; q < this.candN; q++) {
+      const i = this.cand[q]; if (this.ph[i] > 4.5) continue;
+      const c = packCell(this.px[i], this.pz[i]), a = c * 4, n = c * 5; let any = 0;
+      if (v.eBurn[i] > 0) { N[n]++; any = 1; }
+      if (v.eChill[i] > 0.4 && v.eFrozen[i] <= 0) { N[n + 1]++; any = 1; }
+      if (v.ePoison[i] > 0) { N[n + 2]++; any = 1; }
+      if (shock && shock[i] > 0) { N[n + 3]++; any = 1; }
+      if (grav && grav[i] > 0) { N[n + 4]++; any = 1; }
+      if (!any) continue;
+      if (A[a]++ === 0 && K[c] === 0) { L.push(c); K[c] = 1e-3; }
+      A[a + 1] += this.px[i]; A[a + 2] += this.py[i]; A[a + 3] += this.pz[i];
+    }
+    let w = 0;
+    for (const c of L) {
+      let n = 0; for (let dz = -PG; dz <= PG; dz += PG) for (let dx = -1; dx <= 1; dx++) n += A[(c + dz + dx) * 4];
+      const goal = n > PACK * (K[c] > 0.5 ? 0.55 : 0.72) ? 1 : 0; // nine cells are a little less than a circle of 8 m
+      K[c] += Math.sign(goal - K[c]) * Math.min(Math.abs(goal - K[c]), 0.06);
+      if (K[c] > 0 || A[c * 4] > 0) { if (K[c] <= 0) K[c] = 1e-3; L[w++] = c; } else K[c] = 0;
+    }
+    L.length = w;
+  }
+  /** what a pack wears: one or two tall pieces for a cell of 4 m, behind its middle, so that heads and blades stand dark before them. They heave as a wave that runs through the crowd */
+  private pack(c: number, time: number): void {
+    const A = this.packAt, n = A[c * 4]; if (n < 1) return;
+    const N = this.packN, h = hash2(c, 5), h2 = hash2(c, 6), h3 = hash2(c, 7), t = time * (CALM ? 0.4 : 1), bx = this.cx - A[c * 4 + 1] / n, bz = this.cz - A[c * 4 + 3] / n, bl = hypot(bx, bz) || 1;
+    const x = A[c * 4 + 1] / n - bx / bl * 0.9 + h - 0.5, z = A[c * 4 + 3] / n - bz / bl * 0.9 + h2 - 0.5, y = A[c * 4 + 2] / n, wave = 0.5 + 0.5 * Math.sin(t * 1.9 - x * 0.55 - z * 0.4 + h * 0.8), size = this.packK[c] * Math.min(1, 0.45 + n / 9);
+    let one = 0, two = -1; for (let e = 1; e < 5; e++) if (N[c * 5 + e] > N[c * 5 + one]) one = e;
+    for (let e = 0; e < 5; e++) if (e !== one && N[c * 5 + e] > 2 && (two < 0 || N[c * 5 + e] > N[c * 5 + two])) two = e;
+    for (const e of two < 0 ? [one] : [one, two]) {
+      this.first = e === one;
+      if (e === 0) {
+        this.put(SFX.SHEET, x, y - 0.2, z, h * 9, (3 + 1.4 * h2) * size, (1.9 + 2.1 * wave + 0.7 * h3) * size, 1);
+        if (h3 < 0.55) this.put(SFX.TONGUE, x + (h2 - 0.5) * 2, y - 0.1, z + (h - 0.5) * 2, h2 * 9, (1.9 + wave) * size, (3 + 2.4 * wave) * size, 1);
+        if (h < 0.5) this.put(SFX.VAPOUR, x, y + 2.4, z, h3, 1.7 * size, 2.6, 0.7, 0, 0, 0, 2);
+      } else if (e === 1) {
+        if (h2 < 0.5) this.put(SFX.VAPOUR, x, y + 0.3 + 0.3 * wave, z, h, (1.8 + 0.7 * wave) * size, 0.5, 0.45, Math.cos(h * 6.3) * 2.2, 0, Math.sin(h * 6.3) * 2.2, 1);
+        for (let g = 0; g < 3; g++) { const a = (h + g * 0.37) * 6.283, r = 0.7 + 1.1 * hash2(c, 20 + g), q = 0.25 + 0.3 * hash2(c, 30 + g), l = 1 / hypot(1, q); this.put(SFX.CRYSTAL, x + Math.cos(a) * r, y - 0.1, z + Math.sin(a) * r, hash2(c, 40 + g), 0.55 * size, (1.5 + 1.3 * hash2(c, 50 + g)) * size, 1, Math.cos(a) * q * l, l, Math.sin(a) * q * l); }
+      } else if (e === 2) {
+        // acid light stands up behind it, brighter as the wave comes by
+        this.put(SFX.BEAM, x, y - 0.1, z, h3, 3.4 * size, (2.2 + 2 * wave) * size, 0.55 + 0.45 * wave, 0.3, 0.72, 0.015);
+        if (h2 < 0.5) this.put(SFX.VAPOUR, x, y + 0.2, z, h, (1.7 + 0.7 * wave) * size, 1.2 + wave, 0.55, Math.cos(h2 * 6.3) * 1.6, 0, Math.sin(h2 * 6.3) * 1.6);
+        for (let g = 0; g < 3; g++) this.put(SFX.BUBBLE, x + (hash2(c, 20 + g) - 0.5) * 3, y + 0.8, z + (hash2(c, 30 + g) - 0.5) * 3, hash2(c, 40 + g), (0.28 + 0.3 * hash2(c, 50 + g)) * size, 0.32 + 0.2 * hash2(c, 60 + g), 1, 0, 2.2 + wave, 0);
+      } else if (e === 3) {
+        const id = Math.floor(t * 5 + h * 9); // bolts leap from cell to cell high over the heads
+        for (let g = 0; g < 2; g++) { const s = id * 7 + g * 31 + c, a = hash2(s, 1) * 6.283, l = 2.2 + 2.6 * hash2(s, 2), mx = x + Math.cos(a) * l * 0.5, mz = z + Math.sin(a) * l * 0.5, my = y + 2.6 + 1.6 * hash2(s, 3); this.put(SFX.ARC, x, y + 1, z, hash2(s, 4), 1.05 * size, 0, 1, mx, my, mz); this.put(SFX.ARC, mx, my, mz, hash2(s, 5), 1.05 * size, 0, 1, x + Math.cos(a) * l, y + 0.6, z + Math.sin(a) * l); }
+      } else {
+        this.put(SFX.SWIRL, x, y + 0.1, z, h, 3.8 * size, 0, 1);
+        for (let g = 0; g < 2; g++) this.put(SFX.DEBRIS, x, y + 1.6 + 1.2 * g + 0.5 * wave, z, hash2(c, 20 + g), (0.3 + 0.2 * hash2(c, 30 + g)) * size, 0, 1, 0.9 + hash2(c, 40 + g), 0.4, 0, g ? 1.3 : -1);
+      }
+    }
   }
 
   private put(kind: number, x: number, y: number, z: number, seed: number, w: number, h: number, k: number, dx = 0, dy = 0, dz = 0, prm = 0): void {
@@ -448,9 +518,11 @@ export class StatusFx {
     if ((v.eVuln?.[i] ?? 0) > 0) this.put(SFX.SIGIL, x, v.eY[i] + 0.07, z, sd(1), R * 3.0, 0, 1, 0, 0, 0, 0);
     if ((v.ePhase?.[i] ?? 0) > 0) this.put(SFX.SIGIL, x, v.eY[i] + 0.08, z, sd(2), R * 3.8, 0, 1, 0, 0, 0, 1);
 
+    const own = Hh >= 4.5 || v.eFrozen[i] > 0 || hash2(i, 77) >= this.packK[packCell(x, z)]; // in a pack the pack burns for it
+
     // ---- burn
     const burn = v.eBurn[i];
-    if (burn > 0) {
+    if (burn > 0 && own) {
       const k = Math.min(1, 0.7 + burn * 0.15), hot = Math.min(1.45, 0.85 + burn * 0.12) * boom, share = Hh < 4.5 ? crowd.share(x, z, 3) : 1;
       const fw = Math.max(mn, Math.min(2.6, 0.75 + Hh * 0.2)) * hot, fh = fw * 1.9, n = full ? Math.max(5, Math.min(16, Math.round(3 + big * 1.5))) : rich ? 3 : 1;
       for (let f = 0; f < n; f++) {
@@ -467,7 +539,7 @@ export class StatusFx {
 
     // ---- chill / frozen: frost breath and glints in the rime
     const rime = this.rime[i], frozen = v.eFrozen[i] > 0;
-    if (rime > 0.08 || frozen) {
+    if (own && (rime > 0.08 || frozen)) {
       if (!frozen) {
         const fx = Math.sin(yaw), fz = Math.cos(yaw);
         const hx = x + fx * R * 0.3, hy = y + Hh * 0.8, hz = z + fz * R * 0.3;
@@ -497,7 +569,7 @@ export class StatusFx {
 
     // ---- shock: arcs between body points, re-rolled ~12x a second, plus sparks
     const shock = v.eShock?.[i] ?? 0;
-    if (shock > 0) {
+    if (shock > 0 && own) {
       const k = Math.min(1, 0.6 + shock * 1.5), tq = Math.floor(time * (CALM ? 1 : 6) + sd(5) * 7), n = full ? Math.max(5, Math.min(12, Math.round(4 + big * 0.9))) : rich ? 3 : 1, aw = Math.max(mn, 0.6 + Hh * 0.11) * boom;
       // a cage: arcs run round the body from one height to the next, held off it, in front and behind
       for (let a = 0; a < n; a++) {
@@ -517,7 +589,7 @@ export class StatusFx {
     }
 
     // ---- poison: the body boils. Thick bubbles swell out of it and burst, slime runs down, sour vapour rolls up over it
-    if (v.ePoison[i] > 0) {
+    if (v.ePoison[i] > 0 && own) {
       const sick = v.ePoison[i], lv = Math.min(1, sick / 5), wild = Math.min(1.6, 0.75 + sick * 0.07) * (0.6 + 0.4 * might), k = 0.6 + lv * 0.4;
       const near = this.score[i] > 0.02, n = Math.round((full ? Math.min(12, 4 + big) : near && rich ? 2 : 1) * wild);
       for (let d = 0; d < n; d++) {
@@ -552,7 +624,7 @@ export class StatusFx {
     }
 
     // ---- gravity: debris orbiting the waist, a dark swirl under it
-    if ((v.eGrav?.[i] ?? 0) > 0) {
+    if ((v.eGrav?.[i] ?? 0) > 0 && own) {
       const n = pk > 0.3 ? +(hash2(i, 498) < crowd.share(x, z, 1)) : full ? Math.round(6 + big * 1.1) : rich ? 5 : 2, less = pk > 0.3 ? 0.65 : 1; // in a thick pack a few stones between them, or they would bury it
       for (let d = 0; d < n; d++) { // clods in three rings from the feet to over the head, turning against each other
         const h = hash2(i, 500 + d), ring = d % 3;

@@ -9,6 +9,7 @@ import * as TSL from 'three/tsl';
 import { InstPool } from '../horde/pool';
 import { getNoiseTexture } from '../environment/noiseTex';
 import { ss, addGain, pane, rim, PAD } from '../fx/tslutil';
+import { flameHeat, flipOn } from '../fx/flame';
 import { elementTime } from './ground';
 
 type N = any;
@@ -100,6 +101,7 @@ function markMaterial(): THREE.NodeMaterial {
     const nz = (p: N): N => texture(getNoiseTexture(), p).level(1);
     const band = (d: N, wd: N | number): N => { const q = d.div(wd); return exp(q.mul(q).negate()); };
     const outFade: N = float(1).sub(age).toVar();
+    const blaze: N = flameHeat(c.x, c.y.add(0.5), seed, T).toVar(); // outside of any If: it needs to know how large it is
     If(is(MARK.GLINT), () => {
       const tw = pow(max(sin(T.mul(3.2).add(seed.mul(60))), 0), 8);
       const rays = pow(abs(cos(ang.mul(2))), 36).mul(max(float(1).sub(r), 0)).mul(1.5).add(exp(r.mul(r).mul(-45)).mul(1.4));
@@ -118,19 +120,19 @@ function markMaterial(): THREE.NodeMaterial {
       const gl = ss(0.03, 0, abs(c.x).sub(abs(c.y).mul(0.62).add(0.025))).mul(ss(0.235, 0.215, abs(c.y)));
       a.assign(disc.mul(0.88)); rgb.assign(vec3(0.05, 0.012, 0.1).mul(a).add(vec3(1.0, 0.4, 1.75).mul(max(gl, rim)).mul(disc)));
     });
-    If(is(MARK.FURY), () => {
-      const y = c.y.add(0.5), n = nz(vec2(c.x.mul(0.5).add(seed), y.mul(0.35).sub(T.mul(0.5)))).toVar();
-      const teeth = abs(fract(c.x.mul(6.5).add(seed)).sub(0.5)).mul(2);
-      const top = float(0.95).sub(abs(c.x).mul(1.0)).sub(teeth.mul(0.24)).add(n.x.sub(0.5).mul(0.35));
-      const body = ss(0.02, 0.3, top.sub(y)).mul(ss(0.5, 0.36, abs(c.x))).mul(ss(0, 0.12, y));
-      const edge = body.mul(ss(0.5, 0.06, top.sub(y)));
-      a.assign(body.mul(0.75)); rgb.assign(vec3(0.42, 0.0, 0.03).mul(body.mul(0.8)).add(vec3(1.9, 0.07, 0.1).mul(edge).mul(addGain)));
+    // Furious: the same recorded fire as everything that burns, in crimson: a dark smoking tip, a bright root
+    If(is(MARK.FURY, MARK.BROW), () => {
+      const y = c.y.add(0.5), n = nz(vec2(c.x.mul(0.5).add(seed), y.mul(0.35).sub(T.mul(0.5)))).toVar(), foot = ss(0, 0.16, y.sub(c.x.mul(c.x).mul(0.8)));
+      const plain = ss(0, 0.5, float(0.95).sub(y).sub(abs(c.x).mul(1.5)).add(n.x.sub(0.5).mul(0.7))).mul(ss(0.5, 0.3, abs(c.x))); // until the pictures are in
+      const h = mix(plain, blaze, flipOn).mul(foot).toVar(), cover = ss(0.03, 0.35, h), hot = ss(0.14, 0.6, h).mul(ss(0.7, 0.05, y));
+      const smoke = ss(0.35, 0.75, y).mul(ss(1.02, 0.8, y)).mul(ss(0.42, 0.62, n.x)).mul(ss(0.36, 0.1, abs(c.x))).mul(cover.oneMinus());
+      rgb.assign(mix(vec3(0.5, 0.0, 0.025), vec3(1.9, 0.1, 0.07), ss(0.04, 0.3, h)).add(vec3(0.5, 0.85, 0.32).mul(hot)).mul(cover).mul(mix(float(1), addGain, 0.7)).mul(mix(float(1), float(0.55), y)).add(vec3(0.02, 0.006, 0.008).mul(smoke)));
+      a.assign(cover.mul(0.7).add(smoke.mul(0.45)));
     });
-    If(is(MARK.FURYRING), () => {
-      const sp = abs(fract(ang.mul(11 / TAU).add(T.mul(0.35))).sub(0.5)).mul(2);
-      const rr = float(0.72).add(sp.mul(0.26));
-      const inside = ss(rr, rr.sub(0.05), r).mul(ss(0.52, 0.66, r));
-      a.assign(inside.mul(0.75)); rgb.assign(mix(vec3(0.3, 0, 0.02), vec3(1.7, 0.06, 0.09), ss(0.6, 0.9, r)).mul(inside));
+    If(is(MARK.FURYRING), () => { // coals glowing round the feet, licking outward
+      const n = nz(vec2(c.x.mul(0.55).add(seed), c.y.mul(0.55).sub(T.mul(0.12)))).toVar(), rr = r.add(n.x.sub(0.5).mul(0.7));
+      const inside = ss(0.3, 0.66, rr).mul(ss(1, 0.62, rr)).mul(ss(1, 0.85, r)).toVar(), coal = ss(0.5, 0.78, nz(vec2(c.y.mul(1.7).sub(T.mul(0.16)), c.x.mul(1.7).add(seed))).x);
+      a.assign(inside.mul(0.38)); rgb.assign(vec3(0.3, 0.004, 0.012).mul(inside).add(vec3(1.5, 0.16, 0.06).mul(coal).mul(inside).mul(inside)));
     });
     If(is(MARK.WAVE), () => {
       // gravity's shove: three dark crescents racing along the throw, lit violet on the leading edge
@@ -257,12 +259,6 @@ function markMaterial(): THREE.NodeMaterial {
       const dark = vec3(0.012, 0.012, 0.016);
       rgb.assign(mix(dark.mul(cline), iron, cap)); a.assign(cline);
       rgb.assign(mix(rgb.mul(float(1).sub(line)).add(dark.mul(line)), mix(D.mul(0.95).add(0.02), vec3(0.16, 0.155, 0.15), ash), ink)); a.assign(max(a, line));
-    });
-    If(is(MARK.BROW), () => {
-      // two small horns of flame: Furious, in a pack
-      const y = c.y.add(0.5), x = abs(c.x), bend = y.mul(y).mul(0.3).add(0.08);
-      const horn = ss(1, 0.7, abs(x.sub(bend)).div(float(1).sub(y).mul(0.2).add(0.015))).mul(ss(0, 0.08, y)).mul(ss(1, 0.9, y));
-      a.assign(horn.mul(0.95)); rgb.assign(mix(vec3(1.5, 0.05, 0.08), vec3(1.9, 0.5, 0.2), y).mul(horn));
     });
     // clouds and waves thin out before the border, drawn signs keep their strength up to it
     return vec4(rgb, a).mul(k).mul(is(MARK.PUFF, MARK.VEIL, MARK.SPORE, MARK.WAVE).select(rim(max(abs(q0.x), abs(q0.y)).mul(2)), pane(q0)));

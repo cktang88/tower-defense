@@ -159,7 +159,10 @@ export class PatchRenderer {
         const k = b.x.add(0.5).toInt().toVar(), C = line.element(k).toVar(), g = vec3(0).toVar();
         const n = fnoise(vec3(w.mul(0.62), 3.1)).toVar(), low = noise(vec3(w.mul(0.23), 7.7)).toVar(), fine = fnoise(vec3(w.mul(2.1), 1.3)).toVar();
         // no drawn line: the stuff itself ends raggedly, never outside the circle that counts, at most half a metre inside it
-        const eat = fine.mul(0.17).add(n.mul(0.12)).add(0.25), de = d.sub(eat).toVar(), he = harm.sub(eat).toVar();
+        const round = fine.mul(0.17).add(n.mul(0.12)).add(0.25),
+          // the rim is not a line: frost creeps out in fingers, bolts scorch tracks outward, slime runs out in lobes. The tips reach the circle that counts
+          creep = pow(float(1).sub(abs(noise(vec3(w.mul(1.05), 5.3)))), 5) as N, tracks = pow(float(1).sub(abs(n)), 7) as N, lobes = ss(-0.35, 0.45, noise(vec3(w.mul(0.85), 9.1))) as N,
+          eat = k.equal(1).select(float(1.15).sub(creep.mul(1.0)).add(fine.mul(0.12)), k.equal(2).select(float(1).sub(tracks.mul(0.85)).add(fine.mul(0.2)), k.equal(4).select(float(0.95).sub(lobes.mul(0.75)).add(fine.mul(0.05)), round))), de = d.sub(eat).toVar(), he = harm.sub(eat).toVar();
         const band = ss(0, 0.08, he).mul(ss(0.75, 0.1, he)).toVar(), wideBand = ss(0, 0.1, he).mul(ss(1.9, 0.2, he)).toVar();
         const relief = fine.sub(fnoise(vec3(w.add(vec2(-0.07, -0.05)).mul(2.1), 1.3))).toVar(); // lit from one side, so it is a surface
         const ridge = float(1).sub(abs(n)).toVar(), col = vec3(0).toVar(), a = float(0.6).toVar();
@@ -177,12 +180,12 @@ export class PatchRenderer {
           const rime = max(ss(0, 0.1, he).mul(ss(0.8, 0.12, he)).mul(ss(-0.5, 0.35, fine.add(band.mul(0.5)))), ss(0.25, 0.6, low.add(fine.mul(0.4))).mul(0.1));
           const white = max(rime, fern.mul(wideBand.mul(0.55).add(0.2))).clamp(0, 1); // dark in the middle: the foes on it are what one must see
           col.assign(mix(vec3(0.006, 0.02, 0.04), vec3(0.15, 0.225, 0.29), white).mul(relief.mul(0.7).add(1).clamp(0.5, 1.5)));
-          a.assign(mix(float(0.97), float(0.88), white));
+          a.assign(mix(float(0.66), float(0.8), white)); // the ground still shows through its middle
           g.assign(vec3(0.5, 0.75, 0.9).mul(ss(0.35, 0.6, relief)).mul(wideBand.mul(0.26).add(0.04)));
         }).ElseIf(k.equal(2), () => { // scorched where bolts ran, and the current still crawls along those tracks
           const f = floor(t.mul(12)), run = ss(0.05, 0.4, noise(vec3(w.mul(0.45), f.mul(0.71)))), track = pow(ridge, 34), twig = pow(float(1).sub(abs(fine)), 26).mul(ss(0.55, 0.9, ridge));
           col.assign(vec3(0.012, 0.012, 0.022).mul(relief.add(1)));
-          a.assign(ss(0.35, 0.95, ridge).mul(0.05).add(0.93));
+          a.assign(ss(0.35, 0.95, ridge).mul(0.12).add(0.6));
           g.assign(mix(C, vec3(1), 0.3).mul(track.add(twig.mul(0.7))).mul(run.mul(0.85).add(0.12)));
           g.addAssign(C.mul(pow(float(1).sub(abs(fine)), 18)).mul(band).mul(run.mul(0.6).add(0.25)));
         }).ElseIf(k.equal(3), () => { // the land is dragged round and inward, darkest in the middle
@@ -199,7 +202,7 @@ export class PatchRenderer {
           const lip = ss(-0.02, 0.06, he).mul(ss(0.34, 0.1, he)) as N, sky = pow(ss(0.03, 0.34, slope), 2) as N;
           col.assign(mix(vec3(0.022, 0.05, 0.005), vec3(0.003, 0.01, 0.002), deep.mul(swell.mul(0.35).add(0.8))));
           col.assign(mix(col, vec3(0.34, 0.46, 0.07).mul(foam.mul(0.8).add(0.3)), froth.mul(0.75)));
-          a.assign(mix(float(0.93), float(0.98), deep));
+          a.assign(mix(float(0.66), float(0.74), deep).add(lip.mul(0.2)));
           g.assign(vec3(0.5, 0.95, 0.03).mul(web.mul(mix(float(1.3), float(0.25), ss(0.2, 0.9, he))).add(lip.mul(0.55))).add(vec3(0.4, 0.55, 0.42).mul(sky.mul(0.18))));
         }).ElseIf(k.equal(5), () => { // dust that settles in lines
           col.assign(vec3(0.014, 0.005, 0.028).mul(relief.add(1))); a.assign(0.5);
@@ -210,7 +213,7 @@ export class PatchRenderer {
           g.assign(C.mul(ss(0.2, 0, length(fract(p).sub(0.5)))).mul(pow(max(sin(t.mul(3).add(h.mul(40))), 0), 12)));
         });
         // a mark that does no harm thins out softly instead
-        const cover = harm.greaterThan(0).select(ss(0, 0.16, de), ss(0.1, 1.2, de)).mul(M), al = a.mul(cover).min(0.98); // dense: sunlit snow must not shine through
+        const cover = harm.greaterThan(0).select(ss(0, k.equal(1).or(k.equal(2)).select(0.6, k.equal(4).select(0.22, 0.16)), de), ss(0.1, 1.2, de)).mul(M), al = a.mul(cover).min(0.98); // dense: sunlit snow must not shine through
         out.assign(vec4((col as N).mul(al).add(capHDR(g, 0.8).mul(max(addGain as N, 0.5)).mul(cover)), al));
       });
       return out;

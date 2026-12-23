@@ -96,11 +96,11 @@ export class ElementUnits implements UnitSink {
     if (trait === TRAIT_CENSER) this.censer(i, x, y, z, H, mn);
     if ((v.eFury?.[i] ?? 0) > 0) {
       // Furious: nothing can delay it. Alone or nearly so: a crimson blaze behind the body. In a pack that would build a
-      // red wall, so it sinks to a hand-sized pair of horns of flame over the head, and a dim ring under one foe in four
+      // red wall, so it sinks to one crimson flame over every few heads, and coals under one foe in four
       const pk = crowd.packedNear(x, z), h = (i * 0.618034) % 1, k = Math.min(1, v.eFury![i] * 2), big = Math.max(0, 1 - pk * 2.5);
       if (h > pk * 0.75) this.marks.add(MARK.FURYRING, x, v.eY[i] + 0.1, z, 0, Math.max(mn * 2, R * (3.1 - 0.9 * pk)), 0, k * (1 - 0.45 * pk));
-      if (big < 1 && dist < 110) { const g = Math.max(mn * 0.8, 0.62); this.marks.add(MARK.BROW, x, y + H + g * 0.35, z, (i * 0.618) % 1, g, g, k * (1 - big)); }
-      if (big > 0.02 && this.nFury++ < 60) this.marks.add(MARK.FURY, x, y, z, (i * 0.618) % 1, Math.max(mn * 2.2, R * 3.4), H * (0.7 + 0.95 * big), k * big, R * 0.8);
+      if (big < 1 && dist < 110) { const some = Math.max(0.12, crowd.share(x, z, 1.5)), h2 = (i * 0.7548777) % 1; if (h2 < some) { const g = Math.max(mn * 1.1, 0.95) * (0.8 + 0.6 * h * h) * (1 + 0.5 * (1 - some)); this.marks.add(MARK.BROW, x, y + H * 0.5 + g * 0.8, z, h, g * 1.7, g * (1.7 + 1.1 * h), k * (1 - big)); } }
+      if (big > 0.02 && this.nFury++ < 60) this.marks.add(MARK.FURY, x, y, z, (i * 0.618) % 1, Math.max(mn * 3, R * 5), H * (0.9 + 1.1 * big), k * big, R * 0.8);
     }
     if (v.eRewound?.[i] && dist < 110 && (i * 0.618) % 1 > crowd.packed(x, z) * 0.65 && this.nGlyph++ < 90) { const g = Math.max(mn, 0.75); this.marks.add(MARK.GLYPH, x, y + H + 0.55 + g * 0.4, z, 0, g, g * 1.25, 1); }
     if ((v.eGround?.[i] ?? 0) > 0) this.marks.add(MARK.CHEVRON, x, y + H + 0.9, z, 0, Math.max(mn * 1.3, 1.4), Math.max(mn * 1.6, 1.9), 1);
