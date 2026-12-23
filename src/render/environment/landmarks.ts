@@ -7,6 +7,7 @@ import type { BiomeStyle } from './biomes';
 import { GeoBuilder, hex, mixRGB, scaleRGB, trs, type RGB } from './geo';
 import type { Layout } from './layout';
 import { foliageMaterial, LeafBuilder } from './foliage';
+import { SeeThrough } from './seeThrough';
 import { carvedLook, carving, decodeCarving, FACE, landmarkMaterial, MASONRY, type Carving } from './carved';
 import { FarShapes } from '../far';
 
@@ -269,7 +270,15 @@ function quarryFaces(gb: GeoBuilder, K: Look, L: Layout, map: MapData): void {
 /** the sway channel of the builder is what the part is made of */
 const asKind = (g: THREE.BufferGeometry) => { g.setAttribute('aKind', g.getAttribute('aSway')); g.deleteAttribute('aSway'); return g; };
 
-export interface LandmarkParts { objects: THREE.Object3D[]; update(dt: number): void; look(cam: THREE.PerspectiveCamera, height: number): void; dispose(): void }
+export interface LandmarkParts { objects: THREE.Object3D[]; update(dt: number): void; look(cam: THREE.PerspectiveCamera, height: number): void; /** the landmark, clear while it stands before a road */ clear: SeeThrough | null; dispose(): void }
+/** how far each reaches from its middle, metres */
+const REACH: Record<Landmark['kind'], number> = { colossus: 15, gatehouse: 12, mill: 14, skeleton: 26, sword: 15, tree: 14 };
+
+/** along the roads, every 3 m or so, 1 m up */
+function roadPoints(map: MapData, L: Layout): number[] {
+  const out: number[] = []; for (const p of map.paths) for (let i = 3; i < p.pts.length / 2 - 3; i += 3) { const x = p.pts[i * 2], z = p.pts[i * 2 + 1]; if (L.chasmDepth(x, z) < 0.3) out.push(x, L.hAt(x, z) + 1, z); }
+  return out;
+}
 
 export function* landmarksJob(map: MapData, L: Layout, S: BiomeStyle): Generator<void, LandmarkParts> {
   const hot = S.id === 'inferno', cold = S.id === 'frost', rnd = mulberry32(map.seed * 19 + 5);
@@ -277,25 +286,27 @@ export function* landmarksJob(map: MapData, L: Layout, S: BiomeStyle): Generator
   const gb = new GeoBuilder(), at = (l: Landmark) => { const z = l.z === GORGE ? map.chasmZ(l.x) : l.z, y = l.z === GORGE ? 0 : L.hAt(l.x, z); return trs(l.x, y, z, 0, l.ry ?? 0, 0); };
   const objects: THREE.Object3D[] = [], geos: THREE.BufferGeometry[] = []; let sails: THREE.Mesh | null = null;
   const mat = landmarkMaterial(S), look = carvedLook(S, K.stone, K.bone); let gone = false;
+  const first = map.landmarks[0], clear = first ? new SeeThrough(first.x, first.z === GORGE ? map.chasmZ(first.x) : first.z, REACH[first.kind], roadPoints(map, L)) : null; clear?.cut(mat);
   for (const l of map.landmarks) {
     const M = at(l); SHAPES[l.kind](gb, K, M); kind(gb, 0); yield;
-    const cv = CARVED[l.kind]; if (cv) { const hold = new THREE.Group(); hold.name = 'landmark-carved'; objects.push(hold); const Q = M.clone().multiply(cv.at); void carving(cv.name).then((b) => { if (!b || gone) return; const g = decodeCarving(b, look(cv.name), Q), mesh = new THREE.Mesh(g, mat); mesh.name = 'landmark-stone'; mesh.castShadow = mesh.receiveShadow = true; geos.push(g); hold.add(mesh); }); }
+    const cv = CARVED[l.kind]; if (cv) { const hold = new THREE.Group(); hold.name = 'landmark-carved'; objects.push(hold); const Q = M.clone().multiply(cv.at); void carving(cv.name).then((b) => { if (!b || gone) return; const g = decodeCarving(b, look(cv.name), Q), mesh = new THREE.Mesh(g, mat); mesh.name = 'landmark-stone'; mesh.castShadow = mesh.receiveShadow = true; geos.push(g); hold.add(mesh); clear?.add(mesh); }); }
     if (l.kind === 'mill') { const g = asKind(sailsGeo(K)); geos.push(g); sails = new THREE.Mesh(g, mat); sails.name = 'mill-sails'; sails.castShadow = true; const hold = new THREE.Group(); hold.applyMatrix4(M.multiply(trs(HUB[0] * BIG_MILL, HUB[1] * BIG_MILL, HUB[2] * BIG_MILL, -0.08, 0, 0, BIG_MILL))); hold.add(sails); objects.push(hold); }
   }
   for (const w of map.walls) { wallRun(gb, K, L, w, 4.2, map); yield; }
   if (LAYOUTS[map.layout]?.name === 'The Quarry') { quarryFaces(gb, K, L, map); yield; }
   if (LAYOUTS[map.layout]?.name === 'The Descent') { watchTower(gb, K, L, WATCH.x, WATCH.z); yield; }
   let leaf: THREE.Material | null = null;
-  if (K.leaves.vertexCount) { leaf = foliageMaterial(S, 0.5, false); const g = K.leaves.build(), m = new THREE.Mesh(g, leaf); m.name = 'landmark-leaves'; m.castShadow = m.receiveShadow = true; geos.push(g); objects.push(m); }
+  if (K.leaves.vertexCount) { leaf = foliageMaterial(S, 0.5, false); clear?.cut(leaf); const g = K.leaves.build(), m = new THREE.Mesh(g, leaf); m.name = 'landmark-leaves'; m.castShadow = m.receiveShadow = true; geos.push(g); objects.push(m); clear?.add(m); }
   const far = new FarShapes(0.3);
   if (gb.vertexCount) {
-    const g = asKind(gb.identity().build()), mesh = new THREE.Mesh(g, mat); mesh.name = 'landmark'; mesh.castShadow = mesh.receiveShadow = true; geos.push(g); objects.push(mesh);
+    const g = asKind(gb.identity().build()), mesh = new THREE.Mesh(g, mat); mesh.name = 'landmark'; mesh.castShadow = mesh.receiveShadow = true; geos.push(g); objects.push(mesh); yield; clear?.add(mesh);
     yield* far.addJob(mesh);
   }
   return {
     objects,
     update(dt) { if (sails) sails.rotation.z -= dt * 0.45; },
-    look(cam, height) { if (geos.length) far.look(cam, height); },
+    clear,
+    look(cam, height) { if (geos.length) far.look(cam, height); clear?.look(cam); },
     dispose() { gone = true; far.dispose(); for (const g of geos) g.dispose(); mat.dispose(); leaf?.dispose(); },
   };
 }

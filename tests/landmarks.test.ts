@@ -8,6 +8,7 @@ import { carvedLook, decodeCarving, provideCarving, type Carving } from '../src/
 import { computeLayout } from '../src/render/environment/layout';
 import { landmarksJob, type LandmarkParts } from '../src/render/environment/landmarks';
 import { runNow } from '../src/perf/scheduler';
+import { gameplayCamera } from '../tools/lightrender/metrics.mts';
 
 const bytes = (n: Carving): ArrayBuffer => { const b = fs.readFileSync(new URL(`../public/assets/models/env/landmark-${n}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
 const tris = (g: THREE.BufferGeometry): number => (g.index?.count ?? g.getAttribute('position').count) / 3;
@@ -44,4 +45,12 @@ test('the quarry walls stay off the road: nothing knee-high within 3 m of its mi
     if (process.env.SHOW) console.log(seed, worst.toFixed(2), at);
     assert.ok(worst > 3, `seed ${seed}: ${worst.toFixed(2)} m at ${at}`); parts.dispose();
   }
+});
+
+test('the statue goes clear where it stands before the roads, also while the game is paused, and stays whole from the usual side', async () => {
+  provideCarving('king', bytes('king'));
+  const map = generateMap(3, 'barrows', 0), L = computeLayout(map), parts = runNow(landmarksJob(map, L, BIOMES.barrows)) as LandmarkParts; await new Promise((r) => setTimeout(r, 0));
+  const c = parts.clear!, cam = (d: number, pitch: number, yaw: number) => gameplayCamera(new THREE.Vector3(3, 0, 8), d, pitch, yaw), look = (q: THREE.PerspectiveCamera, from: number) => { for (let t = from; t < from + 3; t += 0.1) c.look(q, t); return c.now; };
+  assert.equal(look(cam(50, 0.5, 1.9), 0), 1); assert.equal(look(cam(62, 0.98, 0), 10), 0); assert.equal(look(cam(120, 0.98, 0), 20), 0);
+  parts.dispose();
 });

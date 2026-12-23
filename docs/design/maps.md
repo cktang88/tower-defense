@@ -192,8 +192,11 @@ All of this is drawn only, and only from Medium up. The sim's heights, roads, bu
 - `outcropGeo` is made for a slope of 45 degrees and tilted to the real one. Its ends lie under the ground, and it is refused where the ground is less even than itself. Otherwise pieces hang in the air: look from the side too.
   On steeper walls (the gorge too) it is drawn out upwards instead of tipped, so its steps stay level. One that would hide a road is set deeper into the hill, then tried smaller; on a round hill it sinks until its ends are covered.
   Each step has a slanted rim that stays bare and a cushion of moss or snow behind it (`drifts` in `propMat.ts`: bluer where thin): flat white steps looked like torn paper. A tower clears only the rock that rises above its foot.
-- Firs stand where nothing can be built, each as tall as it can be without hiding a road from the usual side. Turned so that one would hide a road or a standing tower, it draws back (`veilOf` in `props.ts`, `cull.ts`).
-- `tools/maps/hidden.mts` measures by rays what firs and outcrops hide, on every map at zoom 25, 62 and 120 and eight turns: 0 to 3 % of the road (at zoom 62 under 1 %), 0 to 6 % of the towers.
+- Firs stand where nothing can be built, each as tall as it can be without hiding a road from the usual side. Turned or tipped so that one would hide a road or a standing tower, it draws back,
+  and so do the woods' own tall trees (`veilOf` in `props.ts`, `cull.ts`). Only a look along the ground, under 12 degrees, leaves them all standing.
+- A landmark that hides more than 8 % of the road in the picture goes see-through (`seeThrough.ts`): a fixed pattern of dots, its shadow stays.
+- Towers on slopes stand on a square plinth built for the spot (`structures/plinth.ts`). A round one always shows a crescent that ends in a point, and the tower seems to hover.
+- `tools/maps/hidden.mts` measures by rays what trees, outcrops and landmarks hide, on every map at eight turns: at the low angles (0.4 and 0.5) 2 to 8 % of the road, at zoom 62 0.5 to 3 %.
 
 ## Faults and cost, by maths
 

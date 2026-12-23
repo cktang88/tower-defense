@@ -1,4 +1,4 @@
-// What a tower stands on where the ground falls away: a square stone plinth turned to face down the slope, wider at the foot, with a buttress at
+// What a tower stands on where the ground falls away: a square stone plinth turned to the slope, wider at the foot, with a buttress at
 // each corner. It is built for its place and goes down into the ground as that is drawn, all round. A round one, however deep, shows a crescent
 // that ends in a point: an upside-down cone, under a tower that seems to hover.
 import * as THREE from 'three/webgpu';
@@ -19,11 +19,17 @@ export const edgeAt = (p: Plinth, q: number, u: number): [x: number, z: number] 
 
 /** the plinth for a tower of radius r at x, y, z; null on level ground */
 export function plinthAt(ground: Ground, x: number, y: number, z: number, r: number): Plinth | null {
-  let gx = 0, gz = 0, low = 0;
-  for (let a = 0; a < 48; a++) { const s = Math.sin(a * Math.PI / 24), c = Math.cos(a * Math.PI / 24), d = Math.max(-6, Math.min(6, y - ground(x + s * r, z + c * r))); gx += s * d; gz += c * d; low = Math.max(low, d); }
+  let low = 0;
+  for (let a = 0; a < 48; a++) { low = Math.max(low, y - ground(x + Math.sin(a * Math.PI / 24) * r, z + Math.cos(a * Math.PI / 24) * r)); }
   if (low < 0.2) return null;
-  let p: Plinth = { deep: 0, batter: 0, turn: Math.atan2(gx, gz) };
-  for (const batter of [0.2, 0.1, 0]) {
+  // turned so that its foot lies as level as it can: with one corner alone on the drop it would hang there like a tooth
+  let p: Plinth = { deep: 0, batter: 0, turn: 0 }, least = Infinity;
+  for (let k = 0; k < 10; k++) {
+    const q = { deep: 0, batter: 0, turn: k * Math.PI / 20 }; let most = 0;
+    for (let u = 0; u < 4; u += 0.125) { const [a, b] = edgeAt(q, r * 1.2, u); most = Math.max(most, y - ground(x + a, z + b)); }
+    if (most < least) { least = most; p = q; }
+  }
+  for (const batter of [0.28, 0.12, 0]) {
     p = { ...p, deep: low, batter }; let lies = false;
     for (let n = 0; n < 24; n++) { // wider means further down the slope, so look again
       const q = halfAt(p, r, into(p.deep)); let most = 0;
@@ -38,7 +44,7 @@ export function plinthAt(ground: Ground, x: number, y: number, z: number, r: num
 
 /** its stones, only where they look out of the ground. Its foot is at 0 and its top at p.deep, so that damp and moss sit at the bottom */
 export function plinthGeo(ground: Ground, x: number, y: number, z: number, r: number, p: Plinth): THREE.BufferGeometry {
-  const b = new GeoBuilder(7 + Math.round(Math.abs(x * 13 + z * 7))), rows = Math.max(1, Math.min(8, Math.round(p.deep / 0.7))), h = p.deep / rows, stone = 0x7f7766, dark = 0x645e51;
+  const b = new GeoBuilder(7 + Math.round(Math.abs(x * 13 + z * 7))), rows = Math.max(1, Math.min(7, Math.round(p.deep / 0.7))), h = p.deep / rows, stone = 0x7f7766, dark = 0x645e51;
   const core = new THREE.CylinderGeometry((halfAt(p, r, 0) - 0.12) * Math.SQRT2, (halfAt(p, r, p.deep) - 0.12) * Math.SQRT2, p.deep, 4, 1);
   b.add(core, T(0, p.deep / 2 - 0.02, 0, 0, p.turn + Math.PI / 4), { c: 0x4a453b, r: 0.95, j: 0.02 });
   /** a stone in the wall from u0 to u1, `out` in front of it */

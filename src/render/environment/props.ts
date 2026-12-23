@@ -507,7 +507,6 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   // ---------- the tall ones of the battle paintings, in groups on the banks and outside the bends, close to the roads: only where nothing can
   // be built, and where they hide no road from the usual side. Turned so that one would, it draws back (cull.ts). Dice of their own; Low goes without
-  const veils = new Map<Inst, Float32Array>();
   if (shadows && S.hour) {
     const dice = mulberry32(seed * 7 + 1311 + map.layout), tall: Inst[] = [], can: Inst[] = [], STEP = 1.9;
     let n = 0;
@@ -523,7 +522,6 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     }
     // in groups: only where others can stand too, thick in some places and open in others
     for (const p of can) if (can.reduce((n, q) => n + ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 25 ? 1 : 0), 0) > 3) tall.push(p); // they claim no ground: what is placed after them stays where it was
-    for (const p of tall) { if (veils.size % 30 === 29) yield; veils.set(p, veilOf(map, L, p, 8.6 * p.s, 2.5 * p.s)); }
     addFamily('firs', G.topFirst(G.pineGeo(S, seed + 19, S.id === 'inferno')), S.id === 'inferno' ? matWood : matFoliage, tall);
   }
 
@@ -796,14 +794,18 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   const drawCalls = objects.filter((o) => !(o instanceof Lamp)).length;
   const base = lights.map((l) => l.intensity);
-  const firsBy = registry.find((q) => q.mesh.name === 'firs')?.list ?? [], veilNow = new Float32Array(firsBy.length * VEILS); firsBy.forEach((p, i) => veilNow.set(veils.get(p)!, i * VEILS));
-  const veilRoads = veilNow.slice();
+  const veils: { mesh: Scattered; list: Inst[]; size: [number, number, boolean]; now: Float32Array; roads: Float32Array }[] = [];
+  for (const { mesh, list } of registry) { const size = TALL[mesh.name]; if (!size) continue;
+    const now = new Float32Array(list.length * VEILS);
+    for (const [i, p] of list.entries()) { if (i % 40 === 39) yield; now.set(veilOf(map, L, p, size[0] * p.s * (p.sy ?? 1), size[1] * p.s, 0, VEILS, size[2]), i * VEILS); }
+    veils.push({ mesh, list, size, now, roads: now.slice() });
+  }
   // what is seen from afar, where merging corners on a grid would not do
   const afar: Record<string, () => THREE.BufferGeometry> = {
     grass: () => G.tuftGeo(seed + 40, true), outcrops: () => G.topFirst(G.outcropGeo(seed + 71, true)),
     ...(shadows && S.hour && { pines: () => G.topFirst(G.pineGeo(S, seed + 10, false, true, true)), ...(S.id !== 'inferno' && { firs: () => G.topFirst(G.pineGeo(S, seed + 19, false, true, true)) }) }),
   };
-  for (const { mesh } of registry) { cull.add(mesh, { veils: mesh.name === 'firs' ? veilNow : undefined, thin: /^(grass|tufts|cobbles)$/.test(mesh.name), sparse: /^(tufts|cobbles)$/.test(mesh.name), far: afar[mesh.name]?.(), cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : mesh.name === 'fallen-stones' ? 2 : undefined }); yield; }
+  for (const { mesh } of registry) { cull.add(mesh, { veils: veils.find((v) => v.mesh === mesh)?.now, high: TALL[mesh.name]?.[0], thin: /^(grass|tufts|cobbles)$/.test(mesh.name), sparse: /^(tufts|cobbles)$/.test(mesh.name), far: afar[mesh.name]?.(), cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : mesh.name === 'fallen-stones' ? 2 : undefined }); yield; }
   const whole = new Map<Scattered, Float32Array>();
   return {
     objects, lights, drawCalls,
@@ -822,15 +824,15 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
         });
         if (changed) cull.touch();
       }
-      // what stands here now is not to be hidden either: the firs round about learn to draw back for it
-      firsBy.forEach((p, i) => {
-        const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d > 30 || d < 0.5) return;
-        const to = Math.atan2(dz, dx), wide = Math.atan2(2.5 * p.s * 0.7 + 1.6, d) + Math.PI / VEILS, need = Math.atan2(p.y + 8.6 * p.s * 0.8 - y - 1, Math.max(1, d - 1));
-        for (let a = 0; a < VEILS; a++) { const off = Math.abs(((a * Math.PI * 2 / VEILS - to) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI); if (off < wide) veilNow[i * VEILS + a] = Math.max(veilNow[i * VEILS + a], need); }
+      // what stands here now is not to be hidden either: the trees round about learn to draw back for it
+      for (const { list, size: [H, W], now } of veils) list.forEach((p, i) => {
+        const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d > BEHIND || d < 0.5) return;
+        const to = Math.atan2(dz, dx), wide = Math.atan2(W * p.s * 0.7 + 1.6, d) + Math.PI / VEILS, need = Math.atan2(p.y + H * p.s * 0.8 - y - 1, Math.max(1, d - 1));
+        for (let a = 0; a < VEILS; a++) { const off = Math.abs(((a * Math.PI * 2 / VEILS - to) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI); if (off < wide) now[i * VEILS + a] = Math.max(now[i * VEILS + a], need); }
       });
-      if (firsBy.length) cull.touch();
+      if (veils.length) cull.touch();
     },
-    regrow() { for (const [m, a] of whole) cull.matrices(m)!.set(a); whole.clear(); veilNow.set(veilRoads); cull.touch(); },
+    regrow() { for (const [m, a] of whole) cull.matrices(m)!.set(a); whole.clear(); for (const v of veils) v.now.set(v.roads); cull.touch(); },
     see(camera) { cull.update(camera); },
     update(_dt, t) {
       lights.forEach((l, i) => {
@@ -864,19 +866,27 @@ export function hidesRoad(map: MapData, L: Layout, p: { x: number; y: number; z:
   return false;
 }
 
+/** the tall ones: how high and how wide they are at size 1, and whether they end in a point */
+const TALL: Record<string, [high: number, wide: number, cone: boolean]> = { firs: [8.6, 2.5, true], pines: [8.6, 2.5, true], 'dead-pines': [8.6, 1.8, true], oaks: [8.4, 3.6, false], 'dead-trees': [5, 1.4, false], 'bleached-trees': [5.2, 1.4, false] };
+/** how far behind a tree a road can be and still be hidden by it, metres: from a hill, looking down as little as they draw back for (cull.ts) */
+const BEHIND = 56;
 /**
  * How steeply one must look down past a tree so that it hides nobody on a road: for each of VEILS ways the look can go (0: along +x, then towards +z),
- * the angle in radians. The trees that stand close to the roads draw back while the camera looks less steeply past them than that (cull.ts).
+ * the angle in radians. The trees near the roads draw back while the camera looks less steeply past them than that (cull.ts).
  */
-export function veilOf(map: MapData, L: Layout, p: { x: number; y: number; z: number }, H: number, wide: number, from = 0, to = VEILS): Float32Array {
-  const out = new Float32Array(VEILS); if (L.roadDistAt(p.x, p.z) > 29 && overEdge(map, p.x, p.z) > 29) return out;
-  for (let a = from; a < to; a++) { const c = Math.cos(a * Math.PI * 2 / VEILS), d = Math.sin(a * Math.PI * 2 / VEILS);
-    for (let t = 1; t < 32; t += 1.2) {
-      const x = p.x + c * t, z = p.z + d * t, o = overAt(map, x, z), far = L.roadDistAt(x, z) - 3;
-      for (let k = 1; k <= 4; k++) { const top = p.y + H * k / 4;
-        if (far < wide * (1.02 - k / 4)) out[a] = Math.max(out[a], Math.atan2(top - L.hAt(x, z), t));
-        if (o === o) out[a] = Math.max(out[a], Math.atan2(top - o, t)); }
-    } }
+export function veilOf(map: MapData, L: Layout, p: { x: number; y: number; z: number }, H: number, wide: number, from = 0, to = VEILS, cone = true): Float32Array {
+  const out = new Float32Array(VEILS), high = p.y + H + 25; /* over the bottom of the gorge */ if (L.roadDistAt(p.x, p.z) > BEHIND && !map.over) return out;
+  for (let a = from; a < to; a++) { const c = Math.cos(a * Math.PI * 2 / VEILS), d = Math.sin(a * Math.PI * 2 / VEILS); let most = 0;
+    for (let t = 1; t < BEHIND;) {
+      const x = p.x + c * t, z = p.z + d * t, o = map.over ? overAt(map, x, z) : NaN, far = L.roadDistAt(x, z) - 3;
+      if (far < wide || o === o) { const g = far < wide ? L.hAt(x, z) : 0;
+        for (let k = 1; k <= 4; k++) { const top = p.y + H * k / 4;
+          if (far < (cone ? wide * (1.02 - k / 4) : wide * 0.75)) most = Math.max(most, (top - g) / t);
+          if (o === o) most = Math.max(most, (top - o) / t); } }
+      t += map.over ? 1.2 : Math.max(1.2, far - wide); // no road nearer than that
+      if (most * t > high) break; // further off nothing can need a steeper look
+    }
+    out[a] = Math.atan(most); }
   return out;
 }
 
