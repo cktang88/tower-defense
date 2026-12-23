@@ -139,7 +139,7 @@ def monster_mat(kind, tint=1.0, glow=6.0, sat=1.0, jaw=1.0, dirt=0.0):
     z = N.math('SQRT', N.math('MAXIMUM', N.math('SUBTRACT', 1.0, N.add(N.mul(u, u), N.mul(v, v))), 0.0)); nc = N.n('CombineColor', {0: x, 1: y, 2: N.math('MULTIPLY_ADD', z, 0.5, 0.5)})
     nm = N.n('NormalMap', {'Color': nc, 'Strength': 1.0}); fine = N.noise(N.n('TexCoord', out=3), 90.0, 5.0)
     col = N.mix(1.0, c, N.n('CombineColor', {0: N.mul(ao, tint), 1: N.mul(ao, tint), 2: N.mul(ao, tint)}), 'MULTIPLY')
-    rough, k, d = m.outputs[0], .18, .004
+    rough, k, d = N.math('MAXIMUM', m.outputs[0], .62) if kind[:3] == 'gob' else m.outputs[0], .18, .004 # rags do not mirror the sun
     if dirt: # weather, mud up to the knees, blotches, old scars; no two alike
         P = N.n('TexCoord', out=3); one = N.n('ObjectInfo', out=None).outputs['Random']; S = N.n('VectorMath', {0: P, 1: N.n('CombineXYZ', {0: N.mul(one, 9.0), 1: one, 2: 0.0})}, operation='ADD'); z_ = N.n('SeparateXYZ', {0: P}, out=2)
         blot, spot, scar = N.noise(S, 5, 8, .62), N.noise(S, 34, 6, .6), N.n('TexVoronoi', {'Vector': N.n('VectorMath', {0: S, 1: (1, 1, .35)}, operation='MULTIPLY'), 'Scale': 6.5}, out=0, feature='DISTANCE_TO_EDGE')

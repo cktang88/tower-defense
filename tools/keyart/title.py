@@ -30,7 +30,7 @@ def flame(seed, coll=[], wind=0.0):
         N.t.links.new(N.n('MixShader', {0: body, 1: N.n('BsdfTransparent'), 2: N.n('Emission', {'Color': c, 'Strength': N.ramp(z, 0, .9, 9, 3.2)})}), N.out.inputs[0]); N.m.cycles.emission_sampling = 'NONE'; coll.append(N.m)
     def f(u, v): a = u * 2 * math.pi; w = .17 * np.sin(np.clip(v * 1.05, 0, 1) * math.pi) ** .6 * (1 - v * .72); w = w * (.65 + .7 * noise(np.cos(a) * 1.3 + seed * 5, np.sin(a) * 1.3, v * 3.4, seed)); return np.cos(a) * w + .16 * v**1.6 * np.sin(v * 4 + seed), np.sin(a) * w + .08 * np.sin(v * 7 + seed) * v, v * 1.0
     def blown(u, v): a = u * 2 * math.pi; w = .15 * (v + .03) ** .4 * (1 - v) ** .85 * (.7 + .6 * noise(np.cos(a) * 1.2 + seed * 5, np.sin(a) * 1.2, v * 3, seed)); return np.cos(a) * w + wind * (.55 * v ** 1.5 + .10 * v * np.sin(v * 9 + seed)), np.sin(a) * w + .07 * np.sin(v * 8 + seed) * v, v
-    def tongue(u, v): a = u * 2 * math.pi; w = .30 * (v + .015) ** .5 * (1 - v) ** 1.25 * (.72 + .56 * noise(np.cos(a) * 1.3 + seed * 5, np.sin(a) * 1.3, v * 3.6, seed)); s = 1 + seed % 3 * .3; return np.cos(a) * w + (.05 * np.sin(v * 8 * s + seed) + .16 * v) * v, np.sin(a) * w + .06 * np.sin(v * 9 + seed * 2) * v, v * 1.12
+    def tongue(u, v): a = u * 2 * math.pi; w = .30 * (v + .015) ** .5 * (1 - v) ** 1.25 * (.38 + 1.15 * noise(np.cos(a) * 1.5 + seed * 5, np.sin(a) * 1.5, v * 4.2, seed)); return np.cos(a) * w + (.07 * np.sin(v * 9 + seed * 1.7) + .30 * v * np.sin(seed * 2.3 + 1)) * v, np.sin(a) * w + .06 * np.sin(v * 9 + seed * 2) * v, v * 1.12
     return grid(48, 60, tongue if wind < 0 else blown if wind else f, 'lick', coll)
 
 

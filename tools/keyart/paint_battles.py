@@ -20,6 +20,10 @@ EYE = {'wings': 1.8, 'drop': 9.0, 'fronts': 17.0, 'tide': 1.35} # metres above t
 SUN = {'light': (.55, 1, .16), 'wings': (-.5, 1, .30), 'shelf': (-.6, 1, .10), 'hand': (.7, .9, .35), 'tide': (-.35, 1, .22), 'lean': (.45, 1, .12), 'winter': (-.5, 1, .18), 'fronts': (-.8, 1, .55), 'drop': (.35, 1, .20), 'warlord': (.05, 1, .10)}
 
 
+# cold vapour rolling away from what the ray strikes: middle, half width, distance, strength
+COLD = {'hand': (.245, .90, .15, 19, .42), 'winter': (.355, .87, .16, 30, .5)}
+
+
 def paint(prefix, which, W, H, tiles=None):
     lo, hi, disc, lit, dim, cool, warm, cover, thick, expo = (lin(q) if isinstance(q, str) else q for q in SKY[which]); sd = sorted(SKY).index(which) + 3
     up = RISE.get(which, .05); low = 3.3 - EYE.get(which, 3.3); V = View(W, H, 46, up * H / W); r = 4 if W > 1000 else 2; c, m = load(prefix, which, tiles); D = 4 + 896 * m; X, Y, Z = V.rays(2 if W > 2000 else 1); f = f'{prefix}-{which}-clouds-{W}.npz'; S = np.array(SUN[which], float); S /= np.linalg.norm(S)
@@ -30,6 +34,8 @@ def paint(prefix, which, W, H, tiles=None):
     def bank(floor, top, k, sc, seed): return lambda x, y, z, i: k * thick * ((1 - ss(floor, top, z + (fbm(x / sc + i * 1.7, z / sc * 2.2 + y / sc * .3, i + seed, 5, seed) - .5) * (top - floor) * 1.5)) * (.22 + .78 * ss(.3, .7, fbm(x / sc * .6 + 5, z / sc + i, i, 5, seed + 3))) + .035)
     P = air(V, c, D, np.geomspace(860, 90, 10), bank(-10 + low, 40 + low, .0040, 70, sd), col, r); P = air(V, P, D, np.geomspace(70, 14, 5), bank(-5 + low, .8 + low, .010, 10, sd + 2), col, r)
     if which == 'drop': P = air(V, P, D, np.geomspace(170, 34, 8), bank(-58, -17, .016, 24, sd + 5), col, r) # the gorge breathes
+    if which in COLD:
+        px, py, R, far, k = COLD[which]; u, v = np.meshgrid((np.arange(W) + .5) / W, (np.arange(H) + .5) / H); u, v = (u - px) / R, (v - py) / R * H / W * 2.1; n = fbm(u * 1.5 + 3, v * 1.9, 0, 6, sd + 9); a = np.clip(n * 1.5 - np.hypot(u, v) * .62 - .16, 0, 1) * 1.7; a = np.clip(a, 0, 1) * k * (.35 + .65 * ss(far - 5, far + 1.5, D)); P = over(np.concatenate([lin('#a9cfe4') * (.5 + .7 * n[..., None]) * a[..., None], a[..., None]], -1).astype(np.float32), P)
     out = over(P, np.concatenate([sky, np.ones((H, W, 1), np.float32)], -1))[..., :3]
     cx, cy = .5 + S[0] / S[1] / V.t / 2, .5 - (S[2] / S[1] / V.t - 2 * up * H / W) * W / H / 2; lum = out @ np.array([.3, .6, .1], np.float32); out = out + shafts(np.clip(lum - .5, 0, 2.5), cx, cy, k=r)[..., None] * warm * .34
     out = out + glow(out, W, 1.1, ((.004, .5), (.014, .32), (.05, .18))); g = np.random.default_rng(sd); x, y = np.meshgrid((np.arange(W) + .5) / W, (np.arange(H) + .5) / H)

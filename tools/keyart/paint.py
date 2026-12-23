@@ -68,9 +68,9 @@ def air(view, rgba, dist, slices, density, color, k=4):
 def over(top, under): return np.concatenate([top[..., :3] + under[..., :3] * (1 - top[..., 3:]), top[..., 3:] + under[..., 3:] * (1 - top[..., 3:])], -1)
 
 
-def shafts(bright, cx, cy, steps=48, reach=.75, k=4):
+def shafts(bright, cx, cy, steps=180, reach=.75, k=4):
     """light streaming away from (cx, cy): what is bright there is smeared outwards, what is dark cuts a shadow into the air"""
-    b = down(bright, k); H, W = b.shape[:2]; y, x = np.mgrid[0:H, 0:W].astype(np.float32); o = np.zeros_like(b); px, py = cx * W, cy * H; t = 0
+    b = blur(down(bright, k), 1.6); H, W = b.shape[:2]; y, x = np.mgrid[0:H, 0:W].astype(np.float32); o = np.zeros_like(b); px, py = cx * W, cy * H; t = 0
     for i in range(steps):
         f = 1 - reach * i / steps; X, Y = np.clip(px + (x - px) * f, 0, W - 1.01), np.clip(py + (y - py) * f, 0, H - 1.01); w = (1 - i / steps) ** 1.2; X0, Y0 = X.astype(int), Y.astype(int); u, v = X - X0, Y - Y0
         o += w * ((b[Y0, X0] * (1 - u) + b[Y0, X0 + 1] * u) * (1 - v) + (b[Y0 + 1, X0] * (1 - u) + b[Y0 + 1, X0 + 1] * u) * v); t += w

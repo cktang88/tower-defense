@@ -1,8 +1,8 @@
 {
-  "run": 6,
+  "run": 7,
   "jobs": [
-    { "script": "battles", "scenes": ["tide", "lean", "drop", "warlord", "hand", "wings"], "prefix": "W", "w": 2560, "samples": 24, "nx": 4, "ny": 3, "runners": 4 },
-    { "script": "map", "scenes": ["map"], "prefix": "M", "w": 960, "samples": 16, "q": 0.5 },
-    { "script": "battles", "scenes": ["light", "shelf", "winter", "fronts"], "prefix": "W", "w": 960, "samples": 20, "q": 0.5 }
+    { "script": "battles", "scenes": ["tide", "lean", "drop", "light", "hand", "wings", "warlord", "winter", "shelf", "fronts"], "prefix": "W", "w": 2560, "samples": 32, "nx": 4, "ny": 3, "runners": 2 },
+    { "script": "ends", "scenes": ["victory", "defeat"], "prefix": "E", "w": 960, "samples": 16, "q": 0.5 },
+    { "script": "map", "scenes": ["map"], "prefix": "M", "w": 3840, "samples": 24, "nx": 6, "ny": 4, "runners": 4 }
   ]
 }

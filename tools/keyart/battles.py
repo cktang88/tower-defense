@@ -76,7 +76,7 @@ def make(which, W, H):
     def torchlit(x, y, seed): # a goblin's torch: a real flame on a stick, held up
         Z = z(x, y); obj(torch(), (x + .42, y - .25, Z + .55), 0, .62); setattr(obj(flame(seed, wind=-1), (x + .42, y - .25, Z + 1.34), seed, .55), 'visible_shadow', False); lamp((x + .42, y - .5, Z + 1.7), (1, .42, .13), 16, .1)
     def ice_at(p, k): # what the title's ray does: spears of clear ice, splinters flying off, cold rolling away
-        frost.spears((p[0], p[1] + .3, p[2]), h, r, 60, .85 * k, .62 * k); frost.splinters((p[0], p[1] + .2, p[2] + 2.0 * k), r, None); frost.cold_cloud((p[0], p[1] + 1.2, p[2] + .5), 3.2 * k, .45 * k, .55, (.55, .80, .95), .3 * k); lamp((p[0], p[1] - 1.2, p[2] + 2.4 * k), frost.ICE, 170 * k * k, .4); s.render.use_motion_blur = True; s.render.motion_blur_shutter = .9
+        frost.spears((p[0], p[1] + .3, p[2]), h, r, 60, .85 * k, .62 * k); frost.splinters((p[0], p[1] + .2, p[2] + 2.0 * k), r, None); lamp((p[0], p[1] - 1.2, p[2] + 2.4 * k), frost.ICE, 170 * k * k, .4); s.render.use_motion_blur = True; s.render.motion_blur_shutter = .9
     def tower(kind, f, y, k=1.0, yaw=0.0, dz=0.0, glow=6): X, Y = at(f, y); Z = z(X, Y) + dz; B = Build(); B.prism(0, 0, -5, 3.9 * k, 3.1 * k, 5.05, 9, 0, .2); clear(X, Y, 4.6 * k); obj(B.mesh('foot', [masonry_mat('foot', (.075, .072, .070), .8, .4)]), (X, Y, Z)); obj(model('tower-' + kind, glow=glow, sat=.8), (X, Y, Z), yaw, k); return np.array([X, Y, Z]), k
     def tip(t, kind): v = np.array(max((q.co for q in model('tower-' + kind, glow=6).vertices), key=lambda c: c.z)); return t[0] + v * t[1]
     def standards(spots): [[obj(g, (*at(f, y), z(*at(f, y)) - .2), .3 - .2 * i, k, tilt=(.04, .06 * (-1) ** i)) for g in banner(40 + i)] for i, (f, y, k) in enumerate(spots)]
@@ -148,7 +148,7 @@ def make(which, W, H):
         tower('cannon', .36, 68, 1.3, 2.2)
     if which == 'warlord':
         x, y = at(-.12, 46); obj(model('boss-1', glow=3.0, jaw=.10), (x, y, z(x, y) - .3), .16, 17); march(['orc', 'goblin', 'skeleton'], 130, 15, 160, 8.5, skip=lambda a, b: np.hypot(a - x, b - y) < 6); lamp((x + 3, y + 9, 9), (1, .4, .12), 9000, 2)
-        t = tower('arc', .36, 40, 1.4); lightning([tuple(tip(t, 'arc')), (x + 3.0, y - 3.5, 7.4)], .034, 24, 9, 4); lamp((x + 4.4, y - 4.6, 9.4), (.52, .58, 1), 4200, .5); tower('cannon', -.43, 40, 1.4, .7); tower('meteor', .27, 78, 1.4, 2.3); burst(.13, 54, 4.6, 5)
+        t = tower('arc', .36, 40, 1.4); lightning([tuple(tip(t, 'arc')), (x + 3.0, y - 3.5, 7.4)], .028, 18, 9, 4); lamp((x + 4.4, y - 4.6, 9.4), (.52, .58, 1), 4200, .5); tower('cannon', -.43, 40, 1.4, .7); tower('meteor', .27, 78, 1.4, 2.3); burst(.13, 54, 4.6, 5)
         for f, y, u, R in ((-.36, 90, .30, 1.8), (.03, 120, .36, 2.0), (.30, 105, .27, 1.7), (-.20, 160, .33, 2.2)): X, Y = at(f, y); Z = u * y; frost.fireball((X, Y, Z), R, 1.8, int(y)); B = Build(); B.prism(0, 0, 0, R * .55, .02, R * 9, 9, 0); q = frost.ghost(obj(B.mesh('tail', [frost.streak_mat('tail', (1, .34, .06, 1), 1.6 / R, 1, .5, R * .5)]), (X, Y, Z))); q.rotation_euler = frost.aim((0, 0, 0), (.42, .15, 1)); lamp((X, Y, Z), (1, .45, .14), 3000, 1)
         standards([(-.31, 24, 1.0), (.21, 32, 1.0), (-.24, 64, 1.2)]); torches([(-.42, 19), (.29, 20)])
     return s
