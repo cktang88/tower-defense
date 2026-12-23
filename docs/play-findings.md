@@ -221,3 +221,14 @@ Balance work stopped on 23 December 2026, at the user's wish: the game is in a g
   Without it: read `airSoon()` of `src/ui/wave.ts` in `tools/balance/synergy.mts`, add those flyers to `arena()`, and make `GROUND_ONLY` in `src/sim/air.ts` empty when `ORBAIR=1`.
 - The 24 games are listed in `tools/balance/job.json` of commit fd4d71d. Pushing that file starts a batch on GitHub; only one can wait, a newer push replaces it.
 - `node --import tsx tools/balance/quick.mts` tells in under a minute whether a change makes the game harder or easier. It does not tell how many sieges are won. Older batches: `docs/design/balance-runs.md`.
+
+**The satchel start (`SATCHEL`, off) and each rune once in a tower (`ONCE`, off)**
+
+- Run 51240360643, 24 games each, same plans, seeds and maps: 6 won with today's six starting runes, 5 with satchels. No difference that so few games could show.
+- Towers that carry the rune, today and with satchels: Volley 88 and 61%, Conductor 76 and 21%, Hasten 61 and 33%; two of the three on one tower 82 and 34%. The aim, no rune on more than half of the towers, is missed by Volley only.
+- Different runes held after wave 5: 8.3 and 9.3, after wave 10: 9.0 and 10.4, after wave 20: 11.3 and 12.4.
+- The price is a harder start. Lives lost in waves 1 to 5: median 0 and 8, mean 2.8 and 11.5.
+- Agreed before the stop, not begun: (1) gentler waves 1 to 5 with satchels: first runes that always give the starting weapon one that suits it and one that reaches a crowd, or a little more gold;
+  tune it with short runs of waves 1 to 9, and let no text say which rune fits which weapon. (2) Volley loses 50% a shot instead of 40%, on its own, checked with `quick.mts`; card and Field Guide follow.
+  (3) Then 24 games with both against today, and satchels go live only if no fewer are won and the start is gentle.
+- `ONCE` was never measured: its batch (run 51261835885) was cancelled after a few games. It is still what `tools/balance/job.json` holds; the games of (3) are listed in that file at commit 7bcd2a8. Design: `docs/design/satchels.md`.
