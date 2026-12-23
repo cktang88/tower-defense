@@ -32,6 +32,9 @@ function change(now: number, was: number | undefined): string {
 }
 
 const BACK = '<button class="btn primary" data-act="rp-reward">Choose your reward <kbd>Enter</kbd></button>';
+/** the report opens by itself only when there is something to compare: one or two towers need no table */
+const COMPARE = 3;
+
 export class Summary {
   open = false;
   /** the player went to look at a tower or the map before choosing a reward: the cards wait behind a button */
@@ -70,7 +73,7 @@ export class Summary {
     if (p === 'wave') { this.open = false; return; } // a wave called early goes on into the next: no report between
     if (wave === this.seen.wave) return;
     this.seen.wave = wave;
-    if ((p === 'draft' || p === 'build') && !this.quiet && this.g.world.towers.length && open(this.g, 'report')) this.show(wave);
+    if ((p === 'draft' || p === 'build') && !this.quiet && this.g.world.towers.length >= COMPARE && open(this.g, 'report')) this.show(wave);
   }
   /** a run begins or comes back: its past waves are no news */
   begin(): void { this.seen = { led: this.g.world.led, wave: lastWave(this.g) }; this.open = this.peek = this.heat = false; }

@@ -156,3 +156,10 @@ test('a click builds shaders for the monster and what it wears, never for the ba
   assert.deepEqual(new Set(built), new Set([body, flames]));
   assert.equal(body.layers.mask, 1, 'the battle view keeps its own layers');
 });
+
+test('the painting behind the portrait is asked for by its file name, not in the words of a style sheet', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  assert.match(readFileSync('src/main.ts', 'utf8'), /setBackdrop\(homelandFile\(/);
+  const { homelandOf } = await import('../src/game/lore'), { ENEMY_TYPES } = await import('../src/sim/enemies');
+  for (const t of ENEMY_TYPES) assert.ok(existsSync(`public/assets/ui/homelands/${homelandOf(t.kind).id}.webp`), t.kind);
+});

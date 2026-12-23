@@ -53,7 +53,7 @@ import { Game } from './game/game';
 import { UI } from './ui/ui';
 import { Inspector, hideHomeland, homelandOpen } from './ui/inspector';
 import { InspectView } from './render/inspect-view';
-import { homelandThumb } from './ui/homeland';
+import { homelandFile } from './ui/homeland';
 import { homelandOf } from './game/lore';
 import { pickEnemy, pickTower, notableEnemies, type Ray } from './game/inspect';
 import { STEP } from './game/clock';
@@ -816,7 +816,7 @@ export class App {
     const st = this.ui.state, w = this.game.world;
     st.selected = null; st.grafting = null; closeSatchel(this.game);
     this.inspector.inspect(i);
-    this.inspectView.setBackdrop(homelandThumb(homelandOf(ENEMY_TYPES[w.eType[i]].kind).id));
+    this.inspectView.setBackdrop(homelandFile(homelandOf(ENEMY_TYPES[w.eType[i]].kind).id));
     if (jump) { this.rig.glide = { x: w.eX[i], z: w.eZ[i] }; this.rig.wantDist = Math.min(this.rig.wantDist, 58); }
     this.ui.render();
   }

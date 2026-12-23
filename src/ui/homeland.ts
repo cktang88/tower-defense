@@ -17,7 +17,9 @@ export const KIND_ICON: Record<EnemyKind, string> = {
 const art = (id: string, layer: string) => `url('${ASSET_ROOT}assets/ui/homelands/${id}-${layer}.webp')`;
 
 /** small flat picture for the Codex and the Lore tab */
-export const homelandThumb = (id: string) => `url('${ASSET_ROOT}assets/ui/homelands/${id}.webp')`;
+/** the file of the small painting, for a loader; homelandThumb is the same for a style sheet */
+export const homelandFile = (id: string) => `${ASSET_ROOT}assets/ui/homelands/${id}.webp`;
+export const homelandThumb = (id: string) => `url('${homelandFile(id)}')`;
 
 /** what drifts through the air: colour, count, fall (+) or rise (-) and sideways drift in screen heights per second */
 const AIR: Record<HomelandId, { c: string; n: number; vy: number; vx: number; size: number; glow: boolean }> = {
