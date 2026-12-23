@@ -282,3 +282,19 @@ All balance work was paused by the user at 06:05 UTC. Nothing was decided, and n
 - Two more sieges without throwers (hunters, on The Quarry and The Crossing) were stopped unfinished.
 - Open: whether falls from a plain blast should count. The marks stay at 120, 400, 1,000, 3,000 and 8,000.
 - The proposal for the first five Danger steps (`docs/design/danger.md`) is written, not built and not measured. It waits too.
+
+## The white column: mostly my own pictures (23 December 2026)
+Seen twice in a staged late battle: a white column that bleached a tower and part of the road. It can be repeated with `tools/play/white-column.js`
+(seed 3, The Quarry, wave 16, 14 towers at level 10 with their own three paths; what is where stands in the file). The horde reaches the road at about second 44.
+"White" below is the share of the middle of the picture, without the panels, where every colour is above 215 of 255.
+
+| How the pictures were taken | White |
+|---|---|
+| A second of battle skipped before each picture, 12 in a row from second 45 | 2 to 35%, most at 46, 47 and 52 |
+| The game drawing frame after frame, 10 pictures in a row in the same battle | 0 to 4.4% |
+
+- So the big white is mainly made by skipping (`app.advance()`, then a picture). The first two pictures of it were taken after skipping as well. A player who sees every frame gets a small bright spot where frost kegs burst.
+- Not settled: a slow machine that drops frames may come closer to the first row. Only one stretch was compared.
+- With the game slowed to 0.0001 the picture whitens by itself, 3% to 27% in 13 frames, and the additive sparks (`fx-add`) fill all 16,000 places. Something adds light per drawn frame and not per second. Which effect it is was not found.
+- Ruled out: 40 frost explosions of Powder Kegs at one spot, on both drawing paths, leave the picture clear (0.1 and 1.7%).
+- The Meteors on snow (orange-white for about 0.7 s, wave 8) were photographed in a similar way: look at them in a running game before changing anything.
