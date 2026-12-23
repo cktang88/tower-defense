@@ -3,6 +3,8 @@
 // questions people come with. Then search, six chapters, and pages of one form (ui/book-pages.ts, ui/book-search.ts).
 // Its keys are caught before the battle's own. Nothing here runs while it is closed.
 import './book.css';
+import './book-drawings.css';
+import { DRAWINGS } from './book-drawings';
 import { foePic, towerPic } from './art';
 import { liveOf, TERM, glossed } from './glossary';
 import { CHAPTERS, SECTS, STEPS_SIX, TROUBLES, knownTo, pageOf, pages, type ChapterId, type Page } from './book-pages';
@@ -191,7 +193,7 @@ export class Book {
     const self = p.id, seen = new Set<string>([self]), live = liveOf(g), now = [live ? TERM[self]?.now?.(live) : '', p.tally?.(g)].filter(Boolean).join(' '), more = p.more.filter((x) => x.trim() && x.trim() !== p.says);
     const kind = p.id.startsWith('foe:') ? p.id.slice(4) as EnemyKind : null;
     return `<header>${p.tile}<div><h2>${esc(p.name)}</h2><small>${esc(p.kind)}</small></div></header>
-      <div class="scene ${kind ? 'big' : ''}">${sceneHTML(p.scene)}</div>
+      ${DRAWINGS[p.id] ? `<div class="scene draws ${/^(part:delivery:wrecker|twogates|fork)$/.test(p.id) ? 'above' : ''}" aria-hidden="true"><div class="draw">${DRAWINGS[p.id]}</div></div>` : `<div class="scene ${kind ? 'big' : ''}">${sceneHTML(p.scene)}</div>`}
       <p class="says">${glossed(p.says, { self, seen })}</p>
       ${p.facts.length ? `<ul class="bk-facts ${p.facts.length > 2 && p.facts.every((f) => f[2].length < 21 && f[1].length < 9) ? 'two' : ''}">${p.facts.map(([i, val, label]) => `<li>${gi(i)}<b>${esc(val)}</b><span>${esc(label)}</span></li>`).join('')}</ul>` : ''}
       ${g.run && p.step && !allowed(g, p.step) ? `<p class="now">${gi('lock')} Not open yet. The battles ahead will give it to you.</p>` : ''}

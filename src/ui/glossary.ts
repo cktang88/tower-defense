@@ -10,7 +10,7 @@ import { ENEMY_TYPES, AFFIX, AFFIX_NAMES, type EnemyKind } from '../sim/enemies'
 import { FOCUS, ATTUNED } from '../sim/refraction';
 import { SPEC_LEVELS, pendingSpecTier } from '../sim/specs';
 import { TRAITS, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } from '../sim/surface';
-import { MENACE, TOTAL_WAVES, WAVES_PER_ACT } from '../sim/waves';
+import { MENACE, PUSH, TOTAL_WAVES, WAVES_PER_ACT } from '../sim/waves';
 import { COPY_STEP, INTEREST, INTEREST_MAX, MEND, MOVE_SHARE, SELL_SHARE, type Game } from '../game/game';
 import { MAX_POSTS, MAX_SMELTERS, MAX_WALLS } from '../game/powers';
 import { MOD_STEP } from '../sim/recipe';
@@ -217,6 +217,9 @@ const HAND: Term[] = [
   ...(flags.strata ? [t('torch', 'Torch', 'torch|hill of the dead', 'The field', 'e-fire', C.build, 'The dead pile up on the road and slow the living, but legions of undead rise from them. One torch a wave: burn a road clean before the wave, or blow up one hill during it.')] : []),
   t('fork', 'Forked roads', '', 'The field', 'route', C.build, 'Where a road forks, close one way with a barricade and the horde takes the other. Close both, and they break through.'),
   t('twogates', 'The two gates', '', 'The field', 'route', C.build, 'One way is open, the other shut. After every wave they change over. Between waves you can swing them once more for gold.'),
+  t('turn', 'Turn a tower', '', 'Controls', 'reroll', C.tower, 'Click a Spring Plate, a Boulder Cradle or a Wrecking Ball and press T. It throws, rolls or swings another way, and lights on the road show where. On other towers T changes whom they aim at.'),
+  t('cover', 'Enemies who cover each other', 'company|companies', 'The horde', 'shield', C.foe, `Some enemies keep others alive. A Hex Shaman gives wards to all who are near. A shield-bearer stops blasts for those behind. Vampiric champions heal when others die near them.${PUSH.on ? ` From wave ${PUSH.from} on they come in companies of kinds that do this for each other.` : ''}`),
+  ...(RUNES.volley && RUNES.halo ? [t('newrunes', 'Runes with new rules', '', 'Towers', 'm-split', C.prize, 'Volley, Longshot, Halo, Catalyst, Detonator, Conductor, Fracture, Ramjet, Seeker, Mitosis and the Resonance Crystal work differently from before. Each has a page with its rule of today.')] : []),
   t('laststand', 'Last Stand', 'Last Stand', 'The run', 'heart', C.heart, 'Once a run, when the Heart first falls to 35%, it erupts: every enemy near the gate is hurt and stunned, and all towers fire 60% faster for 15 seconds.'),
   ...ENEMY_TYPES.map((d): Term => {
     const w: Record<EnemyKind, string> = { goblin: 'goblin|goblins', orc: 'brute|brutes', skeleton: 'skeleton|skeletons|legionary|legionaries|legion', imp: 'imp|imps', ogre: 'ogre|ogres', burrower: 'burrower|burrowers', shaman: 'shaman|shamans', boss: 'boss|bosses|Warlord|Warlords|Abyssal Warlords', wraith: 'wraith|wraiths', juggernaut: 'juggernaut|juggernauts' };

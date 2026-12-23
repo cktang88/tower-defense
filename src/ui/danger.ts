@@ -16,9 +16,9 @@ export function dangerHTML(m: Meta): string {
     return `<button class="sock dg-step ${n && n <= at ? 'in' : ''} ${n === at ? 'sel' : ''} ${shut ? 'off' : ''}" ${shut ? 'aria-disabled="true"' : `data-act="danger" data-arg="${n}" aria-pressed="${n === at}"`} title="${n ? `${n}. ${x.name}: ${x.blurb}` : 'The normal game'}"><span class="ico">${icon(shut ? 'lock' : x?.ico ?? 'shield')}</span><span class="cost">${n}</span></button>`;
   };
   const steps = Array.from({ length: Math.min(MAX_DANGER, open + 1) + 1 }, (_, n) => step(n)).join('');
-  const now = at ? `${LADDER[at - 1].blurb}${at > 1 ? ` <em>And the ${at === 2 ? 'step' : `${at - 1} steps`} before it.</em>` : ''}` : 'No hardships.';
+  const now = at ? `${LADDER[at - 1].blurb}${at > 1 ? ` <em>And the ${at === 2 ? 'step' : `${at - 1} steps`} before it.</em>` : ''}` : 'No hardships. Press + for a harder run that pays more.';
   const next = at === MAX_DANGER ? '' : at < open ? `${LADDER[at].blurb} <i>${pays(at + 1)}</i>` : `Opens when you hold the first act at Danger ${open}.`;
-  return `<div class="dg"><div class="dg-at">${go(at - 1, '−', 'Easier')}<div><b>Danger ${at}</b><small>${at ? pays(at) : 'The normal game'}</small></div>${go(at + 1, '+', 'Harder')}</div>
+  return `<div class="dg"><div class="dg-at">${go(at - 1, '−', 'Easier')}<div><b data-tip="kw:heat">Danger ${at}</b><small>${at ? pays(at) : 'The normal game'}</small></div>${go(at + 1, '+', 'Harder')}</div>
     <div class="dg-steps">${steps}</div>
     <p><b>Now</b><span>${now}</span></p>${next ? `<p class="next"><b>${at < open ? `Next, ${at + 1}` : `${icon('lock')} ${open + 1}`}</b><span>${next}</span></p>` : ''}</div>`;
 }

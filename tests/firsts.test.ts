@@ -29,6 +29,18 @@ test('a shaman on the road is met once in a lifetime, one line a wave, and only 
   g.first = null; g.run.wave++; meet(); assert.equal(g.first, null, 'and never again');
   const old = siege(); unlockEverything(old.meta); old.world.spawn(ENEMY_INDEX.shaman, 0, 0, 1, 40); assert.equal(firstMeeting(old), null);
 });
+test('what is newer than most players is told to old hands too, once; what never had its turn may come again', () => {
+  for (const k in store) delete store[k];
+  const g = new Game(); unlockEverything(g.meta); g.meta.runs = 9; g.newRun(3, { layout: 1 });
+  const meet = () => (g as unknown as { meet(): void }).meet(), w = g.world;
+  assert.ok(w.gate >= 0); meet(); assert.match(g.first!.text, /change over/, 'before the first tower');
+  g.run.phase = 'wave'; meet(); assert.equal(g.first, null, 'the gates are fixed now, and nobody has read it');
+  g.run.phase = 'build'; meet(); assert.match(g.first!.text, /change over/); g.first!.at = 1; g.first = null;
+  w.gold = 9999; for (let x = -40, n = 0; x < 40 && !n; x += 3) for (let z = -60; z < 0 && !n; z += 3) { const t = g.canPlace(x, z) ? g.placeTower({ delivery: 'spring', element: 'fire', mods: [], when: 'none', what: 'nova' }, x, z) : null; if (t) { if (w.plates.waysOf(t).length > 1) n++; else g.sellTower(t.id); } }
+  g.run.wave++; meet(); assert.match(g.first!.text, /Spring Plate/); g.first = null; g.run.wave++; meet(); assert.equal(g.first, null, 'once');
+  g.run.phase = 'wave'; w.stats.fellToDeath = 1; meet(); assert.match(g.first!.text, /chasm/); g.first = null; g.run.wave++;
+  g.run.mana = 100; w.eShield[w.spawn(ENEMY_INDEX.boss, 0, 0, 1, 40)] = 50; meet(); assert.match(g.first!.text, /ward/);
+});
 test('after a lost run one line at most, about what never happened, and no recipe', () => {
   const g = siege(); g.run.wave = 6;
   const row = (delivery: string, element: ElementId, dealt: number, frozen = 0) => ({ dealt, frozen, info: { recipe: { delivery, element, mods: [], when: 'none', what: 'nova' } } }) as unknown as TowerRow;

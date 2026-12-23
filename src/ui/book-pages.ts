@@ -124,12 +124,13 @@ export const DEFS: Record<string, Def> = {
   ...def('basics', 'The field', {
     height: { facts: [['level', '3%', 'more range a metre']], scene: 'i:level > t:beam:frost', see: 'build' },
     gate: { scene: 'f:goblin > i:shield', see: 'integrity leak' },
-    chasm: { first: 'cliff|pit|fall|purple stuff', says: 'Enemies thrown over the edge die at once and pay double gold.', scene: 't:cannon:gravity > f:goblin', facts: [['gold', '×2', 'gold']], see: 'el:gravity bridge knockback' },
+    chasm: { first: 'cliff|pit|fall|purple stuff', says: 'Enemies thrown over the edge die at once and pay double gold.', scene: 't:cannon:gravity > f:goblin', facts: [['gold', '×2', 'gold'], ['e-gravity', 'Gravity', 'throws them'], ['d-spring', 'Plates, balls', 'and boulders too'], ['h-anvilwrack', 'Never', 'ogres and bigger']], see: 'el:gravity bridge knockback' },
     reach: { first: 'range|reach|why cant it hit|out of range|what can my tower hit', says: 'What lights up is what it hits. Hold a tower over open ground: that part of the road glows.', scene: 't:bolt:fire > i:route', facts: [['warning', 'Stops', 'at bridges'], ['level', 'Never', 'stopped by hills']], see: 'height build move bridge target' },
     bridge: { also: 'Where one road crosses above another, an enemy thrown off the upper one lands on the lower one and walks on.', says: 'Aim Meteors at a bridge and it breaks: everyone on it falls. Your towers only scratch it.', facts: [['warning', '18s', 'until it stands again']], scene: 'i:x-nova > f:goblin*2', see: 'chasm reach area' },
     ...(flags.strata ? { torch: { says: 'The dead pile up into hills that slow the living. One torch a wave clears them.', see: 'undead' } } : {}),
-    fork: { first: 'fork|road splits|forked road|the braid', says: 'Close one way with a barricade, and enemies who have not reached the fork take the other. Close both, and they break through.', scene: 'f:goblin*3 > i:route', also: 'A fallen bridge closes a way too, until it is rebuilt.', see: 'palisade bridge twogates' },
-    twogates: { first: 'two gates|swing the gates|shut gate', says: 'On The Two Gates one way is open and one is shut. After every wave they change over. Before a wave you can pay gold to swing them once more: click a gate.', scene: 'f:goblin*3 > i:route', also: 'A barricade in the open way does not open the shut gate.', see: 'fork' },
+    turn: { first: 't|t key|key t|press t|what does t do|turn tower|turn a tower|turn it|rotate tower', says: 'Click the tower, then press T. It changes the direction of these three. Other towers pick other targets.', facts: [['d-spring', 'Plate', 'where it throws'], ['d-boulder', 'Boulder', 'up or down the road'], ['d-wrecker', 'Ball', 'the line it swings along']], see: 'part:delivery:spring part:delivery:boulder part:delivery:wrecker target' },
+    fork: { ask: 'junction', first: 'fork|road splits|forked road|the braid', says: 'Close one way with a barricade, and enemies who have not reached the fork take the other. Close both, and they break through.', scene: 'f:goblin*3 > i:route', also: 'A fallen bridge closes a way too, until it is rebuilt.', see: 'palisade bridge twogates' },
+    twogates: { first: 'door|doors|wooden door|two gates|swing the gates|shut gate|closed gate|gate is closed|one road is closed|change the gate', says: 'One way is open, one is shut. After every wave they change over. Before a wave you can click a gate and pay gold to change them again.', scene: 'f:goblin*3 > i:route', facts: [['gold', '50', 'gold, more each wave'], ['reroll', 'Again', 'the gold comes back']], also: 'A barricade in the open way does not open the shut gate.', see: 'fork' },
     routes: { says: 'Marks on the ground show where the next wave walks. Arcs show where it flies.', see: 'wave flyer', facts: [['route', 'P', 'shows or hides them']] },
   }),
   ...def('basics', 'Controls', {
@@ -172,7 +173,7 @@ export const DEFS: Record<string, Def> = {
   }),
   ...def('towers', 'Combinations', {
     shatter: { says: `Break a frozen enemy with a blast or a throw. It bursts for ${pct(VERB.shatterShare)} of its health.`, scene: 'i:e-frost + i:e-gravity = f:goblin!w-shatter', facts: [['x-nova', m(VERB.shatterR), 'around it is hit too']], see: 'freeze knockback' },
-    steam: { says: 'Fire on ice makes fog. Enemies inside are slow, but far towers cannot see them.', scene: 'i:e-fire + i:e-frost = f:goblin!e-frost', facts: [['e-frost', s(VERB.fogTime), 'of fog'], ['inspect', m(VERB.fogSight), 'is as far as towers see']], see: 'el:fire el:frost silent' },
+    steam: { says: 'Fire on ice makes fog. Enemies inside are slow, but far towers cannot see them. Build closer, or wait.', scene: 'i:e-fire + i:e-frost = f:goblin!e-frost', facts: [['e-frost', s(VERB.fogTime), 'of fog'], ['inspect', m(VERB.fogSight), 'how far towers see into it']], see: 'el:fire el:frost silent' },
     flashfire: { scene: 'i:e-fire + i:e-poison = f:goblin!e-fire', see: 'el:fire el:poison field' },
     livewire: { says: 'Lightning on a wet or chilled enemy jumps further and loses no damage.', scene: 'i:e-lightning + i:e-frost = f:goblin*2!e-lightning', facts: [['m-chain', m(VERB.wireHop), `a jump, not ${VERB.hop} m`]], see: 'el:lightning chill' },
     grounding: { says: 'Gravity pulls a flyer down to walk, where fire, ice and poison on the ground reach it.', scene: 'i:e-gravity > f:imp', facts: [['e-gravity', s(VERB.groundTime), 'on foot']], see: 'flyer el:gravity gauss' },
@@ -189,7 +190,7 @@ export const DEFS: Record<string, Def> = {
     bleed: { says: 'Each hit opens a wound that hurts every second, more while the enemy walks.', scene: 'i:m-serrated > f:orc!m-serrated', facts: [['m-serrated', pct(AFFLICT.bleed), 'of the hit a second, each stack'], ['m-serrated', `${AFFLICT.bleedMax}`, 'stacks at most']], see: 'part:mod:serrated stack detonate' },
     curse: { says: 'A cursed enemy takes more damage from everything.', scene: 'i:m-hex > f:ogre!m-hex', facts: [['m-hex', `+${pct(AFFLICT.curseAmp)}`, 'damage a stack'], ['m-hex', `${AFFLICT.curseMax}`, 'stacks at most'], ['m-hex', s(AFFLICT.curseTime), 'or until the next hit']], see: 'part:mod:hex stack' },
     stack: { says: 'One layer of Bleed or Curse. Each new hit adds a layer.', see: 'bleed curse' },
-    detonate: { says: 'All the burn, poison and bleed left in an enemy lands at once.', scene: 'i:m-catalyst > f:ogre!m-catalyst', facts: [['m-catalyst', `×${AFFLICT.catalystMul}`, 'of what was left'], ['x-nova', m(AFFLICT.catalystR), 'around it, half']], see: 'part:mod:catalyst burn venom bleed' },
+    detonate: { says: 'All the burn, poison and bleed left in an enemy lands at once.', scene: 'i:m-catalyst > f:ogre!m-catalyst', facts: [...(RUNES.catalyst ? [['m-catalyst', 'Two', 'of the three at least'] as Fact] : []), ['m-catalyst', RUNES.catalyst ? '×1.5 or ×2.25' : `×${AFFLICT.catalystMul}`, 'of what was left'], ['x-nova', m(AFFLICT.catalystR), 'around it, half']], see: 'part:mod:catalyst burn venom bleed' },
     harpoon: { says: 'While a harpoon sticks in an enemy, every tower gets through its armour more easily.', scene: 't:harpoon:fire > f:juggernaut', facts: [['d-harpoon', s(HARPOON.stick), 'it sticks'], ['d-harpoon', pct(HARPOON.open), 'of the armour is open'], ['d-harpoon', s(HARPOON.stop), 'the enemy stops']], see: 'part:delivery:harpoon' },
     pull: { says: 'Throws enemies back up the road, or into the chasm. The heaviest do not move.', scene: 't:cannon:gravity > f:goblin', see: 'el:gravity chasm heavy' },
     knockback: { scene: 't:cannon:fire > f:goblin', see: 'pull chasm heavy' },
@@ -226,14 +227,16 @@ export const DEFS: Record<string, Def> = {
     rarity: { see: 'draft' },
     relic: { says: 'A relic changes a rule for all your towers until the run ends. It works at once.', scene: 'i:r-whetstone > t:bolt:fire t:cannon:frost', facts: [['r-whetstone', `${RELICS.length}`, 'relics']], see: 'rune draft keystone' },
     keystone: { first: 'where does this keystone go|big gem', step: 'keystones', says: 'Strong, with a price. Click a tower, then the Keystone in its panel. Some rule the whole run instead.', scene: 'i:core > t:cannon:arcane', facts: [['core', `${CORE_SLOTS}`, 'fit in a tower'], ['greed', 'I', 'shows yours']], see: 'socket law champion' },
+    ...(RUNES.volley && RUNES.halo ? { newrunes: { first: 'new runes|runes changed|rune changed|new rules|what changed', says: 'Eleven runes work differently now. Click a rune in a tower to read its rule.', see: 'part:mod:multishot part:mod:longshot part:mod:orbit part:mod:catalyst part:mod:explosive' } } : {}),
     socket: { name: 'Keystone in a tower', facts: [['core', `${CORE_SLOTS}`, 'in each tower']], scene: 'i:core > t:bolt:fire', see: 'keystone' },
     law: { name: 'Keystone for the whole run', see: 'keystone' },
   }),
   ...def('enemies', 'What protects them', {
-    armour: { first: 'armor|tough', says: 'Armour stops a share of every tower hit. Click an enemy to see how much.', scene: 't:bolt:fire > f:juggernaut!armour', facts: [...(['orc', 'ogre', 'juggernaut'] as const).map((k): Fact => ['armour', pct(ENEMY_TYPES[ENEMY_INDEX[k]].armor), ENEMY_TYPES[ENEMY_INDEX[k]].name]), ['e-lightning', '0', 'against lightning, burn, poison']], see: 'armor el:lightning part:mod:pierce foe:juggernaut' },
+    armour: { first: 'armor|tough', says: 'Armour stops a share of every tower hit. Click an enemy to see how much.', scene: 't:bolt:fire > f:juggernaut!armour', facts: [...(['orc', 'ogre', 'juggernaut'] as const).map((k): Fact => ['armour', pct(ENEMY_TYPES[ENEMY_INDEX[k]].armor), ENEMY_TYPES[ENEMY_INDEX[k]].name]), ['e-lightning', '0', RUNES.sear ? 'against lightning' : 'against lightning, burn, poison']], see: 'armor el:lightning part:mod:pierce foe:juggernaut' },
     resist: { first: 'no damage|tower does no damage|tower stopped hurting|resistance|immune|takes no damage|does no damage', says: 'It resists that element, wears gear against it, or its armour stops most of a hit. Click it: it shows which.', scene: 'i:e-fire > f:imp!shield', see: 'gear armour ward inspect' },
     gear: { says: 'Lean on one element and some enemies come dressed against it. Use a second element.', scene: 'i:e-fire > f:orc!shield', facts: [['shield', pct(VERB.traitResist), 'less damage from that element']], see: 'resist target trait:fire trait:frost trait:lightning' },
-    ward: { first: 'shield|glowing shield|bubble|shields|break shield', says: 'Break it with damage, or at once with meteors. A shaman renews it for everyone near, so kill the shaman first.', scene: 'f:shaman > f:goblin*2!shield', see: 'foe:shaman ab:meteorstorm affix:2 resist' },
+    cover: { first: 'company|companies|group|groups|enemies together|protect each other|enemies protect each other|cover each other|bodyguard', says: 'Some keep others alive. The one with the staff is a shaman: kill it first. Click an enemy to see what protects it.', facts: [['shield', 'Shaman', 'wards all near it'], ['armour', 'Shield-bearer', 'stops blasts for others'], ['c-vampiric', 'Vampiric', 'heals when others die']], see: 'foe:shaman ward trait:wall affix:4 inspect' },
+    ward: { first: 'shield|glowing shield|bubble|shields|break shield', says: 'A glowing bubble that takes the damage for the enemy. Hits wear it down, your Meteor Storm breaks it at once. A shaman makes new ones.', scene: 'f:shaman > f:goblin*2!shield', facts: [['a-meteorstorm', 'Z', 'Meteor Storm']], see: 'foe:shaman ab:meteorstorm affix:2 resist' },
     'trait:wall': { scene: 't:cannon:fire > f:orc!shield', see: 'gear rail' },
     'trait:smoke': { scene: 't:beam:fire > f:orc!warning', see: 'gear silent' },
   }),
@@ -266,7 +269,7 @@ export const DEFS: Record<string, Def> = {
     essence: { says: 'You keep Essence when a run ends, won or lost. Spend it in the Foundry.', scene: 'i:essence > i:foundry', see: 'foundry keepsake heat' },
     master: { says: 'Your Master decides how a run starts, and has a rule of their own.', facts: [['forge', `${MASTERS.length}`, 'Masters']], see: 'goal foundry' },
     keepsake: { facts: [['dice', `${KEEPSAKES.length}`, 'Keepsakes']], see: 'essence foundry' },
-    heat: { first: 'difficulty|danger|hard mode|pacts|ascension|play it again but harder', says: 'You choose it with the battlefield. Each step adds one hardship. Hold the first act at your highest Danger to open the next.', facts: [['begin', 'Wave 9', 'enemies reach full strength'], ['ascension', `${MAX_DANGER}`, 'steps'], ['essence', `+${pct(DANGER_ESSENCE)}`, 'Essence a step']], see: 'essence goal win' },
+    heat: { first: 'difficulty|danger|hard mode|pacts|ascension|play it again but harder', says: 'Makes a run harder, and pays more. Each step adds one problem, such as stronger enemies, and keeps the earlier ones. Win the first act at your highest step to open the next.', scene: `${LADDER.slice(0, 3).map((x) => `i:${x.ico}`).join(' + ')} = i:essence`, facts: [['ascension', `${MAX_DANGER}`, 'steps'], ['essence', `+${pct(DANGER_ESSENCE)}`, 'Essence a step']], also: `Stronger, faster and more numerous enemies come step by step: they reach the full strength of your Danger in wave 9.`, see: 'essence goal win' },
     goal: { first: 'goals|achievements|quests', says: 'Tasks that open new runes, Keystones and Masters. They count even when you lose.', scene: 'i:achievement > i:lock', see: 'unlock sealed' },
     sealed: { see: 'goal unlock' },
     unlock: { first: 'unlock|locked|more towers', says: 'The first battles open the tools one by one. After that, Goals open new runes.', scene: 'i:lock > t:meteor:fire', see: 'goal master sealed' },
@@ -302,6 +305,14 @@ function weapon(d: DeliveryId): Partial<Page> {
   return { scene: `t:${d}:fire > f:${d === 'harpoon' ? 'juggernaut' : `goblin${CROWDED.has(d) ? '*3' : ''}`}`, tags: new Set(air?.level === 'yes' ? ['air'] : []), more: air ? [`${AIR_WORD[air.level]}. ${air.why}`] : [], tile: partTile('delivery', d),
     facts: [...(job ? [[`j-${job}`, job === 'one' ? 'One' : 'Many', job === 'one' ? 'tough enemy' : 'enemies'] as Fact] : []), ['swords', `${Math.round(x.damage)}`, 'damage'], ['speed', x.rate >= 1 ? `${x.rate}` : s(1 / x.rate), x.rate >= 1 ? 'shots a second' : 'between shots'], ['target', m(d === 'nova' ? x.aoe : st.range), 'range'], ['gold', `${st.cost}`, 'gold, with fire']] };
 }
+/** elements whose rule the rune package changes: their full text joins the page while it is on */
+const RETOLD: Partial<Record<ElementId, boolean>> = { gravity: RUNES.crush, frost: RUNES.brittle, arcane: RUNES.gap, gold: RUNES.ransom };
+/** weapons that T turns: what they do, and how to turn them */
+const TURNED: Partial<Record<DeliveryId, string>> = {
+  spring: 'Lays a plate on the road and throws whoever stands on it. To change the direction, click the tower and press T.',
+  boulder: 'Rolls a huge boulder down the road, or up it. To change the direction, click the tower and press T.',
+  wrecker: 'Swings an iron ball over the road. To change the direction, click the tower and press T.',
+};
 function part(cat: string, id: string): Partial<Page> {
   const p = cat === 'mod' ? MODS[id as ModId] : cat === 'when' ? TRIGGER_WHEN[id as TriggerWhen] : TRIGGER_WHAT[id as TriggerWhat], air = partAir(cat, id);
   const job = cat === 'mod' ? JOBS.find(([j]) => j === MOD_JOB[id as ModId])?.[1] ?? '' : '', { says, more } = told(p.blurb);
@@ -334,9 +345,10 @@ function build(): Page[] {
     const p = page({ id: x.id, name: x.name, kind: x.kind, ch: D?.ch ?? 'basics', sect: D?.sect ?? '', tile: tileOf(x.icon, 'stone'), ...first });
     if (cat === 'el') {
       const e = a as ElementId, G = ELEMENT_GUIDE[e];
-      Object.assign(p, { ch: 'towers', sect: 'Elements', kind: `Element, from ${ELEMENTS[e].lore}`, tile: tileOf(`e-${e}`, e), says: dot(G.does), scene: `t:${EL_ACT[e]}:${e} > f:goblin*2!e-${e}`, more: [`Where to build it: ${low(G.spot)}`, `Weak spot: ${low(G.weak)}`], ask: ASK[e],
+      Object.assign(p, { ch: 'towers', sect: 'Elements', kind: `Element, from ${ELEMENTS[e].lore}`, tile: tileOf(`e-${e}`, e), says: dot(G.does), scene: `t:${EL_ACT[e]}:${e} > f:goblin*2!e-${e}`, more: [...(RETOLD[e] ? [ELEMENTS[e].blurb] : []), `Where to build it: ${low(G.spot)}`, `Weak spot: ${low(G.weak)}`], ask: ASK[e],
         facts: [['swords', `×${ELEMENTS[e].dmgMul}`, 'damage of the weapon'], ['gold', `+${ELEMENTS[e].cost}`, 'gold on the price']], see: [...new Set([HOW[e], ...G.kws, 'combos', `trait:${e}`])], tags: new Set([e]) });
-    } else if (cat === 'part' && a === 'delivery') { const w = weapon(b as DeliveryId); Object.assign(p, { ch: 'towers', sect: 'Weapons', kind: 'Weapon', ask: ASK[b], ...w, ...told(x.text, 24), more: [...told(x.text, 24).more, ...w.more!], see: ['weapon', 'level', 'element', 'price'] }); }
+    } else if (cat === 'part' && a === 'delivery') { const w = weapon(b as DeliveryId); Object.assign(p, { ch: 'towers', sect: 'Weapons', kind: 'Weapon', ask: ASK[b], ...w, ...told(x.text, 24), more: [...told(x.text, 24).more, ...w.more!], see: ['weapon', 'level', 'element', 'price'] });
+      const tu = TURNED[b as DeliveryId]; if (tu) Object.assign(p, { says: tu, more: [x.text, ...w.more!], see: ['turn', 'level', 'price', ...(b === 'boulder' ? ['heavy'] : ['chasm'])] }); }
     else if (cat === 'part') Object.assign(p, { ch: 'runes', sect: { mod: 'Shot runes', when: 'Triggers', what: 'Bonus effects' }[a], ask: ASK[b] ?? '', ...part(a, b), see: [{ mod: 'modifier', when: 'trigger', what: 'bonus' }[a]!, 'rune'] });
     else if (cat === 'relic' && a) { const r = RELICS.find((q) => q.id === a)!; Object.assign(p, { ch: 'runes', sect: 'Relics', tile: tileOf(`r-${a}`, RAR_FIELD[r.rarity]), scene: `i:r-${a} > t:bolt:fire t:arc:frost`, facts: [['star', RARITY[r.rarity], 'relic'], ['r-whetstone', 'At once', 'until the run ends']], see: ['relic'] }); }
     else if (cat === 'ks') {
@@ -369,7 +381,7 @@ function build(): Page[] {
     'el:frost': 'frost|ice|cold', 'el:fire': 'fire', 'el:lightning': 'electric|electricity', 'el:gravity': 'pull', 'el:poison': 'poison', 'el:gold': 'midas',
     'part:mod:multishot': 'multishot|more shots', 'part:mod:pierce': 'lance', 'part:mod:orbit': 'orbit', 'part:mod:explosive': 'explosive|explode', 'part:mod:giant': 'giant shot',
     'part:mod:longshot': 'sniper|longshot|scope', 'part:mod:vortex': 'vortex', 'part:mod:duplicate': 'duplicate', 'part:mod:resonator': 'resonator',
-    'foe:goblin': 'goblin|goblins', 'foe:orc': 'orc|orcs|brute|brutes', 'foe:skeleton': 'skeleton|skeletons|bones', 'foe:imp': 'imp|imps|bat|bats|demon|demons', 'foe:ogre': 'ogre|ogres|giant|giants|troll', 'foe:shaman': 'shaman|shamans|healer|healers|witch',
+    'foe:goblin': 'goblin|goblins', 'foe:orc': 'orc|orcs|brute|brutes', 'foe:skeleton': 'skeleton|skeletons|bones', 'foe:imp': 'imp|imps|bat|bats|demon|demons', 'foe:ogre': 'ogre|ogres|giant|giants|troll', 'foe:shaman': 'shaman|shamans|healer|healers|witch|wizard|staff',
     'foe:burrower': 'burrower|burrowers|worm|worms|digger|mole', 'foe:wraith': 'wraith|wraiths|ghost|ghosts', 'foe:juggernaut': 'juggernaut|juggernauts|tank|ram', 'foe:boss': 'boss|warlord|beat the warlord|last boss|dragon',
     settings: 'mute', camera: 'pinch|drag|scroll', keys: 'enter|enter key',
   };

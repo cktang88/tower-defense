@@ -8,6 +8,7 @@ import { search } from '../src/ui/book-search';
 import { askedList } from '../src/ui/book-asked';
 import { teach } from '../src/ui/book-intents';
 import { blind, fresh, fresh2, judge, work } from './book-beginner';
+import { DRAWINGS } from '../src/ui/book-drawings';
 import { TERM, TERMS } from '../src/ui/glossary';
 import { ICON_NAMES } from '../src/ui/icon-names';
 import { KEY_HELP } from '../src/ui/keys';
@@ -35,6 +36,9 @@ describe('pages', () => {
     for (const [id] of STEPS_SIX) assert.ok(pageOf(id), id);
     for (const [, id] of TROUBLES) assert.ok(pageOf(id), id);
     for (const c of Object.keys(CHAPTERS)) assert.ok(ALL.some((p) => p.ch === c));
+  });
+  it('every drawing belongs to a page, and only pictures the game has are in it', () => {
+    for (const [id, html] of Object.entries(DRAWINGS)) { assert.ok(pageOf(id), id); for (const x of html.matchAll(/gi-([\w-]+)/g)) assert.ok(icons.has(x[1]), x[1]); }
   });
   it('rules are always readable; only finds are hidden, and each has a riddle', () => {
     const g = new Game();
@@ -97,6 +101,11 @@ describe('search', () => {
   it('gives nothing away about what has not been found', () => {
     const g = new Game(), hidden = ALL.filter((p) => !knownTo(p, g));
     for (const p of hidden) assert.ok(!search(p.name, (x) => knownTo(x, g)).slice(0, 3).some((h) => h.p === p), p.name);
+  });
+  it('knows the newest things by the words of someone who has just seen them', () => {
+    const miss = ([['what does T do', 'turn'], ['how do I turn the spring plate', 'turn|part:delivery:spring'], ['boulder goes the wrong way', 'part:delivery:boulder|turn'], ['one road is closed', 'twogates'], ['green fire', 'flashfire'], ['white fog', 'steam'], ['break the ward', 'ward'], ['thrown enemies', 'chasm|pull'],
+      ['company', 'cover'], ['enemies protect each other', 'cover'], ['what is danger', 'heat']] as const).filter(([q, want]) => !want.split('|').includes(search(q)[0]?.p.id));
+    assert.deepEqual(miss, []);
   });
   it('is quick enough for every key press', () => { search('a'); const t = process.cpuUsage(); for (let k = 0; k < 20; k++) search('why did my towr stop firng'); const d = process.cpuUsage(t); assert.ok((d.user + d.system) / 20000 < 20); }); // processor time: other work on the machine does not count
   it('says nothing at all for nonsense', () => assert.deepEqual(search('qqqzzzxx'), []));

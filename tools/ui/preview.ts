@@ -12,6 +12,7 @@ import { Game } from '../../src/game/game';
 import { UI } from '../../src/ui/ui';
 import { DEFAULT_RECIPES } from './preview-recipes';
 
+{ const real = window.fetch.bind(window); window.fetch = (u, o) => real(typeof u === 'string' && u.startsWith('./assets/') ? u.slice(1) : u, o); } // this page lies two folders down: without it the guide's search never learns its words
 const q = new URLSearchParams(location.search);
 const s = q.get('s') ?? 'hud';
 const bg = q.get('bg') ?? '/docs/screenshots/env-barrows.png';

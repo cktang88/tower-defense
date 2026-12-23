@@ -21,7 +21,7 @@ import type { Tower } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
 import { flags } from '../flags';
 import { COMBO_IDS, type ComboId } from '../sim/combos';
-import { firstMeeting } from './firsts';
+import { FIRSTS, firstMeeting, untell } from './firsts';
 import { COMBO_TEXT } from './combos';
 import { LEVEL_BY_ID, levelPlan, winLevel, type LevelDef } from './levels';
 import { PLAIN_RELICS, closedParts, firstRoads, gentle, give, everything, noticeSteps, open, siegeOver, siegeSteps, startParts, startRack, type StepId } from './stages';
@@ -1234,12 +1234,14 @@ export class Game {
   }
 
   /** something met for the first time ever: one line, one a wave (game/firsts.ts) */
-  first: { text: string; page: string; at: number } | null = null;
+  first: { id: string; text: string; page: string; at: number } | null = null;
   private firstWave = -1;
   private meet() {
+    const wait = this.first; // something more urgent had the field until its moment was over
+    if (wait && wait.at < 0 && !FIRSTS.find((q) => q.id === wait.id)?.when(this)) { untell(this, wait.id); this.first = null; this.firstWave = -1; }
     if (this.first || this.found || this.firstWave === this.run.wave) return;
     const f = firstMeeting(this); if (!f) return;
-    this.first = { text: f.text, page: f.page, at: -1 }; this.firstWave = this.run.wave; saveMeta(this.meta);
+    this.first = { id: f.id, text: f.text, page: f.page, at: -1 }; this.firstWave = this.run.wave; saveMeta(this.meta);
   }
 
   /** the panels refresh five times a second */

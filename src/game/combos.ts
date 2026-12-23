@@ -27,10 +27,10 @@ export type Half = ElementId | `${string}/${string}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 export const COMBO_TEXT: Record<ComboId, ComboText> = {
-  steam: { name: 'Steam', brief: 'Fire and ice make fog. Enemies grope through it, wet and slow.', says: 'Fire on ice, or frost on fire, makes a fog that wets and slows everyone inside.', riddle: 'Two enemies meet on the ground and leave a cloud.',
+  steam: { name: 'Steam', brief: 'Fire on ice makes fog. It slows enemies, but far towers cannot see them.', says: 'Fire on ice, or frost on fire, makes a fog that wets and slows everyone inside.', riddle: 'Two enemies meet on the ground and leave a cloud.',
     facts: [['speed', `×${VERB.fogSpeed}`, 'their speed in the fog'], ['inspect', `${VERB.fogSight}m`, 'how far towers see into it']], halves: ['fire', 'frost'], see: ['livewire'], words: 'fog wet cloud' },
-  flashfire: { name: 'Flashfire', brief: 'The flames race along the poisoned ground.', says: 'Fire on poisoned ground races along it and burns as hot as the poison was strong.', riddle: 'What makes them sick also burns.',
-    halves: ['poison', 'fire'], words: 'burn poison plague' },
+  flashfire: { name: 'Flashfire', brief: 'Poisoned ground burns green, and the flames race along it.', says: 'Your fire on poisoned ground burns green and races along the road. The stronger the poison, the more damage it does.', riddle: 'What makes them sick also burns.',
+    halves: ['poison', 'fire'], words: 'burn poison plague green fire flames' },
   shatter: { name: 'Shatter', brief: 'Something heavy hits a frozen enemy, and it bursts.', says: 'A blast, knockback or gravity breaks a frozen enemy: it dies and bursts over those beside it.', riddle: 'What stands still breaks easily.',
     facts: [['w-shatter', pct(VERB.shatterShare), 'of its full health hits the others'], ['speed', `${VERB.statueTime}s`, 'until the ice melts by itself']], halves: ['frost', 'm-explosive/fire'], see: ['packed'], words: 'freeze statue break ice' },
   livewire: { name: 'Live Wire', brief: 'Lightning runs further through the cold and the wet.', says: 'Lightning that meets a wet or chilled enemy loses no strength and leaps twice as far.', riddle: 'Never touch it with wet hands.',
@@ -60,7 +60,7 @@ export const COMBO_TEXT: Record<ComboId, ComboText> = {
   glass: { name: 'Through the Glass', brief: 'A shot bends through the crystal and comes out stronger.', says: 'A tower shoots into a Prism, and the shot leaves it stronger, for where the Prism is looking.', riddle: 'It never fires, and yet it hits.',
     facts: [['d-prism', `+${pct(FOCUS)}`, 'damage at least']], halves: ['d-prism/frost', 'swords/stone'], see: ['tune'], words: 'prism bend route' },
   tune: { name: 'In Tune', brief: 'The crystal hums, and the towers around it hit harder.', says: 'A tower that carries a Resonance Crystal makes the towers around it stronger and faster.', riddle: 'It hums, and the neighbours sing along.',
-    facts: [['resonance', '+20%', 'damage for each crystal'], ['target', `${RESONANCE_R}m`, 'how far it reaches']], halves: ['resonance/arcane', 'swords/stone'], see: ['glass'], words: 'aura neighbour amplifier' },
+    facts: [['resonance', RUNES.resonance ? '+35%' : '+20%', 'damage for each crystal'], ['target', `${RESONANCE_R}m`, 'how far it reaches']], halves: ['resonance/arcane', 'swords/stone'], see: ['glass'], words: 'aura neighbour amplifier' },
 };
 
 const R = (delivery: Recipe['delivery'], element: Recipe['element'], mods: Recipe['mods'] = [], when: Recipe['when'] = 'none', what: Recipe['what'] = 'nova', element2?: ElementId): Recipe => ({ delivery, element, mods, when, what, ...(element2 ? { element2 } : {}) });
