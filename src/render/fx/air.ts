@@ -43,11 +43,11 @@ const LOOKS: Look[] = [
   { dark: [0.006, 0.014, 0.004], low: [0.045, 0.075, 0.022], high: [0.17, 0.22, 0.085], glow: [0.62, 1.25, 0.03], cover: [0.6, 0.5], thin: [0.34, 0.62], flow: 1.8 }, // murky, torn, runs off low: the pool under it is what shines
   { dark: [0.03, 0.004, 0.06], low: [0.2, 0.05, 0.32], high: [0.4, 0.14, 0.5], glow: [1, 0.25, 1.6], cover: [0.4, 0.26], thin: [0.35, 0.7], flow: -0.5 },
   { dark: [0.1, 0.045, 0.004], low: [0.55, 0.32, 0.04], high: [0.95, 0.68, 0.18], glow: [1.3, 0.7, 0.08], cover: [0.4, 0.3], thin: [0.3, 0.66], flow: 0.5 },
-  { dark: [0.3, 0.36, 0.42], low: [0.7, 0.76, 0.8], high: [0.95, 0.98, 1], glow: [0.03, 0.05, 0.06], cover: [0.55, 0.66], thin: [0.12, 0.45], flow: 1 },
+  { dark: [0.05, 0.065, 0.08], low: [0.2, 0.23, 0.26], high: [0.42, 0.46, 0.5], glow: [0.03, 0.05, 0.06], cover: [0.42, 0.36], thin: [0.24, 0.6], flow: 1 },
   { dark: [0.05, 0.04, 0.06], low: [0.3, 0.27, 0.32], high: [0.55, 0.5, 0.55], glow: [0.1, 0.04, 0.12], cover: [0.6, 0.6], thin: [0.15, 0.5], flow: 0.6 },
 ];
 /** how much air and light is left in the middle of a field, by kind: 1 as much as at its edge */
-const MIDDLE = [0.7, 0.12, 0.45, 0.8, 0.25, 0.6, 0.6, 1, 1];
+const MIDDLE = [0.7, 0.12, 0.45, 0.8, 0.25, 0.6, 0.6, 0.45, 0.8];
 /** per metre of the board: the place it looks at in the 2 m grid; per cell: the metres that look at it */
 export interface Bend { x: Float32Array; z: Float32Array; from: Uint32Array; list: Uint32Array }
 /** the element ground adds its cells here, once it is there (elements/groundfx.ts) */

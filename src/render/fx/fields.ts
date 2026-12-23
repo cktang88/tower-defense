@@ -455,6 +455,7 @@ export class FieldRenderer {
     // ---- static: stones float up out of the crackling ground, and small arcs jump up between them
     for (const q of sites(kept, GROUND.STATIC, 1.35, 0.7, 0.5, Math.round(70 * Math.max(0.4, B)), this.spots)) {
       stand(q); const wild = wildly(mightOf(q.pile)), h2 = fract1(q.h * 37.7), h3 = fract1(q.h * 91.3), up = 0.5 + 1.5 * h3;
+      if (fract1(q.h * 53.1) < 0.7 * crowd.packed(q.x, q.z)) continue; // the stones stay out of a thick pack
       this.put(SFX.DEBRIS, q.x, q.y + up * q.env, q.z, h2, 0.22 + 0.3 * h2, 1, q.env, 0.25, 0.35, 0, h2 < 0.5 ? 1.4 : -1.1);
       if (h3 > 0.45) { const run = time * (CALM ? 1 : 5) + q.h * 30, id = Math.floor(run), b = fract1(id * 0.618 + q.h * 7) * 6.283, l = 0.5 + h2; this.put(SFX.ARC, q.x + Math.cos(b) * l, q.y, q.z + Math.sin(b) * l, fract1(id * 0.37 + h2), 0.6 * wild, 0, 0.8 * q.env, q.x, q.y + up, q.z); }
     }
@@ -477,7 +478,7 @@ export class FieldRenderer {
         const d = o.active && (o.kind === 'venom' || o.kind === 'ice') ? hypot(o.x - f.x, o.z - f.z) : 1e9; if (d > (R + o.radius) * 0.85) continue;
         const u = R / (R + o.radius) + (Math.random() - 0.5) * 0.3, x = f.x + (o.x - f.x) * u, z = f.z + (o.z - f.z) * u, s = Math.min(R, o.radius);
         if (o.kind === 'venom') { this.flip.add('fire', x, gy - 0.2, z, s * 0.9 * wild, BILE, 0.5, [0.5, 1, 0.08], 1, 1.1, 0, (Math.random() - 0.5) * 0.4); this.gush(x, gy, z, s * 0.6, 0.3); } // the vapour catches fire, green
-        else this.flip.add('puff', x, gy - 0.1, z, s * 1.1 * wild, [0.8, 0.86, 0.9], 0.85, [0.1, 0.12, 0.14], 0, 0.9, 0, (Math.random() - 0.5) * 0.5); // steam shoots up
+        else this.flip.add('puff', x, gy - 0.1, z, s * (0.95 - 0.35 * crowd.thin(x, z)) * wild, [0.46, 0.5, 0.54], 0.6 - 0.25 * crowd.thin(x, z), [0.1, 0.12, 0.14], 0, 0.9, 0, (Math.random() - 0.5) * 0.5); // steam shoots up
         break;
       }
       switch (f.kind) {
@@ -504,7 +505,7 @@ export class FieldRenderer {
             add.emit(x, gy + 0.5, z, (f.x - x) / rr * d, 4 + Math.random() * 3, (f.z - z) / rr * d, life * 0.8, 0.14, 0.05, -2, k, L.edge[0], L.edge[1], L.edge[2], 1.6, ADD.STREAK, 0.05);
           }
           // stones and clods torn loose circle inwards, each on its own height
-          for (let i = 0, n = Math.round((8 + R * 2.4) * Math.max(0.4, B) * wild); i < n; i++) {
+          for (let i = 0, n = Math.round((8 + R * 2.4) * Math.max(0.4, B) * wild * (1 - 0.7 * crowd.packedNear(f.x, f.z))); i < n; i++) {
             const h = fract1(seed * 7 + i * 0.618), h2 = fract1(h * 37.7), ph = fract1(time * (0.1 + 0.1 * h2) + h), k = Math.min(1, ph * 6, (1 - ph) * 6) * env * sh;
             this.put(SFX.DEBRIS, f.x, gy + 0.3 + (cy - gy) * ph * ph + h2 * 1.4 * (1 - ph), f.z, h, 0.3 + 0.45 * h2, 0, k, R * (1 - 0.8 * ph), 0.2, 0, 0.7 + h2 * 0.9);
           }

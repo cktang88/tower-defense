@@ -55,6 +55,7 @@ if (WAVE) {
     const live = [...Array(w.eCount).keys()].filter((i) => w.eAlive[i]), near = (i: number) => live.reduce((n, o) => n + +(Math.hypot(W2.eX[o] - W2.eX[i], W2.eZ[o] - W2.eZ[i]) < 18), 0);
     const mid = live.filter((_, i) => i % 23 === 0).sort((a, b) => near(b) - near(a))[0], x0 = W2.eX[mid], z0 = W2.eZ[mid]; process.env.LR_TARGET ??= `${x0},${z0}`;
     for (const i of live.sort((a, b) => Math.hypot(W2.eX[a] - x0, W2.eZ[a] - z0) - Math.hypot(W2.eX[b] - x0, W2.eZ[b] - z0))) { if (spots.length >= SICK) break; if (spots.every((s) => Math.hypot(s.x - W2.eX[i], s.z - W2.eZ[i]) > 3.2)) { W2.addField(KIND[spots.length % 5][0], KIND[spots.length % 5][1], W2.eX[i], W2.eY[i], W2.eZ[i], 2.8, 30, -1); spots.push({ x: W2.eX[i], z: W2.eZ[i], k: spots.length % 5 }); } }
+    { const d = views[0][0], p = views[0][1] ?? 0.98, y = Math.max(0, heightAt(map, x0, z0)); camera.position.set(x0, y + 1.6 + Math.sin(p) * d, z0 + Math.cos(p) * d); camera.lookAt(x0, y + 1.6, z0); camera.updateMatrixWorld(); } // the horde is counted where it is seen: signs and stones step back in a thick pack
     say(`${spots.length} fields round ${x0.toFixed(0)},${z0.toFixed(0)}, ${near(mid)} foes within 18 m`);
   }
   const sicken = () => { if (SICK) for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) for (const s of spots) if (Math.hypot(W2.eX[i] - s.x, W2.eZ[i] - s.z) < 3) { W2[KIND[s.k][2]][i] = KIND[s.k][3]; if (s.k === 1) W2.ePoisonT[i] = 3; break; } };
@@ -65,7 +66,7 @@ if (WAVE) {
     fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, numbers, dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers } as any);
     elements.update(w, WAVE, dt, events);
   }
-  extra = () => { t += 1e-4; horde.update(w, 1e-4, t); };
+  extra = () => { for (let i = 0; i < 2; i++) { t += 1e-4; horde.update(w, 1e-4, t); } };
 }
 say('foes, towers, effects');
 for (const v of (engine as any).fx?.post?.waveData ?? []) v.w = 0; // the game's first update does this
