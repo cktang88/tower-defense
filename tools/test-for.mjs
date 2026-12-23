@@ -27,7 +27,8 @@ const hits = (test, file) => { // how many imports away the changed file is, or 
     for (const f of ring) {
       if (done.has(f)) continue; done.add(f);
       if (f === file || (fs.statSync(f).isDirectory() && file.startsWith(f + '/'))) return depth || 1;
-      if (fs.statSync(f).isFile()) next.push(...deps(f));
+      // a tool or a helper in tests/ is part of the test that uses it: what it imports counts as the test's own import
+      if (fs.statSync(f).isFile()) (depth && /^(tools|tests)\//.test(f) ? ring : next).push(...deps(f));
     }
     ring = next;
   }
