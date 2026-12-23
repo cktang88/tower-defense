@@ -44,6 +44,7 @@ import { reachOf, type Plate } from './sim/spring';
 import type { ElementId } from './sim/components';
 import { RouteGuide, type GuideFrame, type RouteSetting } from './render/routes/guide';
 import type { WavePlan } from './sim/waves';
+import type { BarSetting } from './render/horde/bars';
 import { MilitiaRenderer } from './render/militia';
 import { Looks } from './render/looks';
 import { dangerPick, prog } from './game/meta';
@@ -211,7 +212,7 @@ export class App {
     () => { this.fx = new FxRenderer(this.engine); },
     () => { this.elements = new ElementFx(this.engine); },
     () => {
-    this.elements.attach(this.horde);
+    this.elements.attach(this.horde); this.elements.callouts.gate.learnt = () => saveMeta(this.game.meta);
     if (!this.quick) { this.elements.warm = 0; this.elements.ghosts.auto = false; } // load/steps.ts builds these shaders one by one
     markInk(this.horde.group, INK.enemy); markInk(this.towers.group, INK.structure);
     this.fx.towerLookup = (id) => this.game.world.towers.find((t) => t.id === id);
@@ -863,13 +864,17 @@ export class App {
     this.inspectFoe(list[at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length], true);
   }
 
-  /** the pointer rests on a monster: its close-up is fetched and built before the click */
+  /** the pointer rests on a monster: it shows its health, and its close-up is fetched and built before the click */
   private foresee(): void {
-    if (this.quick || this.frames % 12 || !this.onField || this.ui.state.screen !== 'game' || holding(this.ui.state) || this.inspector.open) return;
-    const i = this.pickFoe(), t = i < 0 ? -1 : this.game.world.eType[i];
+    if (this.frames % 6) return;
+    const free = this.onField && this.ui.state.screen === 'game' && !holding(this.ui.state), i = free ? this.pickFoe() : -1;
+    this.hoverFoe = i >= 0 && !this.towerHides(i) ? i : -1;
+    if (this.quick || this.frames % 12 || !free || this.inspector.open) return;
+    const t = i < 0 ? -1 : this.game.world.eType[i];
     if (t >= 0 && t === this.foreseen) this.horde.prepareCloseUp(t);
     this.foreseen = t;
   }
+  private hoverFoe = -1;
   private foreseen = -1;
 
   /** per frame: live panel, marker, follow camera and portrait aim */
@@ -1130,6 +1135,7 @@ export class App {
     // renderers
     const simDt = g.paused ? 0 : dt * g.speed;
     this.elements.beginFrame(simDt, time);
+    { const R = this.horde.barRule, on = g.meta.settings.bars as BarSetting | undefined; R.setting = on ?? 'auto'; R.selected = this.inspector.idx; R.hovered = this.hoverFoe; this.horde.wall = dt; this.militia.bars = on !== 'never'; }
     perf.time('horde', () => this.horde.update(w, simDt, time));
     this.fx.jolt(this.horde.takeShake()); // heavy footfalls rumble the camera
     this.towers.map = g.map; perf.time('towers', () => this.towers.sync(w.towers, simDt, time));
@@ -1179,7 +1185,8 @@ export class App {
     perf.begin('effects');
     this.fx.frame({ platesOf: this.platesOf, ghost: this.plateGhost, cranes: { world: w, back: (1 - g.clock.alpha) * STEP, ghost: this.craneGhost }, stones: w.boulders.stones, projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });
     this.strataBox?.update(simDt);
-    this.elements.update(w, g.run.wave, simDt, out.events);
+    this.elements.callouts.gate.made = prog(g.meta).words ??= {};
+    this.elements.update(w, g.run.wave, simDt, out.events, dt);
     perf.end();
     this.fx.setBudget(w.aliveCount > 6000 || w.projectiles.length > 2500 ? 2 : w.aliveCount > 2500 || w.projectiles.length > 1200 ? 1 : 0);
     perf.time('world', () => this.env?.update(simDt, time));

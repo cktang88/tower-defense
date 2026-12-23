@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, positionGeometry, normalGeometry, normalLocal, Fn, vec2, vec3, vec4, float, sin, mix, smoothstep, clamp, max, length, uv,
-  pow, dot, normalize, saturate, atan, normalView, positionView, mx_noise_float, cameraViewMatrix, cameraProjectionMatrix, cameraPosition, round, step, abs, fract,
+  pow, dot, normalize, saturate, atan, normalView, positionView, mx_noise_float, floor, cameraViewMatrix, cameraProjectionMatrix, cameraPosition, round, step, abs, fract,
 } from 'three/tsl';
 import { ModelBuilder, box, ellip, lathe, shard, xf } from './geo';
 import { hordeTime, rotY } from './material';
@@ -74,7 +74,7 @@ export function moundMaterial(): THREE.MeshStandardNodeMaterial {
 }
 
 // ---------------------------------------------------------------- health bars (billboards)
-/** iPos = x, top y, z, fill 0..1 ; iSz = world width, kind (0 normal, 1 elite, 2 boss), chip fill, unused */
+/** iPos = x, top y, z, fill 0..1 ; iSz = world width, kind (0 normal, 1 elite, 2 boss, 3 friend) and cover (barKind in bars.ts), chip fill, ward */
 export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
   const iPos = attribute('iPos', 'vec4') as N;
   const iSz = attribute('iSz', 'vec4') as N;
@@ -92,7 +92,8 @@ export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
   const ix = clamp(u.x.sub(bx).div(float(1).sub(bx.mul(2))), 0, 1);
   const fill = step(ix, iPos.w);
   const chip = step(ix, iSz.z).mul(float(1).sub(fill));
-  const kind = iSz.y;
+  // read back a hair high: the same number at all four corners may still arrive a hair low
+  const kind = floor(iSz.y.add(0.01)) as N, cover = clamp(float(1).sub(iSz.y.sub(kind).div(0.98)), 0, 1);
   const red = mix(vec3(0.75, 0.08, 0.06), vec3(0.95, 0.22, 0.08), smoothstep(0.3, 1.0, u.y));
   const friend = step(2.5, kind);
   const frame = mix(vec3(0.05, 0.04, 0.04), mix(vec3(0.85, 0.62, 0.18), vec3(1.0, 0.3, 0.15), step(1.5, kind)), step(0.5, kind).sub(friend));
@@ -102,7 +103,7 @@ export function hpBarMaterial(): THREE.MeshBasicNodeMaterial {
   const has = step(0.001, iSz.w), over = step(0.5, u.y).mul(has), seam = step(0.44, u.y).mul(step(u.y, 0.5)).mul(has);
   const warded = mix(vec3(0.05, 0.09, 0.14), mix(vec3(0.3, 0.66, 1.0), vec3(0.8, 0.95, 1.0), smoothstep(0.5, 1.0, u.y)), step(ix, iSz.w));
   const c = mix(frame, mix(mix(life, warded, over), vec3(0.03, 0.03, 0.05), seam), inner);
-  m.colorNode = vec4(c as N, 0.95);
+  m.colorNode = vec4(c as N, cover.mul(0.95));
   return m;
 }
 

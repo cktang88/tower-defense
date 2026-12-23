@@ -63,11 +63,13 @@ export class ElementFx {
 
   beginFrame(dt: number, time: number) { elementTime.value = time; this.units.setClock(dt); this.shards.begin(time); this.gold.coins.begin(time); }
 
-  update(w: World, wave: number, dt: number, events: readonly FxEvent[]) {
+  /** real: seconds on the wall clock, for what has to be read */
+  update(w: World, wave: number, dt: number, events: readonly FxEvent[], real = dt) {
     const t0 = performance.now();
     this.marks.open(); this.units.endUnits(w);
     ground.update(w.surface, dt);
     this.groundFx?.update(ground, this.engine.camera);
+    this.callouts.gate.wave = wave;
     let bursts = 0, back = 0;
     for (const e of events) {
       if (e.t === 'shatter' && bursts < 24) this.shatter(e.x, e.y, e.z, e.scale, bursts++ < 6 ? 20 : 5);
@@ -77,7 +79,7 @@ export class ElementFx {
       else if (e.t === 'guard') this.moments.guard(e.x, e.y, e.z);
     }
     this.resists.update(w, dt, events, this.engine.camera);
-    this.callouts.update(dt); this.moments.update(dt); this.ghosts.update(dt);
+    this.callouts.update(real); this.moments.update(dt); this.ghosts.update(dt);
     this.gold.events(events); this.gold.update(w, dt, events, VERB.pileLife);
     this.gold.commit(); this.props.commit(); this.statues.commit(); this.shards.commit(); this.marks.commit();
     if (this.warm > 0) this.prewarm();

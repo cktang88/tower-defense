@@ -26,6 +26,7 @@ export function settingsHTML(meta: Meta, text: Record<QualityId, string>, sure =
     ${row('Graphics', notches('quality', s.quality, QUALITIES.map((q) => [q, q[0].toUpperCase() + q.slice(1)] as const)), (text[s.quality as QualityId] ?? '').split(/[:.]/)[0], true)}
     ${row('Interface size', notches('uiscale', s.uiScale, [[0.85, '85%'], [1, '100%'], [1.15, '115%'], [1.3, '130%']]), '', true)}
     ${row('Road marks', notches('routes', s.routes ?? 'build', [['build', 'While building'], ['always', 'Always'], ['off', 'Off']]), 'P shows or hides them', true)}
+    ${row('Health bars', notches('bars', s.bars ?? 'auto', [['auto', 'Automatic'], ['always', 'Always'], ['never', 'Never']]), 'Automatic: only strong enemies in a crowd', true)}
     ${row('Screen shake', lever('shake', s.shake, 'Screen shake'))}
     ${row('Damage numbers', lever('numbers', s.numbers, 'Damage numbers'))}
     </section><section>

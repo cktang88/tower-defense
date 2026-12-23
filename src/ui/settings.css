@@ -6,14 +6,14 @@
 .su-page::before { content: ''; position: absolute; left: 50%; top: 16px; bottom: 4px; width: 2px; background: linear-gradient(transparent, #6b432299 12%, #6b432299 88%, transparent); }
 .su h3 { margin: 10px 0 2px; font: 700 21px 'Cinzel'; text-align: left; } .su section h3:not(:first-child) { margin-top: 14px; }
 .su-row { display: flex; align-items: center; gap: 14px; min-height: 52px; } .su-row + .su-row { border-top: 1px solid #6b432244; }
-.su-row.wide { display: block; padding: 6px 0 8px; } .su-row.wide .su-name { display: flex; align-items: baseline; gap: 10px; }
+.su-row.wide { display: block; padding: 3px 0 5px; } .su-row.wide .su-name { display: flex; align-items: baseline; gap: 10px; }
 .su-name { flex: 1; min-width: 0; } .su .su-name b { font-size: 19px; color: var(--inkbrown); } .su-name small { display: block; font-size: 16px; line-height: 1.15; color: var(--ink2); }
 .su-pick { display: flex; align-items: center; gap: 8px; flex: none; } .su-pick output { width: 48px; text-align: right; font-size: 18px; font-weight: 800; color: var(--inkbrown); }
 /* the rail: an iron channel, a stud at each notch, the knob on the one that counts */
 .rail { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); width: 100%; }
-.rail::before { content: ''; position: absolute; left: calc(50% / var(--n) - 16px); right: calc(50% / var(--n) - 16px); bottom: 11px; height: 14px; box-sizing: border-box; border: 5px solid transparent; border-image: var(--trough) var(--trough-slice) fill / 5px stretch; }
+.rail::before { content: ''; position: absolute; left: calc(50% / var(--n) - 16px); right: calc(50% / var(--n) - 16px); bottom: 8px; height: 14px; box-sizing: border-box; border: 5px solid transparent; border-image: var(--trough) var(--trough-slice) fill / 5px stretch; }
 .rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0; background: none; border: 0; color: var(--ink2); font: 700 17px/1.2 'Alegreya Sans'; cursor: var(--cursor-act); }
-.rail i { width: 36px; height: 36px; background: radial-gradient(circle, #f3d489 0 2px, #a37a30 3px 5px, #1a0f07 6px 7px, transparent 8px); }
+.rail i { width: 36px; height: 36px; margin: -3px 0; background: radial-gradient(circle, #f3d489 0 2px, #a37a30 3px 5px, #1a0f07 6px 7px, transparent 8px); }
 .rail button:hover { color: #8c1d08; } .rail button:hover i { background: radial-gradient(circle, #fff0c0 0 3px, #d9a544 4px 7px, #1a0f07 8px 9px, transparent 10px); }
 .rail button.on { color: #8c1d08; font-weight: 800; } .rail button.on i { background: var(--knob) center / 100% 100%; }
 /* the lever */

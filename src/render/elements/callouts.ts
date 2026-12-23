@@ -1,6 +1,6 @@
 // Reaction callouts: every reaction the sim reports plays its own effect where it happened, and now and then carries
-// its name. The names teach, so they come freely the first times and then thin out: LabelGate allows one label on
-// screen at a time, and each reaction waits longer after every showing (3 s, 6 s, 12 s ... up to 45 s).
+// its name. The names teach: LabelGate shows each one the first few times this player ever makes it, and from then on once
+// a wave at most. There is never more than one on screen, and the tower report tells the rest.
 import { crowd } from '../horde/crowd';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
@@ -18,26 +18,42 @@ export const LABELS: Reaction[] = ['steam', 'flashfire', 'shatter', 'livewire', 
 const TINT: Record<Reaction, [number, number, number]> = {
   steam: [0.86, 0.94, 1.0], flashfire: [1.0, 0.5, 0.08], shatter: [0.45, 0.85, 1.0], livewire: [1.0, 0.86, 0.2], grounding: [0.68, 0.46, 1.0],
 };
-export const LABEL_LIFE = 1.5;
+/** seconds a name stays; `new`: while it is still being learnt */
+export const LABEL_LIFE = { new: 2.6, known: 1.5 };
+/** showings until a name is known, and the seconds between two of them */
+export const LEARN = { times: 3, apart: 12 };
+/** height of the letters on screen: a share of the window, but never too small to read on a phone */
+export const letterPx = (windowH: number, isNew: boolean): number => Math.max(11, windowH * 0.018) * (isNew ? 1.2 : 1);
+/** the letters take this much of a row of the sheet */
+const LETTER = 46 / 96;
+const FOV = 2 * Math.tan((19 * Math.PI) / 180);
 
 /** Decides which reactions get a written name. */
 export class LabelGate {
-  private shown: Record<string, number> = {}; private next: Record<string, number> = {}; private any = -1;
-  reset() { this.shown = {}; this.next = {}; this.any = -1; }
-  allow(name: string, now: number): boolean {
-    if (now < this.any || now < (this.next[name] ?? -1)) return false;
-    const n = (this.shown[name] = (this.shown[name] ?? 0) + 1);
-    this.next[name] = now + Math.min(45, 3 * 2 ** (n - 1)); this.any = now + LABEL_LIFE;
-    return true;
+  /** showings so far, ever: the game puts the player's own record here */
+  made: Record<string, number> = {};
+  /** called when `made` has changed */
+  learnt: () => void = () => {};
+  wave = 0;
+  private told: Record<string, number> = {}; private next: Record<string, number> = {}; private any = -1;
+  reset() { this.told = {}; this.next = {}; }
+  isNew(name: string): boolean { return (this.made[name] ?? 0) < LEARN.times; }
+  /** the seconds it may stay, or 0: no name this time */
+  allow(name: string, now: number): number {
+    const fresh = this.isNew(name);
+    if (now < this.any || now < (this.next[name] ?? -1) || (!fresh && this.told[name] === this.wave)) return 0;
+    const life = fresh ? LABEL_LIFE.new : LABEL_LIFE.known;
+    this.told[name] = this.wave; this.next[name] = now + LEARN.apart; this.any = now + life;
+    if (fresh) { this.made[name] = (this.made[name] ?? 0) + 1; this.learnt(); }
+    return life;
   }
 }
 
 export class Callouts {
   readonly gate = new LabelGate();
   readonly mesh: THREE.Mesh;
-  private uPos: N = uniform(new THREE.Vector3()); private uRow: N = uniform(0); private uAge: N = uniform(1); private uTint: N = uniform(new THREE.Vector3(1, 1, 1)); private uBig: N = uniform(1);
-  private age = LABEL_LIFE; private life = LABEL_LIFE;
-  private read = new Set<Reaction>();
+  private uPos: N = uniform(new THREE.Vector3()); private uRow: N = uniform(0); private uAge: N = uniform(1); private uTint: N = uniform(new THREE.Vector3(1, 1, 1)); private uSize: N = uniform(0.03);
+  private age = 1; private life = 1; private clock = 0; private isNew = false;
   private lastFx: Record<string, number> = {};
   private ready = false;
   private atlas = new THREE.Texture();
@@ -47,9 +63,9 @@ export class Callouts {
     m.transparent = true; m.depthTest = false; m.depthWrite = false;
     m.vertexNode = Fn(() => {
       const mv = cameraViewMatrix.mul(vec4(this.uPos.add(vec3(0, this.uAge.mul(1.6), 0)), 1));
-      // it stands clear above the damage numbers, which rise from the same spot; about 26 px high at 720p at any zoom, a little more up close; a quick pop, then still
-      const h = clamp(mv.z.negate().mul(0.032), 0.7, 3.2).mul(mix(float(1.5), float(1), ss(0, 0.1, this.uAge))).mul(this.uBig);
-      return cameraProjectionMatrix.mul(vec4(mv.xy.add(positionGeometry.xy.mul(vec2(h.mul(512 / 96), h))).add(vec2(0, h.mul(2.6))), mv.z, 1));
+      // it stands just above the spot, and is as large at every zoom; a quick pop, then still
+      const h = mv.z.negate().mul(this.uSize).mul(mix(float(1.25), float(1), ss(0, 0.1, this.uAge)));
+      return cameraProjectionMatrix.mul(vec4(mv.xy.add(positionGeometry.xy.mul(vec2(h.mul(512 / 96), h))).add(vec2(0, h.mul(1.3))), mv.z, 1));
     })();
     const t: N = texture(this.atlas, vec2(uv().x, uv().y.add(float(LABELS.length - 1).sub(this.uRow)).div(LABELS.length)));
     const fade = ss(0, 0.05, this.uAge).mul(ss(1, 0.75, this.uAge));
@@ -69,11 +85,11 @@ export class Callouts {
   /** x, y, z: where it happened; ground: floor height there */
   reaction(name: Reaction, x: number, y: number, z: number, ground: number, now: number) {
     if (now - (this.lastFx[name] ?? -9) >= 0.5) { this.lastFx[name] = now; this.effect(name, x, y, z, ground + 0.13); }
-    if (!this.ready || !this.gate.allow(name, now)) return;
-    // the first time it is a third larger and stays twice as long: this is where the word is learnt
-    const first = !this.read.has(name); this.read.add(name); this.life = first ? LABEL_LIFE * 2 : LABEL_LIFE; this.uBig.value = first ? 1.35 : 1;
-    this.age = 0;
-    this.uPos.value.set(x, Math.max(y, ground) + 3, z); this.uRow.value = LABELS.indexOf(name); this.uTint.value.set(...TINT[name]);
+    if (!this.ready) return;
+    const fresh = this.gate.isNew(name), life = this.gate.allow(name, this.clock);
+    if (!life) return;
+    this.life = life; this.isNew = fresh; this.age = 0;
+    this.uPos.value.set(x, Math.max(y, ground) + 2.5, z); this.uRow.value = LABELS.indexOf(name); this.uTint.value.set(...TINT[name]);
   }
 
   private effect(name: Reaction, x: number, y: number, z: number, g: number) {
@@ -97,9 +113,12 @@ export class Callouts {
     }
   }
 
+  /** dt on the wall clock: at triple speed there is no less to read */
   update(dt: number) {
-    this.age += dt;
+    this.clock += dt; this.age += dt;
     this.mesh.visible = this.age < this.life;
+    const H = typeof innerHeight === 'number' ? innerHeight : 720;
+    this.uSize.value = (FOV * letterPx(H, this.isNew)) / LETTER / H;
     this.uAge.value = Math.min(1, this.age / this.life);
   }
 }

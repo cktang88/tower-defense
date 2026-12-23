@@ -66,6 +66,8 @@ export interface MetaProg {
   campaign?: Record<string, number>;
   /** combinations between towers seen to happen (sim/combos.ts); Evolutions are in Meta.evolutions */
   found: string[];
+  /** how often the name of a reaction has stood over the battlefield while it was new (render/elements/callouts.ts) */
+  words?: Record<string, number>;
   /** the goal proposed for the next siege (game/aims.ts); missing or no longer possible: the first that fits */
   aim?: string;
   /** first-meeting lines already told (game/firsts.ts) */

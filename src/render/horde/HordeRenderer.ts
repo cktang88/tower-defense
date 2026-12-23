@@ -14,6 +14,7 @@ import { loadHordeModels, readHordeModel, makeSkinnedMaterial, animSourceFor, ty
 import { HordeAnimator, loadHordeAnim, makeAnimTexture, type AnimManifest, type LoadedAnim } from './anim';
 import { RENDER_SCALE } from './scale';
 import { BUDGET, LOD0_SIZE_PER_100M, LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M, ration } from './levels';
+import { BarRule, barKind } from './bars';
 import { BIG_TYPES, drawnX, drawnZ, isHeavy, slotHash } from './place';
 import { fetchBytes } from '../../load/net';
 import { StatusFx } from './statusfx';
@@ -126,6 +127,12 @@ export class HordeRenderer {
   private clock = new Float32Array(MAX_ENEMIES);
   private dyMax = new Float32Array(MAX_ENEMIES);
   private chip = new Float32Array(MAX_ENEMIES);
+  /** who wears a health bar; the game sets the choice, the picked foe and the one under the pointer */
+  readonly barRule = new BarRule();
+  /** foes in view, counted anew every frame */
+  private inView = 0;
+  /** seconds of the last frame on the wall clock, so bars also come and go while the game is paused; unset: the battle's own */
+  wall = -1;
   private prevAlive = new Uint8Array(MAX_ENEMIES);
   private seed = new Float32Array(MAX_ENEMIES);
   // per-slot render jitter (precomputed from the slot hash)
@@ -427,6 +434,7 @@ export class HordeRenderer {
     this.elements?.beginUnits(this.engine.camera);
     this.cull.set(this.engine.camera);
     this.ward.begin();
+    this.barRule.begin(this.wall < 0 ? dt : this.wall, this.inView); this.inView = 0;
     this.culled = 0;
     // the portrait looks at the inspected foe from its own camera: whatever stands around it is drawn too
     const q0 = this.closeUpSlot, qx = q0 >= 0 ? v.eX[q0] : 1e9, qz = q0 >= 0 ? v.eZ[q0] : 1e9;
@@ -446,7 +454,7 @@ export class HordeRenderer {
         if (this.elements?.gone(i)) continue; // burst with its ice: no body left to fall
         { const lies = DEATH_WINDOW[ENEMY_TYPES[v.eType[i]].kind], w = dying < lies ? dying : lies; if (w > this.dyMax[i]) this.dyMax[i] = w; } // one a blast threw flies whole: it fades once it lies there
       } else {
-        if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; owed[i] = 0; this.pulseAt[i] = -99; this.prevFlash[i] = 0; st.reset(i); }
+        if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.barRule.shown[i] = 0; this.dyMax[i] = 0; this.prevAlive[i] = 1; owed[i] = 0; this.pulseAt[i] = -99; this.prevFlash[i] = 0; st.reset(i); }
       }
       const t = v.eType[i];
       if (!ENEMY_TYPES[t]) continue;
@@ -462,6 +470,7 @@ export class HordeRenderer {
         if (alive) this.elements?.hidden?.(v, i);
         continue;
       }
+      if (alive) this.inView++;
       const jr = m.radius;
       const x = drawnX(v, i), y = v.eY[i], z = drawnZ(v, i);
       const yaw = (an && (this.skin[t]?.length ?? 0) > 0 ? an.yaw[i] : v.eYaw[i]) + this.jyaw[i];
@@ -475,6 +484,7 @@ export class HordeRenderer {
         this.mound.count++;
         const a = this.mound.data, q = k * 8;
         a[q] = x; a[q + 1] = y; a[q + 2] = z; a[q + 3] = yaw;
+        this.barRule.shown[i] = 0;
         a[q + 4] = m.radius * 0.95 * sc; a[q + 5] = 0; a[q + 6] = this.seed[i] * 20; a[q + 7] = 0;
         continue;
       }
@@ -489,6 +499,7 @@ export class HordeRenderer {
           F[f] = x; F[f + 1] = y + m.spec.hover; F[f + 2] = z; F[f + 3] = yaw; F[f + 4] = Hh; F[f + 5] = this.far.slot[t] + Math.min(0.98, dissolve); F[f + 6] = an.phase[i]; F[f + 7] = this.seed[i];
           this.lodCount[3]++; this.level[i] = 3;
           an.lod[i] = 2; this.prevFlash[i] = v.eFlash[i];
+          this.bar(v, i, t, dt, m.spec.hover + Hh, jr * sc);
           if (!alive) continue;
           if (m.spec.hover === 0) crowd.addFrom(F, f);
           // it stands on a shadow, a wider one from high up: dark under light is what the eye finds first in a far crowd
@@ -569,6 +580,7 @@ export class HordeRenderer {
         B[q] = x + Math.sin(yaw) * ah; B[q + 1] = y; B[q + 2] = z + Math.cos(yaw) * ah; B[q + 3] = 0;
         B[q + 4] = R * 1.7 * this.atkW[i]; B[q + 5] = 0; B[q + 6] = 2; B[q + 7] = 1;
       }
+      this.bar(v, i, t, dt, hov + Hh, R);
       if (!alive) continue;
       if (hov === 0) crowd.addFrom(A, o);
       if (st.active(v, i)) {
@@ -581,15 +593,6 @@ export class HordeRenderer {
         const S = this.shield.data, q = this.shield.count++ * 8;
         S[q] = x; S[q + 1] = y + hov + Hh * 0.5; S[q + 2] = z; S[q + 3] = 0;
         S[q + 4] = Math.max(R * 1.2, Hh * 0.4); S[q + 5] = Hh * 0.58; S[q + 6] = 0; S[q + 7] = 1;
-      }
-      // health bar: damaged elites / big types; chip (delayed white) bar decays toward hp
-      const ward = v.eAffix[i] !== 0 ? v.eShield[i] / Math.max(1, v.eMaxHp[i]) / 0.4 : 0; // a champion begins with a ward of 40% of its health
-      const showBar = (hpFrac < 0.999 || (ward > 0 && ward < 0.99)) && (v.eAffix[i] !== 0 || this.isBig[t]);
-      if (this.chip[i] < hpFrac) this.chip[i] = hpFrac; else this.chip[i] = Math.max(hpFrac, this.chip[i] - dt * 0.6);
-      if (showBar && this.bars.ensure(this.bars.count)) {
-        const Hb = this.bars.data, q = this.bars.count++ * 8;
-        Hb[q] = x; Hb[q + 1] = y + hov + Hh + 0.35 + Hh * 0.04; Hb[q + 2] = z; Hb[q + 3] = hpFrac;
-        Hb[q + 4] = Math.max(1.0, R * 1.5); Hb[q + 5] = t === 7 ? 2 : (v.eAffix[i] ? 1 : 0); Hb[q + 6] = this.chip[i]; Hb[q + 7] = Math.min(1, ward);
       }
     }
     st.end(v, time);
@@ -605,6 +608,20 @@ export class HordeRenderer {
     for (const c of this.closeUps.values()) c?.pool.commit();
     this.far.pool.commit();
     this.shield.commit(); this.mound.commit(); this.bars.commit(); this.blobs.commit();
+  }
+
+  /** the health bar of one foe in view: a pale piece behind the health shows what the last blows took */
+  private bar(v: HordeView, i: number, t: number, dt: number, top: number, R: number): void {
+    const x = drawnX(v, i), y = v.eY[i], z = drawnZ(v, i), c = this.engine.camera.position, rule = this.barRule, alive = v.eAlive[i] === 1, affix = v.eAffix[i];
+    const hp = alive && v.eMaxHp[i] > 0 ? Math.max(0, Math.min(1, v.eHp[i] / v.eMaxHp[i])) : alive ? 1 : 0;
+    const ward = affix !== 0 && alive ? v.eShield[i] / Math.max(1, v.eMaxHp[i]) / 0.4 : 0; // a champion begins with a ward of 40% of its health
+    this.chip[i] = Math.max(hp, this.chip[i] - dt * 0.6);
+    const hurt = hp < 0.999 || (ward > 0 && ward < 0.99);
+    const on = rule.ease(i, alive && rule.wants(i, hurt, affix, this.isBig[t], (x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2));
+    if (on <= 0 || !this.bars.ensure(this.bars.count)) return;
+    const B = this.bars.data, q = this.bars.count++ * 8;
+    B[q] = x; B[q + 1] = y + top * 1.04 + 0.35; B[q + 2] = z; B[q + 3] = hp;
+    B[q + 4] = Math.max(1.0, R * 1.5); B[q + 5] = barKind(t === 7 ? 2 : affix ? 1 : 0, on); B[q + 6] = this.chip[i]; B[q + 7] = Math.min(1, ward);
   }
 
   /** Heavy footfalls (animator events): a dust puff at the foot and camera shake for the near ones. */

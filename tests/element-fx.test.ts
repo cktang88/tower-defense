@@ -9,7 +9,7 @@ import { GroundFx } from '../src/render/elements/groundfx';
 import { Statues } from '../src/render/elements/statues';
 import { GoldFx, heapRadius } from '../src/render/elements/gold';
 import { TraitProps, TRAIT_PROPS } from '../src/render/elements/props';
-import { LabelGate, LABELS } from '../src/render/elements/callouts';
+import { LabelGate, LABELS, LEARN, letterPx } from '../src/render/elements/callouts';
 import { Moments } from '../src/render/elements/moments';
 import { Resists, RESIST_CAP, START_GAP, ROOM } from '../src/render/elements/resist';
 import { Marks, MARK, MARK_CAP } from '../src/render/elements/marks';
@@ -108,14 +108,26 @@ test('every trait wears something that reads at the gameplay camera', () => {
   }
 });
 
-test('reaction names teach early and fall silent: at most one on screen, a few a minute late in a run', () => {
-  const g = new LabelGate(); let first = 0, late = 0, last = -9;
-  for (let t = 0; t < 1200; t += 0.1) for (const n of LABELS) if (g.allow(n, t)) {
-    assert.ok(t - last >= 1.49, 'two labels never overlap'); last = t;
-    if (t < 30) first++; if (t >= 1140) late++;
-  }
-  assert.ok(first >= 10 && first <= 20, `${first} in the first 30 s`);
-  assert.ok(late <= 8, `${late} in the last minute`);
+test('a reaction is named the first three times ever, then once a wave at most, never two at once', () => {
+  const g = new LabelGate(); let saves = 0; g.learnt = () => saves++;
+  let until = 0; const by: Record<string, number>[] = [];
+  /** 60 s of battle with every reaction going off all the time */
+  const wave = (n: number): void => {
+    g.wave = n; const said: Record<string, number> = {}; by.push(said);
+    for (let t = n * 100; t < n * 100 + 60; t += 0.1) for (const name of LABELS) {
+      const life = g.allow(name, t); if (!life) continue;
+      assert.ok(t >= until, 'never two at once'); until = t + life; said[name] = (said[name] ?? 0) + 1;
+    }
+  };
+  for (let n = 1; n <= 4; n++) wave(n);
+  for (const name of LABELS) { assert.equal(by[0][name], LEARN.times, `${name} is learnt in the first wave`); for (const w of by.slice(1)) assert.equal(w[name], 1, `${name}: once a wave`); }
+  assert.equal(saves, LEARN.times * LABELS.length);
+  // the next siege, and the next visit: the player still knows them
+  const later = new LabelGate(); later.made = { ...g.made }; later.wave = 1; let k = 0;
+  for (let t = 0; t < 60; t += 0.1) if (later.allow('steam', t)) k++;
+  assert.equal(k, 1);
+  later.reset(); assert.ok(later.allow('steam', 100), 'a new siege counts its waves anew');
+  assert.ok(letterPx(720, false) < 14 && letterPx(720, true) < 17 && letterPx(390, false) >= 11, 'small, and still readable on a phone');
 });
 
 test('10,000 foes with every sign at once stay inside the caps and cost little CPU time', () => {

@@ -148,10 +148,12 @@ export class MilitiaRenderer {
       }
       if (P.blobs.ensure(P.blobs.count)) P.blobs.data.set([so.x, y, so.z, packLean(w.map, so.x, y, so.z), 1.9, 0.75 * (1 - gone), 0, 1], P.blobs.count++ * 8);
       const f = Math.max(0, so.hp / so.maxHp);
-      if (m.dead < 0 && so.hp < so.maxHp - 1 && P.bars.ensure(P.bars.count)) P.bars.data.set([so.x, y + MILITIA_HEIGHT + 0.45, so.z, f, 1.1, 3, f, 0], P.bars.count++ * 8);
+      if (this.bars && m.dead < 0 && so.hp < so.maxHp - 1 && P.bars.ensure(P.bars.count)) P.bars.data.set([so.x, y + MILITIA_HEIGHT + 0.45, so.z, f, 1.1, 3, f, 0], P.bars.count++ * 8);
     });
   }
 
+  /** false: no health bars */
+  bars = true;
   update(w: World, time: number, camera: THREE.Camera): void {
     const dt = Number.isNaN(this.lastT) ? 0 : Math.min(0.1, Math.max(0, time - this.lastT)), P = this.pools;
     this.lastT = time;

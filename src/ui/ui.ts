@@ -633,6 +633,7 @@ export class UI {
       case 'homeland': showHomeland(arg, g); break;
       case 'toggle': (g.meta.settings as unknown as Record<string, boolean>)[arg] = !(g.meta.settings as unknown as Record<string, boolean>)[arg]; this.saveSettings(); break;
       case 'routes': g.meta.settings.routes = arg; this.saveSettings(); break;
+      case 'bars': g.meta.settings.bars = arg; this.saveSettings(); break;
       case 'camspeed': g.meta.settings.camSpeed = Number(arg); this.saveSettings(); break;
       case 'uiscale': g.meta.settings.uiScale = Number(arg); this.applyScale(); this.saveSettings(); break;
       case 'wipe': if (arg === 'yes') { localStorage.clear(); location.reload(); } else { settingsState.erase = arg !== 'no'; this.render(); } break;
