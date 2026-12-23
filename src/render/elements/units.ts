@@ -78,7 +78,7 @@ export class ElementUnits implements UnitSink {
       const st = !!v.eStatue?.[i];
       this.iceAge[i] += this.dt;
       this.inIce[i] = st && v.eFrozen[i] > 0.12 ? 1 : 0; // dying in the last instant is the thaw, and that body falls
-      this.statues.add(x, y, z, yaw + i * 1.7, H, R, st, st ? Math.min(1.2, (v.eIce?.[i] ?? 0) / Math.max(1, v.eHp[i])) : 0, v.eFrozen[i], this.iceAge[i]);
+      this.statues.add(x, y, z, yaw + i * 1.7, H, R, st, st ? Math.min(1.2, (v.eIce?.[i] ?? 0) / Math.max(1, v.eHp[i])) : 0, v.eFrozen[i], this.iceAge[i], !!v.aloft?.(i));
     } else this.iceAge[i] = this.inIce[i] = 0;
     this.yaw[i] = yaw;
     const trait = v.eTrait?.[i] ?? 0;
@@ -98,7 +98,7 @@ export class ElementUnits implements UnitSink {
       // Furious: nothing can delay it. Alone or nearly so: a crimson blaze behind the body. In a pack that would build a
       // red wall, so it sinks to one crimson flame over every few heads, and coals under one foe in four
       const pk = crowd.packedNear(x, z), h = (i * 0.618034) % 1, k = Math.min(1, v.eFury![i] * 2), big = Math.max(0, 1 - pk * 2.5);
-      if (h > pk * 0.75) this.marks.add(MARK.FURYRING, x, v.eY[i] + 0.1, z, 0, Math.max(mn * 2, R * (3.1 - 0.9 * pk)), 0, k * (1 - 0.45 * pk));
+      if (h > pk * 0.75 && !v.aloft?.(i)) this.marks.add(MARK.FURYRING, x, v.eY[i] + 0.1, z, 0, Math.max(mn * 2, R * (3.1 - 0.9 * pk)), 0, k * (1 - 0.45 * pk));
       if (big < 1 && dist < 110) { const some = Math.max(0.12, crowd.share(x, z, 1.5)), h2 = (i * 0.7548777) % 1; if (h2 < some) { const g = Math.max(mn * 1.1, 0.95) * (0.8 + 0.6 * h * h) * (1 + 0.5 * (1 - some)); this.marks.add(MARK.BROW, x, y + H * 0.5 + g * 0.8, z, h, g * 1.7, g * (1.7 + 1.1 * h), k * (1 - big)); } }
       if (big > 0.02 && this.nFury++ < 60) this.marks.add(MARK.FURY, x, y, z, (i * 0.618) % 1, Math.max(mn * 3, R * 5), H * (0.9 + 1.1 * big), k * big, R * 0.8);
     }

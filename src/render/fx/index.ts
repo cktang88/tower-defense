@@ -1041,12 +1041,12 @@ export class FxRenderer {
         break;
       }
       case 'frost': {
-        // a star of long spears that shoots out of the ground: every second one long, all leaning away, one upright in the middle
+        // a star of spears that shoots out of the ground, low and flat: all lean away, one upright in the middle
         if (rec) {
           const n = Math.round((7 + Math.min(6, R)) * Math.max(0.6, this.m)), a0 = rnd() * 6.283;
           for (let i = 0; i <= n; i++) {
             const mid = i === n, a = a0 + (i + (rnd() - 0.5) * 0.5) / n * 6.283, q = mid ? 0 : R * 0.14, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q, h = this.gy ? this.gy(px, pz) : y;
-            this.fields.spear(px, Math.abs(h - y) < 2.5 ? h : y, pz, R * (mid ? 1.05 : i % 2 ? 0.72 : 1.15) * (0.85 + rnd() * 0.3), mid ? 0.5 : 0.36, mid ? 0.1 : 0.85 + rnd() * 0.35, a, this.time + rnd() * 0.05, 0.75 + rnd() * 0.4);
+            this.fields.spear(px, Math.abs(h - y) < 2.5 ? h : y, pz, Math.min(1.8, R * (mid ? 0.42 : i % 2 ? 0.4 : 0.58)) * (0.85 + rnd() * 0.3), mid ? 0.7 : 0.5, mid ? 0.1 : 0.95 + rnd() * 0.35, a, this.time + rnd() * 0.05, 0.75 + rnd() * 0.4);
           }
           this.fields.erupt(x, y, z, R * 0.8, Math.round(4 + R), this.time, this.gy);
         } else this.fields.erupt(x, y, z, R, Math.round((7 + R * 2.2) * Math.max(0.5, this.m)), this.time, this.gy);

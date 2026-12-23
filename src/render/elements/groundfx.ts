@@ -204,7 +204,7 @@ export class GroundFx {
           if (h3 < 0.55) this.bubble(cx - (h - 0.5) * 1.8, y, cz - (h2 - 0.5) * 1.8, r * 0.7, h2, 0.6 + h * 0.4, q);
         }
       }
-      if (ic > 0.02 && h3 > 0.55) { this.n[3]++; if (pick < keep[3]) { const s = (0.55 + h2 * 0.75) * ic; this.put(C, jx, y - 0.05, jz, h * 6.28, s * 1.15, s, 0, h); } }
+      if (ic > 0.02 && h3 > 0.55) { this.n[3]++; if (pick < keep[3]) { const s = (0.4 + h2 * 0.45) * ic; this.put(C, jx, y - 0.05, jz, h * 6.28, s * 1.15, s, 0, h); } }
     }
     S.commit(); C.commit(); this.boil.end();
     this.ms = performance.now() - t0;

@@ -32,7 +32,7 @@ const {
   length, atan, normalize, cross, mix, step, min, texture, dot, clamp,
 } = TSL as N;
 
-export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5, VAPOUR: 6, ARC: 8, SPARK: 9, DEBRIS: 10, SWIRL: 11, SIGIL: 12, BLOOD: 13, HEX: 14, SPLAT: 15, CRYSTAL: 16, SHEET: 17, TONGUE: 18, BEAM: 19, BUBBLE: 20 } as const;
+export const SFX = { FLAME: 0, EMBER: 1, SMOKE: 2, BREATH: 3, GLINT: 4, DRIP: 5, VAPOUR: 6, ARC: 8, SPARK: 9, DEBRIS: 10, SWIRL: 11, SIGIL: 12, BLOOD: 13, HEX: 14, SPLAT: 15, CRYSTAL: 16, SHEET: 17, TONGUE: 18, BEAM: 19, BUBBLE: 20, PULL: 21 } as const;
 
 /** units that get the full effect set (biggest on screen first) */
 export const FULL_UNITS = 40;
@@ -111,7 +111,7 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       const ctr = P.sub(vec3(0, fall.mul(fall).mul(h), 0));
       out.assign(ctr.add(R.mul(c.x.mul(w).mul(0.55))).add(UP.mul(c.y.mul(w).mul(fall.mul(1.6).add(1)))));
     });
-    If(isK(SFX.ARC), () => {
+    If(isK(SFX.ARC, SFX.PULL), () => {
       const along = D.sub(P);
       const side = normalize(cross(along, toCam));
       out.assign(P.add(along.mul(c.y.add(0.5))).add(side.mul(c.x.mul(w))));
@@ -226,6 +226,10 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       rgb.assign(mix(vec3(0.3, 0.5, 1.7), vec3(1.7, 1.8, 2.1), core).mul(core.add(halo)).mul(live).mul(k).mul(addGain));
       a.assign(halo.mul(1.5).mul(live).mul(k)); // a dark blue sheath keeps it readable on snow
     });
+    If(isK(SFX.PULL), () => { // a bent streak of violet that runs down to the ground
+      const u = c.y.add(0.5), bow = sin(u.mul(Math.PI)).mul(seed.sub(0.5)).mul(0.7), d = abs(c.x.sub(bow)).div(float(0.1).add(u.oneMinus().mul(0.08))), run = fract(u.mul(1.6).sub(T.mul(CALM ? 0.4 : 1.7)).add(seed.mul(9))), v = exp(d.mul(d).negate()).mul(ss(0, 0.75, run).mul(ss(1, 0.92, run)).mul(0.85).add(0.15)).mul(ss(0, 0.15, u)).mul(ss(1, 0.8, u)).mul(k).toVar();
+      rgb.assign(vec3(0.55, 0.22, 1.5).mul(v).mul(1.6).mul(addGain)); a.assign(v.mul(0.45));
+    });
     If(isK(SFX.SPARK), () => {
       const ph = phase(2.3, 5.1);
       rgb.assign(vec3(1.2, 1.5, 2.4).mul(exp(r.mul(r).mul(-25))).mul(ss(0.55, 0.2, ph)).mul(k).mul(addGain));
@@ -298,7 +302,7 @@ export function statusFxMaterial(clock: N = hordeTime): THREE.NodeMaterial {
       rgb.assign(mix(vec3(2.1, 0.75, 0.12), vec3(2.6, 0.22, 0.08), enr).mul(glow).mul(k).mul(addGain).add(vec3(0.02, 0.01, 0.01).mul(a)));
     });
     // smoke and flames thin out well before the border, drawn shapes keep their strength up to it
-    return vec4(rgb, a).mul(isK(SFX.FLAME, SFX.TONGUE, SFX.SHEET, SFX.BEAM, SFX.SMOKE, SFX.VAPOUR, SFX.BREATH, SFX.ARC, SFX.SPLAT).select(rim(max(abs(q.x), abs(q.y)).mul(2)), pane(q)));
+    return vec4(rgb, a).mul(isK(SFX.FLAME, SFX.TONGUE, SFX.SHEET, SFX.BEAM, SFX.SMOKE, SFX.VAPOUR, SFX.BREATH, SFX.ARC, SFX.PULL, SFX.SPLAT).select(rim(max(abs(q.x), abs(q.y)).mul(2)), pane(q)));
   })();
   return m;
 }
@@ -432,7 +436,7 @@ export class StatusFx {
     const N = this.packN, A = this.packAt, K = this.packK, L = this.packs, shock = v.eShock, grav = v.eGrav;
     for (const c of L) { for (let e = 0; e < 5; e++) N[c * 5 + e] = 0; for (let e = 0; e < 4; e++) A[c * 4 + e] = 0; }
     if (this.candN > PACK * 0.7) for (let q = 0; q < this.candN; q++) {
-      const i = this.cand[q]; if (this.ph[i] > 4.5) continue;
+      const i = this.cand[q]; if (this.ph[i] > 4.5 || v.aloft?.(i)) continue;
       const c = packCell(this.px[i], this.pz[i]), a = c * 4, n = c * 5; let any = 0;
       if (v.eBurn[i] > 0) { N[n]++; any = 1; }
       if (v.eChill[i] > 0.4 && v.eFrozen[i] <= 0) { N[n + 1]++; any = 1; }
@@ -467,7 +471,7 @@ export class StatusFx {
         if (h < 0.5) this.put(SFX.VAPOUR, x, y + 2.4, z, h3, 1.7 * size, 2.6, 0.7, 0, 0, 0, 2);
       } else if (e === 1) {
         if (h2 < 0.5) this.put(SFX.VAPOUR, x, y + 0.3 + 0.3 * wave, z, h, (1.8 + 0.7 * wave) * size, 0.5, 0.45, Math.cos(h * 6.3) * 2.2, 0, Math.sin(h * 6.3) * 2.2, 1);
-        for (let g = 0; g < 3; g++) { const a = (h + g * 0.37) * 6.283, r = 0.7 + 1.1 * hash2(c, 20 + g), q = 0.25 + 0.3 * hash2(c, 30 + g), l = 1 / hypot(1, q); this.put(SFX.CRYSTAL, x + Math.cos(a) * r, y - 0.1, z + Math.sin(a) * r, hash2(c, 40 + g), 0.55 * size, (1.5 + 1.3 * hash2(c, 50 + g)) * size, 1, Math.cos(a) * q * l, l, Math.sin(a) * q * l); }
+        for (let g = 0; g < 3; g++) { const a = (h + g * 0.37) * 6.283, r = 0.7 + 1.1 * hash2(c, 20 + g), q = 0.25 + 0.3 * hash2(c, 30 + g), l = 1 / hypot(1, q); this.put(SFX.CRYSTAL, x + Math.cos(a) * r, y - 0.1, z + Math.sin(a) * r, hash2(c, 40 + g), 0.38 * size, (0.6 + 0.4 * hash2(c, 50 + g)) * size, 1, Math.cos(a) * q * l, l, Math.sin(a) * q * l); }
       } else if (e === 2) {
         // acid light stands up behind it, brighter as the wave comes by
         this.put(SFX.BEAM, x, y - 0.1, z, h3, 3.4 * size, (2.2 + 2 * wave) * size, 0.55 + 0.45 * wave, 0.3, 0.72, 0.015);
@@ -495,8 +499,45 @@ export class StatusFx {
     A[o + 8] = dx; A[o + 9] = dy; A[o + 10] = dz; A[o + 11] = prm;
   }
 
+  /** One that flies has no ground: what holds it streams behind its wings, or falls from it. Nothing lies, stands or turns under it. */
+  private fly(v: HordeView, i: number, time: number, full: boolean): void {
+    const mn = (this.ph[i] / Math.max(1e-4, this.score[i])) * 0.0145, x = this.px[i], y = this.py[i], z = this.pz[i], Hh = this.ph[i], yaw = this.yawA[i], sd = (salt: number): number => hash2(i * 7 + 3, salt);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), span = Math.max(this.pr[i] * 1.35, Hh * 0.5), my = y + Hh * 0.55, t = time * (CALM ? 0.4 : 1), beat = Math.sin(t * 5 + i) * 0.12 * Hh, flare = 1 + 0.6 * this.flare[i], near = full || this.score[i] > 0.02;
+    // a point: `s` across the wings (-1 .. 1), `b` metres behind, `h` metres above the middle of the body
+    const wing = (kind: number, s: number, b: number, h: number, seed: number, w: number, hh: number, k: number, dx = 0, dy = 0, dz = 0, prm = 0): void => this.put(kind, x + fz * s * span - fx * b, my + h + Math.abs(s) * beat, z - fx * s * span - fz * b, seed, w, hh, k, dx, dy, dz, prm);
+    if (v.eBurn[i] > 0) { // a comet: flames from the wings, smaller the further behind, embers that drop out of them
+      const n = full ? 7 : near ? 5 : 2, hot = Math.min(1.4, 0.85 + v.eBurn[i] * 0.12) * flare, w = Math.max(mn, 0.55 + Hh * 0.22) * hot;
+      for (let f = 0; f < n; f++) { const u = f / n, s = f === 0 ? 0 : (f & 1 ? 1 : -1) * (0.75 - 0.5 * u); wing(SFX.FLAME, s + Math.sin(t * 6 + f * 2) * 0.12 * u, Hh * (0.1 + 1.5 * u), -Hh * 0.2 + 0.12 * f * Math.sin(t * 4 + f), sd(10 + f), w * (1.1 - 0.75 * u), w * 1.7 * (1.1 - 0.7 * u), 1 - 0.3 * u); if (near) wing(SFX.EMBER, s * 0.6, Hh * (0.6 + 1.3 * u), -Hh * 0.5, sd(40 + f), 0.16, 1, 1 - 0.5 * u); }
+    }
+    const frozen = v.eFrozen[i] > 0;
+    if (frozen || this.rime[i] > 0.08) { // rime along the edges of the wings, ice dust that falls from them; once frozen the lump of ice comes on top (elements/statues.ts)
+      const k = frozen ? 1 : 0.4 + 0.6 * this.rime[i], n = full ? 6 : near ? 4 : 2, l = Math.max(mn * 0.45, Hh * 0.2) * (0.7 + 0.5 * k);
+      for (let g = 0; g < n; g++) { const s = ((g >> 1) + 0.8) / (n / 2 + 0.3) * (g & 1 ? 1 : -1), q = 1 / hypot(1, 0.5); wing(SFX.CRYSTAL, s, Hh * 0.12, 0, sd(150 + g), l * 0.42, l * (0.75 + 0.5 * sd(160 + g)), 1, (-fx - fz * s * 0.4) * q, -0.5 * q, (-fz + fx * s * 0.4) * q); if (near) wing(SFX.GLINT, s, 0, 0.05, sd(90 + g), Math.max(mn * 0.7, 0.3), 0, 1); }
+      for (let g = 0, m = near ? 3 : 1; g < m; g++) wing(SFX.BREATH, (g - 1) * 0.6, Hh * 0.3, -Hh * 0.2, sd(80 + g) + g * 0.37, Math.max(mn * 0.8, 0.35 + Hh * 0.1), 1.5 + Hh * 0.4, 0.75 * k, -fx * 0.4, -1.1, -fz * 0.4);
+    }
+    if (v.ePoison[i] > 0) { // it leaks: drops fall out of a line behind it
+      const n = full ? 7 : near ? 5 : 2;
+      for (let d = 0; d < n; d++) { const u = d / n; wing(SFX.DRIP, (sd(400 + d) - 0.5) * 1.1, Hh * 1.3 * u, -Hh * 0.2, sd(410 + d), Math.max(mn * 0.55, 0.3 + Hh * 0.04) * (1.1 - 0.4 * u), 1.6 + Hh * 0.6, 1 - 0.35 * u); }
+      for (let d = 0, m = near ? 3 : 1; d < m; d++) wing(SFX.BUBBLE, (d - 1) * 0.35, Hh * 0.15, Hh * 0.1, sd(430 + d), Math.max(mn * 0.3, 0.12 + Hh * 0.06) * flare, 0.6 + 0.3 * d, 1, -fx * 0.5, 0.2, -fz * 0.5);
+      if (near) wing(SFX.VAPOUR, 0, Hh * 0.7, -Hh * 0.2, sd(460), Math.max(mn, 0.5 + Hh * 0.2), 0.3, 0.55, -fx * 1.8, -0.6, -fz * 1.8);
+    }
+    const shock = v.eShock?.[i] ?? 0;
+    if (shock > 0) { // arcs from wing tip to wing tip, over the back
+      const tq = Math.floor(t * 6 + sd(5) * 7), w = Math.max(mn, 0.5 + Hh * 0.14) * flare, a = (s: number, h: number, b: number): [number, number, number] => [x + fz * s * span - fx * b, my + h + Math.abs(s) * beat, z - fx * s * span - fz * b];
+      for (let q = 0, n = near ? 2 : 1; q < n; q++) { const L = a(-1.05, 0, 0.1 * q), M = a((hash2(i, tq * 3 + q) - 0.5) * 0.8, Hh * (q ? -0.15 : 0.55), Hh * 0.2 * q), Q = a(1.05, 0, 0.1 * q); this.put(SFX.ARC, L[0], L[1], L[2], sd(200 + q), w, 0, 1, M[0], M[1], M[2]); this.put(SFX.ARC, M[0], M[1], M[2], sd(210 + q), w, 0, 1, Q[0], Q[1], Q[2]); }
+      if (near) for (let q = 0; q < 4; q++) wing(SFX.SPARK, q & 1 ? 1 : -1, 0, 0, sd(300 + q), 0.3, 1.2, 1, fz * (q & 1 ? 0.7 : -0.7), q > 1 ? 0.5 : -0.5, -fx * (q & 1 ? 0.7 : -0.7));
+    }
+    if ((v.eGrav?.[i] ?? 0) > 0) for (let q = 0, n = full ? 5 : near ? 4 : 2; q < n; q++) { // lines that bend down and pull
+      const s = n < 2 ? 0 : (q / (n - 1)) * 2 - 1, l = 2.2 + Hh * (0.7 + 0.3 * sd(520 + q)), px = x + fz * s * span * 0.9, pz = z - fx * s * span * 0.9; this.put(SFX.PULL, px, my, pz, sd(500 + q), Math.max(mn * 1.1, 0.9), 0, 1, px * 0.75 + x * 0.25, my - l, pz * 0.75 + z * 0.25);
+    }
+    const bleed = v.eBleedN?.[i] ?? 0;
+    if (bleed > 0) for (let d = 0, n = near ? Math.min(4, 1 + Math.round(bleed * 0.5)) : 1; d < n; d++) wing(SFX.BLOOD, (sd(600 + d) - 0.5) * 0.8, Hh * 0.2 * d, -Hh * 0.2, sd(610 + d), Math.max(mn * 0.5, 0.24), 1.8, 1);
+    if ((v.eCurse?.[i] ?? 0) > 0 || (v.eVuln?.[i] ?? 0) > 0) { const w = Math.max(mn, 0.6 + Hh * 0.07); this.put(SFX.HEX, x, y + Hh * 1.04 + 0.4 + w * 0.5, z, sd(620), w, 0, 1, 0, 0, 0, Math.min(1, Math.max((v.eCurse?.[i] ?? 0) / 10, (v.eVuln?.[i] ?? 0) > 0 ? 1 : 0))); }
+  }
+
   private emit(v: HordeView, i: number, time: number, full: boolean): void {
     this.first = this.ph[i] > 4.5 || hash2(i, 12) < crowd.share(this.px[i], this.pz[i], 3); // in a crowd one in a few is sure to carry the sign
+    if (v.aloft?.(i)) return this.fly(v, i, time, full);
     const mn = (this.ph[i] / Math.max(1e-4, this.score[i])) * 0.0145; // about 13 px at 720p, whatever the zoom
     const x = this.px[i], y = this.py[i], z = this.pz[i], Hh = this.ph[i], R = this.pr[i], yaw = this.yawA[i];
     // effects sit on the camera-facing side of the body (the far side would be hidden by the body anyway)
@@ -548,15 +589,12 @@ export class StatusFx {
         if (full) this.put(SFX.BREATH, hx, hy, hz, sd(81) + 0.5, bw, bh, Math.min(1, rime * 1.5), fx, -0.15, fz);
       }
       if (!frozen) {
-        // ice spikes grow out of the legs and climb to the chest as the chill stacks: count and reach are the gauge
-        const cn = full ? Math.round((7 + big * 2) * (0.35 + 0.65 * rime)) : rich ? 6 : 2;
-        const cl = Math.max(mn * 1.3, 0.7 + Hh * 0.16) * (0.55 + 0.45 * rime) * boom, cw = Math.max(mn * 0.55, cl * 0.3);
+        // ice breaks out of the ground at its feet and grows as the chill stacks, never higher than its hips; in a crowd only some have it, and one shard each
+        const cn = pk > 0.1 ? +(hash2(i, 145) < crowd.share(x, z, 2)) : full ? Math.min(9, Math.round(2 + big * 0.7)) : 3;
+        const cl = Hh * (0.18 + 0.14 * rime) * Math.min(1.25, boom);
         for (let g = 0; g < cn; g++) {
-          const hf = full ? 0.1 + 0.86 * rime * ((g + hash2(i, 140 + g)) / cn) : 0.1 + 0.15 * g;
-          at(150 + g, hf, 1.05);
-          let dx = pt[0] - x, dz = pt[2] - z; const dl = hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-          const lift = 0.55 + 0.9 * hash2(i, 170 + g), q = 1 / hypot(1, lift), ls = cl * (0.7 + 0.6 * hash2(i, 190 + g));
-          this.put(SFX.CRYSTAL, pt[0], pt[1], pt[2], sd(150 + g), cw, ls, 1, dx * q, lift * q, dz * q);
+          const a = camA + (g / cn - 0.5) * 5 + hash2(i, 140 + g) * 0.7, dx = Math.sin(a), dz = Math.cos(a), lift = 1.1 + 0.9 * hash2(i, 170 + g), q = 1 / hypot(1, lift), ls = Math.min(Hh * 0.45, cl * (0.8 + 0.5 * hash2(i, 190 + g)));
+          this.put(SFX.CRYSTAL, x + dx * R * 0.6, y - 0.05, z + dz * R * 0.6, sd(150 + g), ls * 0.42, ls, 1, dx * q, lift * q, dz * q);
         }
         this.put(SFX.SPLAT, x, v.eY[i] + 0.06, z, sd(200), Math.max(mn * 2, R * (1.5 + 1.1 * rime)), 0, 0.9, 0, 0, 0, 1);
       }

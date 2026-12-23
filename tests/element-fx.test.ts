@@ -65,7 +65,7 @@ test('a statue shows its load, and one that shatters leaves no body', () => {
   assert.equal(st.pool.count, 3);
   const load = (i: number) => st.pool.data[i * 8 + 6];
   assert.ok(Math.abs(load(0) - 0.2) < 1e-5 && load(1) > 1, 'a lethal load passes 1');
-  assert.ok(st.pool.data[2 * 8 + 5] < st.pool.data[5] * 0.5, 'a heavy is only crusted to the knees');
+  assert.ok(st.pool.data[2 * 8 + 5] < st.pool.data[5] * 0.8 && st.pool.data[5] < 2.6 * 0.5, 'a statue to the hips, a heavy only to the knees');
   assert.ok(un.gone(0) && !un.gone(2) && !un.gone(3));
 });
 

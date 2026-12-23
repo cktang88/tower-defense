@@ -16,6 +16,8 @@ export interface HordeView {
   eHp: Float32Array; eMaxHp: Float32Array;
   eScale: Float32Array; // model scale multiplier (champions are larger)
   eAnim: Float32Array; // walk-cycle phase (radians, advances with distance walked)
+  /** it flies at this moment (not when dragged down to the road) */
+  aloft?(i: number): boolean;
   eAir: Uint8Array; // 1 while airborne (thrown by gravity/knockback): renderer tumbles the model
   eSpin: Float32Array; // tumble angle while airborne
   eFlash: Float32Array; // 0..1 hit flash, decays

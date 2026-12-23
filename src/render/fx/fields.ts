@@ -312,7 +312,7 @@ export class FieldRenderer {
   erupt(x: number, y: number, z: number, R: number, n: number, now: number, ground?: ((x: number, z: number) => number) | null, upright = 0): void {
     for (let i = 0; i < n && this.spikes.length < 140; i++) {
       const u = Math.sqrt((i + 0.4) / n), a = i * 2.39996 + Math.random() * 0.5, r = R * u * 0.8 * (1 - 0.6 * upright), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, h = ground ? ground(px, pz) : y;
-      this.spikes.push({ x: px, y: Math.abs(h - y) < 2.5 ? h : y, z: pz, s: R * (0.62 - 0.36 * u) * (0.75 + Math.random() * 0.5), lean: (0.12 + u * 0.75) * (1 - upright), yaw: a, born: now + u * 0.09, life: 0.75 + Math.random() * 0.45, k: Math.random() });
+      this.spikes.push({ x: px, y: Math.abs(h - y) < 2.5 ? h : y, z: pz, s: Math.min(1.15, R * (0.42 - 0.22 * u)) * (0.75 + Math.random() * 0.5), lean: (0.12 + u * 0.75) * (1 - upright), yaw: a, born: now + u * 0.09, life: 0.75 + Math.random() * 0.45, k: Math.random() });
     }
   }
   /** one long crystal; girth 1 is the shape of the others, less is thinner. born: a moment of the effects' clock, life: seconds */
@@ -435,12 +435,12 @@ export class FieldRenderer {
       else if (real) this.put(SFX.TONGUE, q.x, q.y - 0.12, q.z, q.h * 9, hgt * 0.8 * wild, hgt * 1.5 * wild, q.env);
       else sprites.add(q.x, q.y - 0.12, q.z, hgt, F[0], F[1], F[2], q.env, SPR.FLAME, 0, 1.5, q.h * 9);
     }
-    for (const q of sites(kept, GROUND.ICE, 1.15, 0.62, 0.26, this.many ? 60 : MAX_CRYSTALS - 30, this.spots)) {
+    for (const q of sites(kept, GROUND.ICE, 1.5, 0.62, 0.26, this.many ? 60 : MAX_CRYSTALS - 30, this.spots)) {
       if (q.d > 1.3 && fract1(q.h * 53.1) < 0.85 * crowd.thin(q.x, q.z)) continue; // among foes only a few: they are to stand out
       stand(q);
       const wild = wildly(mightOf(q.pile)), h2 = fract1(q.h * 37.7), k = this.crN * 4;
-      this.crA[k] = q.x; this.crA[k + 1] = q.y - 0.15; this.crA[k + 2] = q.z; this.crA[k + 3] = (1 + h2 * h2 * 2.2) * wild * (q.d < 1.3 ? 1.15 : 0.8) * q.env;
-      this.crB[k] = (h2 - 0.5) * 0.9; this.crB[k + 1] = q.h * 6.283; this.crB[k + 2] = 0.38 + 0.25 * fract1(q.h * 91.3); this.crB[k + 3] = q.h;
+      this.crA[k] = q.x; this.crA[k + 1] = q.y - 0.15; this.crA[k + 2] = q.z; this.crA[k + 3] = (0.5 + h2 * h2 * 0.5) * Math.min(1.2, wild) * (q.d < 1.3 ? 1.15 : 0.8) * q.env; // to the hips of a goblin
+      this.crB[k] = (h2 - 0.5) * 0.9; this.crB[k + 1] = q.h * 6.283; this.crB[k + 2] = 0.6 + 0.35 * fract1(q.h * 91.3); this.crB[k + 3] = q.h;
       this.crN++;
     }
 
@@ -522,11 +522,11 @@ export class FieldRenderer {
           break;
         case 'ice':
           if (!own.under) {
-            // spears as tall as a man and more, leaning out, and a cold swirl that climbs round them
+            // a few larger ones, leaning out: no higher than the hips of the small ones that walk there. And a cold swirl that climbs round them
             for (let i = 0, n = Math.min(MAX_CRYSTALS - this.crN, this.many ? 3 : 5); i < n; i++) {
               const h = fract1(seed + i * 0.618), h2 = fract1(h * 57.3), a = seed * 6.283 + i * 2.4, q = R * (0.3 + 0.5 * h), o = this.crN++ * 4;
-              this.crA[o] = f.x + Math.cos(a) * q; this.crA[o + 1] = gy - 0.15; this.crA[o + 2] = f.z + Math.sin(a) * q; this.crA[o + 3] = (1.8 + 1.1 * h2) * wild * env;
-              this.crB[o] = 0.1 + 0.3 * h; this.crB[o + 1] = a; this.crB[o + 2] = 0.42 + 0.16 * h2; this.crB[o + 3] = h;
+              this.crA[o] = f.x + Math.cos(a) * q; this.crA[o + 1] = gy - 0.15; this.crA[o + 2] = f.z + Math.sin(a) * q; this.crA[o + 3] = (0.8 + 0.35 * h2) * Math.min(1.2, wild) * env;
+              this.crB[o] = 0.1 + 0.3 * h; this.crB[o + 1] = a; this.crB[o + 2] = 0.65 + 0.2 * h2; this.crB[o + 3] = h;
             }
             for (let i = 0, n = this.many ? 0 : 5; i < n; i++) { const u = fract1(time * (CALM ? 0.05 : 0.16) + i / n + seed), a = time * 1.3 + i * 1.26 + seed * 6, q = R * (0.85 - 0.5 * u); this.put(SFX.VAPOUR, f.x + Math.cos(a) * q, gy + 0.2 + 1.9 * u, f.z + Math.sin(a) * q, fract1(seed + i * 0.37), R * 0.42, 0.5, 0.75 * env * Math.min(1, u * 5, (1 - u) * 3), -Math.sin(a) * 1.8, 0, Math.cos(a) * 1.8, 1); }
           }

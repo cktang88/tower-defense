@@ -45,6 +45,7 @@ if (WAVE) {
   const { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
   // LENS=beam:fire  three such towers beside the first road and wave 1 walking past them for LENS_S seconds, instead of a late wave. HEADS=1  how well a head stands out from what is behind it
   const laid: (() => void)[] = [], W2lay = (w: any, kind: string, x: number, y: number, z: number, element: string) => w.addField(kind, element, x, y, z, 5, 30, -1);
+  let held = (): void => {};
   const lens = async (): Promise<any> => {
     const { World } = await import('../../src/sim/world.ts'), { canBuild } = await import('../../src/sim/map.ts'), { planWave, launchWave } = await import('../../src/sim/waves.ts');
     const w = new World(map, Number(process.env.LR_SEED ?? 3)) as any, [delivery, element] = process.env.LENS!.split(':'), p = map.paths[0]; let n = 0;
@@ -57,9 +58,13 @@ if (WAVE) {
       w.fields.forEach((f: any) => { f.active = false; });
       for (let e = 0; e < 5; e++) { const s = [82, 160, 184, 208, 232][e]; // where neither tree nor hill stands before them
         const at = (d: number) => { const k = Math.min(p.pts.length / 2 - 2, Math.round((s + d) / p.length * (p.pts.length / 2))); return [p.pts[2 * k], p.pts[2 * k + 1]]; }, [x, z] = at(0); spots.push([x, z]);
-        for (let i = 0; i < 45; i++) { const [a, b] = at(((i * 0.618) % 1) * 18 - 9); w.spawn(ENEMY.findIndex((d: any) => d.kind === (i % 9 === 0 ? 'ogre' : i % 3 ? 'goblin' : 'skeleton')), 0, 0, 900, s + ((i * 0.618) % 1) * 18 - 9); }
+        for (let i = 0; i < 45; i++) { const [a, b] = at(((i * 0.618) % 1) * 18 - 9); w.spawn(ENEMY.findIndex((d: any) => d.kind === (process.env.FLYERS ? 'imp' : i % 9 === 0 ? 'ogre' : i % 3 ? 'goblin' : 'skeleton')), 0, 0, 900, s + ((i * 0.618) % 1) * 18 - 9); }
         for (const d of [-5, 0, 5]) { const [a, b] = at(d), y = heightAt(map, a, b);
           for (let q = 0; q < 3; q++) laid.push(() => { if (e < 2) w.paintGround(a, y, b, 5, E[e], 90, w.towers[0].id); W2lay(w, F[e], a + q - 1, y, b, E[e]); }); }
+      }
+      if (process.env.FLYERS || process.env.ICED) { // FLYERS=1: imps in the air instead, burning, chilled (every third frozen), poisoned, shocked and held down; ICED=1: everyone on every stretch frozen, on bare road
+        laid.length = 0; const A = ['eBurn', 'eChill', 'ePoison', 'eShock', 'eGrav'], place = [...Array(w.eCount).keys()].filter((i) => w.eAlive[i] && w.eHp[i] > 500 && i >= live.length - 1).map((i) => [i, w.eX[i], w.eZ[i]]);
+        held = () => { for (const [i, x, z] of place) { let e = 0; for (let q = 1; q < 5; q++) if (Math.hypot(spots[q][0] - x, spots[q][1] - z) < Math.hypot(spots[e][0] - x, spots[e][1] - z)) e = q; w.eX[i] = x; w.eZ[i] = z; if (process.env.ICED) { w.eFrozen[i] = 2; w.eStatue[i] = i % 3 ? 0 : 1; w.eIce[i] = i % 9 ? 200 : 900; } else { w[A[e]][i] = 3; if (e === 2) w.ePoisonT[i] = 3; if (e === 1 && i % 3 === 0) w.eFrozen[i] = 2; } } };
       }
       laid.forEach((f) => f()); views.length = 0; const only = (process.env.GROUNDS === '1' ? '0,1,2,3,4' : process.env.GROUNDS!).split(',').map(Number); for (const k of only) views.push([Number(process.env.ZOOM ?? 62), 0.98, 0, ...spots[k]]); zooms.splice(0, 99, ...views.map((v) => v[0]));
     }
@@ -74,15 +79,15 @@ if (WAVE) {
   // SICK=60: that many fields of every kind where the crowd is thickest, and every foe in them burning, frozen, poisoned ...
   const SICK = Number(process.env.SICK ?? 0), KIND = [['burn', 'fire', 'eBurn', 2.4], ['venom', 'poison', 'ePoison', 4], ['static', 'lightning', 'eShock', 2], ['ice', 'frost', 'eChill', 4], ['singularity', 'gravity', 'eGrav', 2]] as const;
   const W2 = w as any, spots: { x: number; z: number; k: number }[] = [];
+  if (SICK || process.env.GROUNDS) { await (await import('../fxbake/pictures.mts')).lightFires(THREE); if ((fx as any).flip) (fx as any).flip.ready = true; }
   if (SICK) {
-    await (await import('../fxbake/pictures.mts')).lightFires(THREE); if ((fx as any).flip) (fx as any).flip.ready = true;
     const live = [...Array(w.eCount).keys()].filter((i) => w.eAlive[i]), near = (i: number) => live.reduce((n, o) => n + +(Math.hypot(W2.eX[o] - W2.eX[i], W2.eZ[o] - W2.eZ[i]) < 18), 0);
     const mid = live.filter((_, i) => i % 23 === 0).sort((a, b) => near(b) - near(a))[0], x0 = W2.eX[mid], z0 = W2.eZ[mid]; process.env.LR_TARGET ??= `${x0},${z0}`;
     for (const i of live.sort((a, b) => Math.hypot(W2.eX[a] - x0, W2.eZ[a] - z0) - Math.hypot(W2.eX[b] - x0, W2.eZ[b] - z0))) { if (spots.length >= SICK) break; if (spots.every((s) => Math.hypot(s.x - W2.eX[i], s.z - W2.eZ[i]) > 3.2)) { W2.addField(KIND[spots.length % 5][0], KIND[spots.length % 5][1], W2.eX[i], W2.eY[i], W2.eZ[i], 2.8, 30, -1); spots.push({ x: W2.eX[i], z: W2.eZ[i], k: spots.length % 5 }); } }
     { const d = views[0][0], p = views[0][1] ?? 0.98, y = Math.max(0, heightAt(map, x0, z0)); camera.position.set(x0, y + 1.6 + Math.sin(p) * d, z0 + Math.cos(p) * d); camera.lookAt(x0, y + 1.6, z0); camera.updateMatrixWorld(); } // the horde is counted where it is seen: signs and stones step back in a thick pack
     say(`${spots.length} fields round ${x0.toFixed(0)},${z0.toFixed(0)}, ${near(mid)} foes within 18 m`);
   }
-  const sicken = () => { if (SICK) for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) for (const s of spots) if (Math.hypot(W2.eX[i] - s.x, W2.eZ[i] - s.z) < 3) { W2[KIND[s.k][2]][i] = KIND[s.k][3]; if (s.k === 1) W2.ePoisonT[i] = 3; break; } };
+  const sicken = () => { held(); if (SICK) for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) for (const s of spots) if (Math.hypot(W2.eX[i] - s.x, W2.eZ[i] - s.z) < 3) { W2[KIND[s.k][2]][i] = KIND[s.k][3]; if (s.k === 1) W2.ePoisonT[i] = 3; break; } };
   let t = 10;
   for (let i = 0; i < 40; i++) {
     const dt = 1 / 40; t += dt; w.tick(dt); sicken(); const { events, numbers } = w.drain();
