@@ -36,6 +36,6 @@
 #ui.phone #towerpanel:has(.pk-head) .tp-bars { display: none; }
 #ui.phone .pk .dl { white-space: normal; }
 /* the report opens after every wave: words of a readable size, and the list scrolls instead */
-#ui.phone .ts-panel { zoom: calc(0.8 / var(--z)); width: min(860px, calc((100cqw - 24px) * var(--z) / 0.8)); }
-#ui.phone .ts-list { max-height: max(80px, calc(100cqh * var(--z) / 0.8 - 318px)); }
+#ui.phone .ts-panel { zoom: calc(0.86 / var(--z)); width: min(860px, calc((100cqw - 24px) * var(--z) / 0.86)); }
+#ui.phone .ts-list { max-height: max(80px, calc(100cqh * var(--z) / 0.86 - 318px)); }
 #ui.phone .ts-top { margin: 4px 0; } #ui.phone .ts-pick .tw { width: 32px; height: 32px; } #ui.phone .ts-pick:first-child:not(:last-child) { display: none; } /* the best tower is the list's first row */
