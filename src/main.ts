@@ -532,7 +532,7 @@ export class App {
       if (g.run.phase === 'draft' && g.run.draft && !this.ui.report.holds && k >= '1' && k <= String(g.run.draft.length)) { g.chooseDraft(Number(k) - 1); this.ui.render(); return; }
       // a draft or the end-of-run screen is modal; the Forge only answers to F / Esc: keys must not reach the board behind them
       const ph = g.run.phase;
-      if (ph === 'draft' || ph === 'victory' || ph === 'defeat') { if (k === ' ') e.preventDefault(); if (k === 'escape') { if (ph === 'draft') this.ui.toggleMenu(); else { st.forge = null; st.screen = 'menu'; g.paused = true; } this.ui.render(); } return; }
+      if (ph === 'draft' || ph === 'victory' || ph === 'defeat') { if (k === ' ') e.preventDefault(); if (k === 'escape') { if (ph === 'draft') this.ui.toggleMenu(); else this.ui.leave(); /* as the button does: a battle of the road leads back to its map */ this.ui.render(); } return; }
       if (this.ui.stone && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; }
       if (st.forge && k !== 'f' && k !== 'escape') { if (this.ui.forgeKey(k)) e.preventDefault(); return; }
       const o = handKey(g, st, k);

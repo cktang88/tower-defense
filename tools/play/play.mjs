@@ -286,6 +286,7 @@ await part('level 1: won, with its gift', async () => {
   must((await state()).phase === 'victory', `Level 1 ended with "${(await state()).phase}"`);
 });
 await look('level-1-won');
+await part('Escape on a battle of the road leads to its map', async () => { await page.keyboard.press('Escape'); await frames(3); const s = await state(); must(s.screen === 'campaign', `Escape after a won battle leads to "${s.screen}"`); });
 await part('level 2 opens in the Forge', async () => {
   await press('[data-act="level-go"]'); await page.waitForFunction(() => window.__ready === true && window.app.game.run.level === 'wings', null, { timeout: 5 * 60e3, polling: 250 }); await frames(3);
   must((await state()).forge, 'The Forge is not open');
