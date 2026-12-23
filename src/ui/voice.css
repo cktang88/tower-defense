@@ -1,6 +1,8 @@
 /* The one message over the battlefield (voice.ts): white on near-black, and the ring says what kind it is */
 #stack { width: clamp(400px, calc(100cqw - 780px), 600px); }
 #say { order: 2; pointer-events: none; width: 100%; display: flex; justify-content: center; }
+/* a path to choose makes the tower's panel 100 px wider: in a window this narrow the message moves over, or it would lie on the heading and the numbers */
+@container ui (max-width: 1439px) { #ui.choosing #say { translate: -135px 0; } #ui.choosing .say { max-width: calc(100cqw - 680px); } }
 .say { display: flex; align-items: center; gap: 10px; padding: 8px 18px; font-size: 18px; line-height: 1.25; font-weight: 600; text-align: center; text-wrap: balance; color: #fff; background: #0b141df0; border-radius: 8px; box-shadow: 0 0 0 1px #ffffff4d, 0 3px 12px #000a; animation: tin 0.3s ease-out; }
 .say > span { flex: 0 1 auto; } .say b { color: #ffe08a; font-weight: 800; } .say .gi { flex: none; width: 26px; height: 26px; }
 .say.tip { box-shadow: 0 0 0 2px #ffd66a, 0 3px 12px #000a; }

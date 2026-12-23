@@ -36,3 +36,11 @@ test('an enemy\'s panel can be closed on a phone', () => {
   // its portrait is folded away there, and the close button with it lay under the title
   assert.ok(Number(/#ui\.phone \.insp-portrait \{ height: 0;[^}]*z-index: (\d)/.exec(css('small'))?.[1]) >= 2);
 });
+
+test('a message leaves the three paths of a tower free, however narrow the window', () => {
+  const voice = css('voice'), num = (s: string, re: RegExp) => Number(re.exec(s)?.[1] ?? NaN);
+  const panel = num(css('style'), /#towerpanel:has\(\.tp-ask\) \{ width: (\d+)px/), to = num(voice, /max-width: (\d+)px\) \{ #ui\.choosing #say/);
+  const shift = num(voice, /#ui\.choosing #say \{ translate: (-?\d+)px/), less = num(voice, /#ui\.choosing \.say \{ max-width: calc\(100cqw - (\d+)px/);
+  for (let w = 1024; w <= to; w++) assert.ok(w / 2 + shift + (w - less) / 2 <= w - 10 - panel, `it lies over the panel at ${w} px`);
+  assert.ok((to + 1) / 2 + 510 / 2 <= to + 1 - 10 - panel, 'and wider windows have the room (the longest message is 510 px)');
+});
