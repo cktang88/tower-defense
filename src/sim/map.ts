@@ -67,6 +67,8 @@ export interface MapData {
   chasmHalfWidth: (x: number) => number;
   /** chasm shape: z = z0 + sin(x*f1 + phase)*a1 + sin(x*f2)*a2, half-width = w0 + fbm(x*0.08, 3, seed+11)*wVar */
   chasm: ChasmShape;
+  landmarks: Landmark[]; walls: [x: number, z: number][][];
+  /** ground taken by landmarks and walls */ blocked: { x: number; z: number; r: number }[];
   bridges: { x: number; z: number; halfWidth: number; halfLength: number; angle: number }[];
 }
 
@@ -162,7 +164,16 @@ function loops(x0: number, z0: number, deg: number, adv: number, d: number, turn
 // every road ends on the fortress gate, approached head-on from the north
 const GATE: Pt[] = [[0, -50], [0, -58], [0, -66]];
 
-export interface ChasmShape { z0: number; a1: number; f1: number; phase: number; a2: number; f2: number; w0: number; wVar: number }
+export interface ChasmShape {
+  z0: number; a1: number; f1: number; phase: number; a2: number; f2: number; w0: number; wVar: number;
+  /** metres north per metre east */ tilt: number;
+  /** where it ends in the west and in the east (beyond the board: it does not) */ x0: number; x1: number;
+  /** filled up to this height (a lake, a moat; lava in the last act); null: an abyss. To the sim both are the end of whoever falls in */ water: number | null;
+}
+/** a landmark's z when it stands in the gorge, wherever that runs on this seed */
+export const GORGE = 999;
+/** one big thing to know a map by; nobody builds within `r` of it */
+export interface Landmark { kind: 'gatehouse' | 'mill' | 'skeleton' | 'sword' | 'tree' | 'colossus'; x: number; z: number; ry?: number; r: number }
 
 /** `h` below 0: an arm of the gorge. Flat up to `top` metres from its middle, gone at `foot`; `squeeze` below 1 makes it longer from east to west */
 export interface Hill { x: number; z: number; h: number; top: number; foot: number; squeeze?: number; /** a bastion: walled up right beside the road instead of sloping down to it */ wall?: boolean }
@@ -197,8 +208,11 @@ export interface LayoutDef {
   hpMul: number;
   /** the hosts share most of one road, so waves are themed whole rather than per road */
   sharedRoad?: boolean;
-  /** gorge overrides (centre z, wave amplitudes, width); defaults are the classic gorge */
-  chasm?: Partial<Omit<ChasmShape, 'phase'>>;
+  /** gorge overrides (centre z, wave amplitudes, width, slant, ends, water); defaults are the classic gorge */
+  chasm?: Partial<ChasmShape>;
+  landmarks?: Landmark[];
+  /** town walls, corner to corner; nobody builds on them */
+  walls?: [x: number, z: number][][];
 }
 
 // one switchback road down the western mountainside: three legs, two hairpins, then a straight run at the bridge
@@ -255,11 +269,14 @@ export const LAYOUTS: LayoutDef[] = [
       [[94, 88], [76, 70], [56, 62], [44, 72], [30, 60], [32, 42], [30, 16], [32, -8], [42, -26], [28, -40], [12, -44], ...GATE],
       [[4, 98], [6, 80], [-10, 66], [4, 54], [0, 42], [0, 16], [0, -10], [10, -22], [-6, -34], ...GATE],
     ],
+    landmarks: [{ kind: 'colossus', x: 15, z: GORGE, r: 0 }],
   },
   {
     name: 'The Two Gates',
     blurb: 'One gate stands open, the other is shut, and after every wave they change over. Build where a tower sees both ways.',
-    rev: 1, jitter: 0.2, hpMul: 0.95, sharedRoad: true, deckHalf: 3, gates: true, chasm: { z0: 4, a1: 3 },
+    rev: 2, jitter: 0.2, hpMul: 0.95, sharedRoad: true, deckHalf: 3, gates: true, chasm: { z0: 4, a1: 0, a2: 0.5, w0: 6, wVar: 2, water: -2.2 }, // the moat
+    landmarks: [{ kind: 'gatehouse', x: 0, z: 51.5, r: 5.4 }],
+    walls: [[[-12.6, 63.6], [-22, 68], [-39, 67], [-53, 58], [-60, 41], [-58, 20]], [[12.4, 63.6], [22, 68], [41, 67], [56, 58], [63, 41], [61, 20]], [[-8.4, 53.6], [-4, 52.4]], [[8.6, 53.6], [4, 52.4]]],
     hills: [{ x: -12, z: 42, h: 7, top: 6, foot: 11, squeeze: 0.8 }, { x: 4, z: -8, h: 7, top: 6, foot: 11 }, { x: -9, z: -32, h: 5, top: 5, foot: 9, squeeze: 0.8 }, { x: 38, z: 27, h: 7, top: 5, foot: 9 }],
     roads: HOSTS.map((h) => [...h, ...LOW_WAY]),
     forks: HOSTS.map((h, road) => ({ road, way: [...h, ...HIGH_WAY] })),
@@ -267,9 +284,9 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Quarry',
     blurb: 'Two hosts wind down two ramps into one pit. Build on the rim and the terraces: up there every tower reaches further.',
-    rev: 1, jitter: 0.2, hpMul: 1.1, sharedRoad: true, deckHalf: 3.2,
-    hills: QUARRY,
-    chasm: { z0: 3, a1: 3.5 },
+    rev: 2, jitter: 0.2, hpMul: 1.1, sharedRoad: true, deckHalf: 3.2,
+    hills: [...QUARRY, { x: -20, z: -1, h: -1, top: 10, foot: 14 }, { x: 17, z: 2, h: -1, top: 9, foot: 13 }],
+    chasm: { z0: 3, a1: 1.5, w0: 6, x0: -44, x1: 38, water: -3 }, // the lowest part of the pit is flooded
     roads: [
       [[-97, 80, RIM], [-84, 76, RIM], [-68, 68, RIM], ...ramp(180, 0.12), [25, 47], [14, 43, 0], ...HAUL],
       [[97, 80, RIM], [84, 74, RIM], [68, 64, RIM], ...ramp(360, 0.62, 0.37, 0.63), [-26, 63], [-15, 67], [-4, 63, 0], [0, 54], ...HAUL],
@@ -278,7 +295,8 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Crossing',
     blurb: 'Two roads change places twice, one on a viaduct, the other through the gate beneath it.',
-    rev: 1, jitter: 0.4, hpMul: 1,
+    rev: 2, jitter: 0.4, hpMul: 1,
+    chasm: { z0: 13, a1: 3, tilt: 0.2 }, landmarks: [{ kind: 'skeleton', x: 1, z: GORGE, ry: -0.2, r: 0 }],
     // a knoll at deck height on each side of both crossings
     hills: [{ x: 6, z: 80, h: 7, top: 6, foot: 14 }, { x: -4, z: 44, h: 6.5, top: 6, foot: 13 }, { x: 5, z: -11, h: 5.5, top: 4.5, foot: 11 }, { x: 0, z: -42, h: 2, top: 4, foot: 10 }],
     roads: [
@@ -297,9 +315,10 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Coil',
     blurb: 'The west road winds up round a mound and leaves over its own head, twice. The other host walks straight in.',
-    rev: 1, jitter: 0.3, hpMul: 0.95,
+    rev: 2, jitter: 0.3, hpMul: 0.95,
+    chasm: { z0: 8, a1: 3, water: -2.2 }, landmarks: [{ kind: 'mill', x: 39, z: 27, ry: 0.25, r: 4.6 }],
     // the mounds inside the two windings
-    hills: [{ x: -38, z: 64, h: 6.5, top: 5, foot: 8 }, { x: -5, z: 63, h: 5, top: 5, foot: 11 }, { x: 25, z: -25, h: 5, top: 4.5, foot: 8 }],
+    hills: [{ x: -38, z: 64, h: 6.5, top: 5, foot: 8 }, { x: -5, z: 63, h: 5, top: 5, foot: 11 }, { x: 25, z: -25, h: 5, top: 4.5, foot: 8 }, { x: -24, z: 10, h: -1, top: 15, foot: 20, squeeze: 0.75 }, { x: 38, z: 7, h: -1, top: 9, foot: 14, squeeze: 0.8 }],
     roads: [
       [[-97, 88], [-82, 87.5], [-58, 86.5, 0], ...winding(-38, 64, 22, 11, 90, -270, -1.2, -1.6, 7.6), [-29, 75, 8.8, 1], [-20, 74.5, 8.8, 1], [-7, 74, 7.8, 1], [9, 73, 4.5], [26, 68, 1.5], [35, 57, 0], [30, 42], [17, 33], [13, 16], [13, -4, -0.4], [13, -13, -1.6],
         ...winding(25, -25, 12, 12, 180, 450, -1.6, 8.7), [20, -13, 8.8, 1], [13, -13, 8.8, 1], [3, -13, 7.8, 1], [-12, -15, 5], [-26, -22, 2], [-32, -33, 0], [-22, -44], [-9, -48], ...GATE],
@@ -317,7 +336,8 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Ring',
     blurb: 'Every host must circle a walled hill before the gate: the hill sees the whole ring, the ring sees every tower.',
-    jitter: 0.3, hpMul: 1.3, sharedRoad: true,
+    rev: 1, jitter: 0.3, hpMul: 1.3, sharedRoad: true,
+    chasm: { z0: 4, a1: 15, f1: 0.028, phase: 1.57, a2: 1 }, landmarks: [{ kind: 'sword', x: 19, z: GORGE, r: 0 }],
     lift: (x, z) => 5 * (1 - smoothstep(4, 11, hypot2(x - 14, z + 30))),
     roads: [
       [[-92, 88], [-70, 70], [-56, 56], [-44, 40], [-40, 16], [-36, -6], [-20, -14], ...arc(14, -30, 15, 90, -450, 30), [4, -47], [0, -54], [0, -60], [0, -66]],
@@ -345,7 +365,8 @@ export const LAYOUTS: LayoutDef[] = [
   {
     name: 'The Braid',
     blurb: 'One road parts round a ravine and closes again. Bar one way and all of them take the other.',
-    rev: 1, jitter: 0.4, hpMul: 0.85, sharedRoad: true, deckHalf: 2.75,
+    rev: 2, jitter: 0.4, hpMul: 0.85, sharedRoad: true, deckHalf: 2.75,
+    chasm: { a1: 3, tilt: -0.14 }, landmarks: [{ kind: 'tree', x: 5, z: 37, r: 4.2 }],
     hills: [{ x: -14, z: 41, h: 2, top: 7, foot: 12 }, { x: -52, z: 34, h: 2.5, top: 6, foot: 13 }, { x: -14, z: -7, h: 2, top: 5, foot: 10 }, { x: -48, z: -10, h: 2.5, top: 6, foot: 13 }, { x: 32, z: 17, h: -1, top: 13, foot: 17, squeeze: 0.8 }],
     roads: STRANDS.map((s) => [...s, ...WEST_WAY, ...KNOT]),
     forks: STRANDS.map((s, road) => ({ road, way: [...s, ...EAST_WAY, ...KNOT] })),
@@ -370,7 +391,7 @@ const normLayout = (l: number) => ((Math.floor(l) % LAYOUTS.length) + LAYOUTS.le
 
 export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layoutIndex(seed), roads?: number[]): MapData {
   layout = Number.isFinite(layout) ? normLayout(layout) : layoutIndex(seed);
-  const def: LayoutDef = roads && LAYOUTS[layout].classic ? { ...LAYOUTS[layout], forks: undefined, gates: undefined, hills: undefined, deckHalf: undefined, lift: undefined, sharedRoad: undefined, chasm: undefined, ...LAYOUTS[layout].classic } : LAYOUTS[layout];
+  const def: LayoutDef = roads && LAYOUTS[layout].classic ? { ...LAYOUTS[layout], forks: undefined, gates: undefined, hills: undefined, deckHalf: undefined, lift: undefined, sharedRoad: undefined, chasm: undefined, landmarks: undefined, walls: undefined, ...LAYOUTS[layout].classic } : LAYOUTS[layout];
   const lift = def.lift ?? (() => 0);
   // a smooth per-seed domain warp: shared control points warp identically, so merged trunks stay merged;
   // spawns and the gate approach stay put
@@ -391,9 +412,12 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
   });
   const storeys = risen.some((r) => r !== null);
 
-  const chasm: ChasmShape = { z0: 14, a1: 7, f1: 0.045, a2: 2.5, f2: 0.11, w0: 6.5, wVar: 4, ...def.chasm, phase: seed };
-  const chasmZ = (x: number) => chasm.z0 + Math.sin(x * chasm.f1 + chasm.phase) * chasm.a1 + Math.sin(x * chasm.f2) * chasm.a2;
-  const chasmHalfWidth = (x: number) => chasm.w0 + fbm(x * 0.08, 3, seed + 11) * chasm.wVar;
+  const chasm: ChasmShape = { z0: 14, a1: 7, f1: 0.045, a2: 2.5, f2: 0.11, w0: 6.5, wVar: 4, tilt: 0, x0: -200, x1: 200, water: null, phase: seed, ...def.chasm };
+  const chasmZ = (x: number) => chasm.z0 + x * chasm.tilt + Math.sin(x * chasm.f1 + chasm.phase) * chasm.a1 + Math.sin(x * chasm.f2) * chasm.a2;
+  const chasmHalfWidth = (x: number) => {
+    const w = chasm.w0 + fbm(x * 0.08, 3, seed + 11) * chasm.wVar;
+    return x > chasm.x0 + 14 && x < chasm.x1 - 14 ? w : lerp(-9, w, smoothstep(chasm.x0, chasm.x0 + 14, x) * (1 - smoothstep(chasm.x1 - 14, chasm.x1, x)));
+  };
   const N = GRID + 1;
   const heights = new Float32Array(N * N);
   const roadMask = new Float32Array(N * N);
@@ -428,7 +452,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     for (let i = 1; i < n; i++) {
       const a = p.pts[i * 2 - 1] - chasmZ(p.pts[i * 2 - 2]);
       const b = p.pts[i * 2 + 1] - chasmZ(p.pts[i * 2]);
-      if (a * b > 0 || Math.abs(p.pts[i * 2]) > 92 || p.lvl[i]) continue; // a deck needs no bridge
+      if (a * b > 0 || Math.abs(p.pts[i * 2]) > 92 || p.lvl[i] || chasmHalfWidth(p.pts[i * 2]) < 0) continue; // a deck needs no bridge
       const x = p.pts[i * 2], z = p.pts[i * 2 + 1];
       if (bridges.some((br) => hypot2(br.x - x, br.z - z) < 6)) continue;
       const angle = Math.atan2(p.pts[i * 2] - p.pts[i * 2 - 2], p.pts[i * 2 + 1] - p.pts[i * 2 - 1]);
@@ -487,7 +511,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     heights[k] = h;
   }
   const over = storeys ? raiseStorey(paths, risen, (x, z) => 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + lift(x, z), heights, def.deckHalf ?? DECK_HALF) : null;
-  const map: MapData = { seed, biome, layout, roads, heights, paths, rifts, forks: findForks(paths, rifts), gates: !!def.gates, over, hpMul: def.hpMul, sharedRoad: !!def.sharedRoad, rev: def.rev ?? 0, roadMask, chasmZ, chasmHalfWidth, chasm, bridges };
+  const map: MapData = { seed, biome, layout, roads, heights, paths, rifts, forks: findForks(paths, rifts), gates: !!def.gates, over, hpMul: def.hpMul, sharedRoad: !!def.sharedRoad, rev: def.rev ?? 0, roadMask, chasmZ, chasmHalfWidth, chasm, bridges, landmarks: def.landmarks ?? [], walls: def.walls ?? [], blocked: [...(def.landmarks ?? []).map(({ x, z, r }) => ({ x, z, r })), ...(def.walls ?? []).flatMap(alongWall)] };
   for (const p of paths) for (let i = 0; i < p.y.length; i++) if (!p.lvl[i]) p.y[i] = heightAt(map, p.pts[i * 2], p.pts[i * 2 + 1]);
   return map;
 }
@@ -687,11 +711,15 @@ function pathSegPoint(p: Path, s: number, lo: number, hi: number, out: { x: numb
   out.tz = (bz - az) / tl;
 }
 
+/** the ground a wall takes */
+const alongWall = (w: [number, number][]): MapData['blocked'] => w.slice(1).flatMap(([x, z], i) => { const [x0, z0] = w[i], n = Math.ceil(hypot2(x - x0, z - z0) / 2); return Array.from({ length: n + 1 }, (_, k) => ({ x: lerp(x0, x, k / n), z: lerp(z0, z, k / n), r: 2.4 })); });
+
 /** Can a tower stand here? Not on the road, not in the chasm, not on steep ground, inside the board. */
 export function canBuild(map: MapData, x: number, z: number): boolean {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
   if (Math.abs(x) > 88 || Math.abs(z) > 88) return false;
   if (hypot2(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 3) return false;
+  for (const b of map.blocked) if ((b.x - x) ** 2 + (b.z - z) ** 2 < b.r * b.r) return false;
   const h = heightAt(map, x, z);
   if (h < CHASM_FLOOR + 10) return false;
   // not under a deck or hard against it

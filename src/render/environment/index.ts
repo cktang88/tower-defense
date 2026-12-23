@@ -13,6 +13,7 @@ import { coverJob } from './cover';
 import { buildSky, LAMPS } from './sky';
 import { buildChasm } from './chasm';
 import { bridgesJob } from './bridges';
+import { landmarksJob } from './landmarks';
 import { buildGates } from './gates';
 import { applyDeckFade, footMaterial, decksJob, type DeckSpan } from './decks';
 import { propMaterial } from './propMat';
@@ -154,6 +155,10 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
     disposers.push(() => { far.dispose(); decks.geo!.dispose(); mat.dispose(); });
   }
 
+  const marks = yield* landmarksJob(map, L, S);
+  objects.push(...marks.objects);
+  updaters.push((dt) => { marks.update(dt); marks.look(engine.camera, engine.renderer.domElement?.height || 1080); });
+  disposers.push(() => marks.dispose());
   const gates = buildGates(map, S, map.seed);
   objects.push(...gates.objects);
   updaters.push((dt) => gates.update(dt));

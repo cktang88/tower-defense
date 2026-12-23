@@ -6,6 +6,7 @@ import {
 import { CHASM_FLOOR, type MapData } from '../../sim/map';
 import type { Layout } from './layout';
 import type { BiomeStyle } from './biomes';
+import { waterGeo, waterMaterial } from './water';
 import { hem } from '../fx/tslutil';
 import { nz, col, envTime, ss, chasmZNode, type N } from './tsl';
 
@@ -24,7 +25,7 @@ function ribbon(L: Layout, map: MapData, layers: { y: number; widen: number; lay
     let cols = 0;
     for (let x = -97; x <= 97; x += 1) {
       const cz = map.chasmZ(x);
-      const hw = L.chasmHalfWidth(x) - 1.5 + ly.widen;
+      const hw = Math.max(0, L.chasmHalfWidth(x) - 1.5 + ly.widen);
       for (let j = 0; j <= ACROSS; j++) {
         const v = j / ACROSS;
         pos.push(x, ly.y, cz + (v * 2 - 1) * hw);
@@ -53,6 +54,11 @@ export function buildChasm(L: Layout, map: MapData, S: BiomeStyle): ChasmParts {
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const P: N = positionWorld;
+
+  if (map.chasm.water !== null) { // filled up: no glow, no mist, only its surface
+    const g = waterGeo(L, map.chasm.water), m = waterMaterial(S), mesh = new THREE.Mesh(g, m); mesh.name = 'water'; mesh.receiveShadow = true;
+    return { objects: [mesh], dispose() { g.dispose(); m.dispose(); } };
+  }
 
   // ---------- lava river (inferno) or glowing abyss floor
   if (S.lava) {

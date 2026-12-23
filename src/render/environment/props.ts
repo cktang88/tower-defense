@@ -8,7 +8,7 @@ import {
   float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
   vertexColor, cameraPosition, varying, cameraViewMatrix, texture, uniform, dot,
 } from 'three/tsl';
-import { canBuild, FORTRESS, MAP_HALF, LAYOUTS, roadAt, type MapData } from '../../sim/map';
+import { canBuild, FORTRESS, GORGE, MAP_HALF, LAYOUTS, roadAt, type MapData } from '../../sim/map';
 import { mulberry32, fbm } from '../../sim/rng';
 import { runNow } from '../../perf/scheduler';
 import type { Layout } from './layout';
@@ -110,6 +110,8 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   mats.push(matObsidian);
 
   const occupied: { x: number; z: number; r: number }[] = [];
+  for (const b of map.blocked) if (b.r) occupied.push({ ...b, r: b.r + 0.6 }); // landmarks and town walls
+  for (const l of map.landmarks) if (l.z === GORGE) for (let k = -2; k <= 2; k++) { const x = l.x + k * (l.kind === 'skeleton' ? 10 : 3); occupied.push({ x, z: map.chasmZ(x) + L.chasmHalfWidth(x) + 6, r: 6.5 }); } // no tree between it and the camera
   const free = (x: number, z: number, r: number) => {
     for (const o of occupied) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) return false;
     return true;
@@ -299,6 +301,16 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     const w = { x: cx - 5.2, z: cz - 1.5 };
     watch.push({ ...w, y: L.hAt(w.x, w.z) + 0.6, ry: -0.35, s: 1, pad: 1.4 });
     for (let a = 0; a < 7; a++) occupied.push({ x: cx + (a - 3) * 4.4, z: cz, r: 7.5 }); // no bushes or graves on the rock
+  }
+
+  // ---------- The Two Gates: what is left of the town inside the walls
+  if (map.walls.length) {
+    const r1 = mulberry32(seed * 57 + 3);
+    for (const [x0, z0] of [[-46, 57], [-50, 47], [-41, 40], [-52, 34], [-46, 26], [-38, 20], [-53, 21], [47, 58], [54, 49], [48, 38], [56, 36], [50, 26], [57, 24], [40, 14], [-44, -12], [-51, -21], [-41, -27], [42, -12], [49, -22], [41, -30]]) {
+      const x = x0 + (r1() - 0.5) * 3, z = z0 + (r1() - 0.5) * 3, s = 1.1 + r1() * 0.35;
+      if (L.roadDistAt(x, z) < 8.5 || L.slopeAt(x, z) > 0.9 || nearChasm(x, z, 4) || !free(x, z, 4.2)) continue;
+      homes.push({ x, z, y: L.hAt(x, z), ry: Math.atan2(-x, 40 - z) + (r1() - 0.5) * 0.7, s, wide: 2 * s, pad: 1.8 }); occupied.push({ x, z, r: 4.2 });
+    }
   }
 
   // ---------- The Quarry: cranes at the rim that reach over the edge, cut blocks on the floor and the benches, spoil below the walls
@@ -505,6 +517,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     for (const sd of [-1, 1]) {
       if (rnd() < 0.25) continue;
       const cz = map.chasmZ(x), hw = L.chasmHalfWidth(x);
+      if (hw < 0 || map.chasm.water !== null) continue;
       const d = hw + (rnd() - 0.2) * 2.5;
       const sx = x + (rnd() - 0.5) * 1.5, sz = cz + sd * d;
       if (L.roadDistAt(sx, sz) < 6) continue;

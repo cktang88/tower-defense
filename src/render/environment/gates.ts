@@ -1,11 +1,13 @@
 // The two gates of a map whose ways are shut in turn (MapData.gates): a pair of pillars across each way, two heavy leaves between them.
 // No lintel, so the tallest foe walks through and nothing hides the road. World.gate says which one is shut; the leaves swing over.
 import * as THREE from 'three/webgpu';
-import { type MapData, pathPoint, pathSeg } from '../../sim/map';
+import { attribute, uniform } from 'three/tsl';
+import { heightAt, type MapData, pathPoint, pathSeg } from '../../sim/map';
 import { mulberry32 } from '../../sim/rng';
 import type { BiomeStyle } from './biomes';
 import { GeoBuilder, hex, scaleRGB, trs } from './geo';
 import { propMaterial } from './propMat';
+import type { N } from './tsl';
 
 /** metres past the fork, half the distance between the pillars, height of the leaves */
 export const GATE_AT = 18, HALF = 3.75, TALL = 3.9;
@@ -45,14 +47,28 @@ export function buildGates(map: MapData, S: BiomeStyle, seed: number): GateParts
     for (const side of [-1, 1]) { const m = new THREE.Mesh(lg, mat); m.name = 'gate-leaf'; m.castShadow = m.receiveShadow = true; m.position.x = side * HALF; g.add(m); leaves.push({ mesh: m, way, side }); }
     objects.push(g);
   });
+  // lanterns along both ways: those of the open one burn
+  const lamps = f.routes.map((k) => {
+    const p = map.paths[k], b = new GeoBuilder(), q = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (let s = f.s + GATE_AT, i = 0; s < f.join - 12; s += 11, i++) {
+      pathPoint(p, s, q); const n = pathSeg(p, s), side = i % 2 ? 1 : -1, x = q.x - q.tz * side * 3.7, z = q.z + q.tx * side * 3.7, y = p.lvl[n] ? p.y[n] + 0.9 : heightAt(map, x, z);
+      if (map.over && p.lvl[n] === 0 && map.forks.some((g) => g.routes.some((r) => map.paths[r].lvl.some((l, j) => l === 1 && Math.hypot(map.paths[r].pts[j * 2] - x, map.paths[r].pts[j * 2 + 1] - z) < 4.6)))) continue; // not under a rampart
+      b.emissive = [0, 0, 0]; b.color = scaleRGB(wood, 0.7); if (!p.lvl[n]) { b.setMatrix(trs(x, y + 1.1, z)); b.box(0.09, 1.3, 0.09, 0.02, 0, rnd); }
+      const t = p.lvl[n] ? y + 0.35 : y + 2.6; b.color = iron; b.setMatrix(trs(x, t + 0.42, z)); b.lathe([[0.4, 0], [0, 0.35]], 4, undefined, true);
+      b.color = [0.25, 0.17, 0.08]; b.emissive = [3.2, 1.7, 0.5]; b.setMatrix(trs(x, t, z)); b.box(0.27, 0.36, 0.27, 0.06, 0, rnd);
+    }
+    const g = b.identity().build(), m = propMaterial(S, { grain: 0.5, coverage: 0.2 }), glow = uniform(1), mesh = new THREE.Mesh(g, m);
+    m.emissiveNode = (attribute('aEmissive', 'vec3') as unknown as N).mul(glow); mesh.name = 'gate-lamps'; objects.push(mesh);
+    return { g, m, glow };
+  });
   let shut = -1; const open = f.routes.map(() => 1);
   // open: folded back along the way they go, a little past square
-  const pose = () => { for (const l of leaves) { const o = open[l.way], e = o * o * (3 - 2 * o) * 1.72; l.mesh.rotation.y = l.side < 0 ? -e : Math.PI + e; } };
+  const pose = () => { for (const l of leaves) { const o = open[l.way], e = o * o * (3 - 2 * o) * 1.72; l.mesh.rotation.y = l.side < 0 ? -e : Math.PI + e; } lamps.forEach((l, w) => { l.glow.value = open[w] ** 2; }); };
   pose();
   return {
     objects,
     set(k, now) { shut = k; if (now) { open.forEach((_, w) => { open[w] = w === k ? 0 : 1; }); pose(); } },
     update(dt) { let moved = false; open.forEach((o, w) => { const to = w === shut ? 0 : 1; if (o !== to) { open[w] = to > o ? Math.min(to, o + dt / 1.1) : Math.max(to, o - dt / 1.1); moved = true; } }); if (moved) pose(); },
-    dispose() { pg.dispose(); lg.dispose(); mat.dispose(); },
+    dispose() { for (const l of lamps) { l.g.dispose(); l.m.dispose(); } pg.dispose(); lg.dispose(); mat.dispose(); },
   };
 }

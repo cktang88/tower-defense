@@ -51,7 +51,7 @@ export const bumpNormal = Fn(([h, strength]: [N, N]) => {
 
 /** world-space chasm centreline, mirrored from MapData.chasm (sim/map.ts chasmZ) */
 export function chasmZNode(x: N, c: ChasmShape): N {
-  return float(c.z0).add(x.mul(c.f1).add(c.phase).sin().mul(c.a1)).add(x.mul(c.f2).sin().mul(c.a2));
+  return float(c.z0).add(x.mul(c.tilt)).add(x.mul(c.f1).add(c.phase).sin().mul(c.a1)).add(x.mul(c.f2).sin().mul(c.a2));
 }
 
 export { vec2, vec3, float };
