@@ -322,8 +322,9 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   if (c.closeUp) light = light.add(vec3(0.8, 0.86, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(hordeCloseRim as N).mul(smoothstep(-0.3, 0.05, dot(normalViewGeometry, V))).add(col.mul(0.05)).mul(off(1)));
   else {
     const edges = rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)).add(crowdEdge(ndv, (normalWorld as N).y).mul(far).mul(S.ghost ? 0.4 : 1));
-    // thin limbs are all edge: most of this light deepens the paint's own colour, or skin and iron alike fade to chalk
-    light = light.add(S.ghost ? edges : edges.mul(0.22).add(col.mul(edges.g).mul(1.6)));
+    // thin limbs are all edge: most of this light deepens the paint's own colour, or skin and iron alike fade to chalk;
+    // big tilted plates (dim) even more so: black iron must stay a dark mass among pale skeletons
+    light = light.add(S.ghost ? edges : edges.mul(S.dim ? 0.05 : 0.22).add(col.mul(edges.g).mul(1.6)));
   }
   if (S.ghost) light = light.mul(c.closeUp ? 0.3 : 0.4).add(vec3(0.3, 0.62, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(c.closeUp ? 0.25 : 1.2));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
