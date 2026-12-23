@@ -571,24 +571,26 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     for (const p of map.paths) for (let i = 3, n = p.pts.length / 2; i < n - 3; i++) for (const side of [-1, 1]) {
       const tx = p.pts[i * 2 + 2] - p.pts[i * 2 - 2], tz = p.pts[i * 2 + 3] - p.pts[i * 2 - 1], d = (4.9 + dice() * 5) * side / (Math.hypot(tx, tz) || 1); spots.push([p.pts[i * 2] + tz * d, p.pts[i * 2 + 1] - tx * d]);
     }
-    for (let i = 0; i < 3500; i++) spots.push([(dice() * 2 - 1) * (MAP_HALF - 7), (dice() * 2 - 1) * (MAP_HALF - 7)]);
+    // the walls of the gorge, from its rim downwards
+    for (let x = -MAP_HALF + 8; x < MAP_HALF - 8; x += 1.1) for (const side of [-1, 1]) spots.push([x + dice(), map.chasmZ(x) + side * (L.chasmHalfWidth(x) - 1.3 + dice() * 4.4)]);
+    for (let i = 0; i < 1500; i++) spots.push([(dice() * 2 - 1) * (MAP_HALF - 7), (dice() * 2 - 1) * (MAP_HALF - 7)]);
     let i = 0;
     for (const [x, z] of spots) {
       if (++i % 300 === 0) yield;
       if (Math.max(Math.abs(x), Math.abs(z)) > MAP_HALF - 7 || L.slopeAt(x, z) < 0.6) continue;
-      if (L.chasmDepth(x, z) > 0.55 || nearPortal(x, z, 9) || fortressDist(x, z) < FORTRESS.r + 3 || overEdge(map, x, z) < 4) continue;
-      if (open(x, z) < 0.7 || rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (1.3 * (q.s + 0.43)) ** 2)) continue;
-      let p: Inst | null = null; const most = 0.7 + dice() * 0.75, turn = (dice() - 0.5) * 0.3, slant = (dice() - 0.5) * 0.12;
-      for (const s of [most, most * 0.7, most * 0.5]) {
-        const e = 1.7 * s, h = L.hAt(x, z), gx = (L.hAt(x + e, z) - L.hAt(x - e, z)) / (2 * e), gz = (L.hAt(x, z + e) - L.hAt(x, z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g < 0.55) continue;
-        const ry = Math.atan2(-gx, -gz) + turn, c = Math.cos(ry), d = Math.sin(ry), run = 2.1 * s / Math.max(1, g);
+      if (nearPortal(x, z, 9) || fortressDist(x, z) < FORTRESS.r + 3 || overEdge(map, x, z) < 4) continue;
+      if (open(x, z) < 0.4 || rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (1.05 * (q.s + 0.4)) ** 2)) continue;
+      let p: Inst | null = null; const deep = L.chasmDepth(x, z) > 0.3, most = (deep ? 1.1 : 0.85) + dice(), turn = (dice() - 0.5) * 0.3, slant = (dice() - 0.5) * 0.12;
+      for (const s of [most, most * 0.7, most * 0.48, most * 0.32]) {
+        const e = (deep ? 0.8 : 1.7) * s, h = L.hAt(x, z), gx = (L.hAt(x + e, z) - L.hAt(x - e, z)) / (2 * e), gz = (L.hAt(x, z + e) - L.hAt(x, z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g < 0.55) continue;
+        const ry = Math.atan2(-gx, -gz) + turn, c = Math.cos(ry), d = Math.sin(ry), lean = Math.hypot(1, g), tall = Math.min(deep ? 3 : 1.4, Math.max(1, g)), run = 2.05 * s * tall * Math.hypot(1, tall) / (tall * lean); // steep: drawn out upwards, so that its steps stay level
         // no corner of it on a road or a building place, and the ground under it as even as the piece is: none sticks out into the air
-        let ok = true; for (const [u, v] of [[-2.3 * s, 0], [2.3 * s, 0], [0, run], [0, -run], [-1.4 * s, run * 0.7], [1.4 * s, run * 0.7]]) { const X = x + u * c + v * d, Z = z + v * c - u * d, off = L.hAt(X, Z) - (h - v * g); if (L.roadDistAt(X, Z) < 3.9 || open(X, Z) < 0.7 || off < -0.5 * s || off > 0.9 * s) { ok = false; break; } }
-        if (ok) { p = { x, y: h, z, ry, s, sy: 0.9 + dice() * 0.2, lies: true, tilt: Math.atan(g) - Math.PI / 4 + slant }; break; }
+        let ok = true; for (const [u, v] of [[-2.3 * s, 0], [2.3 * s, 0], [0, run], [0, -run], [-1.4 * s, run * 0.7], [1.4 * s, run * 0.7]]) { const X = x + u * c + v * d, Z = z + v * c - u * d, off = (L.hAt(X, Z) - (h - v * g)) * 1.41 / lean; if (L.roadDistAt(X, Z) < 3.9 || open(X, Z) < 0.3 || off < (v < 0 ? -1.1 : -0.55) * s || off > (deep ? 1.5 : 1) * s) { ok = false; break; } }
+        if (ok && L.roadDistAt(x, z) < 34 && hidesRoad(map, L, { x: x - d * s, y: h, z: z - c * s }, 1.7 * s, 1.6 * s, false)) ok = false; // then a smaller one may do
+        if (ok) { p = { x, y: h, z, ry, s, sy: tall * (0.9 + dice() * 0.2), lies: true, tilt: Math.atan(g) - Math.atan(tall) + slant }; break; }
       }
       if (!p) continue;
-      const { s, ry } = p; if (rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (1.3 * (q.s + s)) ** 2)) continue;
-      if (L.roadDistAt(x, z) < 34 && hidesRoad(map, L, { x: x - Math.sin(ry) * s, y: p.y, z: z - Math.cos(ry) * s }, 0.8 * s, 0.4 * s, false)) continue;
+      const { s } = p; if (rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < ((deep ? 0.85 : 1.05) * (q.s + s)) ** 2)) continue;
       rock.push(p);
     }
     // what fell from the banks lies at their foot, along the roads
@@ -802,6 +804,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
         const M = cull.matrices(mesh)!, hides = eye && !/^(grass|tufts)/.test(mesh.name) ? shapeOf(mesh).getAttribute('position') : null;
         const gone = (i: number) => { if (!whole.has(mesh)) whole.set(mesh, M.slice()); M.fill(0, i * 16, i * 16 + 16); changed = true; };
         list.forEach((p, i) => {
+          if (mesh.name === 'outcrops' && p.y + 1.5 * p.s < y) return; // rock in the bank below a tower stays: it carries the tower
           if (hides && M[i * 16 + 15] && (p.x - x) ** 2 + (p.z - z) ** 2 < 900 && (shades(hides, M, i * 16, eye!, x, y, z, r) || (low < y - 0.2 && shades(hides, M, i * 16, eye!, x, low, z, r)))) { gone(i); return; }
           const w = p.wide ?? 0, c = Math.cos(p.ry), d = -Math.sin(p.ry), t = w ? Math.max(-w, Math.min(w, (x - p.x) * c + (z - p.z) * d)) : 0, R = r + (p.pad ?? 0);
           if ((p.x + c * t - x) ** 2 + (p.z + d * t - z) ** 2 < R * R) gone(i);

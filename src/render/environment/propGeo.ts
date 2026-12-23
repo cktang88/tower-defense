@@ -152,6 +152,7 @@ export function outcropGeo(seed: number): THREE.BufferGeometry {
       shade(0.36 + rnd() * 0.26); gb.quad(low[i], low[i + 1], top[i + 1], top[i]);
       const back = -y - h - 0.7; shade(0.54 + rnd() * 0.16); gb.quad(top[i], top[i + 1], V(top[i + 1].x, y + h * 1.02, back), V(top[i].x, y + h * 1.02, back));
     }
+    shade(0.45); const k = -y - h - 0.7, a = top[0], c = top[n]; gb.quad(V(c.x, y - 0.6, k), V(a.x, y - 0.6, k), V(a.x, y + h * 1.02, k), V(c.x, y + h * 1.02, k)); // its back, where it stands over a crest
     y += h * 0.95;
   }
   return gb.build();

@@ -31,7 +31,9 @@ export function buildTerrainGeometry(L: Layout): THREE.BufferGeometry {
     pos[k * 3 + 2] = gz * CELL - MAP_HALF;
     const hl = H[gz * N + Math.max(0, gx - 1)], hr = H[gz * N + Math.min(N - 1, gx + 1)];
     const hd = H[Math.max(0, gz - 1) * N + gx], hu = H[Math.min(N - 1, gz + 1) * N + gx];
-    const nx = (hl - hr), nzv = (hd - hu), ny = 2 * CELL;
+    let nx = (hl - hr), nzv = (hd - hu); const ny = 2 * CELL;
+    // a broken bank has hard edges: each point leans as the steeper of its two sides does, not as their middle
+    if (L.clear && nx * nx + nzv * nzv > 1.2) { const h = H[k], a = hl - h, b = h - hr, c = hd - h, d = h - hu; nx = 2 * (Math.abs(a) > Math.abs(b) ? a : b); nzv = 2 * (Math.abs(c) > Math.abs(d) ? c : d); }
     const il = 1 / Math.hypot(nx, ny, nzv);
     nor[k * 3] = nx * il; nor[k * 3 + 1] = ny * il; nor[k * 3 + 2] = nzv * il;
   }
