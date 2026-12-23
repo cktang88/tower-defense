@@ -63,7 +63,7 @@ export class PathFx {
     lump.setAttribute('whole', at.clone()); // as it was before it is knocked out of shape: 1 from the middle at a corner, less on a face
     for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), z = at.getZ(i), k = 0.8 + 0.3 * h1(Math.round(x * 9) * 3.1 + Math.round(y * 9) * 7.3 + Math.round(z * 9) * 1.7); at.setXYZ(i, x * k, y * k, z * k); }
     lump.computeVertexNormals();
-    this.many = lump; this.few = new THREE.IcosahedronGeometry(1.03, 0); this.few.setAttribute('whole', this.few.attributes.position);
+    this.many = lump; this.few = new THREE.IcosahedronGeometry(1.03, 0); this.few.setAttribute('whole', this.few.attributes.position.clone()); // a buffer of its own, as the near shape has: else a second shader is built when the camera draws back
     // a colour below zero is a clod of dark earth, and how much its edges glow; sides that look down are darker, so every facet shows
     this.tones = new THREE.InstancedBufferAttribute(new Float32Array(MOST_LUMPS * 3), 3); for (const g of [lump, this.few]) g.setAttribute('tone', this.tones);
     const earth = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 }), I = attribute('tone', 'vec3') as any;

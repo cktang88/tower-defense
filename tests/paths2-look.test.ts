@@ -36,3 +36,6 @@ test('the blow of the lance is over in half a second', () => {
 test('the reach of a Sweep shows only on the tower somebody looks at', () => {
   const t = tower('bolt', { sweep: true }, { fan: 1 }), { n, run, h } = setup(); h.looked = [null, 7]; run([t], 1); assert.deepEqual(n, {}, 'nothing in battle'); h.looked = [null, 1]; run([t]); assert.ok(n.ribbons > 0, 'its fan under the pointer');
 });
+test('near and far clods are laid out alike in memory, so changing over builds no shader', () => {
+  const { fx } = setup(), of = (g: any) => { const k = Object.keys(g.attributes).sort(); return [k, k.map((a) => k.findIndex((b) => g.attributes[b] === g.attributes[a]))]; }; assert.deepEqual(of(fx.few), of(fx.many));
+});
