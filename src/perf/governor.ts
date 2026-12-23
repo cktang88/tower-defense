@@ -108,6 +108,10 @@ export class Governor {
 const clamp = (v: number, n: number): number => Math.max(0, Math.min(n - 1, Math.round(Number.isFinite(v) ? v : 0)));
 
 /** When to redraw the shadow map: every `every` frames, and rather on a frame that runs no sim step, so heavy work never piles up. */
+/** The shadow map is redrawn every so many frames: from the play camera at least every second one. A foe walks 5 cm in between,
+ *  about a pixel there, and less than one dot of the map */
+export const shadowEvery = (rung: number, eye: number): number => Math.max(rung, eye > 45 ? 2 : 1);
+
 export class ShadowBeat {
   private since = 99;
   due(every: number, simRan: boolean): boolean {

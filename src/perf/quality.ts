@@ -5,7 +5,7 @@ import type { FxRenderer } from '../render/fx';
 import type { HordeRenderer } from '../render/horde';
 import { LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M } from '../render/horde/levels';
 import { perf, HITCH_MS } from './monitor';
-import { Governor, LOAD, PICTURE, ShadowBeat, type QualityId } from './governor';
+import { Governor, LOAD, PICTURE, ShadowBeat, shadowEvery, type QualityId } from './governor';
 
 const KEY = 'cataclysm-foundry-auto-quality';
 const saved = (): { picture: number; load: number } | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
@@ -39,7 +39,7 @@ export class Quality {
     const n = perf.frames;
     if (n > 0) { const i = (n - 1) % perf.gaps.length, gap = perf.gaps[i]; if (gap < HITCH_MS * 4) this.governor.frame(gap, perf.works[i]); else this.governor.reset(); }
     const sun = (this.sun ??= (this.o.engine.scene.getObjectByName('sun') as THREE.DirectionalLight | undefined) ?? null);
-    const due = this.beat.due(PICTURE[this.governor.picture].shadowEvery, simRan);
+    const due = this.beat.due(shadowEvery(PICTURE[this.governor.picture].shadowEvery, this.o.engine.camera.position.y), simRan);
     if (sun) { sun.shadow.autoUpdate = false; if (due) sun.shadow.needsUpdate = true; }
     return due;
   }

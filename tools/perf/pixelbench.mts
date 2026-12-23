@@ -1,6 +1,7 @@
 // What a pixel costs: the real engine (createEngine: scene pass, post, shadows) drawing the real battlefield in plain Node.
 //   node --import tsx tools/perf/pixelbench.mts [zooms=62,120,200] [out.png]     W=320 H=180  LR_BIOME=barrows|frost|inferno  LR_SEED=3
 //   a view can also be zoom/pitch/yaw/x/z, such as 10/0.06/0.8/0/-20     FULL=1  also without the simpler shapes (out-full.png)     SHADOWS=1  is the picture the same with every shadow drawn?
+//   COUNT=1  no times at all: draws, triangles, passes, drawn pixels and texture reads in the shaders of one frame, on the setting and (on High) as Medium sets it; exact on a busy machine too
 //   SICK=60 with WAVE: ground effects in the thick of it, the view goes there
 //   Q=high|ultra|low   Q_URL='terrain=full&...'  the page's own switches     WAVE=6  a battle on the board (slow to set up)   SPLIT=1  cost of single parts   DRAWS=1  triangles per part (DRAWS=8: the largest 8)   MASK=1  the scene pass's targets
 // SwiftShader runs the shaders on the processor, so "cpu ms" (this process, all threads, unaffected by other programs) ranks
@@ -108,6 +109,30 @@ async function cost(n = 2): Promise<number> { // lowest of n: garbage collection
   let best = Infinity;
   for (let i = 0; i < n; i++) { const c = cpu(); engine.render(); await finish(); best = Math.min(best, cpu() - c); }
   return best;
+}
+if (process.env.COUNT) {
+  const B = renderer.backend, READS = /\btexture(Sample|Load|Gather)\w*\s*\(/g, shown = (n: number): string => (n / 1e6).toFixed(3);
+  const { START, LOAD } = await import('../../src/perf/governor.ts'), { LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M } = await import('../../src/render/horde/levels.ts'), P = (engine as any).post;
+  for (const set of P ? ['high', 'medium'] : ['low']) for (const [d, p = 0.98, yaw = 0, tx = 0, tz = 5] of views) {
+    const l = LOAD[START[set as 'high'].load]; P?.setAO(set === 'high'); if (army) { army.horde.farSize = LOD2_SIZE_PER_100M * l.far; army.horde.quadSize = QUAD_SIZE_PER_100M * l.far; }
+    const ty = Math.max(0, heightAt(map, tx, tz)); camera.position.set(tx + Math.sin(yaw) * Math.cos(p) * d, ty + 1.6 + Math.sin(p) * d, tz + Math.cos(yaw) * Math.cos(p) * d); camera.lookAt(tx, ty + 1.6, tz); camera.updateMatrixWorld();
+    for (let k = 0; k < 130; k++) env.setShadowFocus(tx, tz, 60 + (k & 1)); env.update(0.016, 4); env.setShadowFocus(tx, tz, Math.min(110, Math.max(60, d * 0.9))); for (let k = 0; k < 90; k++) extra(); // the foes' shapes settle within their triangle budget
+    engine.render(); await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H); await new Promise((r) => setTimeout(r, 30));
+    const by: Record<string, { draws: number; tris: number }> = {}, parts = new Map<string, [number, number]>(), reads = new Map<string, number>(); let passes = 0, px = 0, targets = 0;
+    const draw = B.draw, begin = B.beginRender;
+    B.beginRender = function (c: any) { passes++; const n = c.width * c.height / (W * H); px += n; if (process.env.PASSES) console.log(`  pass ${c.width}x${c.height} x${c.textures?.length ?? 0} ${c.textures?.map((t: any) => `${t.name}:${t.type}`).join(',')} samples ${c.sampleCount}`); targets += n * ((c.textures?.length ?? 1) || 0); return begin.call(this, c); };
+    B.draw = function (ro: any, info: any) {
+      const o = ro.object, G = o.geometry, v = ro.getDrawParameters?.(), n = v ? v.vertexCount / 3 * v.instanceCount : 0, kind = ro.camera?.isOrthographicCamera ? (o.isQuadMesh || (G?.attributes.position?.count ?? 9) <= 4 ? 'screen' : 'shadow') : 'scene';
+      const q = by[kind] ??= { draws: 0, tris: 0 }; q.draws++; q.tris += n;
+      const name = `${kind} ${o.name || o.parent?.name || ro.material?.name || o.type}`, e = parts.get(name) ?? [0, 0]; e[0]++; e[1] += n; parts.set(name, e);
+      const code = ro.pipeline?.fragmentProgram?.code; if (code && process.env.WGSL && name === `scene ${process.env.WGSL}`) fs.writeFileSync(process.env.WGSL_OUT!, code); if (code && kind !== 'shadow') { const c = (code.match(READS) ?? []).length; reads.set(name, Math.max(reads.get(name) ?? 0, c)); }
+      return draw.call(this, ro, info);
+    };
+    engine.render(); await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H); B.draw = draw; B.beginRender = begin;
+    console.log(`COUNT ${biome} ${set} zoom ${d}: ${['scene', 'shadow', 'screen'].map((k) => `${k} ${by[k]?.draws ?? 0} draws ${shown(by[k]?.tris ?? 0)}M`).join(', ')}; ${passes} passes, ${px.toFixed(2)} screens of pixels, ${targets.toFixed(2)} with every target; reads in the shader: ground ${reads.get('scene terrain') ?? 0}, last pass ${Math.max(0, ...[...reads].filter(([k]) => k.startsWith('screen')).map(([, v]) => v))}`);
+    if (Number(process.env.COUNT) > 1) console.log([...parts].sort((x, y) => y[1][1] - x[1][1]).slice(0, Number(process.env.COUNT)).map(([k, v]) => `  ${String(v[0]).padStart(3)} ${(v[1] / 1000).toFixed(1).padStart(8)}k ${k}  reads ${reads.get(k) ?? '-'}`).join('\n'));
+  }
+  process.exit(0);
 }
 const full = out && process.env.FULL ? new PNG({ width: W * zooms.length, height: H }) : null;
 const keep = (to: PNG, z: number, px: Uint8Array): void => {

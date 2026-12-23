@@ -11,9 +11,10 @@ import { SpritePool } from './particles';
 import { markQuick } from '../post/ink';
 import { loadKit } from './kit';
 import { hashStr } from './geo';
-import { jobs, PRI } from '../../perf/scheduler';
+import { jobs, PRI, runNow } from '../../perf/scheduler';
 import { MUZZLE, type MuzzleSpec } from '../../sim/muzzles';
 import { GIANT } from '../../sim/paths';
+import { clusterJob, SHADOW_ONLY } from '../far';
 
 interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: THREE.Vector3; angle: number; /** swing, draw: where it is now */ load?: number; selOnly: boolean; wreckOnly: boolean }
 export interface TowerInst {
@@ -21,6 +22,7 @@ export interface TowerInst {
   design: TowerDesign;
   root: THREE.Group;
   meshes: THREE.Mesh[];
+  /** the simpler shapes, once they are made; `off`: the camera sees those */ far?: { mesh: THREE.Mesh; far: THREE.Mesh }[]; off?: boolean;
   head: THREE.Group | null; headY?: number;
   pitch: THREE.Group | null;
   recoil: THREE.Group | null;
@@ -69,7 +71,7 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
     const m = new THREE.Mesh(g, material);
     m.castShadow = shadows && cast;
     m.receiveShadow = shadows;
-    m.userData.st = st;
+    m.userData.st = st; m.userData.big = cast;
     meshes.push(m);
     return m;
   };
@@ -112,6 +114,29 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
     emitAcc: design.emitters.map(() => Math.random()), ventAcc: 0, hitPrev: 0, wrecked: false, wispAcc: 0, wind: 0, steamAcc: 0,
   };
 }
+
+/** A tower's simpler shape: the sun's shadow map always draws it, the camera from afar. Vertices are merged on a grid of FAR_STEP metres */
+const FAR_STEP = 0.2, FAR_PX = 3.5;
+const plain = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry | null>();
+export function* plainJob(list: THREE.BufferGeometry[], scale: number): Generator<void, void> {
+  for (const g of list) {
+    if (plain.has(g)) continue;
+    const f = yield* clusterJob(g, FAR_STEP / scale, 0.25);
+    plain.set(g, f); if (f) g.addEventListener('dispose', () => f.dispose());
+    yield;
+  }
+}
+/** hangs the simpler shapes below the full ones; both take turns by layer (render/far.ts) */
+export function addPlain(inst: TowerInst): void {
+  inst.far = [];
+  for (const mesh of inst.meshes.slice()) {
+    const g = plain.get(mesh.geometry); if (!g || !mesh.userData.big) continue;
+    const far = new THREE.Mesh(g, mesh.material);
+    far.castShadow = mesh.castShadow; far.receiveShadow = mesh.receiveShadow; far.userData.st = inst.st; far.layers.set(SHADOW_ONLY);
+    mesh.castShadow = false; mesh.userData.cast = false; mesh.add(far); inst.meshes.push(far); inst.far.push({ mesh, far });
+  }
+}
+const showPlain = (inst: TowerInst, off: boolean): void => { inst.off = off; for (const { mesh, far } of inst.far!) { mesh.layers.mask = off ? 0 : 1; far.layers.mask = (off ? 1 : 0) | (1 << SHADOW_ONLY); } };
 
 /** The renderer holds on to what it made for a mesh until the mesh says it is done. The last few dozen say nothing yet:
  *  with nothing left to draw, their shader would be thrown away too and built again for the next tower */
@@ -306,6 +331,7 @@ export class TowerRenderer {
       if (!inst) inst = this.add(t);
       inst.root.position.set(t.x, t.y, t.z);
       if (inst.grown !== (t.grown ?? 0)) { inst.grown = t.grown ?? 0; inst.root.scale.setScalar(inst.design.scale * (1 + 0.35 * Math.min(1, inst.grown / (GIANT.step * GIANT.most)))); } // a Lone Giant
+      this.look(inst);
       const st = inst.st;
       this.siege(inst, t, dt, time);
       const venting = (t.vent ?? 0) > 0;
@@ -369,6 +395,21 @@ export class TowerRenderer {
     this.group.add(inst.root);
     this.insts.set(t.id, inst);
     return inst;
+  }
+
+  private making = false;
+  private look(inst: TowerInst): void {
+    if (!inst.far) {
+      if (inst.wrecked) return;
+      const want = inst.meshes.filter((m) => m.userData.big).map((m) => m.geometry), todo = want.filter((g) => !plain.has(g));
+      if (!todo.length) addPlain(inst);
+      else if (!this.later) { runNow(plainJob(todo, inst.design.scale)); addPlain(inst); }
+      else if (!this.making) { this.making = true; void jobs.add('tower from afar', () => plainJob(todo, inst.design.scale), { priority: PRI.normal }).done.then(() => { this.making = false; }); }
+      if (!inst.far) return;
+    }
+    const cam = this.engine.camera, d = cam.position.distanceTo(inst.root.position), px = (FAR_STEP * this.engine.renderer.domElement.height) / (Math.max(1, d) * 2 * Math.tan((cam.fov * Math.PI) / 360));
+    const off = px < FAR_PX * (inst.off ? 1.08 : 1);
+    if (off !== !!inst.off) showPlain(inst, off);
   }
 
   private remove(id: number) {
