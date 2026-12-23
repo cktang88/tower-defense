@@ -1,6 +1,6 @@
 // The goblin of the crowd: a big light head with long ears over a dark jerkin, a ragged cape in the band's colour, a blade.
 // Head, ears, hands and gear are larger than on the sculpt; the legs, which nobody sees from above, are kept cheap.
-const SKIN = 0x747a46, SKIN_LT = 0x6f7344, SKIN_DK = 0x5c6338, HAIR = 0x1a1512, EAR = 0x86673e, JERKIN = 0x33241a, TROUSER = 0x2a221c, RAG = 0x74200f, HIDE = 0x5b4129, BONE = 0x6e5f45, BELT = 0x7a5230, IRON = 0x34343a, WOOD = 0x6a4a2c;
+const SKIN = 0x747a46, SKIN_LT = 0x6f7344, SKIN_DK = 0x5c6338, HAIR = 0x1a1512, EAR = 0x86673e, JERKIN = 0x33241a, TROUSER = 0x2a221c, RAG = 0x74200f, WINE = 0x7a1a26, HIDE = 0x5b4129, BONE = 0x6e5f45, BELT = 0x7a5230, IRON = 0x34343a, WOOD = 0x6a4a2c;
 /** up and a little forward, seen from the fist in the bind pose: the mean over the walk and the run */
 const UP = [0.65, 0.2, 0.73];
 /** kits the recipe makes itself: shield, torch, banner */
@@ -37,10 +37,10 @@ export default function goblin(c) {
     c.set({ rough: 0.6, how: 'ear' }); c.sheet([[a, b], [back, front], [tip, tip]], [0, 1, 0.45], ['Head'], SKIN_LT, { fade: 0.85 });
     if (!far) c.sheet([[a, b], [back, front], [tip, tip]], [0, -1, 0.3], ['Head'], EAR);
   }
-  // the cape over the back and the cloth between the legs: hide; red, dyed for each foe in the shader, only for who carries the banner
-  for (const [hex, kit, w] of [[HIDE, 0b000100, 0.8], [RAG, 0b100000, 0.9]]) { // one in four, short and torn: a cape on every back hides the bodies
+  // the cape over the back and the cloth between the legs: wine red for the spearmen, nearly one in four, else hide; red, dyed for each foe in the shader, only for who carries the banner
+  for (const [hex, kit, w] of [[WINE, 0b000100, 0.8], [RAG, 0b100000, 0.9]]) { // one in four, short and torn: a cape on every back hides the bodies
     if (far && kit === 0b100000) continue; // 3 in 100 carry it, and far off the banner says it
-    c.set({ rough: 0.92, kit });
+    c.set({ rough: hex === WINE ? 0.82 : 0.92, kit }); // from 0.84 up red is dyed anew for each foe (ragDye)
     c.sheet([[[-0.1 * w, 0.9, 0.06], [0, 0.93, 0.03], [0.1 * w, 0.9, 0.06]], [[-0.12 * w, 0.72, -0.055], [0, 0.79, -0.105], [0.12 * w, 0.75, -0.045]], [[-0.075, 0.6, -0.085], [0.015, 0.72, -0.115], [0.07, 0.64, -0.075]]], [0, 0.6, -1], ['spine_03', 'spine_02', 'spine_01'], hex, { fade: 0.45, round: 1.1 });
   }
   c.set({ rough: 0.92 });

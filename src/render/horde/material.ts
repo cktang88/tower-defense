@@ -244,7 +244,7 @@ export function makeTypeMaterial(o: TypeMaterialOpts): THREE.MeshStandardNodeMat
 
 
 /** Attribute nodes the shared horde fragment reads (procedural and skinned materials alike). */
-export interface HordeFragCtx { S: AnimSpec; H: number; T: N; iSt: N; iElite: N; iX: N; vcol: N; vmat: N; seed: N; alt: N; molten: N; /** textured close-up model: edges from the smooth surface normal, neutral edge light */ closeUp?: boolean }
+export interface HordeFragCtx { S: AnimSpec; H: number; T: N; iSt: N; iElite: N; iX: N; vcol: N; vmat: N; seed: N; alt: N; molten: N; /** textured close-up model: edges from the smooth surface normal, neutral edge light */ closeUp?: boolean; /** world height, to know how large it stands on screen */ tall?: number }
 
 /** Goblins are born in three skins (painted olive, grey-green, ochre): a factor per individual, only where the paint is olive, so
  *  blades, bone, leather and rags keep theirs. Paint, not a state: it never changes in a foe's life. */
@@ -268,10 +268,10 @@ export function ragDye(col: N, vcol: N, vmat: N, seed: N): N {
 
 /** Weather, as on the paintings (tools/keyart/lib.py, monster_mat): dirt in blotches and specks, mud to the knees, quieter skin,
  *  wine-red cloth, skin and iron that shine in patches. Worked out from the body's own coordinates: no texture, no second draw.
- *  Strong near the lens and in the portrait; at game zoom only a trace is left, or the crowd would sink into the road. */
-function weather(col: N, vcol: N, vmat: N, seed: N, H: number, closeUp: boolean): { col: N; rough: N; normal: N | null } {
-  const q = (positionGeometry as N).div(H).add(vec3(seed.mul(9), seed, 0)), z = (positionView as N).z.negate();
-  const near = closeUp ? float(1) : float(1).sub(smoothstep(22, 60, z).mul(0.85)), close = closeUp ? float(1) : float(1).sub(smoothstep(20, 48, z));
+ *  Only on detailed bodies (over 60 px tall): it comes in from there and is full at 110 px, so a full battle does not pay for it. */
+function weather(col: N, vcol: N, vmat: N, seed: N, H: number, closeUp: boolean, tall: number): { col: N; rough: N; normal: N | null } {
+  const q = (positionGeometry as N).div(H).add(vec3(seed.mul(9), seed, 0)), size = float(tall * 100).div((positionView as N).z.negate().max(0.1)); // metres per 100 m of distance: 4 are 63 px of 1080 (levels.ts)
+  const near = closeUp ? float(1) : smoothstep(4, 7, size), close = closeUp ? float(1) : smoothstep(5, 9, size);
   const blot = mx_noise_float(q.mul(5)).add(mx_noise_float(q.mul(13)).mul(0.5)).mul(0.5).add(0.5).toVar() as N, spot = mx_noise_float(q.mul(34)).mul(0.5).add(0.5).toVar() as N;
   const plain = float(1).sub(step(0.5, vmat.z)), metal = step(0.3, vmat.y), rag = step(0.8, vmat.x).mul(step(vcol.g.mul(3), vcol.r)), skin = float(1).sub(metal).mul(float(1).sub(rag));
   const lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -287,8 +287,8 @@ function weather(col: N, vcol: N, vmat: N, seed: N, H: number, closeUp: boolean)
   const k = near.mul(plain), sheen = smoothstep(0.45, 0.7, blot).mul(float(1).sub(mud)); // damp where the dirt is not
   const rough = vmat.x.sub(sheen.mul(mix(float(0.2), float(0.08), metal)).mul(float(1).sub(rag))).add(speck.add(mud).mul(0.25)).clamp(0.28, 1);
   if (closeUp) return { col: mix(col, c, k), rough: mix(vmat.x, rough, k), normal: null }; // it has a normal map
-  // grain: the slope of one noise, read from the neighbouring pixels
-  const h = mx_noise_float(q.mul(70)).mul(0.6).add(spot).mul(H * 0.0035).mul(close).toVar() as N, n0 = normalViewGeometry as N, dx = dFdx(positionView as N), dy = dFdy(positionView as N);
+  // grain: the slope of one noise, read from the neighbouring pixels; on dull skin, bone and cloth only, a shine would show the pixels
+  const h = mx_noise_float(q.mul(70)).mul(0.6).add(spot).mul(H * 0.0035).mul(close).mul(smoothstep(0.45, 0.62, vmat.x)).mul(float(1).sub(metal)).toVar() as N, n0 = normalViewGeometry as N, dx = dFdx(positionView as N), dy = dFdy(positionView as N);
   const x3 = cross as N, r1 = x3(dy, n0), r2 = x3(n0, dx), det = (dot as N)(dx, r1), grad = r1.mul(dFdx(h)).add(r2.mul(dFdy(h))).mul(sign(det));
   return { col: mix(col, c, k), rough: mix(vmat.x, rough, k), normal: normalize(n0.mul(abs(det)).sub(grad)) };
 }
@@ -307,9 +307,10 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   col = mix(col, mix(col.zxy, col.yzx, step(0, hj)), abs(hj));
   col = ragDye(col, vcol, vmat, seed);
   if (S.skins) col = goblinSkin(col, seed);
+  if (S.scarf !== undefined && !c.closeUp) col = mix(col, vec3(4.2, 0.62, 0.95).mul(dot(col, vec3(0.2126, 0.7152, 0.0722))), step(0.9, vmat.x).mul(step(abs(kitOf(S, seed).sub(S.scarf)), 0.5)).mul(float(1).sub(step(0.5, vmat.z))));
   const skinMask = step(vmat.x, 0.66).mul(step(vmat.y, 0.3)).mul(float(1).sub(step(0.5, vmat.z))); // hide/skin only (cloth is rough, armour metallic)
   if (S.cracks) col = mix(col, col.mul(vec3(0.3, 0.26, 0.34)), alt.mul(skinMask)); // ash-black hide
-  const worn = S.weather ? weather(col, vcol, vmat, seed, H, !!c.closeUp) : null;
+  const worn = S.weather ? weather(col, vcol, vmat, seed, H, !!c.closeUp, c.tall ?? H) : null;
   if (worn) { col = worn.col; if (worn.normal) mat.normalNode = worn.normal; }
   mat.roughnessNode = worn ? worn.rough : S.dim && !c.closeUp ? max(vmat.x, 0.68) : vmat.x;
   mat.metalnessNode = vmat.y.mul(0.65);

@@ -31,11 +31,11 @@ const luma = (c: THREE.Color): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * 
 const onFoe = (sun: number, si: number, hemi: number, hi: number): number => luma(tmp.setHex(sun)) * si * 0.5 + luma(tmp.setHex(hemi)) * hi;
 /** Foes were painted for the plain light of their land (biomes.ts). An hour (hours.ts) brings a stronger sun and opens the film,
  *  and the crowd, which knows no shadow, would burn out to white. So it is lit in the hour's colours but as brightly as it was painted for.
- *  exposure: what the post stack multiplies a foe with before the film curve; 0 without hours. */
-export function exposeCrowd(biome: string, exposure: number): void {
+ *  exposure: what the post stack multiplies a foe with before the film curve; 0 without hours. post false (Low): the renderer's own exposure. */
+export function exposeCrowd(biome: string, exposure: number, post = true): void {
   const B = BIOMES[biome as keyof typeof BIOMES] ?? BIOMES.barrows, G = GRADES[biome as keyof typeof GRADES] ?? GRADES.barrows;
   if (!exposure || !rig?.sun || !rig.hemi) { crowdGain.value = 1; return; }
-  const was = onFoe(B.sunColor, B.sunIntensity, B.hemiSky, B.hemiIntensity) * B.exposure * G.actorGain;
+  const was = onFoe(B.sunColor, B.sunIntensity, B.hemiSky, B.hemiIntensity) * B.exposure * (post ? G.actorGain : 1);
   crowdGain.value = was / ((luma(rig.sun.color) * rig.sun.intensity * 0.5 + luma(rig.hemi.color) * rig.hemi.intensity) * exposure);
 }
 

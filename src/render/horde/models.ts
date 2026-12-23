@@ -121,7 +121,7 @@ function goblin(): ModelDef {
     b.add(xf(cone(0.03, 0.12, 4), [BP[0], 2.26, BP[2] - 0.14]), M.iron);
   });
   void hp;
-  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ weather: true, skins: true, kits: [0.26, 0.48, 0.7, 0.85, 0.964, 1], hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, atkHz: 1.3, rimK: 0.75 }) };
+  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ weather: true, skins: true, scarf: 2, kits: [0.26, 0.48, 0.7, 0.85, 0.964, 1], hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, atkHz: 1.3, rimK: 0.75 }) };
 }
 
 // ================================================================== ORC BRUTE (1.9 m)
@@ -266,7 +266,7 @@ function skeleton(): ModelDef {
   b.add(xf(cloth(0.34, 0.6, 0.06, 3, 3, 0.3, 17), [0, 1.42, 0.16], [-0.08, 0, 0]), TAB, { bone: BONE.tail, pivot: [0, 1.42, 0.16] });
   b.add(xf(cloth(0.36, 0.62, 0.06, 3, 3, 0.3, 19), [0, 1.42, -0.14], [0.08, P, 0]), TAB, { bone: BONE.tail, pivot: [0, 1.42, -0.14] });
   b.add(xf(ellip(0.07, 0.08, 0.02, 6, 4), [0, 1.3, 0.2]), M.gold);
-  return { geom: b.build(), height: 1.75, radius: 0.5, spec: spec({ kits: [0.27, 0.54, 0.8, 1], hip: [0.92, 0], shoulder: [1.46, -0.01], neck: [1.5, 0], leg: 0.5, knee: 0.6, arm: 0.3, bob: 0.03, lean: 0.03, sway: 0.05, twist: 0.1, nod: 0.12, look: 0.4, weapon: 0.05, tail: 0.25, jerky: 2.2, rim: 0xffcf8a, headK: 1.25, weaponK: 1.35, atkHz: 1.0, rimK: 0.8, tone: 1.2 }) };
+  return { geom: b.build(), height: 1.75, radius: 0.5, spec: spec({ weather: true, kits: [0.27, 0.54, 0.8, 1], hip: [0.92, 0], shoulder: [1.46, -0.01], neck: [1.5, 0], leg: 0.5, knee: 0.6, arm: 0.3, bob: 0.03, lean: 0.03, sway: 0.05, twist: 0.1, nod: 0.12, look: 0.4, weapon: 0.05, tail: 0.25, jerky: 2.2, rim: 0xffcf8a, headK: 1.25, weaponK: 1.35, atkHz: 1.0, rimK: 0.8, tone: 1.2 }) };
 }
 
 // ================================================================== CINDER IMP (1.0 m, flyer)
@@ -318,7 +318,7 @@ function imp(): ModelDef {
   b.add(horn([tp, [0, 0.3, -0.3], [0, 0.32, -0.5], [0, 0.45, -0.62]], 0.03, 0.01, 8, 5), skin, TL);
   b.add(xf(extrude([[0, 0], [0.06, -0.02], [0, 0.12], [-0.06, -0.02]], 0.015), [0, 0.46, -0.64], [0.7, 0, 0]), M.horn, TL);
   b.add(xf(ellip(0.07, 0.07, 0.07, 6, 5), [0, 0.47, -0.66]), { c: 0xffb040, r: 0.4, e: 6 }, TL); // ember tail tip: reads in clumps
-  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xffa040, headK: 1.3, weaponK: 1.4, atkHz: 1.4, atk: 1.6, rimK: 0.45, warmRim: true, tone: 1.2 }) };
+  return { geom: b.build(), height: 1.0, radius: 0.45, spec: spec({ weather: true, mode: 'fly', hip: [0.42, 0], shoulder: [0.66, 0.05], neck: [0.72, 0.03], leg: 0.25, knee: 0.9, arm: 0.35, bob: 0.07, lean: 0.35, sway: 0.08, nod: 0.1, wing: 0.85, wingHz: 11, tail: 0.35, tailHz: 2.1, weapon: 0.2, weaponHz: 1.7, hover: 3.2, rim: 0xffa040, headK: 1.3, weaponK: 1.4, atkHz: 1.4, atk: 1.6, rimK: 0.45, warmRim: true, tone: 1.2 }) };
 }
 
 // ================================================================== MOUNTAIN OGRE (3.8 m)
@@ -434,7 +434,7 @@ function burrower(): ModelDef {
   b.pair(xf(ellip(0.18, 0.12, 0.2, 7, 5, 0, P / 2), [0.82, 0.55, 0.52], [0.5, 0, -0.9]), M.chitin, A);
   b.pair(xf(ellip(0.16, 0.12, 0.16, 7, 5), ha), M.chitin, A);
   for (let i = -1; i <= 1; i++) b.pair(horn([[ha[0] + i * 0.08, ha[1], ha[2] + 0.08], [ha[0] + i * 0.11, ha[1] - 0.05, ha[2] + 0.28], [ha[0] + i * 0.1, ha[1] - 0.17, ha[2] + 0.38]], 0.045, 0.006, 5, 5), M.ivory, A);
-  return { geom: b.build(), height: 1.4, radius: 0.9, spec: spec({ mode: 'worm', hip: [0.6, 0], shoulder: [1.0, 0.25], neck: [0.95, 0.45], leg: 0, knee: 0, arm: 0.5, bob: 0.06, lean: 0.0, sway: 0.05, twist: 0.12, nod: 0.08, look: 0.3, tail: 0.28, jaw: 0.0, rim: 0xe8c26a, headK: 1.15, atkHz: 1.1, atk: 0.8, rimK: 0.7 }) };
+  return { geom: b.build(), height: 1.4, radius: 0.9, spec: spec({ weather: true, mode: 'worm', hip: [0.6, 0], shoulder: [1.0, 0.25], neck: [0.95, 0.45], leg: 0, knee: 0, arm: 0.5, bob: 0.06, lean: 0.0, sway: 0.05, twist: 0.12, nod: 0.08, look: 0.3, tail: 0.28, jaw: 0.0, rim: 0xe8c26a, headK: 1.15, atkHz: 1.1, atk: 0.8, rimK: 0.7 }) };
 }
 
 // ================================================================== HEX SHAMAN (1.6 m)
@@ -507,7 +507,7 @@ function shaman(): ModelDef {
     b.add(horn([[t[0] + 0.04 - i * 0.04, t[1] - 0.04, t[2]], [t[0] + 0.05 - i * 0.05, t[1] - 0.2, t[2] + 0.02]], 0.004, 0.004, 2, 3), M.leatherDk, W);
     b.add(xf(extrude([[0, 0], [0.02, -0.03], [0.015, -0.12], [0, -0.14], [-0.015, -0.12], [-0.02, -0.03]], 0.008), [t[0] + 0.05 - i * 0.05, t[1] - 0.2, t[2] + 0.02]), i === 1 ? M.featherW : M.feather, W);
   }
-  return { geom: b.build(), height: 1.6, radius: 0.55, spec: spec({ hip: [0.62, 0], shoulder: [1.24, 0.05], neck: [1.3, 0.08], leg: 0.45, knee: 0.7, arm: 0.25, bob: 0.03, lean: 0.12, sway: 0.06, twist: 0.08, nod: 0.08, look: 0.45, weapon: 0.08, weaponHz: 1.0, tail: 0.22, rim: 0x7cff4f, headK: 1.2, weaponK: 1.35, atkHz: 0.8, atk: 1.8, rimK: 0.6 }) };
+  return { geom: b.build(), height: 1.6, radius: 0.55, spec: spec({ weather: true, hip: [0.62, 0], shoulder: [1.24, 0.05], neck: [1.3, 0.08], leg: 0.45, knee: 0.7, arm: 0.25, bob: 0.03, lean: 0.12, sway: 0.06, twist: 0.08, nod: 0.08, look: 0.45, weapon: 0.08, weaponHz: 1.0, tail: 0.22, rim: 0x7cff4f, headK: 1.2, weaponK: 1.35, atkHz: 0.8, atk: 1.8, rimK: 0.6 }) };
 }
 
 // ================================================================== ABYSSAL WARLORD (boss, 7.5 m)
@@ -653,7 +653,7 @@ function boss(): ModelDef {
     b.pair(F(xf(extrude([[-0.2, 0.1], [0.2, 0.1], [0.26, 1.5], [0, 2.7], [-0.26, 1.5]], 0.02), [0, 0.2, 0])), { c: 0xff4a10, r: 0.5, e: 2.4 }, LA);
   });
 
-  return { geom: b.build(), height: 7.5, radius: 2.6, spec: spec({ hip: [3.35, 0], shoulder: [5.25, 0], neck: [5.8, 0.2], leg: 0.32, knee: 0.4, arm: 0.2, bob: 0.14, lean: 0.06, sway: 0.05, twist: 0.08, nod: 0.05, look: 0.2, weapon: 0.15, weaponHz: 0.6, tail: 0.14, tailHz: 0.9, jaw: 0.35, rim: 0xff2a2a, headK: 1.12, weaponK: 1.15, atkHz: 0.45, atk: 2.2, rimK: 0.3, cracks: true, tone: 1.35 }) };
+  return { geom: b.build(), height: 7.5, radius: 2.6, spec: spec({ weather: true, hip: [3.35, 0], shoulder: [5.25, 0], neck: [5.8, 0.2], leg: 0.32, knee: 0.4, arm: 0.2, bob: 0.14, lean: 0.06, sway: 0.05, twist: 0.08, nod: 0.05, look: 0.2, weapon: 0.15, weaponHz: 0.6, tail: 0.14, tailHz: 0.9, jaw: 0.35, rim: 0xff2a2a, headK: 1.12, weaponK: 1.15, atkHz: 0.45, atk: 2.2, rimK: 0.3, cracks: true, tone: 1.35 }) };
 }
 
 // ================================================================== RIME WRAITH (1.8 m flyer, translucent)
@@ -767,7 +767,7 @@ function juggernaut(): ModelDef {
   b.add(xf(box(0.9, 0.06, 0.06, 0.02), [-0.7, 5.35, -1.6]), M.wood);
   b.add(xf(cloth(0.85, 1.4, 0.06, 3, 4, 0.3, 61), [-0.7, 5.33, -1.62], [0, P, 0]), M.red, { bone: BONE.tail, pivot: [-0.7, 5.33, -1.62] });
   b.add(xf(ellip(0.15, 0.17, 0.05, 6, 5), [-0.7, 4.9, -1.66]), M.gold);
-  return { geom: b.build(), height: 4.2, radius: 2.0, spec: spec({ dim: true, mode: 'quad', hip: [2.05, 0], shoulder: [5.0, -0.2], neck: [2.7, 1.7], leg: 0.3, knee: 0, arm: 0, nod: 0.06, look: 0.18, jaw: 0.3, headK: 1.1, atk: 0.15, bob: 0.08, lean: 0, sway: 0.04, twist: 0.03, weapon: 0.12, weaponHz: 1.4, tail: 0.2, rim: 0xffb24a, atkHz: 0.55, rimK: 0.6, tone: 1.32 }) };
+  return { geom: b.build(), height: 4.2, radius: 2.0, spec: spec({ weather: true, dim: true, mode: 'quad', hip: [2.05, 0], shoulder: [5.0, -0.2], neck: [2.7, 1.7], leg: 0.3, knee: 0, arm: 0, nod: 0.06, look: 0.18, jaw: 0.3, headK: 1.1, atk: 0.15, bob: 0.08, lean: 0, sway: 0.04, twist: 0.03, weapon: 0.12, weaponHz: 1.4, tail: 0.2, rim: 0xffb24a, atkHz: 0.55, rimK: 0.6, tone: 1.32 }) };
 }
 
 const BUILDERS = [goblin, orc, skeleton, imp, ogre, burrower, shaman, boss, wraith, juggernaut];

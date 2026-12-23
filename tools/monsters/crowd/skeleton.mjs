@@ -1,5 +1,5 @@
 // The skeleton of the crowd: a legionary. From above: an iron helmet over a pale skull, bare ribs, bone arms and legs, the big shield and the spear of the sculpt.
-const BONE = 0xc9bd98, BONE_DK = 0x857a5c, IRON = 0x55575c, IRON_LT = 0x6a6c71, RIBS = 0xa89a76, RAG = 0x54432f, RED = 0x74281a, DARK = 0x17120f, BRASS = 0x6e6048;
+const BONE = 0x8c8069, BONE_DK = 0x5c5341, IRON = 0x565350, IRON_LT = 0x6a6762, RIBS = 0x756a55, RAG = 0x54432f, RED = 0x74281a, DARK = 0x17120f, BRASS = 0x6e6048;
 
 export default function skeleton(c) {
   const far = c.far, n = far ? 3 : 5, m = far ? 5 : 8;

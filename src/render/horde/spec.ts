@@ -35,6 +35,8 @@ export interface AnimSpec {
   /** crowd meshes: albedo scale that brings a dark-painted type to 3:1 on the roads (close-ups keep their painted maps) */
   tone?: number;
   ghost?: boolean; // translucent body
+  /** the gear kit that wears its cloth in wine red */
+  scarf?: number;
   /** dirt, mud and damp skin near the lens (material.ts, weather) */
   weather?: boolean;
   /** shares of its gear kits, as rising limits up to 1; without it four kits in equal parts */

@@ -232,10 +232,10 @@ export class HordeRenderer {
     const ta = this.animTypes[d.kind], joint = ta.jointNames?.indexOf('Head') ?? -1;
     this.heads[t] = joint < 0 ? null : { c: FACE_CENTRE[d.kind], joint, width: ta.width, data: (tex.image as { data: Uint16Array }).data, k: d.height / md.height, modelHeight: md.height };
     // the procedural head/weapon boosts address KayKit joint indices: the sculpts are already proportioned
-    const spec = { ...m.spec, headK: 1, weaponK: 1 };
+    const spec = { ...m.spec, headK: 1, weaponK: 1, weather: false }, near = { ...spec, weather: m.spec.weather && this.shadows }; // dirt and mud: not on Low, and only on the detailed body
     this.skin[t] = md.lods.map((l, li) => {
       this.costs[t * 3 + li] = l.tris;
-      const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex, twoClips: li === 0, far: li === 2, cheap: li > 0 && !spec.ghost && !this.isHeavy[t], ...(li > 0 && md.paint && l.geom.attributes.uv ? { paint: md.paint } : {}) }), t === 7 ? 4 : 256);
+      const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec: li ? spec : near, modelHeight: md.height, height: d.height, anim: tex, twoClips: li === 0, far: li === 2, cheap: li > 0 && !spec.ghost && !this.isHeavy[t], ...(li > 0 && md.paint && l.geom.attributes.uv ? { paint: md.paint } : {}) }), t === 7 ? 4 : 256);
       pool.mesh.castShadow = this.shadows && li === 0;
       pool.mesh.receiveShadow = this.shadows;
       pool.mesh.name = `horde-${d.kind}-lod${li}`;
@@ -335,7 +335,7 @@ export class HordeRenderer {
       if (t === type || !c) continue;
       this.freeCloseUp(c); this.closeUps.delete(t);
     }
-    const d = ENEMY_TYPES[type], spec = { ...this.models[type].spec, headK: 1, weaponK: 1 };
+    const d = ENEMY_TYPES[type], spec = { ...this.models[type].spec, headK: 1, weaponK: 1, weather: this.models[type].spec.weather && this.shadows };
     const pool = new InstPool(m.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: m.height, height: d.height, anim: this.anim.tex[type], twoClips: true, maps: m.maps }), 1);
     pool.mesh.castShadow = pool.mesh.receiveShadow = this.shadows;
     pool.mesh.name = `horde-${d.kind}-closeup`;
@@ -396,7 +396,7 @@ export class HordeRenderer {
     ration(this.strict, this.lodTris); this.lodTris.fill(0);
     const nearSize = LOD0_SIZE_PER_100M * this.strict[0], bigSize = LOD0_SIZE_PER_100M * Math.sqrt(this.strict[0]), midSize = Math.max(this.farSize * this.strict[1], this.quadSize * this.strict[2]), quadSize = this.quadSize * this.strict[2];
     this.lodCount.fill(0);
-    if (!this.lazy && typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); updateCrowdLight(this.engine.scene); exposeCrowd(this.biome, this.engine.post?.foeExposure ?? 0); this.far.begin();
+    if (!this.lazy && typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); updateCrowdLight(this.engine.scene); exposeCrowd(this.biome, this.engine.post ? this.engine.post.foeExposure : this.engine.renderer?.toneMappingExposure ?? 0, !!this.engine.post); this.far.begin();
     const n = Math.min(v.eCount, MAX_ENEMIES);
     const fx = FORTRESS.x, fz = FORTRESS.z, fr = FORTRESS.r + 11;
     const { eX: X, eY: Y, eZ: Z, eAlive, eFrozen, eType } = v, { atkW, owed, prevAlive } = this, turn = this.turn++;

@@ -223,7 +223,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.NodeMaterial 
     (mat as N).setup = (b: N) => { (mat as N).mrtNode = b.renderer?.getMRT?.() ? none : null; return setup(b); };
     return mat;
   }
-  hordeFragment(mat, { S, H: Hm, T: hordeTime, iSt, iElite, iX, vcol, vmat, seed, alt, molten, closeUp: !!M });
+  hordeFragment(mat, { S, H: Hm, T: hordeTime, iSt, iElite, iX, vcol, vmat, seed, alt, molten, closeUp: !!M, tall: o.height });
   if (M) {
     const nt = texture(M.normal, uv()) as N;
     const xy = nt.xy.mul(2).sub(1);
