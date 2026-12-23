@@ -14,6 +14,7 @@ import { flipPics, flipOn, HEAT, MOVE } from './flame';
 import { landHeight, land } from './land';
 import { seen } from './view';
 import { murk } from './murk';
+import { noiseTex } from '../environment/tsl';
 import { FLIPS, type FlipName } from './flips';
 
 type N = any;
@@ -32,7 +33,8 @@ export class FlipPool {
   /** one cloud of a kind per place; tools that draw many on one spot switch it off */
   tidy = true;
 
-  constructor() {
+  /** `tears`: false on Low, which plays the pictures as they were recorded */
+  constructor(private tears = true) {
     const plane = new THREE.PlaneGeometry(1, 1, 1, 2), geo = this.geo;
     geo.setIndex(plane.index); geo.setAttribute('position', plane.attributes.position); geo.setAttribute('uv', plane.attributes.uv); geo.instanceCount = 0;
     // fP: place, birth. fS: size, life, turn, lift off the ground. fC: colour of the smoke, how thick. fG: colour of the glow, how strong. fF: corner of the family in the picture, cell, mirrored. fT: columns, frames, power, line of the ground
@@ -85,22 +87,33 @@ export class FlipPool {
     const sun: N = crowdSun.dir, d0 = vec3(dot(sun, right), dot(sun, up), dot(sun, toCam)), d = vec3(d0.x.mul(ca).add(d0.y.mul(sa)).mul(F.w), d0.y.mul(ca).sub(d0.x.mul(sa)), d0.z);
     const pos = flatV(pow(max(d, 0), vec3(2))), neg = flatV(pow(max(d.negate(), 0), vec3(2)));
     const smoke = flatV(vec4(C.xyz, C.w.mul(burn).mul(mix(murk.left(k), 1, on)))), glow = flatV(vec4(G.xyz, G.w.mul(burn).mul(mix(exp(age.max(0).mul(-7)).mul(1.6).add(1), 1, on)))); // a blast begins white-hot
+    // The simulation is coarse: played by itself it is a heap of round lumps with a hard outline. Two reads of turbulence that climb with the
+    // gas tear them: they shift where the picture is read, fray the rim, and tell where the skin has cooled to smoke already.
+    // fN: where to read it, and how far the blast has burned out (-1: a fire that burns on, which stays as it was recorded)
+    const fN = varying(vec4(vec2(cx.mul(F.w), v.sub(age.mul(0.16))).mul(S.x.mul(0.085).clamp(0.6, 1.7)).add(fract(P.xz.mul(0.37))).mul(near), near, mix(k, -1, on)));
     const [A, B, M] = flipPics;
     mat.fragmentNode = Fn(() => {
-      const q = c.xy.div(c.z).toVar(), cs = frame.z, half = float(MOVE_TEXEL).div(cs), in_ = clamp(q, half, half.oneMinus()), t = frame.w.toVar();
+      const bursts: N = step(-0.5, fN.w).toVar();
+      const at_: N = fN.xy.div(fN.z), still = !this.tears, wild: N = still ? float(0) : TSL.texture(noiseTex(), at_).x.sub(0.5).mul(bursts).toVar(), torn: N = still ? float(0) : wild.mul(0.6).add(TSL.texture(noiseTex(), at_.yx.mul(2.7)).x.sub(0.5).mul(bursts.mul(0.7))).toVar();
+      const q = (still ? c.xy.div(c.z) : c.xy.div(c.z).add(vec2(torn, wild).mul(0.08))).toVar(), cs = frame.z, half = float(MOVE_TEXEL).div(cs), in_ = clamp(q, half, half.oneMinus()), t = frame.w.toVar();
       const spot = (r: N, w: N): N => frame.xy.add(r.add(clamp(w, 0.004, 0.996)).mul(cs));
       const m0 = M.sample(spot(cells.xy, in_)).xy.sub(128 / 255).mul(2), m1 = M.sample(spot(cells.zw, in_)).xy.sub(128 / 255).mul(2);
       const u0 = spot(cells.xy, q.sub(m0.mul(t).mul(MOVE))).toVar(), u1 = spot(cells.zw, q.add(m1.mul(t.oneMinus()).mul(MOVE))).toVar();
       const a0 = A.sample(u0).toVar(), a1 = A.sample(u1).toVar(), b0 = B.sample(u0).toVar(), b1 = B.sample(u1).toVar();
       const w0 = a0.w.mul(t.oneMinus()), w1 = a1.w.mul(t), cover = w0.add(w1).toVar(), s = float(1).div(max(cover, 0.001));
       const lp = a0.xyz.mul(w0).add(a1.xyz.mul(w1)).mul(s).toVar(), ln = b0.xyz.mul(w0).add(b1.xyz.mul(w1)).mul(s).toVar();
-      const h0 = mix(b0.w, b1.w, t), heat = h0.mul(h0).mul(HEAT).mul(glow.w).toVar(), edge = pane(quad.xy.div(quad.z).sub(0.5));
+      const wide: N = still ? float(1) : A.sample(mix(u0, u1, TSL.step(0.5, t))).bias(4).w.toVar(); // how deep inside the cloud this is: the same picture, coarse
+      if (!still) cover.assign(cover.mul(mix(1, TSL.smoothstep(0.12, 0.8, wide.add(torn.mul(1.1))), bursts))); // soft and frayed instead of cut out
+      // the outside cools first: what is thin or lies in the lee of the turbulence is dark skin, more of it the older the blast
+      const skin: N = still ? float(1) : mix(1, TSL.smoothstep(0, 0.45, wide.sub(0.5).add(torn.mul(1.7)).sub(fN.w.sub(0.06).mul(1.3))).mul(0.88).add(0.12), bursts);
+      const h0 = mix(b0.w, b1.w, t), heat = h0.mul(h0).mul(HEAT).mul(glow.w).mul(skin).toVar(), edge = pane(quad.xy.div(quad.z).sub(0.5));
       const lit = crowdSun.sun.mul(dot(lp, pos).add(dot(ln, neg))), air = mix(crowdSun.earth, crowdSun.sky, clamp(lp.y.mul(1.15), 0, 1)).mul(dot(lp.add(ln), vec3(0.166)).mul(0.75).add(0.25));
       const body = smoke.xyz.mul(lit.mul(1.25).add(air)).mul(1 / Math.PI);
       // from a deep glow in the folds over the element's own colour to a pale heart
       const h2 = heat.mul(heat), heart = pow(glow.xyz, vec3(0.56)), fire = mix(glow.xyz.mul(glow.xyz.add(0.12)), glow.xyz, clamp(heat.mul(2), 0, 1)).mul(heat).mul(1.5).add(heart.mul(h2.mul(1.9)));
-      const o = min(cover.mul(max(smoke.w, clamp(heat.mul(2.2), 0, 0.95))), 1).mul(edge); // where it burns it is solid, however thin its smoke
-      return vec4(body.mul(o).add(capHDR(fire.mul(edge), 4).mul(max(addGain, 0.8))), o);
+      const crust: N = skin.oneMinus().mul(clamp(h0.mul(2.5), 0, 1)).mul(clamp(glow.w, 0, 1)).mul(clamp(smoke.w.mul(1.7), 0, 1)).toVar(); // smoke that lies on fire hides it, and is dark
+      const o = min(cover.mul(max(max(smoke.w, clamp(heat.mul(2.2), 0, 0.95)), crust.mul(0.92))), 1).mul(edge); // where it burns it is solid, however thin its smoke
+      return vec4(body.mul(o).mul(crust.mul(-0.88).add(1)).add(capHDR(fire.mul(edge), 4).mul(max(addGain, 0.8))), o);
     })();
     return mat;
   }

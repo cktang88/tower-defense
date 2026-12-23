@@ -141,7 +141,7 @@ export class FxRenderer {
   private add: ParticlePool; private alpha: ParticlePool; private sprites: SpritePool;
   private glowDecals: DecalPool; private darkDecals: DecalPool; private ribbons: RibbonPool; private walls: WallPool;
   /** simulated fire and smoke (fx/flip.ts) */
-  readonly flip = new FlipPool();
+  readonly flip: FlipPool;
   private lightning: LightningSystem; private proj: ProjectileRenderer; private fields: FieldRenderer;
   private numbers: DamageNumbers;
   private area: AreaTowerFx;
@@ -241,7 +241,7 @@ export class FxRenderer {
 
   constructor(private engine: Engine) {
     early.boulders = early.plates = early.wreckers = undefined;
-    const low = engine.quality === 'low';
+    const low = engine.quality === 'low';  this.flip = new FlipPool(!low);
     this.add = new ParticlePool(low ? 8000 : 16000, 'add');
     this.alpha = new ParticlePool(low ? 3000 : 6000, 'alpha');
     this.sprites = new SpritePool(4000);
