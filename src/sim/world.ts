@@ -2,7 +2,7 @@
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID, CATACLYSM_HIT } from './specs';
-import { NO_PATH, giantStage, AMBUSH, CLOSE, CLOUD, CROSSED, LANCE, LEAP, WIRE, FASTEST, GIANT, HOARD, PIT, RAIN, STORM, SWEEP, TOLLS, VULTURE, WALLS } from './paths';
+import { NO_PATH, PATHS, giantStage, AMBUSH, BARBS, CLOSE, CLOUD, CROSSED, LANCE, LEAP, TIE, WINCH, WIRE, FASTEST, GIANT, HOARD, PIT, RAIN, STORM, SWEEP, TOLLS, VULTURE, WALLS } from './paths';
 import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
@@ -1554,7 +1554,7 @@ export class World implements HordeView {
       if (dmg <= 0) return 0;
     }
     if (!(dmg < 1e30)) dmg = this.eHp[i]; // a broken combo may kill anything, but never turn the damage ledger into Infinity / NaN
-    if (tower && tower.stats.stick > 0) dmg = this.stray(tower, i, dmg, dot);
+    if (tower && tower.stats.stick > 0 && !this.tied) dmg = this.stray(tower, i, dmg, dot);
     this.eHp[i] = hp - dmg;
     const dealt = dmg < hp ? dmg : hp; // overkill hurts nobody
     L.hit(by, k, dealt, HEAVY[this.eType[i]] ? 2 : this.eAffix[i] !== 0 ? 1 : 0);
@@ -1578,6 +1578,11 @@ export class World implements HordeView {
     if (RUNES.ransom && (this.eFx[i] & 64) !== 0 && def.mass >= 8) { // once gold has touched a big one, every tenth of its health it loses shakes coins out of it
       this.eRansom[i] += dealt / this.eMaxHp[i];
       if (this.eRansom[i] >= TRIAL.ransom && !this.off(6)) { const k2 = Math.floor(this.eRansom[i] / TRIAL.ransom); this.eRansom[i] -= k2 * TRIAL.ransom; this.dropCoins(this.eX[i], this.eY[i], this.eZ[i], def.gold * this.waveGoldMul * TRIAL.ransomPay * k2, undefined, by); }
+    }
+    if (this.ties.length && !this.tied) for (const c of this.ties) { // Whaler: the other end of the chain feels it too
+      const o = c.a === i && c.sa === this.eSerial[i] ? c.b : c.b === i && c.sb === this.eSerial[i] ? c.a : -1;
+      if (o < 0 || !this.same(o, o === c.a ? c.sa : c.sb)) continue;
+      this.tied = this.whole = true; this.hurt(o, dealt * TIE.share, 'arcane', c.towerId, false, 9, true); this.tied = this.whole = false; break;
     }
     this.eDmgAcc[i] += dmg;
     this.tally(i, dealt, element, towerId, W);
@@ -3171,7 +3176,7 @@ export class World implements HordeView {
   /** what a path adds to one hit: distance flown, ailments on the foe, the stream behind the shot */
   private fed(t: Tower, i: number): number {
     const s = t.stats;
-    return (s.path.vulture && ((this.eBurn[i] > 0 && this.led.burnBy[i] !== this.led.row(t.id)) || (this.eFrozen[i] > 0 && this.led.iceBy[i] !== this.led.row(t.id))) ? VULTURE : 1) * (s.far ? 1 + (s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z)) / s.stack : 1) * (s.ail ? 1 + (s.ail * this.afflictions(i)) / s.stack : 1) * (s.streak ? 1 + (s.streak * (t.stream ?? 0)) / s.stack : 1);
+    return (s.path.barbs ? 1 + (BARBS.each * this.harpoonsIn(i)) / s.stack : 1) * (s.path.vulture && ((this.eBurn[i] > 0 && this.led.burnBy[i] !== this.led.row(t.id)) || (this.eFrozen[i] > 0 && this.led.iceBy[i] !== this.led.row(t.id))) ? VULTURE : 1) * (s.far ? 1 + (s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z)) / s.stack : 1) * (s.ail ? 1 + (s.ail * this.afflictions(i)) / s.stack : 1) * (s.streak ? 1 + (s.streak * (t.stream ?? 0)) / s.stack : 1);
   }
   private shotFired(t: Tower, gen: number, tip?: { x: number; y: number; z: number; dx: number; dy: number; dz: number }) {
     t.firing = 1;
@@ -3438,11 +3443,58 @@ export class World implements HordeView {
     this.eHook[i] = Math.max(this.eHook[i], t.stats.stick);
   }
   /** a harpoon sticks: the enemy stops for a moment and part of its armour lies open to every tower */
+  /** harpoons in an enemy (by its serial): when each falls out; and how often it has been winched back */
+  private stuck = new Map<number, number[]>();
+  private winched = new Map<number, number>();
+  /** harpoons that stick in enemy i now */
+  harpoonsIn(i: number): number { let n = 0; for (const u of this.stuck.get(this.eSerial[i]) ?? NO_HITS) if (u > this.time) n++; return n; }
+  /** pairs a Whaler has chained together; enemies on their way back along the road on a Winch */
+  private ties: { a: number; sa: number; b: number; sb: number; left: number; tick: number; towerId: number }[] = [];
+  private hauls: { i: number; serial: number; left: number }[] = [];
+  private same(i: number, serial: number) { return this.eAlive[i] === 1 && this.eSerial[i] === serial; }
+  private updateChains(dt: number) {
+    for (let k = this.hauls.length - 1; k >= 0; k--) {
+      const h = this.hauls[k], i = h.i, go = Math.min(h.left, WINCH.speed * dt); h.left -= go;
+      if (!this.same(i, h.serial) || this.ePath[i] < 0 || this.eAir[i]) { this.hauls.splice(k, 1); continue; }
+      const p = this.map.paths[this.ePath[i]], P = this.tmpP, s = Math.max(1, this.eS[i] - go); pathPoint(p, s, P);
+      const x = P.x - P.tz * this.eLane[i], z = P.z + P.tx * this.eLane[i];
+      if (h.left <= 0 || s <= 1 || (this.map.over === null && this.groundH(x, z) < CHASM_FLOOR + 8)) { this.hauls.splice(k, 1); if (h.left > 0) continue; }
+      this.eS[i] = this.eBestS[i] = s; this.eX[i] = x; this.eZ[i] = z; this.eStuck[i] = 0; this.eVx[i] = this.eVz[i] = 0; this.eStun[i] = Math.max(this.eStun[i], dt * 1.5);
+      if (this.map.over !== null) { this.eSegB[i] = pathSeg(p, s); this.eLvl[i] = p.lvl[this.eSegB[i]]; this.eY[i] = this.footing(i, p); } else this.eY[i] = this.groundH(x, z);
+    }
+    for (let k = this.ties.length - 1; k >= 0; k--) {
+      const c = this.ties[k];
+      if ((c.left -= dt) <= 0 || !this.same(c.a, c.sa) || !this.same(c.b, c.sb)) { this.ties.splice(k, 1); continue; }
+      if ((c.tick -= dt) > 0) continue;
+      c.tick = 0.2;
+      const x0 = this.eX[c.a], z0 = this.eZ[c.a], dx = this.eX[c.b] - x0, dz = this.eZ[c.b] - z0, len = hypot2(dx, dz) || 1;
+      this.nearAt(x0 + dx / 2, this.eY[c.a], z0 + dz / 2, len / 2 + TIE.near);
+      for (const i of this.query) {
+        if (ENEMY_TYPES[this.eType[i]].mass >= 6 || ENEMY_TYPES[this.eType[i]].flying || this.eAir[i] || this.eDown[i] > 0 || this.time < this.eSteady[i] || this.eStatue[i]) continue;
+        const rx = this.eX[i] - x0, rz = this.eZ[i] - z0, a = (rx * dx + rz * dz) / len;
+        if (a < 0 || a > len || Math.abs(rx * dz - rz * dx) / len > TIE.near || !this.delay(i, TIE.trip)) continue;
+        this.eDown[i] = TIE.trip; this.eSteady[i] = this.time + TIE.trip + SIEGE.steady * 2; this.led.shove(i, this.led.row(c.towerId));
+      }
+    }
+  }
   private spear(t: Tower, i: number) {
     const s = t.stats;
     if (!this.eAlive[i]) return;
-    const boss = ENEMY_TYPES[this.eType[i]].kind === 'boss';
+    const def = ENEMY_TYPES[this.eType[i]], boss = def.kind === 'boss', serial = this.eSerial[i];
     this.pryOpen(t, i);
+    if (PATHS.on) {
+      if (this.stuck.size > 200) { this.stuck.clear(); this.winched.clear(); }
+      const in_ = (this.stuck.get(serial) ?? []).filter((u) => u > this.time); in_.push(this.time + s.stick); this.stuck.set(serial, in_.slice(-BARBS.most));
+      if (s.path.winch && def.mass >= 6 && this.ePath[i] >= 0 && !this.eAir[i] && !this.eStatue[i]) {
+        const n = this.winched.get(serial) ?? 0, far = (boss ? WINCH.boss : WINCH.far) / 2 ** n;
+        if (far > 0.4 && this.delay(i, far / Math.max(1, this.eSpeed[i]))) { this.winched.set(serial, n + 1); this.hauls.push({ i, serial, left: far }); this.led.shove(i, this.led.row(t.id)); this.events.push({ t: 'haul', towerId: t.id, i, serial, secs: far / WINCH.speed, element: t.recipe.element }); }
+      }
+      if (s.path.tie && def.mass >= 6 && !this.ties.some((c) => (c.a === i && c.sa === serial) || (c.b === i && c.sb === serial))) {
+        this.nearAt(this.eX[i], this.eY[i], this.eZ[i], TIE.reach); let j = -1;
+        for (const q of this.query) if (q !== i && ENEMY_TYPES[this.eType[q]].mass >= 6 && !this.ties.some((c) => (c.a === q && this.same(q, c.sa)) || (c.b === q && this.same(q, c.sb))) && (j < 0 || this.eHp[q] > this.eHp[j])) j = q;
+        if (j >= 0) { this.ties.push({ a: i, sa: serial, b: j, sb: this.eSerial[j], left: TIE.secs, tick: 0, towerId: t.id }); this.events.push({ t: 'tie', a: i, sa: serial, b: j, sb: this.eSerial[j], secs: TIE.secs, element: t.recipe.element }); }
+      }
+    }
     const secs = s.stop * (boss ? HARPOON.bossStop : 1);
     if (this.eStatue[i] || this.eAir[i] || this.eStun[i] >= secs || !this.delay(i, secs)) return;
     this.eStun[i] = secs;
@@ -4654,7 +4706,7 @@ export class World implements HordeView {
     this.whole = true; this.hurt(i, sum, t.recipe.element, t.id, true, 0, true); this.whole = false;
   }
   /** a blow that has been paid for already: the limit on what one tower does passes it by (spread) */
-  private whole = false;
+  private whole = false; private tied = false;
   /** what a quarter-second of a beam leaves on an enemy: its element, and a second one at half strength */
   private shine(i: number, t: Tower, hit: number) {
     const by = this.led.row(t.id), e2 = t.recipe.element2;
@@ -4821,6 +4873,7 @@ export class World implements HordeView {
     this.updateFields(dt);
     this.updatePending(dt);
     if (this.craters.length) this.updateCraters(dt);
+    if (this.ties.length || this.hauls.length) this.updateChains(dt);
     this.surface.update(dt, this.rnd);
     this.strata.update(dt);
     this.updateCoins(dt);

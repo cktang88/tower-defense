@@ -25,6 +25,9 @@ export interface PathRules {
   /** Live Wire: how far off the tower at the other end may stand */ wire?: number;
   /** Long Arc: how many times as far its lightning jumps */ leap?: number;
   /** Thunderhead: a cloud goes with the crowd */ cloud?: boolean;
+  /** Barbs: harder for every harpoon that sticks in the enemy */ barbs?: boolean;
+  /** Winch: metres it drags a big enemy back */ winch?: number;
+  /** Whaler: chains two big enemies together */ tie?: boolean;
   /** The Big One: shells it saves for a crowd that cannot run */ hoard?: number;
 }
 export const NO_PATH: Readonly<PathRules> = Object.freeze({});
@@ -60,6 +63,12 @@ export const WIRE = { reach: 14, every: 0.5, harder: 2, near: 1.1 } as const;
 export const LEAP = { far: 2, metres: 8 } as const;
 /** radius of the cloud, enemies it strikes at once, seconds between strokes, how fast it drifts, how far it looks for the next one, seconds until a new one gathers */
 export const CLOUD = { wide: 5, most: 6, every: 0.5, speed: 7, next: 14, gather: 3, high: 11 } as const;
+/** what each harpoon in the enemy adds, and how many count */
+export const BARBS = { each: 0.5, most: 5 } as const;
+/** metres back for a big enemy and for a Warlord, how fast; each further pull on the same one is half as long */
+export const WINCH = { far: 8, boss: 3, speed: 12 } as const;
+/** how far apart the two may stand, seconds the chain holds, the share the other one suffers, seconds a small one lies that trips over it, how near the chain */
+export const TIE = { reach: 14, secs: 8, share: 0.5, trip: 0.8, near: 1 } as const;
 
 export interface NewPath { name: string; icon?: string; blurb: string; apply: (s: TowerStats) => void; /** weapons it would do nothing for */ not?: DeliveryId[]; /** paths it would work against: a tower with one is not offered it */ against?: string[] }
 const rule = (r: PathRules) => (s: TowerStats) => { s.path = { ...s.path, ...r }; };
@@ -82,7 +91,10 @@ export const NEW_PATHS: Record<string, NewPath> = {
   prism: { name: 'Crossed Beams', icon: '✕', blurb: 'Burns twice as hot while another Focus Lens burns the same enemy.', apply: rule({ cross: true }) },
   solarlance: { name: 'Solar Lance', blurb: `After ${LANCE.gather} seconds on one enemy, deals all that damage again in one blow, then goes dark for ${LANCE.dark} seconds.`, apply: rule({ lance: true }) },
   overvolt: { name: 'Live Wire', icon: '⌇', blurb: `Strings a wire to the nearest tower within ${WIRE.reach} m. Whoever crosses it is struck.`, apply: rule({ wire: WIRE.reach }) },
-  conductor: { name: 'Long Arc', blurb: 'Lightning jumps twice as far, from one road to the next. The longer the jump, the harder it hits.', apply: rule({ leap: LEAP.far }) },
+  conductor: { name: 'Long Arc', blurb: 'Its current jumps twice as far, from one road to the next. The longer the jump, the harder it hits.', apply: rule({ leap: LEAP.far }) },
   thunderhead: { name: 'Thunderhead', blurb: 'A storm cloud gathers over the thickest crowd in reach and goes with it down the road, striking those under it.', apply: rule({ cloud: true }) },
+  barbs: { name: 'Barbs', blurb: `Each harpoon stuck in an enemy, from any gun, makes the next hit half again as hard, up to ${BARBS.most}.`, apply: rule({ barbs: true }) },
+  winch: { name: 'Winch', blurb: `Drags a big enemy ${WINCH.far} m back up the road, a Warlord ${WINCH.boss} m. Each further pull on the same enemy is half as long.`, apply: rule({ winch: WINCH.far }) },
+  whaler: { name: 'Whaler', blurb: `Chains two big enemies together: half of what one suffers, the other suffers too. Small ones trip over the chain.`, apply: rule({ tie: true }) },
   siegebreaker: { name: 'The Big One', blurb: `Saves up to ${HOARD.most} shells until small enemies are held, slowed or stopped. Then it fires them all where most of them stand, each twice as strong.`, apply: rule({ hoard: HOARD.most }) },
 };

@@ -132,3 +132,23 @@ on('Thunderhead: the cloud leaves with the crowd, out of its reach', () => {
   const w = world(), t = put(w, 'arc', ['thunderhead'], px, pz), i = marching(w, 8, 'goblin', 54); go(w, 2); assert.ok(t.cloud, 'a cloud'); const r = w.effectiveRange(t); go(w, 14);
   assert.ok(t.cloud && Math.hypot(t.cloud.x - px, t.cloud.z - pz) > r, 'it went along'); const hp = i.map((j) => w.eHp[j]); t.stats.range = 0.1; go(w, 2); assert.ok(i.some((j, k) => w.eHp[j] < hp[k] - 1), 'and strikes there');
 });
+
+// ---- Harpoon Gun ----
+on('Barbs: every harpoon in the enemy, from any gun, makes the next one harder', () => {
+  const play = (specs: string[], others: number) => { const w = world(), t = put(w, 'harpoon', specs, px, pz); for (let k = 0; k < others; k++) put(w, 'harpoon', [], px + 6 * (k + 1), pz + 8); const c = crowd(w, [[px + 14, pz]], 1e7); run(w, c, 16); return t.damageDealt; };
+  const bare = play([], 2), one = play(['barbs'], 0) / play([], 0), three = play(['barbs'], 2) / bare; assert.ok(one > 1.5 && three > one * 1.15 && three < 3.6, `${one.toFixed(2)} alone, ${three.toFixed(2)} with two more`);
+});
+on('Winch: an ogre goes back eight metres, then four, then two; three guns together do not hold anyone for good', () => {
+  const w = world(); put(w, 'harpoon', ['x', 'winch'], px + 6, pz + 6); const i = marching(w, 1, 'ogre', 62)[0]; let back = 0, was = w.eS[i]; const pulls: number[] = []; let cur = 0;
+  go(w, 9, () => { const d = was - w.eS[i]; was = w.eS[i]; if (d > 0.2) { cur += d; back += d; } else if (cur) { pulls.push(cur); cur = 0; } });
+  assert.ok(pulls[0] > 6.5 && pulls[0] < 9, pulls.join()); assert.ok(pulls[1] < 0.65 * pulls[0]);
+  for (const kind of ['ogre', 'boss']) { // from metre 40 to metre 90 of the road, past three of them
+    const pass = (n: number) => { const v = world(); for (let k = 0; k < n; k++) put(v, 'harpoon', ['x', 'winch'], px + 12, pz + 12 + 5 * k); const j = marching(v, 1, kind, 40)[0]; let s = 0; while (v.eS[j] < 90 && s < 300) { go(v, 1); for (const t of v.towers) { t.hp = t.maxHp; } s++; } return s; };
+    const free = pass(0), held = pass(3); assert.ok(held < 300, `${kind} never got past`); assert.ok(held < free * 2.6 + 15, `${kind}: ${held} s instead of ${free}`);
+  }
+});
+on('Whaler: half of what one of the two suffers, the other suffers too, and small ones trip over the chain', () => {
+  const w = world(), t = put(w, 'harpoon', ['whaler'], px, pz), c = crowd(w, [[px + 12, pz], [px + 12, pz + 8]]), g = crowd(w, [[px + 12, pz + 4]], 1e6, 'goblin'); let ties = 0, down = 0;
+  run(w, [...c, ...g], 3, (e) => { ties += e.filter((x) => x.t === 'tie').length; if (w.eDown[g[0].i] > 0) down++; }); assert.ok(ties >= 1); assert.ok(down > 5, 'nobody tripped'); assert.ok(t);
+  const a = w.eHp[c[1].i]; w.time += 0; w.hurt(c[0].i, 1000, 'arcane', 0, false, 9); assert.ok(a - w.eHp[c[1].i] > 400);
+});
