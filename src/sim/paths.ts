@@ -1,0 +1,55 @@
+// The second set of tower paths: every one changes how the tower is used (where it stands, what stands beside it, when it pays off).
+// Off until all weapons have theirs: PATHS2=1 for tests and balance runs, ?paths2=1 in the browser. Every id is an old one, so a save
+// simply gets the new path of that name. What a path does lives in World (look for `path.`); what it needs is on `stats.path`.
+import type { TowerStats } from './recipe';
+import type { DeliveryId } from './components';
+
+export const PATHS = { on: (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PATHS2 === '1' || (typeof location !== 'undefined' && /[?&]paths2=1/.test(location.search ?? '')) };
+
+/** the behaviours a tower has from its paths */
+export interface PathRules {
+  /** Lookout: metres round the tower where it cannot aim */ blind?: number;
+  /** Close Quarters: faster with an enemy at its feet, slower without */ close?: boolean;
+  /** Vulture: hits harder on whoever another tower burns or froze */ vulture?: boolean;
+  /** Ambush: saves up while nobody is in reach */ ambush?: boolean;
+  /** Lone Giant: grows in battle while no tower is near; `alone` is for World to fill in */ giant?: boolean; alone?: boolean;
+  /** Cataclysm Engine: deaths in its reach call a meteor */ tolls?: boolean;
+  /** Sweep: a Gatling that does not aim */ sweep?: boolean;
+  /** Ricochet Rounds: how many towers a round may bounce off */ walls?: number;
+  /** Storm of Steel: a barrel for every enemy round it */ ring?: boolean;
+}
+export const NO_PATH: Readonly<PathRules> = Object.freeze({});
+/** paths that make a tower faster never do so more than this many times together */
+export const FASTEST = 4;
+export const LOOKOUT = { blind: 10, range: 1.5 } as const;
+export const CLOSE = { reach: 4, fast: 2, slow: 0.5 } as const;
+export const VULTURE = 2;
+export const AMBUSH = { most: 10, fast: 3 } as const;
+/** `step` seconds of battle make it grow once, `most` times; each time its hits gain `harder` and its reach `further` */
+export const GIANT = { alone: 12, step: 20, most: 5, harder: 0.3, further: 0.1 } as const;
+/** how often a Lone Giant has grown after so many seconds */
+export const giantStage = (grown = 0) => Math.min(GIANT.most, Math.floor(grown / GIANT.step + 1e-9));
+/** the meteor does what the tower does in `worth` seconds */
+export const TOLLS = { deaths: 50, worth: 8, radius: 7 } as const;
+/** half the fan in radians, seconds for one way across it, how far off the line it still finds somebody */
+export const SWEEP = { half: Math.PI / 3, time: 1.5, slice: 0.12, fast: 2 } as const;
+/** a round looks for a tower this near to where it struck, and from there for an enemy */
+export const WALLS = { most: 3, tower: 10, enemy: 12, harder: 2 } as const;
+export const STORM = { barrels: 8, share: 1 / 3 } as const;
+
+export interface NewPath { name: string; icon?: string; blurb: string; apply: (s: TowerStats) => void; /** weapons it would do nothing for */ not?: DeliveryId[]; /** paths it would work against: a tower with one is not offered it */ against?: string[] }
+const rule = (r: PathRules) => (s: TowerStats) => { s.path = { ...s.path, ...r }; };
+
+export const NEW_PATHS: Record<string, NewPath> = {
+  sharpshooter: { name: 'Lookout', blurb: `Reaches half as far again, but cannot aim at anyone closer than ${LOOKOUT.blind} m.`, not: ['boulder', 'spring', 'wrecker'],
+    apply: (s) => { s.range *= LOOKOUT.range; rule({ blind: LOOKOUT.blind })(s); } },
+  barrage: { name: 'Close Quarters', icon: '⚔', blurb: `Attacks twice as fast while an enemy is within ${CLOSE.reach} m, and half as fast while none is.`, apply: rule({ close: true }) },
+  ruin: { name: 'Vulture', icon: '⚚', blurb: 'Hits twice as hard on an enemy that another tower has set on fire or frozen.', apply: rule({ vulture: true }) },
+  tempest: { name: 'Ambush', icon: '⌛', blurb: `Every second with nobody in reach stores a second of triple speed, up to ${AMBUSH.most}.`, apply: rule({ ambush: true }) },
+  apotheosis: { name: 'Lone Giant', icon: '☖', blurb: `Grows in battle while no other tower stands within ${GIANT.alone} m. After ${GIANT.step * GIANT.most} seconds it is a giant that reaches half as far again and hits two and a half times as hard.`, against: ['resonantpulse'], apply: rule({ giant: true }) },
+  cataclysm: { name: 'Cataclysm Engine', blurb: `Every ${TOLLS.deaths}th enemy that dies in its reach, whoever killed it, calls a meteor onto the thickest crowd on the map.`, apply: rule({ tolls: true }) },
+  beltfed: { name: 'Sweep', icon: '⌔', blurb: 'Stops aiming. It sprays from side to side over a third of a circle, at twice the rate.', apply: rule({ sweep: true }) },
+  ricochet: { name: 'Ricochet Rounds', blurb: `Rounds bounce off other towers and fly on at a new enemy, twice as strong after each bounce, up to ${WALLS.most} times.`, apply: rule({ walls: WALLS.most }) },
+  steelstorm: { name: 'Storm of Steel', blurb: `Shoots with ${STORM.barrels} barrels at once, all round, each at an enemy of its own. Each round does a third of its damage.`,
+    apply: (s) => { s.damage *= STORM.share; s.projectiles += STORM.barrels - 1; s.own += STORM.barrels - 1; rule({ ring: true })(s); } },
+};

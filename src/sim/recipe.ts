@@ -5,6 +5,7 @@ import {
   BESIDE, WANE,
   FUSE,
 } from './components';
+import { NO_PATH, type PathRules } from './paths';
 
 export interface TowerStats {
   damage: number;
@@ -114,6 +115,8 @@ export interface TowerStats {
   jumpy: number;
   /** crit multiplier gained per 100% crit chance */
   keen: number;
+  /** what its paths make it do (src/sim/paths.ts) */
+  path: Readonly<PathRules>;
 }
 
 /** copies of one modifier fade: the second adds half of what the first did, the third a quarter */
@@ -378,7 +381,7 @@ export function compileRecipe(r: Recipe, level = 1, g: GlobalBonuses = NO_BONUS)
     slots: BASE_MOD_SLOTS + slotsGained(level) + g.extraSlots,
     elements: r.element2 ? [r.element, r.element2] : [r.element],
     dps: 0, dpsSingle: 0, rampMax: 1, cataclysmEvery: 0, payload,
-    keep: rail ? railKeep() : CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0,
+    keep: rail ? railKeep() : CROWD.keep, salvo: 0, far: 0, ail: 0, streak: 0, quick: 0, slow: 0, mass: 0, jumpy: 0, keen: 0, path: NO_PATH,
     stack, armorPierce, eliteCrit, execute, giantslayer, rail, hitscan, spinup, spray, embers, lone: gun || r.delivery === 'beam',
     charge: RUNES.conductor ? TRIAL.charge * fade(count('chain')) : 0, bulk: RUNES.detonator && ex && blows ? TRIAL.bulk : 0, limp: RUNES.fracture && sp && r.delivery !== 'arc' ? TRIAL.limp : 0, skip: RUNES.ricochet && bounce > 0 ? (RUNES.leap ? TRIAL.leap : TRIAL.skip) : 0, ram: ramFar,
     own: RUNES.volley && !gun && r.delivery !== 'beam' && r.delivery !== 'nova' && r.delivery !== 'boulder' && r.delivery !== 'spring' && r.delivery !== 'wrecker' && !count('orbit') && !(homing && !RUNES.lone && (r.delivery === 'bolt' || r.delivery === 'cannon')) ? 2 * vol : 0, // a Harpoon Gun finds its own marks (World.toughest), and stones roll one behind the other

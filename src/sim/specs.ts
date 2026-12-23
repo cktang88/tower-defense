@@ -2,6 +2,7 @@
 // (Bloons-style crosspaths): two generic paths that combine with any recipe, plus one signature
 // path per delivery type.
 import { CATACLYSM, VOLLEY, type TowerStats } from './recipe';
+import { NEW_PATHS, PATHS } from './paths';
 import { RUNES, SPRING_ON, WRECKER_ON, type DeliveryId } from './components';
 
 export interface Spec {
@@ -88,9 +89,14 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('prism', 2, 'spectrumcrown', 'Spectrum Crown', '♛', 'Doubles the damage it adds for runes earlier Prisms gave the shot (+30% each).', () => {}),
   SIG('prism', 2, 'whitelight', 'White Light', '☀', 'Every shot through it deals +50% damage.', () => {}),
 ].filter((s) => (SPRING_ON || s.delivery !== 'spring') && (WRECKER_ON || s.delivery !== 'wrecker'));
+for (const s of [...SPECS, ...SIGNATURE_SPECS]) { // with the new paths on, the same id is a new path
+  const now = NEW_PATHS[s.id], was = Object.getOwnPropertyDescriptors(s);
+  if (now) for (const k of ['name', 'icon', 'blurb', 'apply'] as const) Object.defineProperty(s, k, { enumerable: true, get: () => (PATHS.on ? now[k] : undefined) ?? (was[k].get ? (was[k].get as () => unknown).call(s) : was[k].value) });
+}
 export const SPEC_BY_ID: Record<string, Spec> = Object.fromEntries([...SPECS, ...SIGNATURE_SPECS].map((s) => [s.id, s]));
-/** the generic paths plus this delivery's signature path */
-export const specsForTier = (tier: number, delivery?: DeliveryId) => [...(delivery === 'prism' ? [] : SPECS.filter((s) => s.tier === tier)), ...SIGNATURE_SPECS.filter((s) => s.tier === tier && s.delivery === delivery)];
+/** the generic paths plus this delivery's signature path, without those that would work against one the tower has */
+export const specsForTier = (tier: number, delivery?: DeliveryId, has: readonly string[] = []) => [...(delivery === 'prism' ? [] : SPECS.filter((s) => s.tier === tier)), ...SIGNATURE_SPECS.filter((s) => s.tier === tier && s.delivery === delivery)]
+  .filter((s) => !PATHS.on || !(NEW_PATHS[s.id]?.not?.includes(delivery!) || NEW_PATHS[s.id]?.against?.some((id) => has.includes(id))));
 /** the tier the tower may pick now, or -1 */
 export function pendingSpecTier(level: number, specs: string[] | undefined): number {
   const n = SPEC_LEVELS.findIndex((_, tier) => !specs?.some((id) => SPEC_BY_ID[id]?.tier === tier)); // a path can be lost with the weapon it belongs to, so not simply how many there are

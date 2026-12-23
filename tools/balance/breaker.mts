@@ -28,7 +28,7 @@ const HP = Number(process.env.HP || (process.env.WALK ? 60 : 15)); // health aga
 // paths for this job, out of every pair: the best on paper first
 export function ranked(r: Recipe, level: number, job: Job): string[][] {
   let sets: string[][] = [[]];
-  for (let tier = 0; tier < 3 && level >= SPEC_LEVELS[tier]; tier++) sets = sets.flatMap((s) => specsForTier(tier, r.delivery).map((x) => [...s, x.id]));
+  for (let tier = 0; tier < 3 && level >= SPEC_LEVELS[tier]; tier++) sets = sets.flatMap((s) => specsForTier(tier, r.delivery, s).map((x) => [...s, x.id]));
   return sets.map((ids) => { const s = compileRecipe(r, level), plain = s.damage; for (const id of ids) SPEC_BY_ID[id].apply(s); settle(s, plain); refreshDps(s, r.delivery);
     const v = job === 'boss' || job === 'team' ? s.dpsSingle * s.rampMax : job === 'swarm' ? s.dps : Math.sqrt(s.dps * s.dpsSingle * s.rampMax); return { ids, v }; }).sort((a, b) => b.v - a.v).map((x) => x.ids);
 }

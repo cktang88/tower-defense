@@ -13,9 +13,11 @@ import { loadKit } from './kit';
 import { hashStr } from './geo';
 import { jobs, PRI } from '../../perf/scheduler';
 import { MUZZLE, type MuzzleSpec } from '../../sim/muzzles';
+import { GIANT } from '../../sim/paths';
 
 interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: THREE.Vector3; angle: number; /** swing, draw: where it is now */ load?: number; selOnly: boolean; wreckOnly: boolean }
 export interface TowerInst {
+  /** the size it is drawn at (Tower.grown) */ grown?: number;
   design: TowerDesign;
   root: THREE.Group;
   meshes: THREE.Mesh[];
@@ -303,6 +305,7 @@ export class TowerRenderer {
       }
       if (!inst) inst = this.add(t);
       inst.root.position.set(t.x, t.y, t.z);
+      if (inst.grown !== (t.grown ?? 0)) { inst.grown = t.grown ?? 0; inst.root.scale.setScalar(inst.design.scale * (1 + 0.35 * Math.min(1, inst.grown / (GIANT.step * GIANT.most)))); } // a Lone Giant
       const st = inst.st;
       this.siege(inst, t, dt, time);
       const venting = (t.vent ?? 0) > 0;
