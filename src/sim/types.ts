@@ -154,6 +154,8 @@ export interface Field {
 
 export type FxEvent =
   | { t: 'hit'; x: number; y: number; z: number; element: ElementId; size: number; crit: boolean }
+  /** a shot or a piece of one that came down on bare rock, far from road and enemies */
+  | { t: 'thud'; x: number; y: number; z: number; element: ElementId; size: number }
   /** siege: a Siege Orb burst here, this strong (1: a plain one) */
   | { t: 'explode'; x: number; y: number; z: number; element: ElementId; radius: number; siege?: number; /** a Sky Anchor's stone came down: 1 the stone itself, less a piece of it. The seconds its crater glows */ slam?: number; stay?: number; /** a mine: the blast goes straight up */ mine?: boolean }
   /** somebody stepped on a mine: it goes off in a moment */

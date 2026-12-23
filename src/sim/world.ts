@@ -3569,6 +3569,15 @@ export class World implements HordeView {
     this.land(p, t, idx, dmg);
     this.lensAff = own; D.lens = lens; D.lensShare = share;
   }
+  /** Nobody and no road within r of this spot: a cliff, a roof, a wood. The road counts only at about the same height, not at the foot of the rock. */
+  astray(x: number, y: number, z: number, r: number): boolean {
+    for (let k = 0; k < 17; k++) {
+      const a = k * Math.PI / 4, d = k === 0 ? 0 : k < 9 ? r * 0.5 : r, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, f = floorAt(this.map, px, pz, y + 1);
+      if (Math.abs(f - y) < 2.5 && roadHere(this.map, px, pz, f)) return false;
+    }
+    this.nearAt(x, y, z, r);
+    return this.query.length === 0;
+  }
   private land(p: Proj, t: Tower, idx: number, dmg: number) {
     const x = idx >= 0 ? this.eX[idx] : p.x, z = idx >= 0 ? this.eZ[idx] : p.z;
     const y = idx >= 0 ? this.hitY(idx) : p.y;
@@ -3579,12 +3588,15 @@ export class World implements HordeView {
     const sting = idx >= 0 && (t.recipe.delivery === 'bolt' || t.recipe.delivery === 'summon' || t.recipe.delivery === 'harpoon');
     const splash = t.stats.stick ? HARPOON.splash : CROWD.splash;
     let lone = idx; // who the pieces of a Fracture may come back to
-    if (p.aoe > 0) {
+    const swell = p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1;
+    const stray = idx < 0 && (p.aoe > 0 || p.lingering > 0) && this.astray(x, y, z, Math.max(p.aoe * swell, p.lingering > 0 ? 2.8 + p.aoe * 0.3 : 0));
+    if (stray) this.events.push({ t: 'thud', x, y, z, element: el, size: t.stats.size });
+    else if (p.aoe > 0) {
       const e2 = p.element2;
       const both = e2 !== undefined && el !== e2;
       if (sting) this.struck = idx;
       if (p.kind === 'orb') this.siege = (p.gen === 0 ? 1 : SIEGE.fragment) * (1 + 0.1 * Math.max(0, p.knock - 2));
-      const hits = this.explode(x, y, z, p.aoe * (p.growing > 1 ? Math.min(p.growing, 1 + p.age * 0.9) : 1), sting ? d * splash : d, el, t.id, p.gen, p.knock, crit, both);
+      const hits = this.explode(x, y, z, p.aoe * swell, sting ? d * splash : d, el, t.id, p.gen, p.knock, crit, both);
       this.struck = -1;
       if (!sting) lone = this.sole;
       if (sting && this.eAlive[idx]) { this.share = this.pack * this.lift; this.hurt(idx, d * (1 - splash), el, t.id, crit, p.gen); }
@@ -3600,7 +3612,7 @@ export class World implements HordeView {
       if (p.knock > 0 && this.eAlive[idx]) this.knock(idx, p.vx, p.vz, p.knock, this.led.row(t.id));
     }
     if (idx >= 0 && p.gen === 0 && t.stats.stick > 0) this.spear(t, idx);
-    if (p.lingering > 0) this.addField(fieldKindFor(el), el, x, Math.max(floorAt(this.map, x, z, y), y - 1), z, 2.8 + p.aoe * 0.3, p.lingering, t.id);
+    if (p.lingering > 0 && !stray) this.addField(fieldKindFor(el), el, x, Math.max(floorAt(this.map, x, z, y), y - 1), z, 2.8 + p.aoe * 0.3, p.lingering, t.id);
     // FRACTURE: split into smaller copies of itself (recursive)
     if (p.split > 0 && p.splitDepth > 0 && p.gen < 7) {
       if (p.gen === 0) this.again(t, lone, p.aoe > 0 && !sting ? d * packed(1) : d, el);

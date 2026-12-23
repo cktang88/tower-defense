@@ -768,6 +768,7 @@ export class FxRenderer {
   private event(e: FxEvent) {
     switch (e.t) {
       case 'hit': return this.onHit(e.x, e.y, e.z, e.element, e.size, e.crit);
+      case 'thud': return this.onHit(e.x, e.y, e.z, e.element, Math.min(0.6, e.size * 0.5), false);
       case 'armour': return this.onArmour(e.x, e.y, e.z, e.through);
       case 'click': return this.mineClick(e.x, e.y, e.z, e.element);
       case 'explode': if (e.mine) return this.mineBlast(e.x, e.y, e.z, e.radius, e.element); if (e.slam) return this.slamBlast(e.x, e.y, e.z, e.radius, e.element, e.slam, e.stay ?? 3); if (e.siege) this.siegeBlast(e.x, e.y, e.z, e.radius, e.siege); return this.explode(e.x, e.y, e.z, e.element, e.radius); // the earth first: the fire burns in front of it
