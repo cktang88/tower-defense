@@ -25,11 +25,11 @@ jobs:
           node-version: 22
       - run: |
           cp tools/perf/framecost.json tools/perf/pixelbench.mts /tmp/; mkdir out
-          npm install --no-save --legacy-peer-deps playwright@1.63.0 > /dev/null; npx playwright install --with-deps --only-shell chromium > /dev/null
+          npm install --no-save --legacy-peer-deps playwright@1.63.0 > /dev/null; npx playwright install --with-deps --only-shell chromium > /dev/null; pip install --quiet --break-system-packages pillow numpy
           export VK_ICD_FILENAMES=$(find ~/.cache/ms-playwright -name vk_swiftshader_icd.json | head -1)
           refs=$(node -p "require('/tmp/framecost.json').refs.join(' ')")
           for ref in $refs; do git worktree add -f "/tmp/at-$ref" "$ref" > /dev/null; (cd "/tmp/at-$ref"; npm ci --legacy-peer-deps > /dev/null; cp /tmp/pixelbench.mts tools/perf/); done
-          run() { (cd "/tmp/at-$2"; timeout 400 node --import tsx tools/perf/pixelbench.mts 62,120 2>&1 < /dev/null | grep "cpu ms" | sed "s/^/$1 $2 /" | tee -a "$GITHUB_WORKSPACE/out/cost.txt" || true); }
+          run() { (cd "/tmp/at-$2"; timeout 400 node --import tsx tools/perf/pixelbench.mts 62,120 > /tmp/run.txt 2>&1 < /dev/null; grep "cpu ms" /tmp/run.txt | sed "s/^/$1 $2 /" | tee -a "$GITHUB_WORKSPACE/out/cost.txt" | grep . || tail -15 /tmp/run.txt); }
           for n in 1 2 3 4 5; do for q in high low; do export Q=$q; for ref in $refs; do run "land-$q" "$ref"; done; done; done
           export Q=high WAVE=16; for n in 1 2 3; do for ref in $refs; do run wave-high "$ref"; done; done
           cat out/cost.txt
