@@ -8,7 +8,7 @@ import {
   float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
   vertexColor, cameraPosition, varying, cameraViewMatrix, texture, uniform, dot,
 } from 'three/tsl';
-import { canBuild, FORTRESS, GORGE, MAP_HALF, LAYOUTS, roadAt, type MapData } from '../../sim/map';
+import { canBuild, FORTRESS, GORGE, MAP_HALF, LAYOUTS, roadAt, type MapData, overEdge } from '../../sim/map';
 import { mulberry32, fbm } from '../../sim/rng';
 import { runNow } from '../../perf/scheduler';
 import type { Layout } from './layout';
@@ -255,6 +255,9 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       }
     }
   }
+  // routes that share a road walk it once each: one row of kerb stones and one of fires is enough
+  const thin = (list: Inst[], gap: number): void => { const kept: Inst[] = []; for (const p of list) if (!kept.some((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < gap * gap)) kept.push(p); list.splice(0, list.length, ...kept); };
+  thin(braziers, 13); thin(edges, 1.05);
   // flank the fortress approach and bridge heads with braziers
   for (const a of [-0.9, 0.9]) {
     const bx = FORTRESS.x + Math.sin(a) * (FORTRESS.r + 2), bz = FORTRESS.z + Math.cos(a) * (FORTRESS.r + 2);
@@ -474,13 +477,16 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   };
   const BOULDERS = ['boulder', 'slab', 'mossy_1', 'mossy_2', 'mossy_4', 'mossy_5', 'rock07', 'stone'];
   const boulderList = yield* pickN(S.snow > 0 ? 70 : 200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2);
+  // none under a high road, through whose paving they would look, and none stuck to a rock face like a snail
+  const lies = (steepest: number, reach: number) => (p: Inst): boolean => L.slopeAt(p.x, p.z) < steepest && overEdge(map, p.x, p.z) > reach * p.s;
+  const loose = boulderList.filter(lies(0.72, 1.6));
   for (const [j, id] of BOULDERS.entries()) {
     yield;
-    const sub = boulderList.filter((_, i) => i % BOULDERS.length === j);
+    const sub = loose.filter((_, i) => i % BOULDERS.length === j);
     scanned(`boulders-${id}`, sub, 20 + j, false, (sh) => shape(sh, id, 1.25, 1.25 * (id === 'mossy_4' ? 0.7 : 1)));
   }
-  const browned = (g: THREE.BufferGeometry) => { // the hill's own rock, not paler than the slope it comes out of
-    const c = g.getAttribute('color'); if (c) for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * 0.74, c.getY(i) * 0.69, c.getZ(i) * 0.62);
+  const browned = (g: THREE.BufferGeometry) => { // the hill's own rock: a little warmer than loose boulders, its hollows not black
+    const c = g.getAttribute('color'); if (c) for (let i = 0; i < c.count; i++) c.setXYZ(i, Math.sqrt(c.getX(i)) * 0.93, Math.sqrt(c.getY(i)) * 0.89, Math.sqrt(c.getZ(i)) * 0.82);
     return g;
   };
   scanned('crag-scree', scree, 60, false, (sh) => { const g = shape(sh, 'rock07', 1.25, 1.1); return g && browned(g); });
@@ -495,9 +501,10 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     return m;
   });
   const clusterList = yield* pickN(90, 6000, (x, z) => (okGround(x, z, 6, 1.4) && L.slopeAt(x, z) > 0.25 ? at(x, z, 0.8 + rnd() * 0.8) : null), 2.5);
+  const heaps = clusterList.filter(lies(0.95, 3));
   for (let j = 0; j < 3; j++) {
     yield;
-    scanned(`rock-clusters-${j}`, clusterList.filter((_, i) => i % 3 === j), 21 + j * 7, true, (sh) => {
+    scanned(`rock-clusters-${j}`, heaps.filter((_, i) => i % 3 === j), 21 + j * 7, true, (sh) => {
       const r = mulberry32(seed * 7 + j);
       const ids = ['mossy_1', 'mossy_2', 'mossy_3', 'mossy_5', 'mossy_6', 'rock09', 'stone', 'rock07', 'boulder'];
       const parts: THREE.BufferGeometry[] = [];

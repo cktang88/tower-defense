@@ -51,7 +51,7 @@ export function waterMaterial(S: BiomeStyle): THREE.MeshStandardNodeMaterial {
     const q: N = nz(P.xz, 14, 0.9), ice: N = ss(0.42, 0.52, nz(P.xz, 46, 2.3).x.add(shore.mul(0.35))).mul(ss(0.03, 0.07, q.y));
     c = mix(c, mix(col(0x9fc0d2), col(S.snowColor), q.x), ice); rough = mix(rough, float(0.7), ice);
   }
-  m.colorNode = c; m.roughnessNode = rough;
+  m.colorNode = c; m.roughnessNode = rough.max(0.86); // a low sun on it spread into one wide brown sheen; the glints above are its light
   const e = 0.7, h = (o: N): N => nz(P.xz.add(o).add(vec2(t.mul(0.35), t.mul(0.2))), 9, 0.3).x, h0 = h(vec2(0, 0)), near: N = ss(170, 40, length(cameraPosition.sub(P)));
   const n: N = vec3(h0.sub(h(vec2(e, 0))), float(e).mul(1.6), h0.sub(h(vec2(0, e)))).normalize();
   m.normalNode = cameraViewMatrix.mul(vec4(mix(vec3(0, 1, 0), n, near.mul(0.14)).normalize(), 0)).xyz.normalize();

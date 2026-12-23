@@ -35,3 +35,13 @@ test('every landmark stands, in at most three draws, and lets go of what it made
     parts.dispose();
   }
 });
+
+test('the quarry walls stay off the road: nothing knee-high within 3 m of its middle', () => {
+  for (const seed of [3, 11, 29]) {
+    const l = LAYOUTS.findIndex((q) => q.name === 'The Quarry'), map = generateMap(seed, 'barrows', l), L = computeLayout(map), parts = runNow(landmarksJob(map, L, BIOMES.barrows)) as LandmarkParts;
+    const mesh = parts.objects.find((o) => o.name === 'landmark') as THREE.Mesh, p = mesh.geometry.getAttribute('position'); let worst = 9, at = '';
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), d = L.roadDistAt(x, z); if (p.getY(i) > L.hAt(x, z) + 0.5 && d < worst) { worst = d; at = `${x.toFixed(1)}, ${z.toFixed(1)}`; } }
+    if (process.env.SHOW) console.log(seed, worst.toFixed(2), at);
+    assert.ok(worst > 3, `seed ${seed}: ${worst.toFixed(2)} m at ${at}`); parts.dispose();
+  }
+});

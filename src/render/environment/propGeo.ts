@@ -358,9 +358,20 @@ export function cottageGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
       y += h;
     }
   }
-  for (const [x, z, y, ry, tilt, len] of [[-1.3, -0.2, 2.5, 1.45, 0.42, 2.5], [0.3, 0.1, 1.5, 1.7, 0.75, 2.4], [1.2, -0.4, 0.5, 0.5, 0.18, 2.1], [-2.6, 0, 3.7, 0, -0.35, 1.5]]) {
-    gb.color = scaleRGB(coal, 0.8 + rnd() * 0.5); gb.setMatrix(trs(x, y, z, 0, ry, tilt)); gb.box(len, 0.11, 0.11, 0.03, 0.02, rnd);
+  // the roof fell in: the gable end still carries its rafters and some slates, the rest hangs down or lies inside
+  const wood = mixRGB(coal, hex(0x5a4330), 0.55), ridge = 4.25, wall = 2.15, up = Math.atan2(ridge - wall, Z), long = Math.hypot(ridge - wall, Z);
+  const timber = (x: number, y: number, z: number, rx: number, ry: number, rz: number, l: number, w = 0.09): void => { gb.color = scaleRGB(wood, 0.75 + rnd() * 0.5); gb.setMatrix(trs(x, y, z, rx, ry, rz)); gb.box(w, w * 1.25, l, 0.02, 0.02, rnd); };
+  timber(-1.75, ridge, 0, 0, Math.PI / 2, 0, 1.35, 0.11);
+  for (const [k, x] of [-2.85, -2.05, -1.25, -0.45].entries()) for (const side of [-1, 1]) { // from the wall up to the ridge
+    const whole = k < 2 || (k === 2 && side < 0) ? 1 : 0.45 + rnd() * 0.2, l = long * whole; // the last ones are broken off
+    timber(x, wall + Math.sin(up) * l / 2, side * (Z - Math.cos(up) * l / 2), side * up, 0, 0, l / 2);
   }
+  for (let r = 0; r < 5; r++) for (let q = 0; q < 5; q++) { // slates on the far side of the gable, fewer towards the hole
+    if (rnd() < 0.12 + q * 0.17) continue;
+    const f = (r + 0.5) / 5 * long; gb.color = scaleRGB(mixRGB(damp, hex(0x3f454e), 0.75), 0.75 + rnd() * 0.45);
+    gb.setMatrix(trs(-2.85 + q * 0.5, wall + Math.sin(up) * f + 0.14, -(Z - Math.cos(up) * f), -up - 0.08, (rnd() - 0.5) * 0.08, 0)); gb.box(0.26, 0.035, long / 10 + 0.07, 0.01, 0.01, rnd);
+  }
+  timber(1.35, 0.75, 0.5, 0.28, 1.1, 0, 1.7); timber(1.9, 0.35, -0.8, -0.1, 0.3, 0, 1.3);
   for (let i = 0; i < 12; i++) { // rubble, most of it where the walls are gone
     gb.color = scaleRGB(stone, 0.65 + rnd() * 0.35); gb.setMatrix(trs(1.2 + (rnd() - 0.4) * 4.2, 0.02, (rnd() - 0.4) * 5, rnd(), rnd() * 6, rnd())); gb.box(0.22 + rnd() * 0.2, 0.16, 0.2, 0.05, 0.05, rnd);
   }
@@ -561,7 +572,8 @@ export function ringWallGeo(S: BiomeStyle, seed: number, cx: number, cz: number,
     const y = hAt(x, z);
     gb.color = scaleRGB(stone, 0.85);
     gb.setMatrix(trs(x, y - 0.5, z, 0, rnd() * 6, 0));
-    gb.lathe([[1.25, 0], [1.1, 0.8], [1.0, H + 1.0], [1.15, H + 1.1], [1.15, H + 1.5]], 12, (ai, ri, r) => (ri >= 3 && ai % 3 === 0 ? r * 0.8 : r), true);
+    gb.lathe([[1.35, -0.4], [1.2, 0.8], [1.08, H + 0.9], [1.28, H + 1.15], [1.28, H + 1.3], [0.9, H + 1.3], [0.9, H + 1.0], [0, H + 1.0]], 12);
+    for (let k = 0; k < 6; k++) { const b = (k / 6) * Math.PI * 2 + q; gb.color = scaleRGB(stone, 0.72 + rnd() * 0.25); gb.setMatrix(trs(x + Math.cos(b) * 1.09, y + H + 1.05, z + Math.sin(b) * 1.09, 0, -b + Math.PI / 2, 0)); gb.box(0.3, 0.3, 0.17, 0.04, 0.02, rnd); } // merlons round a floor one can stand on
   }
   return gb.identity().build();
 }

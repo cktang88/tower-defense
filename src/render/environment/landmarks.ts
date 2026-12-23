@@ -241,7 +241,7 @@ function quarryFaces(gb: GeoBuilder, K: Look, L: Layout, map: MapData): void {
   const pale: RGB = K.S.id === 'inferno' ? hex(0xa98a66) : K.S.id === 'frost' ? hex(0x8f959c) : hex(0x9a927e), H = 2.3, D = 1.6, X0 = -60, Z0 = -20, NX = 76, NZ = 72, low = (map.chasm.water ?? 0) - 1.2;
   const h = (i: number, j: number) => { const x = X0 + i * D, z = Z0 + j * D; return L.hAt(x, z) + Math.min(2.4, L.slopeAt(x, z) * 0.7) + (pick(Math.floor(i / 2), Math.floor(j / 2)) - 0.5) * 0.9; }; // blocks were taken out here and there
   const decks: [number, number, number][] = []; for (const d of map.over?.decks ?? []) for (let i = 0; i < d.pts.length; i += 3) decks.push([d.pts[i], d.pts[i + 1], d.half + 1.8]);
-  const on = new Uint8Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + (i + 0.5) * D, z = Z0 + (j + 0.5) * D, y = L.hAt(x, z); on[j * NX + i] = +(L.slopeAt(x, z) > 0.62 && y > low && y < 15 && L.roadDistAt(x, z) > 5.4 && (x / 58) ** 2 + ((z - 38) / 55) ** 2 < 1 && !canBuild(map, x, z) && !decks.some((d) => Math.hypot(d[0] - x, d[1] - z) < d[2])); }
+  const on = new Uint8Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + (i + 0.5) * D, z = Z0 + (j + 0.5) * D, y = L.hAt(x, z); on[j * NX + i] = +(L.slopeAt(x, z) > 0.62 && y > low && y < 15 && L.roadDistAt(x, z) > 4.6 && (x / 58) ** 2 + ((z - 38) / 55) ** 2 < 1 && !canBuild(map, x, z) && !decks.some((d) => Math.hypot(d[0] - x, d[1] - z) < d[2])); }
   const has = (i: number, j: number) => i >= 0 && j >= 0 && i < NX && j < NZ && !!on[j * NX + i];
   gb.identity();
   type Q = { x: number; z: number; h: number };

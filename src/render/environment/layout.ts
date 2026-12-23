@@ -172,8 +172,6 @@ export function* layoutJob(map: MapData): Generator<void, Layout> {
   yield;
   const hubs = findHubs(map);
   yield;
-  // The Ring: the walled hill top is paved (centre mirrors the 'The Ring' lift in sim/map.ts)
-  if (map.layout >= 0 && map.paths.length && LAYOUT_NAME(map) === 'The Ring') hubs.push({ x: 14, z: -30, r: 5.6 });
   const hubsOk = hubs.filter((h) => chasmDepth(h.x, h.z) < 0.01 && Math.abs(h.z - map.chasmZ(h.x)) > chasmHalfWidth(h.x) + h.r);
   return { N, heights, roadDist, cavity, wet, bridges, bridgeOwner, chasmDepth, chasmHalfWidth, hAt, roadDistAt, slopeAt, hubs: hubsOk };
 }
