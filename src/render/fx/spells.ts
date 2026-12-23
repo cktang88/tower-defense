@@ -5,8 +5,9 @@ import type * as THREE from 'three/webgpu';
 type Counts = Record<string, number>;
 /** rollshade's one-of-a-kind meshes, each with its own shader: none unless a spell below asks */
 const NONE: Counts = { arc: 0, ribbon: 0, bolt: 0, beam: 0, shield: 0, void: 0, lathe: 0, latheSmoke: 0, helix: 0, plate: 0, slab: 0, spear: 0, chain: 0, shell: 0 };
-/** the four in the spell bar: Meteor Storm, Collapse, Tempest, Freeze; and the two beams of a boss's war cry, which held up its frame for 60 ms */
-export const SPELL_BAR: Counts = { ...NONE, ribbon: 5, lathe: 3, latheSmoke: 1, bolt: 58, helix: 8, beam: 2 };
+/** counted while all of the game's spells ran at once: one piece too few is built in the frame that wants it.
+ * The four in the spell bar: Meteor Storm, Collapse, Tempest, Freeze; and the two beams of a boss's war cry, which held up its frame for 60 ms */
+export const SPELL_BAR: Counts = { ...NONE, ribbon: 6, lathe: 5, latheSmoke: 1, bolt: 64, helix: 12, beam: 2 };
 /** a tower that calls meteors, by element */
 export const METEOR = (element: string): Counts => ({ ...NONE, ribbon: 8, void: element === 'gravity' ? 1 : 0, beam: element === 'gold' ? 2 : 0 });
 

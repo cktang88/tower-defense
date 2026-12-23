@@ -22,7 +22,7 @@ import { LoadingScreen } from './load/screen';
 import { loadingPicture } from './load/pictures';
 import { net } from './load/net';
 import { CODE_SHARE } from './load/share';
-import { bootSteps, runSteps, afterTitle, planAhead, blueprints, newWorldPlans, wantKind, worldKey, warmHidden } from './load/steps';
+import { bootSteps, runSteps, readySteps, afterTitle, planAhead, blueprints, newWorldPlans, wantKind, worldKey, warmHidden } from './load/steps';
 import { HordeRenderer } from './render/horde';
 import { TowerRenderer, buildFortress } from './render/structures';
 import { FxRenderer, fxAhead } from './render/fx';
@@ -344,13 +344,14 @@ export class App {
   private enterWorld() {
     const g = this.game, key = worldKey(g.map.seed, g.map.layout, g.biome, g.map.roads);
     newWorldPlans();
-    if (this.standing === key && this.env) { this.env.regrow(); this.dress(); this.frames = 0; return; }
+    const stands = this.standing === key && !!this.env, steps = stands ? readySteps(this) : [];
+    if (stands) { this.env!.regrow(); this.dress(); this.frames = 0; if (!steps.length) return; }
     if (this.quick) { this.showWorld(buildEnvironment(this.engine, { ...g.map, biome: g.biome })); return; }
     this.busy = true;
     window.__ready = false;
     void (async () => {
       if (!this.screen.up) await this.screen.open(loadingPicture(g.level?.id, g.biome, g.map.seed));
-      await load(runSteps(this), this.screen);
+      await load(stands ? steps : runSteps(this), this.screen);
       this.clearBuilt();
       this.frames = 0;
       this.busy = false;
@@ -1178,9 +1179,9 @@ export class App {
     }
     this.warn(real);
     // rising edge (was frenzyT > 14.9: at 3x speed a slow frame eats more than 0.1 s and the banner/hit-stop never fired)
-    if (w.frenzyT > 0 && !this.frenzyShown) { this.frenzyShown = true; g.hitStop = 0.5; this.extraShake = Math.max(this.extraShake, 1.4); this.ui.banner("The Heart's Last Stand", w.towers.length ? 'The Foundry erupts — every tower fires much faster for 15 seconds' : 'The Foundry erupts and throws them back', 'boss'); }
+    if (w.frenzyT > 0 && !this.frenzyShown) { this.frenzyShown = true; g.hitStop = 0.35; this.extraShake = Math.max(this.extraShake, 1.4); this.ui.banner("The Heart's Last Stand", w.towers.length ? 'The Foundry erupts — every tower fires much faster for 15 seconds' : 'The Foundry erupts and throws them back', 'boss'); }
     if (w.frenzyT <= 0) this.frenzyShown = false;
-    if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.45; this.extraShake = Math.max(this.extraShake, 1); }
+    if (w.bossKills.length) { w.bossKills.length = 0; g.hitStop = 0.35; this.extraShake = Math.max(this.extraShake, 1); }
     if (g.run.phase !== 'wave') { this.bossSeen.clear(); this.gateWarned = -1; }
     perf.begin('effects');
     this.fx.frame({ platesOf: this.platesOf, ghost: this.plateGhost, cranes: { world: w, back: (1 - g.clock.alpha) * STEP, ghost: this.craneGhost }, stones: w.boulders.stones, projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: out.events, numbers: g.meta.settings.numbers ? out.numbers : [], dt: simDt, time, alive: w.aliveCount, bosses, towers: w.towers });

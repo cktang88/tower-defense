@@ -12,7 +12,7 @@ import type { BiomeId } from '../sim/map';
 import { ENEMY_INDEX } from '../sim/enemies';
 import { WAVES_PER_ACT, planWave } from '../sim/waves';
 import { LAYOUTS, FORTRESS } from '../sim/map';
-import { levelPlan } from '../game/levels';
+import { LEVELS, levelPlan } from '../game/levels';
 import { flags } from '../flags';
 import { jobs, PRI, type Task } from '../perf/scheduler';
 import { environmentJob, type EnvironmentHandle } from '../render/environment';
@@ -28,6 +28,7 @@ import { designTower } from '../render/structures/design';
 import { markInk, INK } from '../render/post/ink';
 import { METEOR, SPELL_BAR, prewarmSpells, trimSpells } from '../render/fx/spells';
 import { puffJob } from '../render/fx/puffs';
+import { shapesJob } from '../render/fx/paths3';
 import { preloadArt } from './art';
 import { say, about, part, type Step } from './loader';
 
@@ -75,7 +76,12 @@ export function bootSteps(app: App, makeRenderers: (() => void)[], monsters: boo
 }
 
 /** a new run on another map: the fortress, the pieces and the effects are there already */
-export const runSteps = (app: App): Step[] => [...landSteps(app), monsterStep(app), ...lastSteps(app, 1200)];
+export const runSteps = (app: App): Step[] => [...landSteps(app), monsterStep(app), ...lastSteps(app, 1200), readyStep(app)];
+/** the same map again, or the title's: its land stands, only what the battle will show may be missing. Empty: nothing worth a loading screen */
+export const readySteps = (app: App): Step[] => app.quick || (app.warmer.pending().length < FEW && levelKinds(app).every((t) => app.horde.hasKind(t))) ? [] : [readyStep(app)];
+const FEW = 4;
+/** the longest the bar waits for what is only seen later, ms; the rest is prepared between the waves */
+const READY_MS = 12000, /** and in front of the very first battle, which shows little and should start soon */ FIRST_MS = 3500;
 
 function landSteps(app: App): Step[] {
   let next: EnvironmentHandle;
@@ -129,6 +135,44 @@ function lastSteps(app: App, shaders = 2200): Step[] {
     } },
   ];
 }
+
+/** every kind an opening battle sends, its last wave's too, and whom a Warlord calls in; of a siege the first wave's */
+function levelKinds(app: App): number[] {
+  const l = app.game.level;
+  if (!l) return kindsOf(app, 0);
+  const out = new Set(l.waves.flatMap((w) => w.foes.map((f) => ENEMY_INDEX[f[0]])));
+  if (out.has(ENEMY_INDEX.boss)) out.add(ENEMY_INDEX.wraith);
+  return [...out];
+}
+/**
+ * All a battle can show, finished before it opens. These shaders used to be written between the waves, and whoever began the first wave
+ * at once got them in the middle of the fight: some forty stops of 50 to 400 ms on a slow computer, most of them in the busiest battle.
+ */
+function readyStep(app: App): Step {
+  return { id: 'ready', cost: 1500, label: 'Loading the cannons', *run() {
+    if (app.quick) return;
+    const end = performance.now() + (app.game.level === LEVELS[0] ? FIRST_MS : READY_MS), late = () => performance.now() > end, text = 'Spells, sparks and smoke';
+    const kinds = levelKinds(app), tasks = kinds.map((t) => wantKind(app, t, PRI.now));
+    for (const t of tasks) yield t?.done;
+    yield* shapesJob();
+    const list = app.warmer.pending();
+    for (let i = 0; i < list.length && !late(); i++) {
+      yield app.warmer.write(list[i]); yield app.warmer.inFlight > IN_FLIGHT ? app.warmer.room(IN_FLIGHT) : undefined;
+      yield part(0.6 * i, list.length, text);
+    }
+    const wait = (p: Promise<unknown>) => Promise.race([p, new Promise((r) => setTimeout(r, Math.max(0, end - performance.now())))]);
+    yield wait(app.warmer.room(0)); yield part(0.7, 1, text);
+    if (spells) { for (const t of spellTasks) t.priority = PRI.now; spellsNow = true; yield wait(spells()); spellsNow = false; }
+    yield part(0.85, 1, 'Faces of the horde');
+    if (app.engine.quality !== 'low') { // a click on one of them shows its close-up without a stop
+      const near = kinds.slice(0, CLOSE_UPS);
+      for (const t of near) app.horde.prepareCloseUp(t);
+      while (!late() && near.some((t) => app.horde.hasKind(t) && !app.horde.closeUpMesh(t))) yield new Promise((r) => setTimeout(r, 40));
+    }
+  } };
+}
+/** as many close-up models as the horde keeps (HordeRenderer.useCloseUp) */
+const CLOSE_UPS = 4;
 
 type Drawn = THREE.Object3D & { material?: THREE.Material };
 /** hide everything that is drawn, but not the lights: a different set of lights would change every shader */
@@ -218,6 +262,8 @@ function* writeAll(app: App, list: THREE.Object3D[], ahead: number, each?: (n: n
  * rollshade makes its spell meshes ahead and would then draw the whole scene once per batch through its own pass, which
  * wrote every shader in the game a second time (740 of them, in front of the player). Ours builds just the new meshes.
  */
+let spells: (() => Promise<void>) | null = null, spellsNow = false;
+const spellTasks = new Set<Task>();
 function spellShaders(app: App): void {
   const rs = app.engine.fx as unknown as { compile?: (roots: THREE.Object3D[]) => Promise<void> } | null;
   if (!rs) return;
@@ -225,10 +271,12 @@ function spellShaders(app: App): void {
     // out of sight until they are ready, or the next frame would build all of them at once
     const shown: THREE.Object3D[] = [], list = roots.flatMap((q) => app.warmer.pending(q, false));
     for (const q of roots) q.traverse((o) => { if ((o as Drawn).material && o.visible) { shown.push(o); o.visible = false; } });
-    await Promise.all(list.map((o) => jobs.add('shader: spells', () => app.warmer.warm(o), { priority: PRI.idle, when: 'calm' }).done));
+    await Promise.all(list.map((o) => { const t = jobs.add('shader: spells', () => app.warmer.warm(o), { priority: spellsNow ? PRI.now : PRI.idle, when: 'calm' }); spellTasks.add(t); void t.done.then(() => spellTasks.delete(t)); return t.done; }));
     for (const o of shown) o.visible = true; // rollshade puts them away itself, before the next frame
   };
-  jobs.add('spell shaders', () => prewarmSpells(rs, SPELL_BAR), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
+  let made: Promise<void> | null = null;
+  const all = spells = () => made ??= prewarmSpells(rs, SPELL_BAR);
+  jobs.add('spell shaders', all, { priority: PRI.idle, when: 'calm', lane: 'gpu' });
 }
 
 const meteors = new Set<string>();

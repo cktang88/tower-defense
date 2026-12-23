@@ -177,6 +177,8 @@ const ONCE: ComboId[] = ['shatter', 'flashfire', 'grounding', 'anvil', 'packed']
 const SPREAD_FROM = 1000;
 /** how much of a frame the unseen march may take, ms */
 const MARCH_MS = 11;
+/** the battle's pace for the moment a Warlord falls or the Heart makes its last stand: slow, but still moving. At 0.12 it looked like a hung game */
+const BEAT = 0.4;
 export class Game {
   map!: MapData;
   world!: World;
@@ -382,15 +384,16 @@ export class Game {
    */
   /** set by the screen: is this place in the picture, now or as the battlefield opens? Without it (tools, tests) every step is played out */
   sight: Sight | null = null;
-  private offstage: { left: number; calm: number; w: World } | null = null;
+  private offstage: { left: number; calm: number; w: World; /** an opening battle's own end of the march */ until?: () => boolean } | null = null;
   /** the part of the march nobody sees, a slice a frame (approach.ts); true while it lasts */
   private marchUnseen(): boolean {
     const u = this.offstage, w = this.world;
     if (!u) return false;
     const said = w.events.length, shown = w.numbers.length, t0 = performance.now();
-    while (this.sight && u.w === w && this.run.phase === 'wave' && u.left > 0 && calmOf(w) === u.calm && !arriving(w, this.sight)) {
-      for (let k = 0; k < LOOK_EVERY; k++) this.runSteps(1, STEP); // one by one, as in play: sums of time come out the same to the last digit
-      u.left -= LOOK_EVERY * STEP;
+    while (this.sight && u.w === w && this.run.phase === 'wave' && u.left > 0 && (u.until ? !u.until() : calmOf(w) === u.calm && !arriving(w, this.sight))) {
+      const n = u.until ? 1 : LOOK_EVERY;
+      for (let k = 0; k < n; k++) this.runSteps(1, STEP); // one by one, as in play: sums of time come out the same to the last digit
+      u.left -= n * STEP;
       w.events.length = Math.min(said, w.events.length); w.numbers.length = Math.min(shown, w.numbers.length); // nobody hears or sees what passed
       if (performance.now() - t0 > MARCH_MS) return true;
     }
@@ -399,6 +402,7 @@ export class Game {
   }
   private marchOn(l: LevelDef) {
     const w = this.world, near = () => { for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && (w.eS[i] >= (l.from[w.ePath[i]] ?? l.from[0]) || w.eHp[i] < w.eMaxHp[i])) return true; return false; };
+    if (this.sight) { this.offstage = { left: 60 - STEP / 2, calm: 0, w, until: near }; return; } // on screen a slice a frame: at once it held up the first frame by 90 ms and more
     const said = w.events.length, shown = w.numbers.length;
     for (let k = 0; k < 60 / STEP && this.run.phase === 'wave' && !near(); k++) this.runSteps(1, STEP);
     w.events.length = Math.min(said, w.events.length); w.numbers.length = Math.min(shown, w.numbers.length); // nobody hears or sees what passed
@@ -1206,7 +1210,7 @@ export class Game {
   update(realDt: number) {
     if (!this.live()) return;
     let dt = Math.min(realDt, 0.05) * this.speed;
-    if (this.hitStop > 0) { this.hitStop -= realDt; dt *= 0.12; } // a heavy beat when a boss falls
+    if (this.hitStop > 0) { this.hitStop -= realDt; dt *= BEAT; } // a heavy beat when a boss falls
     // sub-step at high speed for stable physics
     const steps = Math.ceil(dt / (1 / 30));
     this.runSteps(steps, dt / steps);
@@ -1222,7 +1226,7 @@ export class Game {
     this.blend.end(); // only if the last frame failed half way
     if (!this.live()) return;
     if (this.marchUnseen()) { this.uiTick(realDt); return; }
-    const slow = this.hitStop > 0 ? 0.12 : this.slowFor > 0 ? 0.3 : 1;
+    const slow = this.hitStop > 0 ? BEAT : this.slowFor > 0 ? 0.3 : 1;
     if (this.hitStop > 0) this.hitStop -= realDt; else if (this.slowFor > 0) this.slowFor -= realDt;
     const steps = this.clock.owe(realDt + lateBy, this.speed * slow);
     if (this.partOf !== this.world) { this.partOf = this.world; this.partsDone = this.partMs = this.partKills = 0; }

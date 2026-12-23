@@ -283,7 +283,7 @@ export class FxRenderer {
     for (let i = 0; i < 96; i++) this.bursts.push({ active: false, x: 0, y: 0, z: 0, r: 1, age: 0, life: 1 });
     // rollshade 'feel' = shake + hit-stop + chromatic aberration on every hit; keep it off except during big
     // Cataclysm casts (we drive camera shake ourselves through `shake`)
-    if (engine.fx) engine.fx.feel = false;
+    if (engine.fx) { engine.fx.feel = false; engine.fx.hitStopScale = 0; } // the library halts its spells for a moment at a hit: in the middle of a battle that looks like a dropped frame
     if (!low) {
       this.fieldLamps = new FieldLamps(this.group);
       for (let i = 0; i < 3; i++) {

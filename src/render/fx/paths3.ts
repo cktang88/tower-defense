@@ -60,6 +60,16 @@ const VERTS = 30000; // of all pieces together
 interface Shape { pos: Float32Array; nor: Float32Array; col: Float32Array; mat: Float32Array; n: number }
 const shape = (g: THREE.BufferGeometry): Shape => { const a = (k: string) => g.attributes[k].array as Float32Array, o = { pos: a('position'), nor: a('normal'), col: a('color'), mat: a('mat'), n: g.attributes.position.count }; g.dispose(); return o; };
 
+let made: Record<Part, Shape>[] | null = null;
+/** the twelve shapes, one at a time, so that the first mine of a battle does not build them all in its frame */
+export function* shapesJob(): Generator<unknown, void> {
+  if (made) return;
+  const out: Record<Part, Shape>[] = [];
+  for (const f of [false, true]) { const o = {} as Record<Part, Shape>; for (const [k, g] of [['mine', mineGeo], ['flag', flagGeo], ['slab', slabGeo], ['keg', kegGeo], ['rock', rockGeo3], ['splinter', splinterGeo]] as const) { o[k] = shape(g(f)); yield; } out.push(o); }
+  made ??= out;
+}
+const ready = (): Record<Part, Shape>[] => { if (!made) for (const _ of shapesJob()); return made!; };
+
 export class PathParts {
   readonly group = new THREE.Group();
   readonly mesh: THREE.Mesh;
@@ -75,7 +85,7 @@ export class PathParts {
   }
   private put(k: Part, x: number, y: number, z: number, rx: number, ry: number, rz: number, sx: number, sy: number, sz: number, el: ElementId | number, bright: number) {
     if (this.n[k] >= MOST[k] || !seen(x, y, z, Math.max(sx, sy) * 1.3 + 2)) return; // 2 m more: its shadow
-    const all = (this.shapes ??= [false, true].map((f) => ({ mine: shape(mineGeo(f)), flag: shape(flagGeo(f)), slab: shape(slabGeo()), keg: shape(kegGeo(f)), rock: shape(rockGeo3(f)), splinter: shape(splinterGeo()) }))), g = all[this.at > VERTS / 2 ? 1 : this.few][k], o = this.at * 3; if (this.at + g.n > VERTS) return;
+    const all = (this.shapes ??= ready()), g = all[this.at > VERTS / 2 ? 1 : this.few][k], o = this.at * 3; if (this.at + g.n > VERTS) return;
     this.n[k]++; const E = this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz, 'YXZ')), this.s.set(sx, sy, sz)).elements, P = this.pos, N = this.nor, ix = 1 / (sx * sx), iy = 1 / (sy * sy), iz = 1 / (sz * sz);
     for (let i = 0; i < g.n * 3; i += 3) {
       const a = g.pos[i], b = g.pos[i + 1], c = g.pos[i + 2], u = g.nor[i] * ix, v = g.nor[i + 1] * iy, w = g.nor[i + 2] * iz, X = E[0] * u + E[4] * v + E[8] * w, Y = E[1] * u + E[5] * v + E[9] * w, Z = E[2] * u + E[6] * v + E[10] * w, l = 1 / (Math.sqrt(X * X + Y * Y + Z * Z) || 1);

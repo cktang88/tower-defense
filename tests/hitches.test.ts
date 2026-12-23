@@ -56,3 +56,21 @@ test("a copy of the shadow material is what three draws a shadow with, or the sh
     assert.ok(drawn.length > 40); assert.deepEqual(values(shadowCopy(r, from, m)), drawn);
   }
 });
+
+test('the march nobody sees of an opening battle comes a slice a frame on screen, and ends where it does without one', async () => {
+  const { LEVELS } = await import('../src/game/levels');
+  for (const l of [LEVELS[0], LEVELS.at(-1)!]) {
+    const start = (sight: boolean) => { const g = new Game(); g.newRun(undefined, { level: l.id }); if (sight) g.sight = () => false; g.startWave(); return g; };
+    const whole = start(false), sliced = start(true) as any;
+    let frames = 0; while (sliced.offstage && frames < 5000) { frames++; sliced.marchUnseen(); }
+    assert.ok(frames > 0); assert.equal(sliced.offstage, null);
+    const state = (g: any) => [g.run.waveTime.toFixed(6), g.world.aliveCount, [...g.world.eX.slice(0, 20)], [...g.world.eZ.slice(0, 20)]];
+    assert.deepEqual(state(sliced), state(whole), l.id);
+  }
+});
+
+test("nothing slows the battle so much that it looks hung", async () => {
+  const g = new Game() as any; g.newRun(3); g.startWave(); g.hitStop = 0.35;
+  const t0 = g.world.time; for (let k = 0; k < 12; k++) g.frame(1 / 60);
+  assert.ok(g.world.time - t0 >= 0.05, `${(g.world.time - t0).toFixed(3)} s of battle in 0.2 s`);
+});
