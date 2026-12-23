@@ -1,6 +1,6 @@
 // The skeleton of the crowd: a legionary. From above: an iron helmet with a red crest, a dark mail shirt with bone ribs
 // showing under it, bare bone arms and legs, the big shield and the spear of the sculpt.
-const BONE = 0xc9bd98, BONE_DK = 0x857a5c, IRON = 0x55575c, IRON_LT = 0x6a6c71, MAIL = 0x2e2c30, RAG = 0x8e2413, DARK = 0x17120f, BRASS = 0x9a7a34;
+const BONE = 0xc9bd98, BONE_DK = 0x857a5c, IRON = 0x55575c, IRON_LT = 0x6a6c71, MAIL = 0x2e2c30, RAG = 0x6b2016, DARK = 0x17120f, BRASS = 0x9a7a34;
 
 export default function skeleton(c) {
   const far = c.far, n = far ? 3 : 5, m = far ? 5 : 8;
@@ -27,5 +27,5 @@ export default function skeleton(c) {
     for (let i = 0; i < k; i++) { const q = (i + 1) % k; c.tri(v(a[i], BRASS, 0.02), v(a[q], BRASS, 0.02), v(b[i], IRON, 0.1)); c.tri(v(a[q], BRASS, 0.02), v(b[q], IRON, 0.1), v(b[i], IRON, 0.1)); c.tri(v(b[i], IRON, 0.1), v(b[q], IRON, 0.1), c.vert([0, 1.83, 0.02], [0, 1, 0], 'Head', IRON_LT)); } }
   // the crest: a red ridge from brow to nape
   c.set({ rough: 0.92 });
-  for (const s of [1, -1]) c.sheet([[[0, 1.86, 0.17], [0, 1.95, 0.02], [0, 1.84, -0.17]], [[s * 0.035, 1.76, 0.13], [s * 0.045, 1.81, 0.02], [s * 0.035, 1.72, -0.15]]], [s, 0.7, 0], ['Head'], 0xa02a16);
+  for (const s of [1, -1]) c.sheet([[[0, 1.86, 0.17], [0, 1.95, 0.02], [0, 1.84, -0.17]], [[s * 0.035, 1.76, 0.13], [s * 0.045, 1.81, 0.02], [s * 0.035, 1.72, -0.15]]], [s, 0.7, 0], ['Head'], 0x7c2214);
 }

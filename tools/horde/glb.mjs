@@ -48,6 +48,14 @@ export function readAccessor(g, ai, asFloat = true) {
   return out;
 }
 
+/** Accessor as it is stored, ready for writeGlb() again; what writeGlb() packs small (normals, texture places) comes back as floats. */
+export function rawAccessor(g, ai) {
+  const a = g.json.accessors[ai], bv = g.json.bufferViews[a.bufferView], T = CT[a.componentType], n = NC[a.type], b = g.bufs[bv.buffer ?? 0];
+  if (bv.byteStride || T === Int8Array || (T === Uint16Array && a.normalized)) return { array: readAccessor(g, ai), type: a.type };
+  const o = b.byteOffset + (bv.byteOffset ?? 0) + (a.byteOffset ?? 0);
+  return { array: new T(b.buffer.slice(o, o + a.count * n * T.BYTES_PER_ELEMENT)), type: a.type, ...(a.normalized ? { normalized: true } : {}) };
+}
+
 // ---- column-major mat4 helpers (glTF convention)
 export const I4 = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 export function mul4(a, b) {
@@ -98,7 +106,7 @@ export function worldMatrices(g) {
  * Write a glb. meshes: [{ name, attributes: { NAME: { array, type:'VEC3', componentType } }, indices }].
  * Attributes become one mesh per entry with one primitive (no skin node: the horde binds joints itself).
  */
-export function writeGlb(file, meshes, extras = {}) {
+export function writeGlb(file, meshes, extras = {}, picture = null) {
   const json = { asset: { version: '2.0', generator: 'cataclysm-foundry tools/horde/bake-models.mjs' }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], accessors: [], bufferViews: [], buffers: [], extras };
   const chunks = [];
   let len = 0;
@@ -114,7 +122,12 @@ export function writeGlb(file, meshes, extras = {}) {
   meshes.forEach((m) => {
     const attrs = {};
     for (const [k, a] of Object.entries(m.attributes)) {
-      const n = NC[a.type];
+      const n = NC[a.type], floats = a.array instanceof Float32Array;
+      if (floats && k === 'NORMAL') { // 4 bytes instead of 12: a third of a degree is plenty
+        const q = new Int8Array((a.array.length / 3) * 4); for (let i = 0; i < a.array.length; i++) q[Math.floor(i / 3) * 4 + (i % 3)] = Math.round(Math.max(-1, Math.min(1, a.array[i])) * 127);
+        json.bufferViews[pushView(q, 34962)].byteStride = 4; json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: 5120, count: a.array.length / 3, type: 'VEC3', normalized: true }); attrs[k] = json.accessors.length - 1; continue;
+      }
+      if (floats && k === 'TEXCOORD_0') { json.accessors.push({ bufferView: pushView(Uint16Array.from(a.array, (v) => Math.round(v * 65535)), 34962), componentType: 5123, count: a.array.length / 2, type: 'VEC2', normalized: true }); attrs[k] = json.accessors.length - 1; continue; }
       const acc = { bufferView: pushView(a.array, 34962), componentType: CTN.get(a.array.constructor), count: a.array.length / n, type: a.type };
       if (a.normalized) acc.normalized = true;
       if (k === 'POSITION') {
@@ -129,6 +142,7 @@ export function writeGlb(file, meshes, extras = {}) {
     json.nodes.push({ name: m.name, mesh: json.meshes.length - 1 });
     json.scenes[0].nodes.push(json.nodes.length - 1);
   });
+  if (picture) json.images = [{ bufferView: pushView(picture), mimeType: 'image/webp' }]; // one picture for all meshes
   const pad = (4 - (len % 4)) % 4; if (pad) { chunks.push(Buffer.alloc(pad)); len += pad; }
   json.buffers.push({ byteLength: len });
   let js = Buffer.from(JSON.stringify(json), 'utf8');

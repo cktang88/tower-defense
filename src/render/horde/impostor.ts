@@ -32,7 +32,7 @@ export const CUT = 0.12;
 /** from 75 to 135 m: how much bigger the small kinds get, and how much stronger the light from behind them */
 const GROW = 0.18, BACK = 0.9;
 
-interface Waiting { t: number; geom: THREE.BufferGeometry; tex: THREE.Texture; walk: ClipMeta; modelHeight: number; tone: number }
+interface Waiting { t: number; geom: THREE.BufferGeometry; tex: THREE.Texture; walk: ClipMeta; modelHeight: number; tone: number; paint?: THREE.Texture }
 
 export class Impostors {
   /** filled by HordeRenderer. iPos = x, y, z, yaw; iFar = size (metres, body height), kind slot + dissolve, walk phase 0..1, seed */
@@ -53,10 +53,10 @@ export class Impostors {
   }
 
   /** a kind's model has arrived: bake it when the renderer next has a moment */
-  add(t: number, m: ModelDef, geom: THREE.BufferGeometry, tex: THREE.Texture, walk: ClipMeta | undefined, modelHeight: number): void {
+  add(t: number, m: ModelDef, geom: THREE.BufferGeometry, tex: THREE.Texture, walk: ClipMeta | undefined, modelHeight: number, paint?: THREE.Texture): void {
     const s = FAR_KINDS.indexOf(ENEMY_TYPES[t].kind);
     if (s < 0 || !walk) return;
-    this.waiting.push({ t, geom, tex, walk, modelHeight, tone: m.spec.tone ?? 1 });
+    this.waiting.push({ t, geom, tex, walk, modelHeight, tone: m.spec.tone ?? 1, paint });
     (this.rim.array[s] as THREE.Color).setHex(m.spec.rim);
   }
 
@@ -92,7 +92,7 @@ export class Impostors {
   }
   get pending(): number { return this.waiting.length; }
 
-  private bakeMaterial(b: { tex: THREE.Texture; modelHeight: number; tone: number }, s: number, normals: boolean): THREE.NodeMaterial {
+  private bakeMaterial(b: Waiting, s: number, normals: boolean): THREE.NodeMaterial {
     const m = new THREE.NodeMaterial(), c = attribute('cell', 'vec4') as N, sk = animSkin(b.tex, 'iAnim', false), H = b.modelHeight;
     const vflag = attribute('variant', 'float') as N, vcol = attribute('color', 'vec3') as N, vmat = attribute('mat', 'vec3') as N;
     // one gear kit for all: the first
@@ -104,7 +104,7 @@ export class Impostors {
     })();
     const n = varying(view(sk.normal)), y = varying((attribute('position', 'vec3') as N).y) as N;
     const shade = mix(float(0.62), float(1), smoothstep(0, H * 0.45, y)); // dark feet, light shoulders, as on the mesh
-    m.fragmentNode = normals ? vec4(normalize(n).mul(0.5).add(0.5), 1) : vec4((varying(vcol) as N).mul(b.tone).mul(mix(shade, float(1), varying(vmat.z))).sqrt(), 1);
+    m.fragmentNode = normals ? vec4(normalize(n).mul(0.5).add(0.5), 1) : vec4((b.paint ? texture(b.paint, uv()).rgb : varying(vcol) as N).mul(b.tone).mul(mix(shade, float(1), varying(vmat.z))).sqrt(), 1);
     m.side = THREE.DoubleSide;
     return m;
   }

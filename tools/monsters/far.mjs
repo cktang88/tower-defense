@@ -7,7 +7,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { readGlb, writeGlb } from '../horde/glb.mjs';
+import { rawAccessor, readGlb, writeGlb } from '../horde/glb.mjs';
 
 const N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 /** share of the crowd mesh's triangles that are kept, and the fewest a kind is cut to */
@@ -58,13 +58,10 @@ export function farMesh(name, attributes, indices) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = path.resolve(import.meta.dirname, '../../public/assets/models/horde');
   const kinds = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(dir).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
-  const TY = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
   await MeshoptSimplifier.ready;
   for (const kind of kinds) {
     const file = path.join(dir, `${kind}.glb`), g = readGlb(file), J = g.json;
-    const raw = (i) => { const a = J.accessors[i], n = N[a.type], b = g.bufs[0], bv = J.bufferViews[a.bufferView], T = TY[a.componentType], o = b.byteOffset + (bv.byteOffset ?? 0) + (a.byteOffset ?? 0);
-      if (bv.byteStride && bv.byteStride !== n * T.BYTES_PER_ELEMENT) throw new Error(`${kind}: interleaved`);
-      return { array: new T(b.buffer.slice(o, o + a.count * n * T.BYTES_PER_ELEMENT)), type: a.type, ...(a.normalized ? { normalized: true } : {}) }; };
+    const raw = (i) => rawAccessor(g, i);
     const meshes = J.meshes.slice(0, 2).map((m) => ({ name: m.name, attributes: Object.fromEntries(Object.entries(m.primitives[0].attributes).map(([k, i]) => [k, raw(i)])), indices: raw(m.primitives[0].indices).array }));
     const far = farMesh(`${kind}_lod2`, meshes[1].attributes, meshes[1].indices), was = fs.statSync(file).size;
     writeGlb(file, [...meshes, far], J.extras);

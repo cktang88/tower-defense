@@ -14,7 +14,7 @@ visible hitches. That leaves 16.7 ms per frame; the main thread should use 8 ms 
 4. **Nobody pays for what nobody sees.** Foes out of view get no instance, shadow, signs or animation
    (`src/render/horde/cull.ts`). A margin keeps shadows, tall marks and fast turns from popping.
 5. **Detail follows size on screen**: full mesh, crowd mesh, far mesh, then a flat picture baked from the crowd mesh
-   (`src/render/horde/impostor.ts`). Each richer level also has a cap (`LEVEL_CAP`: 16, 160, 400 foes); the nearest keep it.
+   (`src/render/horde/impostor.ts`). Each richer level also has a budget of triangles (`BUDGET` in `src/render/horde/levels.ts`); the nearest keep it, and a handful of foes are all drawn in detail.
    Levels after the first are lit per vertex or from a few shared colours (`crowdlight.ts`), not by the full light list.
 6. **Never cause a shader rebuild in play**: no adding or removing lights, no switching shadows, multisampling or render
    targets. Change sizes, rates, counts and uniforms instead.

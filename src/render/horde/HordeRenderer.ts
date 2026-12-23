@@ -10,9 +10,10 @@ import { land } from '../fx/land';
 import { getModel, MODEL_COUNT, type ModelDef } from './models';
 import { makeTypeMaterial, hordeTime, applyHordeBiome, hordeEmisK, hordeDbg } from './material';
 import { InstPool } from './pool';
-import { loadHordeModels, parseHordeGlb, makeSkinnedMaterial, animSourceFor, type HordeModel, loadHeroModel, type HeroMaps, type HeroModel } from './skinned';
+import { loadHordeModels, readHordeModel, makeSkinnedMaterial, animSourceFor, type HordeModel, loadHeroModel, type HeroMaps, type HeroModel } from './skinned';
 import { HordeAnimator, loadHordeAnim, makeAnimTexture, type AnimManifest, type LoadedAnim } from './anim';
 import { RENDER_SCALE } from './scale';
+import { BUDGET, LOD0_SIZE_PER_100M, LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M, ration } from './levels';
 import { BIG_TYPES, drawnX, drawnZ, isHeavy, slotHash } from './place';
 import { fetchBytes } from '../../load/net';
 import { StatusFx } from './statusfx';
@@ -51,16 +52,6 @@ for (let f = 1; f < 256; f++) {
 }
 
 const SHAMAN = ENEMY_TYPES.findIndex((d) => d.kind === 'shaman');
-
-/** LOD0 (full mesh, two-clip blend, shadows) while the unit's rendered height spans more than this many metres per 100 m of camera distance */
-const LOD0_SIZE_PER_100M = 5.5;
-
-/** LOD2 (far crowd mesh, one joint per vertex) below this height: about 52 px tall on a 1080-line screen */
-export const LOD2_SIZE_PER_100M = 3.3;
-/** most foes drawn as full, crowd and far meshes at once: about 300,000 triangles however many are on screen */
-const LEVEL_CAP = [16, 160, 400];
-/** and one quad instead of a mesh below this: about 44 px (impostor.ts) */
-export const QUAD_SIZE_PER_100M = 2.8;
 
 /**
  * Types whose sculpted model has passed review and is drawn by default (the others keep the procedural mesh).
@@ -104,11 +95,13 @@ export class HordeRenderer {
   animator: HordeAnimator | null = null;
   /** last frame: instances drawn per LOD (stats) */
   readonly lodCount = [0, 0, 0, 0];
+  /** last frame: triangles per mesh level, and what one foe of each type costs there */
+  private lodTris = new Float64Array(3); private costs = new Float64Array(ENEMY_TYPES.length * 3);
   /** where the far mesh takes over (quality settings may raise it) */
   farSize = LOD2_SIZE_PER_100M;
   quadSize = QUAD_SIZE_PER_100M;
   /** how much larger than usual a foe must be for each level, to keep its cap */
-  private strict = [1, 1, 1];
+  private strict = [1, 1, 1]; // the few heavies feel only its square root: a horde around them must not cost them their detail
   /** the level each foe was drawn at last (3 = quad) */
   private level = new Uint8Array(MAX_ENEMIES).fill(3);
   /** the zoomed-out crowd: one quad per foe, one draw for all */
@@ -240,7 +233,8 @@ export class HordeRenderer {
     // the procedural head/weapon boosts address KayKit joint indices: the sculpts are already proportioned
     const spec = { ...m.spec, headK: 1, weaponK: 1 };
     this.skin[t] = md.lods.map((l, li) => {
-      const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex, twoClips: li === 0, far: li === 2, cheap: li > 0 && !spec.ghost && !this.isHeavy[t] }), t === 7 ? 4 : 256);
+      this.costs[t * 3 + li] = l.tris;
+      const pool = new InstPool(l.geom, SKIN_ATTRS, makeSkinnedMaterial({ spec, modelHeight: md.height, height: d.height, anim: tex, twoClips: li === 0, far: li === 2, cheap: li > 0 && !spec.ghost && !this.isHeavy[t], ...(li > 0 && md.paint && l.geom.attributes.uv ? { paint: md.paint } : {}) }), t === 7 ? 4 : 256);
       pool.mesh.castShadow = this.shadows && li === 0;
       pool.mesh.receiveShadow = this.shadows;
       pool.mesh.name = `horde-${d.kind}-lod${li}`;
@@ -250,7 +244,7 @@ export class HordeRenderer {
       return pool;
     });
     this.skinGeo[t] = md.lods[Math.min(1, md.lods.length - 1)].geom; this.skinH[t] = md.height; this.skinJ[t] = ta.jointNames ?? [];
-    if (md.lods.length > 1) this.far.add(t, m, md.lods[1].geom, tex, ta.clips.walk, md.height);
+    if (md.lods.length > 1) this.far.add(t, m, md.lods[1].geom, tex, ta.clips.walk, md.height, md.paint);
     const body = this.bodyOf[t];
     if (body) { body.count = 0; body.commit(); }
     this.skinned = true;
@@ -285,7 +279,7 @@ export class HordeRenderer {
       const src = animSourceFor(manifest.types, kind), ta = manifest.types[src];
       const [glb, clips]: ArrayBuffer[] = yield Promise.all([fetchBytes(`./assets/models/horde/${kind}.glb`), fetchBytes(`./assets/anim/${ta.bin}`)]);
       if (!this.animator) { this.useManifest(manifest); yield; }
-      const md = parseHordeGlb(glb, kind);
+      const md: HordeModel = yield readHordeModel(glb, kind);
       yield;
       this.model(t);
       yield;
@@ -388,13 +382,8 @@ export class HordeRenderer {
     for (const l of this.skin) for (const p of l) p.count = 0;
     for (const c of this.closeUps.values()) if (c) c.pool.count = 0;
     this.shield.count = this.mound.count = this.bars.count = this.blobs.count = this.dust.count = 0;
-    // caps: when more foes want a richer level than it has room for, the size it starts at rises, so the nearest keep it
-    // and the rest drop a level. Eased, and with hysteresis per foe, so nobody flickers between two levels
-    for (let l = 0; l < 3; l++) {
-      const c = this.lodCount[l], cap = LEVEL_CAP[l];
-      this.strict[l] = Math.min(12, Math.max(1, this.strict[l] * (c > cap ? 1 + Math.min(0.25, (c / cap - 1) * 0.25) : c < cap * 0.75 ? 0.985 : 1)));
-    }
-    const nearSize = LOD0_SIZE_PER_100M * this.strict[0], midSize = Math.max(this.farSize * this.strict[1], this.quadSize * this.strict[2]), quadSize = this.quadSize * this.strict[2];
+    ration(this.strict, this.lodTris); this.lodTris.fill(0);
+    const nearSize = LOD0_SIZE_PER_100M * this.strict[0], bigSize = LOD0_SIZE_PER_100M * Math.sqrt(this.strict[0]), midSize = Math.max(this.farSize * this.strict[1], this.quadSize * this.strict[2]), quadSize = this.quadSize * this.strict[2];
     this.lodCount.fill(0);
     if (!this.lazy && typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); updateCrowdLight(this.engine.scene); this.far.begin();
     const n = Math.min(v.eCount, MAX_ENEMIES);
@@ -473,7 +462,7 @@ export class HordeRenderer {
       if (an && this.far.slot[t] >= 0 && (v.eAffix[i] & 255) === 0) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz, dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz), Hh = m.height * sc;
         const ox = v.eX[i] - qx, oz = v.eZ[i] - qz;
-        if ((this.lodCount[2] >= LEVEL_CAP[2] * 1.5 || Hh * 100 < quadSize * dist * (0.82 + 0.36 * this.seed[i]) * (this.level[i] === 3 ? 1.04 : 0.96)) && ox * ox + oz * oz > 49 && this.far.pool.ensure(this.far.pool.count)) {
+        if ((this.lodTris[2] >= BUDGET[2] * 1.5 || Hh * 100 < quadSize * dist * (0.82 + 0.36 * this.seed[i]) * (this.level[i] === 3 ? 1.04 : 0.96)) && ox * ox + oz * oz > 49 && this.far.pool.ensure(this.far.pool.count)) {
           // written out here instead of a call with nine numbers: each would be boxed, for every foe, every frame
           const F = this.far.pool.data, f = this.far.pool.count++ * 8;
           F[f] = x; F[f + 1] = y + m.spec.hover; F[f + 2] = z; F[f + 3] = yaw; F[f + 4] = Hh; F[f + 5] = this.far.slot[t] + Math.min(0.98, dissolve); F[f + 6] = an.phase[i]; F[f + 7] = this.seed[i];
@@ -507,10 +496,10 @@ export class HordeRenderer {
         const q = this.closeUpSlot, beside = q >= 0 && (v.eX[i] - v.eX[q]) ** 2 + (v.eZ[i] - v.eZ[q]) ** 2 < 49;
         const size = m.height * sc * 100;
         const was = this.level[i], up = (l: number): number => (was <= l ? 0.96 : 1.04); // 8% between coming and going
-        const lod = beside || i === this.closeUpSlot || size > nearSize * dist * up(0) ? 0 : size > midSize * dist * up(1) || this.skin[t].length < 3 ? 1 : 2;
+        const lod = beside || i === this.closeUpSlot || size > (this.isHeavy[t] ? bigSize : nearSize) * dist * up(0) ? 0 : size > midSize * dist * up(1) || this.skin[t].length < 3 ? 1 : 2;
         this.level[i] = lod;
         body = close ? close.pool : this.skin[t][lod];
-        this.lodCount[lod]++;
+        this.lodCount[lod]++; this.lodTris[lod] += this.costs[t * 3 + lod];
         if (an) an.lod[i] = lod === 0 ? 0 : dist > 110 ? 2 : 1; // animator: far walkers update every 2-4 frames
       } else { body = this.bodyOf[t] ?? this.standIn(t); this.onMissing?.(t); }
       const k = body.count;

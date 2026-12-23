@@ -320,8 +320,11 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   let light: N = vec3(0);
   const rimCol = mix(S.warmRim ? color(S.rim) : mix(color(S.rim), vec3(0.75, 0.95, 1.25), hordeRimCool as N), vec3(1.15, 0.62, 0.26), hordeRimWarm as N);
   if (c.closeUp) light = light.add(vec3(0.8, 0.86, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(hordeCloseRim as N).mul(smoothstep(-0.3, 0.05, dot(normalViewGeometry, V))).add(col.mul(0.05)).mul(off(1)));
-  else light = light.add(rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)));
-  if (!c.closeUp) light = light.add(crowdEdge(ndv, (normalWorld as N).y).mul(far).mul(S.ghost ? 0.4 : 1));
+  else {
+    const edges = rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)).add(crowdEdge(ndv, (normalWorld as N).y).mul(far).mul(S.ghost ? 0.4 : 1));
+    // thin limbs are all edge: most of this light deepens the paint's own colour, or skin and iron alike fade to chalk
+    light = light.add(S.ghost || S.dim ? edges : edges.mul(0.22).add(col.mul(edges.g).mul(1.6)));
+  }
   if (S.ghost) light = light.mul(c.closeUp ? 0.3 : 0.4).add(vec3(0.3, 0.62, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(c.closeUp ? 0.25 : 1.2));
   // its big tilted plates all count as "edge", so the edge light turned dark iron to chalk: it keeps a hairline of it
   if (S.dim && !c.closeUp) light = light.mul(smoothstep(0.35, 0.85, float(1).sub(ndv))).add(vec3(0.05, 0.054, 0.062).mul(pow(saturate((normalWorld as N).y), 2)).mul(far)); // ... and a sheen on what faces the sky

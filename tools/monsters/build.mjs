@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { farMesh } from './far.mjs';
-import { dress } from './crowd.mjs';
+import { finish } from './crowd.mjs';
 import { polygonise, adjacency, smoothWeights } from './mesh.mjs';
 import { fbm, clamp, smooth, eul, mv, hexLin, sub, norm, frameY } from './sdf.mjs';
 import { writeGlb } from '../horde/glb.mjs';
@@ -299,17 +299,18 @@ export async function writeOutputs(kind, res) {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${kind}.glb`);
   const lod1 = { name: `${kind}_lod1`, attributes: attrs1, indices: small(Uint32Array.from(i1, (i) => rm[i]), n1) };
+  // a body built by hand and painted, where the kind has one (crowd.mjs); the far crowd starts from far.mjs
+  const { meshes, picture } = await finish(kind, lod1, farMesh(`${kind}_lod2`, lod1.attributes, lod1.indices), rig);
   writeGlb(file, [
-    { name: `${kind}_lod0`, attributes: attrs, indices: small(i0, n) },
-    await dress(kind, lod1, rig, false), // a body built by hand, where the kind has one: see crowd.mjs
-    await dress(kind, farMesh(`${kind}_lod2`, lod1.attributes, lod1.indices), rig, true), // the far crowd: see far.mjs
-  ], { colorEncoding: 'srgb', dressed: true, kind, rig: `sculpt_${kind}`, joints: rig.length, height: +height.toFixed(4), sources: [`tools/monsters/types/${kind}.mjs (procedural SDF sculpt, CC0)`] });
+    { name: `${kind}_lod0`, attributes: attrs, indices: small(i0, n) }, ...meshes,
+  ], { colorEncoding: 'srgb', dressed: true, kind, rig: `sculpt_${kind}`, joints: rig.length, height: +height.toFixed(4), sources: [`tools/monsters/types/${kind}.mjs (procedural SDF sculpt, CC0)`] }, picture);
   fs.mkdirSync(RIGS, { recursive: true });
   fs.writeFileSync(path.join(RIGS, `${kind}.json`), JSON.stringify({ kind, height: +height.toFixed(4), joints: rig, anim: T.anim ?? {} }, null, 0) + '\n');
   return file;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+/** not awaited at the top level: the crowd's painter (crowd-paint.mjs) imports this file again */
+async function main() {
   const want = process.argv.slice(2).filter((a) => !a.startsWith('--'));
   if (want.length !== 1) { // one process per kind, four at a time
     const todo = [...KINDS, ...FRIENDS].filter((k) => !want.length || want.includes(k)), run = promisify(execFile);
@@ -323,3 +324,4 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     console.log(`${kind.padEnd(10)} dense ${String(s.dense).padStart(7)} -> lod0 ${String(s.lod0).padStart(6)} lod1 ${String(s.lod1).padStart(5)} tris | ${s.verts} verts | h ${s.height.toFixed(3)} | ${(fs.statSync(file).size / 1024).toFixed(0)} KB | ${(s.ms / 1000).toFixed(1)} s`);
   }
 }
+if (import.meta.url === pathToFileURL(process.argv[1]).href) main();

@@ -3,7 +3,7 @@ import type * as THREE from 'three/webgpu';
 import type { Engine } from '../render/engine';
 import type { FxRenderer } from '../render/fx';
 import type { HordeRenderer } from '../render/horde';
-import { LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M } from '../render/horde/HordeRenderer';
+import { LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M } from '../render/horde/levels';
 import { perf, HITCH_MS } from './monitor';
 import { Governor, LOAD, PICTURE, ShadowBeat, type QualityId } from './governor';
 

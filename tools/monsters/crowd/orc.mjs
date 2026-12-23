@@ -1,6 +1,6 @@
 // The orc of the crowd: a broad green brute. From above: dark fur over the shoulders, iron on the left one, a bare green
 // skull with a black topknot pushed forward, thick green arms, a red cloth at the belt.
-const SKIN = 0x64863a, SKIN_DK = 0x466428, FUR = 0x3b2c20, FUR_LT = 0x6a5238, IRON = 0x44464c, IRON_LT = 0x64666b, TROUSER = 0x2c241d, RAG = 0x8a2413, BELT = 0x7a5230, HAIR = 0x17120f, TUSK = 0xe0d2a6;
+const SKIN = 0x5b6b38, SKIN_DK = 0x404f28, FUR = 0x3b2c20, FUR_LT = 0x6a5238, IRON = 0x44464c, IRON_LT = 0x64666b, TROUSER = 0x2c241d, RAG = 0x74261a, BELT = 0x7a5230, HAIR = 0x17120f, TUSK = 0xe0d2a6;
 
 export default function orc(c) {
   const far = c.far, n = far ? 3 : 6, m = far ? 6 : 8;
@@ -18,7 +18,7 @@ export default function orc(c) {
   { const k = far ? 6 : 10, ring = (rx, rz, y, zz, jag) => Array.from({ length: k }, (_, i) => { const t = (i / k) * 6.283, j = i % 2 ? jag : 0; return [Math.cos(t) * (rx + j), y - j * 0.8, zz + Math.sin(t) * (rz + j)]; }), a = ring(0.13, 0.11, 1.6, 0.09, 0), b = ring(0.33, 0.25, 1.46, 0.02, 0.05);
     for (let i = 0; i < k; i++) { const q = (i + 1) % k, up = (p) => [p[0], 0.45, p[2] - 0.05], v = (p, hex) => c.vert(p, up(p), 'spine_03', hex); c.tri(v(a[i], FUR), v(a[q], FUR), v(b[i], FUR_LT)); c.tri(v(a[q], FUR), v(b[q], FUR_LT), v(b[i], FUR_LT)); } }
   // head: pushed forward, heavy jaw with tusks, topknot
-  c.set({ rough: 0.6 });
+  c.set({ rough: 0.6, bald: true });
   c.tube([{ p: [0, 1.6, 0.1], r: [0.09, 0.1], bone: 'Head', hex: SKIN }, { p: [0, 1.65, 0.2], r: [0.13, 0.135], bone: 'Head', hex: SKIN, k: 1.1 }, { p: [0, 1.62, 0.32], r: [0.125, 0.125], bone: 'Head', hex: SKIN, k: 1.1 }, { p: [0, 1.54, 0.41], r: [0.085, 0.07], bone: 'Head', hex: SKIN, k: 0.9 }].filter((_, i) => !far || i !== 0), far ? 5 : 7, [0, 1, 0]);
   for (const s of [1, -1]) {
     c.spike([[s * 0.11, 1.6, 0.2], [s * 0.11, 1.68, 0.18], [s * 0.1, 1.63, 0.26]], [s * 0.27, 1.7, 0.12], 'Head', SKIN_DK);

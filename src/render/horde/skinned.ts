@@ -2,7 +2,7 @@
 // public/assets/models/horde/<kind>.glb, skinned in the vertex shader from the baked bone-matrix
 // animation texture (./anim, owned by the animation pass) and drawn as one instanced mesh per type and LOD.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, fract, floor, exp2, step, float, vec3, normalLocal, normalMap, texture, uv, varyingProperty, positionGeometry, mix, smoothstep, normalize, cameraPosition, saturate, abs, dot, pow, color, vec4, mrt, output } from 'three/tsl';
+import { Fn, attribute, fract, floor, exp2, step, float, max, vec3, normalLocal, normalMap, texture, uv, varyingProperty, positionGeometry, mix, smoothstep, normalize, cameraPosition, saturate, abs, dot, pow, color, vec4, mrt, output } from 'three/tsl';
 import { animSkin, animSkinFar } from './anim/skin';
 import { crowdEdge, goblinSkin, hordeFragment, kitOf, ragDye, hordeRimK, hordeTime, rotX, rotY, rotZ } from './material';
 import { crowdLit } from './crowdlight';
@@ -11,10 +11,10 @@ import type { AnimSpec } from './spec';
 type N = any;
 
 export interface HordeModelLod { geom: THREE.BufferGeometry; tris: number }
-export interface HordeModel { kind: string; height: number; lods: HordeModelLod[]; sources: string[] }
+export interface HordeModel { kind: string; height: number; lods: HordeModelLod[]; sources: string[]; /** the painted picture of the crowd and far mesh as it lies in the file (tools/monsters/crowd-paint.mjs) */ picture?: Uint8Array<ArrayBuffer>; /** the same, decoded */ paint?: THREE.Texture }
 
 const NC: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
-const ARR: Record<number, any> = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+const ARR: Record<number, any> = { 5120: Int8Array, 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 // glTF attribute name -> three attribute name
 const NAME: Record<string, string> = { POSITION: 'position', NORMAL: 'normal', COLOR_0: 'color', JOINTS_0: 'skinIndex', WEIGHTS_0: 'skinWeight', _MAT: 'mat', _VARIANT: 'variant', TEXCOORD_0: 'uv' };
 
@@ -23,7 +23,7 @@ const s2l = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.
 /** Byte attributes -> float (normalized ints scaled to 0..1; padded vec4 colour/material trimmed back). */
 function toFloat(a: THREE.BufferAttribute, name: string, srgb: boolean): THREE.BufferAttribute {
   const src = a.array as ArrayLike<number>, n = a.count, isz = a.itemSize, osz = SIZE[name] ?? isz;
-  const k = a.normalized ? 1 / (src instanceof Uint8Array ? 255 : 65535) : 1;
+  const k = a.normalized ? 1 / (src instanceof Int8Array ? 127 : src instanceof Uint8Array ? 255 : 65535) : 1;
   const out = new Float32Array(n * osz);
   for (let i = 0; i < n; i++) for (let c = 0; c < osz; c++) {
     const v = src[i * isz + c] * k;
@@ -47,7 +47,7 @@ export function parseHordeGlb(buf: ArrayBuffer, kind: string): HordeModel {
     if (stride === n * es) return new THREE.BufferAttribute(new T(buf.slice(s, s + a.count * n * es)), n, !!a.normalized);
     // interleaved view (gltf-transform output): gather element by element
     const out = new T(a.count * n);
-    const get = es === 4 ? (T === Float32Array ? (o: number) => dv.getFloat32(o, true) : (o: number) => dv.getUint32(o, true)) : es === 2 ? (o: number) => dv.getUint16(o, true) : (o: number) => dv.getUint8(o);
+    const get = es === 4 ? (T === Float32Array ? (o: number) => dv.getFloat32(o, true) : (o: number) => dv.getUint32(o, true)) : es === 2 ? (o: number) => dv.getUint16(o, true) : (o: number) => dv.getUint8(o); // an Int8Array wraps it to its sign
     for (let e = 0; e < a.count; e++) for (let c = 0; c < n; c++) out[e * n + c] = get(s + e * stride + c * es);
     return new THREE.BufferAttribute(out, n, !!a.normalized);
   };
@@ -64,7 +64,24 @@ export function parseHordeGlb(buf: ArrayBuffer, kind: string): HordeModel {
     g.setIndex(idx);
     return { geom: interleave(g), tris: idx.count / 3 };
   });
-  return { kind, height: json.extras?.height ?? 2.2, lods, sources: json.extras?.sources ?? [] };
+  const img = json.images && json.bufferViews[json.images[0].bufferView];
+  return { kind, height: json.extras?.height ?? 2.2, lods, sources: json.extras?.sources ?? [], ...(img ? { picture: new Uint8Array(buf.slice(binOff + img.byteOffset, binOff + img.byteOffset + img.byteLength)) } : {}) };
+}
+
+/** settings every crowd picture shares */
+export function crowdPaint<T extends THREE.Texture>(t: T): T {
+  t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.name = 'crowd-paint'; t.needsUpdate = true;
+  return t;
+}
+/** parse a model and decode its picture; without one it falls back on the colours at its corners */
+export async function readHordeModel(buf: ArrayBuffer, kind: string): Promise<HordeModel> {
+  const m = parseHordeGlb(buf, kind);
+  if (m.picture && typeof createImageBitmap === 'function') {
+    try { m.paint = crowdPaint(new THREE.Texture(await createImageBitmap(new Blob([m.picture], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))); }
+    catch (e) { console.warn(`[horde] ${kind}: no crowd picture`, e); }
+  }
+  delete m.picture;
+  return m;
 }
 
 /**
@@ -96,7 +113,7 @@ export async function loadHordeModels(kinds: string[], base = './assets/models/h
   await Promise.all(kinds.map(async (k) => {
     const r = await fetch(`${base}${k}.glb`);
     if (!r.ok) throw new Error(`horde model ${k}: HTTP ${r.status}`);
-    out[k] = parseHordeGlb(await r.arrayBuffer(), k);
+    out[k] = await readHordeModel(await r.arrayBuffer(), k);
   }));
   return out;
 }
@@ -134,6 +151,8 @@ export interface SkinnedMaterialOpts {
   far?: boolean;
   /** the crowd meshes: lit at the vertices by crowdlight.ts, one colour to interpolate, nothing to look up per pixel */
   cheap?: boolean;
+  /** the crowd meshes: their painted picture; the vertex colours then only say what is skin and what is dyed cloth */
+  paint?: THREE.Texture;
   /** close-up models: painted maps instead of vertex colours (the geometry then needs `uv`) */
   maps?: HeroMaps;
 }
@@ -150,14 +169,14 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.NodeMaterial 
   const iPos = attribute('iPos', 'vec4') as N, iMot = attribute('iMot', 'vec4') as N, iSt = attribute('iSt', 'vec4') as N;
   const iElite = attribute('iElite', 'vec4') as N, iX = attribute('iX', 'vec4') as N;
   const M = o.maps;
-  const vcol = (M ? texture(M.color, uv()).rgb : attribute('color', 'vec3')) as N, vmat = (M ? texture(M.orm, uv()).rgb : attribute('mat', 'vec3')) as N;
+  const vcol = (M ? texture(M.color, uv()).rgb : o.paint && !o.cheap ? texture(o.paint, uv()).rgb : attribute('color', 'vec3')) as N, vmat = (M ? texture(M.orm, uv()).rgb : attribute('mat', 'vec3')) as N;
   const vflag = attribute('variant', 'float') as N;
   const seed = iSt.y, alt = iX.y;
   const molten = floor(iX.z.div(128)).mod(2);
   const kitId = kitOf(S, seed);
   const sk = o.far ? animSkinFar(o.anim) : animSkin(o.anim, 'iAnim', o.twoClips);
 
-  const lit = o.cheap ? (varyingProperty('vec3', 'vCrowd') as N) : null;
+  const lit = o.cheap ? (varyingProperty('vec3', 'vCrowd') as N) : null, edgeLit = o.cheap && o.paint ? (varyingProperty('vec3', 'vCrowdEdge') as N) : null;
   mat.positionNode = Fn(() => {
     let p: N = sk.position;
     let n: N = sk.normal;
@@ -188,12 +207,17 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.NodeMaterial 
       const v = normalize((cameraPosition as N).sub(at)), edge = float(1).sub(saturate(abs(dot(n, v)))).toVar() as N;
       // edge light in the kind's colour, the affix colour on elites; its own glow stays on
       const rim = (color(S.rim) as N).mul(pow(edge, 4).mul(S.rimK * 0.16)).mul(hordeRimK as N).add(iElite.xyz.mul(pow(edge, 4).mul(0.8)).mul(iSt.z));
-      lit.assign(mix(crowdLit(base, n).add(rim).add(crowdEdge(float(1).sub(edge), n.y)), vcol, step(0.5, vmat.z)));
+      const glow = step(0.5, vmat.z), edges = rim.add(crowdEdge(float(1).sub(edge), n.y));
+      if (edgeLit) { // the light on it, as a factor on what is painted there
+        // on a limb of five sides nearly every corner is an edge: most of the edge light deepens the paint's own colour, or it fades to mint
+        lit.assign(mix(crowdLit(base, n).div(max(vcol, vec3(0.004))).mul(edges.g.mul(1.6).add(1)), vec3(1), glow));
+        edgeLit.assign(edges.mul(0.22).mul(float(1).sub(glow)));
+      } else lit.assign(mix(crowdLit(base, n).add(edges), vcol, glow));
     } else normalLocal.assign(n);
     return at;
   })();
   if (lit) {
-    mat.colorNode = vec4(lit, 1);
+    mat.colorNode = vec4(edgeLit ? (texture(o.paint!, uv()) as N).rgb.mul(lit).add(edgeLit) : lit, 1);
     const none = mrt({ output, emissive: vec4(0, 0, 0, 1) }), setup = (mat as N).setup.bind(mat);
     (mat as N).setup = (b: N) => { (mat as N).mrtNode = b.renderer?.getMRT?.() ? none : null; return setup(b); };
     return mat;
