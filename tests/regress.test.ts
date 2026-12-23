@@ -95,3 +95,12 @@ test('back-to-back black holes cannot pin a heavy forever (hold has a break-free
   }
   assert.ok(w.eS[j] > s0 + 10, `the juggernaut kept marching (s ${s0.toFixed(1)} -> ${w.eS[j].toFixed(1)})`);
 });
+
+test('militia cannot hold a lone enemy for ever: a wave that no tower can end still ends', async () => {
+  const { World } = await import('../src/sim/world'), { generateMap, pathPoint, heightAt } = await import('../src/sim/map'), { ENEMY_INDEX } = await import('../src/sim/enemies');
+  const map = generateMap(3, 'barrows', 0), w = new World(map, 3), P = { x: 0, z: 0, tx: 0, tz: 0 };
+  pathPoint(map.paths[0], 60, P); w.waveNo = 15; w.placePost(P.x, P.z, 946, 96, heightAt(map, P.x, P.z));
+  const i = w.spawn(ENEMY_INDEX.ogre, 0, 0, 1e4, 45); let held = 0;
+  for (let k = 0; k < 30 * 400 && w.eAlive[i]; k++) { const s = w.eS[i]; w.tick(1 / 30); w.events.length = 0; if (Math.abs(w.eS[i] - s) < 0.01) held += 1 / 30; }
+  assert.ok(!w.eAlive[i], 'it gets through'); assert.ok(held > 45, `and they held it for ${held.toFixed(0)} s`);
+});

@@ -54,6 +54,8 @@ const BRIDGE_GRACE = 5;
 const BRIDGE_CRACK = { tower: 0.04, power: 2.5 };
 /** a throw that leaves a foe this much nearer to the gate, in metres, sends it running back */
 const GAINED = 3;
+/** seconds after which an enemy that militia cannot kill walks through them: they come back faster than one brute can cut them down, and no tower may reach it there */
+const MILITIA_HOLD = 60;
 /** seconds a heavy (mass >= 6) can be pinned by singularities before it shrugs them off for HEAVY_BREAK seconds */
 const HEAVY_HOLD = 4, HEAVY_BREAK = 2.5;
 /** each freeze or pin in a row lasts half as long as the one before, until the foe has had this many free seconds */
@@ -269,7 +271,7 @@ export class World implements HordeView {
   eCell = new Int32Array(MAX_ENEMIES);
   /** seconds left: Wet, dragged down by gravity, sliding from a shove, panicking; and nerve already spent at a fire line */
   eWet = new Float32Array(MAX_ENEMIES); eGround = new Float32Array(MAX_ENEMIES); eShoved = new Float32Array(MAX_ENEMIES);
-  ePanic = new Float32Array(MAX_ENEMIES); /** 1: it runs back because a fall put it ahead, and gains no road meanwhile */ eBack = new Uint8Array(MAX_ENEMIES); /** metres to the gate it would have now without that fall, 0: it owes nothing. Another throw, a shove or a fright on the way does not cancel it */ eDue = new Float32Array(MAX_ENEMIES); eNerve = new Float32Array(MAX_ENEMIES);
+  ePanic = new Float32Array(MAX_ENEMIES); /** 1: it runs back because a fall put it ahead, and gains no road meanwhile */ eBack = new Uint8Array(MAX_ENEMIES); /** metres to the gate it would have now without that fall, 0: it owes nothing. Another throw, a shove or a fright on the way does not cancel it */ eDue = new Float32Array(MAX_ENEMIES); /** seconds militia have held it up in all */ ePikes = new Float32Array(MAX_ENEMIES); eNerve = new Float32Array(MAX_ENEMIES);
   /** frost statue: 1 while entombed, and the damage its ice is holding */
   eStatue = new Uint8Array(MAX_ENEMIES); eIce = new Float32Array(MAX_ENEMIES);
   /** venom received (dps); the infection grows to incubateMax times this inside a living host */
@@ -877,7 +879,7 @@ export class World implements HordeView {
       }
       if (sieged) { this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; return true; }
     }
-    if (this.posts.length && !this.eAir[i]) {
+    if (this.posts.length && !this.eAir[i] && this.ePikes[i] < MILITIA_HOLD) {
       let engaged = false;
       for (const p of this.posts) for (const so of p.soldiers) {
         if (so.respawn > 0) continue;
@@ -888,7 +890,7 @@ export class World implements HordeView {
         engaged = true;
         break;
       }
-      if (engaged) { this.eWallT[i] = this.time; this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; return true; }
+      if (engaged) { this.ePikes[i] += dt; this.eWallT[i] = this.time; this.eVx[i] *= 0.6; this.eVz[i] *= 0.6; this.eStuck[i] = 0; this.eAnim[i] += dt * 2; return true; }
     }
     return false;
   }
@@ -1761,7 +1763,7 @@ export class World implements HordeView {
   private spawnVerbs(i: number, equip: number) {
     this.waveBodies++;
     this.eTrait[i] = equip;
-    this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.ePanic[i] = 0; this.eBack[i] = 0; this.eDue[i] = 0; this.eNerve[i] = 0;
+    this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.ePanic[i] = 0; this.eBack[i] = 0; this.eDue[i] = 0; this.ePikes[i] = 0; this.eNerve[i] = 0;
     this.eStatue[i] = 0; this.eIce[i] = 0; this.eLure[i] = -1; this.eLureT[i] = 0; this.eLootT[i] = 0; this.eCarry[i] = 0; this.eLured[i] = 0; this.ePurse[i] = 0;
     this.eNextShove[i] = 0; this.eNextPanic[i] = 0; this.eRewound[i] = 0; this.eArcN[i] = 0; this.eTouch[i] = 0; this.eDose[i] = 0; this.ePaidT[i] = 0;
     for (let h = 0; h < HIST; h++) this.remember(i, h);
