@@ -16,7 +16,7 @@ import type { ModelDef } from './models';
 import { inkU } from '../post/ink';
 
 type N = any;
-const { Fn, attribute, atan, cameraPosition, dot, float, floor, fract, length, max, mix, mrt, normalize, output, positionGeometry, pow, saturate, step, smoothstep, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as N;
+const { Fn, abs, attribute, atan, cameraPosition, dot, float, floor, fract, length, max, mix, mrt, normalize, output, positionGeometry, pow, saturate, step, smoothstep, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as N;
 
 const YAWS = 16, PHASES = 10, PITCH = [0.92, 1.32] as const, CELL = 56, COLS = 4, ROWS = 2;
 const BW = CELL * YAWS, BH = CELL * PHASES * PITCH.length, W = BW * COLS, H = BH * ROWS;
@@ -124,12 +124,13 @@ export class Impostors {
     const st = floor((at as N).add(0.5)).add(q).mul(vec2(CELL / W, CELL / H)).toVar(), st2 = vec2(st.x, (st.y as N).oneMinus()); // render targets start at the top
     const A = texture(this.colour.texture, st2) as N, B = texture(this.normal.texture, st2) as N;
     const cover = A.a, inv = float(1).div(max(cover, 0.05)), seed = varying(iFar.w) as N;
-    const nv = B.xyz.mul(inv).mul(2).sub(1), R = varying(right) as N, U = varying(up) as N, F = varying(f) as N;
+    // a wing seen from behind faces us as well: taken for an outline, it got all of the edge light and red imps came out peach
+    const nv = B.xyz.mul(inv).mul(2).sub(1), facing = saturate(abs(nv.z)) as N, R = varying(right) as N, U = varying(up) as N, F = varying(f) as N;
     const nw = normalize(R.mul(nv.x).add(U.mul(nv.y)).add(F.mul(nv.z)).add(vec3(0, 1e-4, 0)));
     const root = A.rgb.mul(inv), paint = root.mul(root), base = mix(goblinSkin(paint, seed), paint, step(0.5, varying(slot))).mul(float(0.88).add(fract(seed.mul(17.3)).mul(0.24)));
-    const edge = pow(float(1).sub(saturate(nv.z)), 3).mul(0.16), rim = (this.rim as N).element(varying(slot).add(0.5).toInt()).mul(edge).mul(hordeRimK as N);
+    const edge = pow(float(1).sub(facing), 3).mul(0.16), rim = (this.rim as N).element(varying(slot).add(0.5).toInt()).mul(edge).mul(hordeRimK as N);
     const hue = (base as N).div(max(max(base.x, base.y), max(base.z, 0.02))); // the extra light from behind wears the foe's own colour: white would bleach it
-    m.colorNode = vec4(crowdLit(base, nw).mul(0.86).add(rim).add(crowdEdge(nv.z, nw.y).mul(hue.mul(varying(afar)).mul(BACK).add(1))), 1);
+    m.colorNode = vec4(crowdLit(base, nw).mul(0.86).add(rim).add(crowdEdge(facing, nw.y).mul(hue.mul(varying(afar)).mul(BACK).add(1))), 1);
     // The smaller copies of the picture know how much of a pixel a foe covers. Its outline is mixed in by that much instead of
     // being cut out hard: thin arms and weapons keep their weight and nothing crawls. Drawn after the land and the sky, with depth
     // and without sorting: where two foes overlap, a half-covered pixel shows the land for one of them, which nobody can see.

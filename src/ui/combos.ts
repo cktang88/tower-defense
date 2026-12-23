@@ -25,7 +25,7 @@ export function togetherHTML(rec: Pick<WaveRecord, 'combos' | 'fresh'> | undefin
   const fresh = rec?.fresh ?? [], rows = (rec?.combos ?? []).filter((c) => found.includes(c[0]));
   if (!rows.length) return '';
   const best = [...rows].sort((a, b) => Number(fresh.includes(b[0])) - Number(fresh.includes(a[0])) || b[2] - a[2]).slice(0, 3);
-  const did = (c: ComboCount) => (c[2] >= 1 ? `${num(c[2])} damage` : `${num(c[1])} ${c[1] === 1 ? 'time' : 'times'}`);
+  const did = (c: ComboCount) => (c[2] >= 1 ? `${num(c[2])} damage` : `${c[1] < 10 ? c[1] : num(c[1])} ${c[1] === 1 ? 'time' : 'times'}`);
   return `<div class="ts-both"><small>Together</small>${best.map((c) => `<span title="${esc(COMBO_TEXT[c[0]].says)}">${pairPic(c[0])}<span><b>${esc(COMBO_TEXT[c[0]].name)}</b>${fresh.includes(c[0]) ? ' <em>New</em>' : ''}: ${did(c)}</span></span>`).join('')}</div>`;
 }
 
