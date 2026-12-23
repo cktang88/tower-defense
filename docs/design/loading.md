@@ -66,6 +66,9 @@ That step is won back. In Node, one build per process, middle of seven, The Thre
 | `0093174`, before this change | 2166 ms | 117 ms |
 | After it | 1433 ms | 43 ms |
 
+In the browser on GitHub (processor slowed four times, three runs in turns, middle one): the land step 5725 to 4443 ms, the title 19.4 to 18.5 s, the first
+playable frame 24.0 to 23.0 s. The longest slice left in that step is about 210 ms there (some 50 ms at full speed): the ground painting's first draw builds its shader.
+
 What had grown: every try at placing a tree was compared with everything placed so far, and the dense woods made that thousands of tries against hundreds
 of trees; the far fir woods were built in one piece. Those are fixed, and the foot of the cliffs, the road distances and the shape builder are faster too.
 `tools/perf/landbench.mts` prints the steps and a hash of the map and of all that stands on it: 48 lands (8 maps, 3 biomes, 2 seeds) came out the same as before.

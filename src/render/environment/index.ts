@@ -218,7 +218,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   low.name = 'terrain-far'; low.castShadow = low.receiveShadow = true; low.layers.set(SHADOW_ONLY); low.renderOrder = 50;
   terrain.add(low);
   objects.push(terrain);
-  const rows = new RowCull(); rows.add(terrain, MAP_HALF); updaters.push(() => rows.look(engine.camera));
+  const rows = new RowCull(); rows.add(terrain, MAP_HALF); updaters.push(() => rows.look(engine.camera)); yield;
   const skirt = new THREE.Mesh(skirtGeo, sMat);
   skirt.renderOrder = 60;
   skirt.name = 'terrain-skirt';
