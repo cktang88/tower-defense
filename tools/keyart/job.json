@@ -1,0 +1,6 @@
+{
+  "jobs": [
+    { "script": "battles", "scenes": ["light", "wings", "shelf", "hand", "tide", "lean", "winter", "fronts", "drop", "warlord"], "prefix": "W1", "w": 960, "samples": 24, "q": 0.5 },
+    { "script": "map", "scenes": ["map"], "prefix": "M1", "w": 1920, "samples": 20, "nx": 4, "ny": 3, "runners": 4 }
+  ]
+}

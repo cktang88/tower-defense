@@ -1,0 +1,76 @@
+# Renders the big paintings (tools/keyart) on free runners: starts only when tools/keyart/job.json changes on main.
+# Everything it needs lies in this repository. The raw tiles come back as artifacts; painting and publishing happen by hand.
+name: Paintings
+
+on:
+  push:
+    branches: [main]
+    paths: [tools/keyart/job.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keyart
+  cancel-in-progress: false
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: node tools/keyart/job.mjs >> "$GITHUB_OUTPUT"
+
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: node --import tsx tools/keyart/export.mts "$RUNNER_TEMP/m"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: models
+          path: ${{ runner.temp }}/m
+          retention-days: 1
+
+  render:
+    needs: [list, models]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 10 # leaves places for Tests, Play and Deploy
+      matrix: ${{ fromJSON(needs.list.outputs.matrix) }}
+    name: ${{ matrix.scene }} ${{ matrix.tiles }}
+    env:
+      KEYART: ${{ github.workspace }}/work
+      Q: ${{ matrix.q }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6
+      - run: pip install -q bpy==5.3.1 numpy pillow OpenEXR
+      - uses: actions/download-artifact@v7
+        with:
+          name: models
+          path: work/m
+      - run: mkdir -p work/s && python tools/keyart/textures.py
+      - run: python tools/keyart/${{ matrix.script }}.py "$KEYART/s/${{ matrix.prefix }}" ${{ matrix.scene }} ${{ matrix.w }} ${{ matrix.h }} ${{ matrix.samples }} ${{ matrix.tiles }} ${{ matrix.nx }} ${{ matrix.ny }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tiles-${{ strategy.job-index }}
+          path: work/s/*.exr
+          if-no-files-found: error
+          retention-days: 5

@@ -8,7 +8,7 @@ OUT = os.path.join(HERE, '../../public/assets/ui/key'); TS = os.path.join(HERE, 
 W = int(os.environ.get('SIZE', 3840)); H = W * 9 // 16; WIDTHS = (1280, 1920, 2560, 3840); Q = {1280: 58, 1920: 62, 2560: 58, 3840: 52}
 
 
-def publish(name, layers, move):
+def publish(name, layers, move, extra=''):
     boxes = []
     for i, a in enumerate(layers):
         top, bottom = 0, H
@@ -18,13 +18,17 @@ def publish(name, layers, move):
             o = im if w == W else im.resize((w, round((bottom - top) * w / W)), Image.LANCZOS); f = f'{OUT}/{name}-{i}-{w}.avif'; o.save(f, quality=Q[w] + 6 * (i == 0), speed=5 if W == 3840 else 8); size.append(os.path.getsize(f) // 1000)
             if w == 1920: o.save(f[:-4] + 'webp', quality=78, alpha_quality=70, method=4)
         print(name, i, boxes[-1], dict(zip(WIDTHS, size)), 'kB', flush=True)
-    t = open(TS).read(); line = f"  {name}: {{ widths: [1920, 2560, 3840], layers: {json.dumps(boxes)} }},\n"; t = re.sub(rf"  {name}: .*\n", '', t).replace('} as const;', line + '} as const;'); open(TS, 'w').write(t)
+    t = open(TS).read(); key = f"'{name}'" if '-' in name else name; line = f"  {key}: {{ {extra}widths: {[w for w in WIDTHS if 1280 < w <= W]}, layers: {json.dumps(boxes)} }},\n"; t = re.sub(rf"  {key}: .*\n", '', t).replace('} as const;', line + '} as const;'); open(TS, 'w').write(t)
+
+
+def tiny(a, q=30):
+    import base64, io; b = io.BytesIO(); to8(a).resize((32, 18), Image.LANCZOS).resize((96, 54), Image.BICUBIC).save(b, 'WEBP', quality=q, method=6); return base64.b64encode(b.getvalue()).decode()
 
 
 def blurred(a):
     """the loading picture's first moment: 40 pixels wide, inside index.html"""
     import base64, io; b = io.BytesIO(); to8(a).resize((40, 22), Image.LANCZOS).resize((160, 90), Image.BICUBIC).save(b, 'WEBP', quality=40, method=6); f = os.path.join(HERE, '../../index.html'); t = open(f).read()
-    t = re.sub(r"(ld-art \{ position: absolute; inset: -4%; background: url\(')[^']*", lambda m: m[1] + 'data:image/webp;base64,' + base64.b64encode(b.getvalue()).decode(), t); open(f, 'w').write(t); print('blurred', len(b.getvalue()), 'bytes')
+    t = re.sub(r"(ld-art \{ position: absolute; inset: -4%; background: url\(')[^']*", lambda m: m[1] + 'data:image/webp;base64,' + base64.b64encode(b.getvalue()).decode(), t); t = re.sub(r'srcset="/assets/ui/key/title-0-1920[^"]*"', 'srcset="' + ', '.join(f'/assets/ui/key/title-0-{w}.avif {w}w' for w in WIDTHS if 1280 < w <= W) + '"', t); open(f, 'w').write(t); print('blurred', len(b.getvalue()), 'bytes')
 
 
 def mist():
@@ -43,3 +47,7 @@ if __name__ == '__main__':
         import paint_map; f = f'{WORK}/{RAW}-map.exr'; publish('map', [paint_map.paint(f, W, H, t), paint_map.paint(f, W, H, t, True)], (0, 0))
     if what in ('victory', 'defeat'):
         import paint_ends; publish(what, [paint_ends.paint(f'{WORK}/{RAW}', what, W, H, t)], (0,))
+    if what.startswith('battle-'):
+        import paint_battles; a = paint_battles.paint(f'{WORK}/{RAW}', what[7:], W, H, t); publish(what, [a], (0,), f"blur: '{tiny(a)}', ")
+    if what.startswith('home-'):
+        import paint_homes; n = what[5:]; a, D = paint_homes.paint(f'{WORK}/{RAW}', n, W, H, t); to8(a).resize((960, 540), Image.LANCZOS).save(f'{OUT}/{what}-small.webp', quality=74, method=6); publish(what, paint_homes.peel(a, D, paint_homes.CUTS[n], W), (.35, .8, 1.7))

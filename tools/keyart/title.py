@@ -45,14 +45,15 @@ def lightning(pts, w, k, seed=1, arms=5, ghostly=.0):
     from mathutils import Vector
     r = np.random.default_rng(seed); core, halo = emit_mat('stroke', (.78, .80, 1), k), Nodes('halo'); f = halo.n('LayerWeight', {'Blend': .25}, out=1); halo.t.links.new(halo.n('MixShader', {0: halo.ramp(f, .9, .0, 0, .30), 1: halo.n('BsdfTransparent'), 2: halo.n('Emission', {'Color': (.30, .28, 1, 1), 'Strength': k * .22})}), halo.out.inputs[0]); halo.m.cycles.emission_sampling = 'NONE'
     def path(a, b, n, rough):
-        q = np.array([a, b], float)
-        for _ in range(n): L = np.linalg.norm(q[1:] - q[:-1], axis=1)[:, None]; mid = (q[1:] + q[:-1]) / 2 + r.normal(0, rough, (len(q) - 1, 3)) * L; o = np.empty((len(q) * 2 - 1, 3)); o[::2], o[1::2] = q, mid; q = o
-        return q
+        """broken at every scale but always onwards: every point lies further along than the last, so it never crosses itself"""
+        a, b = np.array(a, float), np.array(b, float); d = b - a; L = np.linalg.norm(d); x = np.cross(d, [.3, 1, .1]); x /= np.linalg.norm(x); y = np.cross(d / L, x); q = np.zeros((2, 2))
+        for k in range(n): mid = (q[1:] + q[:-1]) / 2 + r.normal(0, rough * .52 ** k, (len(q) - 1, 2)); o = np.empty((len(q) * 2 - 1, 2)); o[::2], o[1::2] = q, mid; q = o
+        return a + d * np.linspace(0, 1, len(q))[:, None] + L * (x * q[:, :1] + y * q[:, 1:])
     def tube(q, w0, w1, m):
         n = len(q); d = np.gradient(q, axis=0); d /= np.linalg.norm(d, axis=1)[:, None]; x = np.cross(d, [0.3, 1, .1]); x /= np.linalg.norm(x, axis=1)[:, None]; y = np.cross(d, x); s = np.linspace(w0, w1, n)[:, None]; v = np.concatenate([q + (x * math.cos(a) + y * math.sin(a)) * s for a in np.arange(6) / 6 * 6.2832]); o = obj(mesh('stroke', v, [(a * n + i, a * n + i + 1, (a + 1) % 6 * n + i + 1, (a + 1) % 6 * n + i) for a in range(6) for i in range(n - 1)], [m], smooth=True)); frost.ghost(o)
     for s, (a, b) in enumerate(zip(pts, pts[1:])):
-        q = path(a, b, 7, .13); L = float(np.linalg.norm(np.subtract(b, a))); tube(q, w * .9 ** s, w * .8 * .9 ** s, core); tube(q, w * 5 * .9 ** s, w * 4 * .9 ** s, halo.m)
-        for _ in range(arms if s == 0 else 2): i = int(r.uniform(.1, .75) * len(q)); e = q[i] + (np.subtract(b, a) / L + r.normal(0, .55, 3)) * L * r.uniform(.12, .34); g = path(q[i], e, 5, .16); tube(g, w * .5, w * .08, core); tube(g, w * 2.2, w * .4, halo.m)
+        q = path(a, b, 6, .085); D = np.subtract(b, a); L = float(np.linalg.norm(D)); k = .55 ** s; tube(q, w * k, w * .7 * k, core); tube(q, w * 4.5 * k, w * 3 * k, halo.m); side = np.cross(D / L, [0, 1, 0]); side /= np.linalg.norm(side)
+        for i in range(arms if s == 0 else 1): t = .16 + .6 * (i + r.uniform(.2, .8)) / max(1, arms); p = q[int(t * len(q))]; g = path(p, p + (D / L * r.uniform(.8, 1.2) + side * (-1) ** i * r.uniform(.45, .8)) * L * r.uniform(.09, .20), 4, .07); tube(g, w * .34 * k, w * .05, core); tube(g, w * 1.3 * k, w * .2, halo.m) # short, thin, away from the stroke
 
 
 def blast(at, s):
@@ -133,11 +134,15 @@ def make(layer, W, H, comp='A'):
     if only('keep'):
         obj(fortress.foundry(), (KX, KY, KZ), .10, KS)
         lamp((KX - 2, KY - 26, KZ + 27), (1, .34, .08), 110000, 3); lamp((KX - 3, KY - 46, KZ + 14), (1, .34, .08), 40000, 3)
-        for x, y, t, yaw, sc in ((38, 470, 'cannon', .3, 2.2), (164, 470, 'arc', 0, 2.6)): obj(model('tower-' + t, tint=.5, glow=9), (x, y, float(h(np.array(x), np.array(y))) - 1), yaw, sc)
-    if only('keep'):
+        for x, y, t, yaw, sc in ((38, 470, 'cannon', .3, 2.2), (164, 470, 'arc', 0, 2.6)): obj(model('tower-' + t, tint=.5, glow=1.2 if t == 'arc' else 9), (x, y, float(h(np.array(x), np.array(y))) - 1), yaw, sc)
+    if only('keep', 'near'):
         tip = np.array(max((v.co for v in model('tower-arc', tint=.5, glow=9).vertices), key=lambda c: c.z)); tip = np.array([164, 470, float(h(np.array(164), np.array(470))) - 1]) + tip * 2.6 # the stroke leaves the very top of the lightning tower
-        prey = [(x, y, float(h(np.array(float(x)), np.array(float(y))))) for x, y in ((149, 447), (139, 443), (128, 438))]; [obj(model(n, tint=.12, sat=.4, glow=2), (x, y, z), 2.6, 12) for (x, y, z), n in zip(prey, ('orc-19', 'orc-17', 'goblin-12'))]; tops = [(x, y - 3.5, z + 9.5) for x, y, z in prey]
-        lightning([tuple(tip), *tops], .12, 20, 5); [lamp((x, y + 3, z + 1), (.50, .54, 1), 6500 * .8 ** i, .6) for i, (x, y, z) in enumerate(tops)]; print('stroke from', [round(q * 1920 / W) for q in px(tip, W, H)], 'to', [[round(q * 1920 / W) for q in px(p, W, H)] for p in tops], flush=True)
+        prey = [(x, y, float(h(np.array(float(x)), np.array(float(y))))) for x, y in ((132, 438), (150, 446))]; tops = [(x, y - 5, z + 9.5) for x, y, z in prey]
+        if near: # the stroke and those it hits stand before the haze; all else in this layer is nearer and covers them
+            [obj(model(n, tint=.9, sat=.6, glow=3), (x, y, z), 2.6, 12) for (x, y, z), n in zip(prey, ('orc-19', 'orc-17'))]; lightning([tuple(tip), tops[0]], .13, 20, 5, 4); print('stroke from', [round(q * 1920 / W) for q in px(tip, W, H)], 'to', [[round(q * 1920 / W) for q in px(p, W, H)] for p in tops], flush=True)
+            [lamp((x - 4, y - 7, z + 11), (.50, .54, 1), 11000, 1.0) for x, y, z in prey]
+        else: [lamp((x, y - 3, z + 1), (.50, .54, 1), 6500 * .8 ** i, .6) for i, (x, y, z) in enumerate(tops)] # its light on the slope
+    if only('keep'):
         blast((-20, 610, -38), 15); blast((-86, 486, -37), 8)
     if only('field'):
         X, Y = 61, 232; z = -17
@@ -173,7 +178,7 @@ def make(layer, W, H, comp='A'):
         V0 = math.tan(math.radians(21)); dist_ = N.n('VectorMath', {0: P, 1: ((.575 * 2 - 1) * 33 * V0, 33, -4.4)}, out=1, operation='DISTANCE'); rime = N.ramp(N.add(dist_, N.mul(N.noise(P, .9, 8, .7), 7.5)), 9.6, 6.2)
         mud = N.bsdf(N.mix(rime, N.mix(fine, (.022, .017, .013), (.085, .064, .046)), (.52, .68, .80)), N.ramp(wet, .42, .56, .46, .95), bump=N.mul(N.add(N.mul(fine, .8), g1), N.ramp(wet, .40, .54, .08, 1.0)), bump_k=1, dist=.22, spec=.5)
         obj(grid(gu(1500), gu(900), lambda u, v: (lambda y: ((u - .5) * 2 * .56 * y, y, nh((u - .5) * 2 * .56 * y, y)))(9 * (110 / 9) ** v), 'near', [mud]))
-        put = lambda n, f, y, yaw, tall, bare=False: (lambda x: setattr(obj(model(n, bare=bare, dirt=0 if n[0] == 's' else .8 if n[:2] != 'og' else .5, tint=.95 if n[:2] == 'og' else 1.22, sat=.75 if n[:2] == 'og' else .85), (x, y, float(nh(np.array(x), np.array(y))) - .05), math.pi + yaw, tall), 'pass_index', {'o': 1, 'g': 1, 's': 2}[n[0]] if n[:2] != 'og' else 3))((f * 2 - 1) * y * V)
+        put = lambda n, f, y, yaw, tall, bare=False: (lambda x: setattr(obj(model(n, bare=bare, dirt=0 if n[0] == 's' else .8 if n[:2] != 'og' else .5, tint=.95 if n[:2] == 'og' else 1.22, sat=.75 if n[:2] == 'og' else .72), (x, y, float(nh(np.array(x), np.array(y))) - .05), math.pi + yaw, tall), 'pass_index', {'o': 1, 'g': 1, 's': 2}[n[0]] if n[:2] != 'og' else 3))((f * 2 - 1) * y * V)
         IF, IY = .575, 33; I = ((IF * 2 - 1) * IY * V0, IY); I = (*I, float(nh(np.array(I[0]), np.array(I[1])))) # where the ray strikes
         litter(nh, r)
         foot = (31.0, 120, -7.6); c = frost.frost_tower(foot, (I[0], I[1], I[2] + .5), 1.12); hit = np.array([I[0], I[1], I[2] + .55]); frost.ray(c, hit, .40, .27)

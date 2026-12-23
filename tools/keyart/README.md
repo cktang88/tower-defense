@@ -13,6 +13,9 @@ python tools/keyart/paint_title.py $KEYART/title 3840 2160 out.png 6 4
 ```
 `Q=0.3` cuts the ground coarser for small studies. `python tools/keyart/publish.py` writes every width the page asks for.
 
+Large pictures are rendered on GitHub's runners: say what in `job.json` and push it (`.github/workflows/keyart.yml`), then
+`gh run download <run> -D <folder>` brings the tiles back. A runner builds everything from this repository, nothing else is fetched but Blender itself.
+
 ## What good title screens have in common
 Looked at: Diablo II and IV, Warcraft III, Darksiders, Total War: Warhammer, Hades, Kingdom Rush Vengeance, They Are Billions.
 

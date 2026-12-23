@@ -22,7 +22,7 @@ def paint(path, W, H, tiles=None, veil=False):
     for i, top in enumerate((3.4, 2.2, 1.2, .3)): sh = D * ((top - CAM[2]) / D[..., 2])[..., None] + CAM; n = fbm(sh[..., 0] * .075 + i * 3, sh[..., 1] * .15 + .3 * i, i, 6, 60 + i, .56); low += ss(.50, .70, n) * ss(top + .4, top - 1.6, z) * (.17 + .14 * ss(0, 40, y))
     gorge = ss(9, 4, np.abs(x - rift(y))) * ss(-1, -5, z) * .16 * ss(.45, .7, fbm(x * .2, y * .2, 0, 5, 66)); far = ss(112, 185, d) * .42; a = 1 - (1 - np.clip(low, 0, .6)) * (1 - far) * (1 - gorge); mx = (D * ((2. - CAM[2]) / D[..., 2])[..., None] + CAM)[..., 0]; g = ss(60, -70, mx)[..., None]; col = lin('#a3b6c4') * (1 - g) + lin('#ffdfba') * g * 1.05; hot = ss(40, 74, mx)[..., None]; col = col * (1 - hot * .55) + lin('#f0b070') * hot * .55
     if veil: # the land that is still closed: the mist stands high, only summits and spires look out
-        for i, top in enumerate((10, 7.5, 5.2, 3.6)): sh = D * ((top - CAM[2]) / D[..., 2])[..., None] + CAM; n = fbm(sh[..., 0] * .055 + i * 5, sh[..., 1] * .10 + .4 * i, i, 7, 160 + i, .56); a = 1 - (1 - a) * (1 - ss(.30, .62, n) * ss(top + 2.4, top - 2.2, z) * .62)
+        for i, top in enumerate((10, 7.5, 5.2, 3.6)): sh = D * ((top - CAM[2]) / D[..., 2])[..., None] + CAM; n = fbm(sh[..., 0] * .055 + i * 5, sh[..., 1] * .10 + .4 * i, i, 7, 160 + i, .56); a = 1 - (1 - a) * (1 - ss(.30, .62, n) * ss(top + 2.4, top - 2.2, z) * .37)
         lit = fbm(x * .06 + 3, y * .11 + z * .1, 1, 7, 171) - fbm(x * .06 + 3 - .10, y * .11 + z * .1 + .06, 1, 7, 171); col = col * (.86 + 3.2 * lit)[..., None] # the low sun draws the billows
     a, col = resize(a, W, H)[..., None], resize(col, W, H); out = out * (1 - a) + col * a * 1.0
     # smoke from hearths, furnaces and the burning land

@@ -61,6 +61,18 @@ def yup(p): return np.stack([p[:, 0], -p[:, 2], p[:, 1]], -1)
 
 
 _cache = {}
+def pieces(p, f):
+    """for every vertex the number of the connected piece it belongs to; doubled vertices count as one"""
+    _, g = np.unique(np.round(p, 4), axis=0, return_inverse=True); g = g.ravel(); par = np.arange(g.max() + 1); e = g[f]
+    while True: # the smallest number spreads over every triangle until nothing changes
+        m = par[e].min(1); new = par.copy(); [np.minimum.at(new, e[:, k], m) for k in range(3)]; new = new[new]
+        if (new == par).all(): return par[g]
+        par = new
+
+
+LIFT = (75, -48) # degrees, see model()
+
+
 def model(name, bare=False, **kw):
     """a game model as a mesh, one unit high (monsters) or in metres (towers, kit)"""
     key = (name, bare, tuple(sorted(kw.items())))
@@ -69,9 +81,14 @@ def model(name, bare=False, **kw):
     if 'uv' in a: # a monster: shown parts only (variant 1 = the plain look), one unit high
         f = a['index']; v = a.get('variant')
         if v is not None: v = v[:, 0]; f = f[(v[f] < 1.5).all(1) | (v[f] >= 10).all(1)]
-        if bare and name[:3] == 'orc': f = f[((f < 15991) | (f > 16820)).any(1)] # without his round shield
-        p = p / d['height']; m = mesh(name, p, f, [monster_mat(name.split('-')[0], **kw)], smooth=True, uv=np.stack([a['uv'][:, 0], 1 - a['uv'][:, 1]], -1))
-        m.normals_split_custom_set_from_vertices(np.asarray(yup(a['normal'])).tolist())
+        if bare and name[:3] == 'orc': # without his round shield, and the one with the raised axe without his cleaver
+            g = pieces(p, a['index']); n = np.bincount(g, minlength=len(p)); out = (v == 18) & ((n[g] > 500) | (name == 'orc-17')); f = f[~out[f].any(1)]
+        p = p / d['height']; nor = np.asarray(yup(a['normal']))
+        if bare and name == 'orc-17': # the axe up: first in his fist, then the whole arm from the shoulder
+            def turn(at, deg, w): b = np.radians(deg) * w; q = p - at; c, s = np.cos(b), np.sin(b); p[:] = at + np.stack([q[:, 0] * c - q[:, 2] * s, q[:, 1], q[:, 0] * s + q[:, 2] * c], -1); u = nor.copy(); nor[:, 0], nor[:, 2] = u[:, 0] * c - u[:, 2] * s, u[:, 0] * s + u[:, 2] * c
+            p = np.array(p, float); nor = np.array(nor, float); axe = (v == 17).astype(float); turn(np.array([-.42, .06, .54]), LIFT[0], axe); far = np.clip((-.17 - p[:, 0]) / .12, 0, 1); far = far * far * (3 - 2 * far) * (p[:, 2] > .40); turn(np.array([-.20, .1, .68]), LIFT[1], np.maximum(far, axe))
+        m = mesh(name, p, f, [monster_mat(name.split('-')[0], **kw)], smooth=True, uv=np.stack([a['uv'][:, 0], 1 - a['uv'][:, 1]], -1))
+        m.normals_split_custom_set_from_vertices(nor.tolist())
     else: m = mesh(name, p, a['index'], [kit_mat(**kw)], attrs={'col': a['color'], 'mrg': a['mat'], 'ecol': a['ecol']})
     _cache[key] = m; return m
 
@@ -248,6 +265,7 @@ def render(path, samples=32, tile=None, tiles=(1, 1), mist=(0, 2000)):
 
 def render_tiles(path, samples, which, nx, ny, mist):
     """which: 'all' or '3,4,5'; what is already on disk is kept, so a stopped run goes on where it was"""
+    bpy.context.scene.render.use_persistent_data = True # or every tile builds the whole scene again
     for t in range(nx * ny) if which == 'all' else map(int, which.split(',')):
         f = path.replace('.exr', f'-{t}.exr')
         if os.path.exists(f): continue
