@@ -218,6 +218,9 @@ export class PostStack {
     u.hazeNear.value = s.hazeNear; u.hazeFar.value = s.hazeFar; u.haze.value = s.haze; u.ao.value = s.ao;
   }
 
+  /** what a foe's light is multiplied with before the film curve; 0 in the plain light, without an hour */
+  get foeExposure(): number { return this.lift ? this.u.film.value * this.u.actorGain.value : 0; }
+
   /** per-frame uniforms; call right before rendering */
   prepare(): void {
     const u = this.u, cam = this.camera;

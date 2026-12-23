@@ -166,6 +166,7 @@ export function makeSkinnedMaterial(o: SkinnedMaterialOpts): THREE.NodeMaterial 
   const S = o.spec, Hm = o.modelHeight;
   const k = o.height / Hm;
   const mat = (o.cheap ? new THREE.MeshBasicNodeMaterial({ side: THREE.FrontSide }) : new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide })) as THREE.MeshStandardNodeMaterial;
+  if (o.cheap) mat.userData.noEdge = true; // it has an edge light of its own; the lamps' one (lamps.ts) takes the unbent normals and lights up whole bodies
   const iPos = attribute('iPos', 'vec4') as N, iMot = attribute('iMot', 'vec4') as N, iSt = attribute('iSt', 'vec4') as N;
   const iElite = attribute('iElite', 'vec4') as N, iX = attribute('iX', 'vec4') as N;
   const M = o.maps;

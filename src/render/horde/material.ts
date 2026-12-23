@@ -22,6 +22,8 @@ export const hordeRimCool = uniform(0.15);
 export const hordeFill = uniform(0.08);
 /** albedo value scale at game zoom: < 1 on bright (snow) ground so the crowd reads dark-on-light there */
 export const hordeValue = uniform(1);
+/** how far the crowd's own light is turned down under the hour's film (crowdlight.ts, exposeCrowd) */
+export const crowdGain = uniform(1);
 /** faction-rim strength scale per biome (a bright rim on snow fights the dark-on-light read) */
 export const hordeRimK = uniform(1);
 /** extra fresnel exponent at game zoom: a thin rim line instead of a broad glow (snow wants an edge, not a wash) */
@@ -49,7 +51,7 @@ export function applyHordeBiome(biome: string): void {
  *  light and no hue, so skins keep their colours. ndv: 1 facing the camera .. 0 on the outline; ny: the normal's height */
 /** its colour: neutral, or the low sun's behind the scene (crowdlight.ts) */
 export const crowdEdgeTint = uniform(new THREE.Color().setRGB(0.94, 0.97, 1));
-export const crowdEdge = (ndv: N, ny: N): N => (crowdEdgeTint as N).mul(pow(saturate(float(1).sub(ndv)), 2.5)).mul(saturate(ny.mul(0.6).add(0.5))).mul(0.42);
+export const crowdEdge = (ndv: N, ny: N): N => (crowdEdgeTint as N).mul(pow(saturate(float(1).sub(ndv)), 2.5)).mul(saturate(ny.mul(0.6).add(0.5))).mul(crowdGain as N).mul(0.42);
 /** close-up models: strength of their neutral edge light (the crowd's coloured faction rim reads as fringes up close) */
 export const hordeCloseRim = uniform(0.09);
 /** debug: global emissive multiplier for the horde (HordeRenderer.debugEmissive) */
@@ -360,7 +362,7 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   if (S.ghost) light = light.mul(c.closeUp ? 0.3 : 0.4).add(vec3(0.3, 0.62, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(c.closeUp ? 0.25 : 1.2));
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   // (low ground takes the same lift up close; the two are never added, or road crowds bleach white under ACES)
-  if (!S.ghost) light = light.add(col.mul(dark).mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));
+  if (!S.ghost) light = light.add(col.mul(dark).mul(crowdGain as N).mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));
   if (S.ghost) light = light.mul(mix(float(1), float(0.35), saturate(float(1).sub(hordeValue as N)).mul(far))); // the cold rim/fill lift paled the ghost on snow
   if (S.cracks) {
     // warlord: warm under-light (hellfire from below) + warm rim in every biome

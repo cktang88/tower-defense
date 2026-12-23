@@ -110,7 +110,7 @@ export class Impostors {
   }
 
   private material(): THREE.NodeMaterial {
-    const m = new THREE.MeshBasicNodeMaterial(), iPos = attribute('iPos', 'vec4') as N, iFar = attribute('iFar', 'vec4') as N, P = positionGeometry as N;
+    const m = new THREE.MeshBasicNodeMaterial(); m.userData.noEdge = true; const iPos = attribute('iPos', 'vec4') as N, iFar = attribute('iFar', 'vec4') as N, P = positionGeometry as N;
     const toCam = (cameraPosition as N).sub(iPos.xyz), flat = length(toCam.xz), f = normalize(toCam);
     const right = normalize(vec3(toCam.z, 0, toCam.x.negate())), up = vec3(f.y.mul(f.x).div(flat.div(length(toCam))).negate(), flat.div(length(toCam)), f.y.mul(f.z).div(flat.div(length(toCam))).negate());
     // seen from high up a small foe is a few pixels: there it is drawn a little bigger, and light from behind outlines it more (far below)

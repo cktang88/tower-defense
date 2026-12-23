@@ -22,7 +22,7 @@ import { ViewCull } from './cull';
 import { WardRings } from './wards';
 import { Impostors } from './impostor';
 import { jobs, PRI } from '../../perf/scheduler';
-import { updateCrowdLight } from './crowdlight';
+import { exposeCrowd, updateCrowdLight } from './crowdlight';
 import type { UnitSink } from '../elements/units';
 import type { BodySource } from '../elements/ghosts';
 import {
@@ -135,6 +135,7 @@ export class HordeRenderer {
   private owed = new Float32Array(MAX_ENEMIES); private turn = 0;
   private isBig: boolean[] = [];
   private isHeavy: boolean[] = [];
+  private biome = 'barrows';
   private prevFlash = new Float32Array(MAX_ENEMIES);
   private pulseAt = new Float32Array(MAX_ENEMIES).fill(-99);
   private shadows: boolean;
@@ -381,7 +382,7 @@ export class HordeRenderer {
 
   /** Biome-aware readability: on red/dark inferno ground the faction rim shifts toward cool cyan-white. */
   setBiome(biome: string): void {
-    applyHordeBiome(biome);
+    applyHordeBiome(biome); this.biome = biome;
   }
 
   update(v: HordeView, dt: number, time: number): void {
@@ -395,7 +396,7 @@ export class HordeRenderer {
     ration(this.strict, this.lodTris); this.lodTris.fill(0);
     const nearSize = LOD0_SIZE_PER_100M * this.strict[0], bigSize = LOD0_SIZE_PER_100M * Math.sqrt(this.strict[0]), midSize = Math.max(this.farSize * this.strict[1], this.quadSize * this.strict[2]), quadSize = this.quadSize * this.strict[2];
     this.lodCount.fill(0);
-    if (!this.lazy && typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); updateCrowdLight(this.engine.scene); this.far.begin();
+    if (!this.lazy && typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); updateCrowdLight(this.engine.scene); exposeCrowd(this.biome, this.engine.post?.foeExposure ?? 0); this.far.begin();
     const n = Math.min(v.eCount, MAX_ENEMIES);
     const fx = FORTRESS.x, fz = FORTRESS.z, fr = FORTRESS.r + 11;
     const { eX: X, eY: Y, eZ: Z, eAlive, eFrozen, eType } = v, { atkW, owed, prevAlive } = this, turn = this.turn++;
