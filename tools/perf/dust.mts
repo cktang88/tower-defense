@@ -76,6 +76,9 @@ const shoot = async (): Promise<void> => {
 const cost = { ms: [] as number[], triangles: [] as number[], pieces: [] as number[], draws: [] as number[], screens: { glowDecals: [] as number[], darkDecals: [] as number[], sprites: [] as number[] } };
 if (fx.paths) { const f0 = fx.paths.frame.bind(fx.paths); (cost as any).paths = []; fx.paths.frame = (...a: any[]) => { const t = performance.now(); f0(...a); (cost as any).paths.push(performance.now() - t); }; }
 const who3 = new Map<string, [number, number]>();
+// who makes the dark marks on the ground, in screens
+const soots = new Map<string, number>(), { seen: shareOf } = await import('../../src/render/fx/view.ts'), decal0 = fx.decal;
+fx.decal = function (this: any, dark: boolean, ...a: any[]) { const at = this.dCur; decal0.call(this, dark, ...a); if (dark && this.dCur !== at) this.decals[at].who = `${who()}:${a[6]}`; };
 const SEC = env('SEC', 12), dt = 1 / 30; let t = 0, blasts = 0;
 for (let f = 0; f < SEC / dt; f++) {
   t += dt; now = t; w.tick(dt); if (f % 15 === 0) fill();
@@ -85,6 +88,7 @@ for (let f = 0; f < SEC / dt; f++) {
   fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, numbers, dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers, stones: w.stones, ...(process.env.KIT ? { cranes: { world: w, back: 0 } } : {}) });
   if (t > 3) { let tri = 0, calls = 0, quads = 0; fx.group.traverseVisible((o: any) => { if (!o.isMesh) return; const G = o.geometry, n = G.drawRange.count === Infinity ? (G.index?.count ?? G.attributes.position.count) : G.drawRange.count, k = o.isInstancedMesh ? o.count : G.isInstancedBufferGeometry ? G.instanceCount : 1; if (!(n * k > 0) || k === Infinity) return; tri += n * k / 3; const c = who3.get(o.name || o.parent?.name || o.type) ?? [0, 0]; c[0] += n * k / 3; c[1] = Math.max(c[1], n * k / 3); who3.set(o.name || o.parent?.name || o.type, c); quads += k; calls++; });
     cost.ms.push(performance.now() - t0); cost.triangles.push(tri); cost.pieces.push(quads); cost.draws.push(calls); for (const k of ['glowDecals', 'darkDecals', 'sprites'] as const) cost.screens[k].push(fx[k].cover?.asked ?? 0); }
+  if (t > 3) for (const d of fx.decals) if (d.active && d.dark && (d.show ?? d.int) > 0.02) soots.set(d.who, (soots.get(d.who) ?? 0) + shareOf(d.x, d.y, d.z, d.r));
   if (t > 3 && f % 3 === 0) measure();
   if (t > 3 && f % 60 === 30) await shoot();
 }
@@ -93,6 +97,7 @@ console.log(`${w.towers.map((q: any) => `${q.recipe.delivery}:${q.recipe.element
 for (const [k, c] of [...sums].sort((a, b) => b[1][0] - a[1][0])) if (c[0] / samples > 0.0003) console.log(k.padEnd(34), pc(c[0] / samples), pc(c[1]));
 console.log('together'.padEnd(34), pc(whole[0] / samples), pc(whole[1])); console.log('drawn'.padEnd(34), pc(drawn.reduce((a, b) => a + b, 0) / drawn.length), pc(Math.max(...drawn)));
 for (const [k, l] of [...Object.entries(cost).filter(([k]) => k !== 'screens'), ...Object.entries(cost.screens)] as [string, number[]][]) { const o = [...l].sort((a, b) => a - b); console.log(`cost ${k}`.padEnd(34), `${(l.reduce((a, b) => a + b, 0) / l.length).toFixed(2)} average, ${o[o.length >> 1]?.toFixed(2)} usually, ${o[Math.floor(o.length * 0.95)]?.toFixed(2)} in the worst 5 %`); }
+console.log('dark marks, screens by whom (function:kind): ' + [...soots].sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, c]) => `${k} ${(c / cost.ms.length).toFixed(3)}`).join('  '));
 console.log('triangles by mesh, average and most: ' + [...who3].sort((a, b) => b[1][0] - a[1][0]).slice(0, 9).map(([k, c]) => `${k} ${Math.round(c[0] / cost.ms.length)}/${Math.round(c[1])}`).join('  '));
 if (process.argv[2]) { const n = Math.min(4, shots.length), png = new PNG({ width: W * n, height: H }); for (let k = 0; k < n; k++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W * n + k * W + x) * 4, q = (y * W + x) * 3; png.data[o] = shots[k][q]; png.data[o + 1] = shots[k][q + 1]; png.data[o + 2] = shots[k][q + 2]; png.data[o + 3] = 255; } fs.writeFileSync(process.argv[2], PNG.sync.write(png)); }
 process.exit(0);

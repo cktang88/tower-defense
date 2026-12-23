@@ -1,13 +1,15 @@
 // The pieces the last paths of eight weapons add to the picture: there when they should be, gone when they are over, and never more than their mesh holds.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three/webgpu';
+import { far, setFxView } from '../src/render/fx/view';
 import { PathParts, standing, slabGeo, rockGeo3, kegGeo, flagGeo, splinterGeo } from '../src/render/fx/paths3';
 import { ELEMENTS_IN } from '../src/sim/world';
 
 const flat = () => 0, land = () => 0;
 const tower = (o: object): any => ({ id: 1, x: 0, y: 0, z: 0, recipe: { delivery: 'nova', element: 'fire', mods: [] }, shotCounter: 0, disabled: 0, ...o, stats: { path: (o as any).path } });
 const shot = (o: object): any => ({ active: true, kind: 'bolt', x: 0, y: 1, z: 0, vx: 10, vy: 0, vz: 0, size: 0.3, age: 0.2, towerId: 1, element: 'fire', ...o });
-const now = (p: PathParts, k: keyof PathParts['part']) => (p.part[k].visible ? p.part[k].count : 0);
+const now = (p: PathParts, k: keyof PathParts['n']) => (p.mesh.visible ? p.n[k] : 0);
 
 test('a Heartquake drives slabs out of the ground and they are gone two seconds later', () => {
   const p = new PathParts(); p.on({ t: 'quake', x: 0, y: 0, z: 0, radius: 12, element: 'fire', towerId: 1 }, 5, land, () => undefined);
@@ -25,3 +27,9 @@ test('pennants, kegs and splinters go only with their own path', () => {
 test('rubble tumbles only beside the boulders of a Landslide', () => { let n = 0; const p = new PathParts(), lump = () => { n++; }, s = (slide: boolean): any => ({ id: 1, state: 1, wait: 0, slide, x: 0, y: 1, z: 0, r: 1.5, yaw: 0, went: 3, element: 'fire' }); p.frame({ projectiles: [], stones: [s(false)] }, 1, flat, undefined, lump); assert.equal(n, 0); p.frame({ projectiles: [], stones: [s(true)] }, 1, flat, undefined, lump); assert.equal(n, 9); });
 test('every piece is light: under 700 triangles', () => { for (const g of [slabGeo(), rockGeo3(), kegGeo(), flagGeo(), splinterGeo()]) assert.ok((g.index?.count ?? g.attributes.position.count) / 3 < 700); });
 test('a slab shoots out, stands and sinks', () => { assert.equal(standing(0, 1), 0); assert.ok(standing(0.13, 1) > 1); assert.ok(Math.abs(standing(0.9, 1) - 1) < 0.01); assert.equal(standing(1.8, 1), 0); });
+test('pieces get simpler only from about zoom 50 outwards', () => {
+  const at = (zoom: number) => { const c = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 900); c.position.set(0, 3 + Math.sin(0.98) * zoom, Math.cos(0.98) * zoom); c.lookAt(0, 3, 0); c.updateMatrixWorld(); setFxView(c, () => 3); return far(); };
+  const p = new PathParts(), corners = () => { p.frame({ projectiles: [shot({ kind: 'familiar' })], towers: [tower({ path: { keg: true } })] }, 1, flat); return p.mesh.geometry.drawRange.count; };
+  assert.equal(at(40), 0); const near = corners(); assert.equal(at(62), 1); const off = corners(); setFxView(null);
+  assert.ok(near === kegGeo().attributes.position.count && off > 0 && off < near / 3, `${near} ${off}`);
+});

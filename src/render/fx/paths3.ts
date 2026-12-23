@@ -1,7 +1,7 @@
 // What the last paths of eight weapons add to the picture, all of it solid: stakes with pennants over a Minefield, slabs of rock that an Obelisk
 // gathers and a Heartquake drives out of the ground, kegs on the backs of familiars, the rubble of a Landslide, the rock a Standing Stone leaves on
-// the road, the crown of slabs round an Extinction, and the splinters of every element round a White Light. Five instanced meshes for all of it,
-// none of them drawn when there is nothing to show. The second plate of a Relay is drawn by PlateFx, Full Circle by WreckerFx.
+// the road, the crown of slabs round an Extinction, and the splinters of every element round a White Light. One mesh, written anew every frame, for all of it:
+// one draw, and none when there is nothing to show. From about zoom 50 outwards the pieces have fewer corners. The second plate of a Relay is drawn by PlateFx, Full Circle by WreckerFx.
 import * as THREE from 'three/webgpu';
 import type { FxEvent, Projectile, Tower } from '../../sim/types';
 import type { Stone } from '../../sim/boulder';
@@ -11,14 +11,15 @@ import { QUAKE } from '../../sim/paths';
 import { GeoBuilder, T, box, chamferBox, cone, cyl, octa, sphere, torus } from '../structures/geo';
 import { partMaterial } from './spring';
 import type { PathFx } from './paths2';
+import { far, seen } from './view';
 
 const stone = { c: 0x8f8375, r: 0.95, j: 0.3 }, dark = { c: 0x5d544b, r: 0.95, j: 0.25 }, glow = { c: 0x2a2622, r: 0.6, e: 1, ec: 0xffffff, j: 0 };
 const wood = { c: 0x8a5a34, r: 0.85, j: 0.15 }, red = { c: 0xc2321c, r: 0.8, j: 0.1 }, iron = { c: 0x4d4d53, r: 0.6, m: 0.25, j: 0.06 };
 const build = (seed: number, f: (b: GeoBuilder) => void) => { const b = new GeoBuilder(seed); b.aoBase = -100; f(b); return b.build(); };
 
 /** a stake with a pennant that points along x, its foot at the origin */
-export const flagGeo = () => build(91, (b) => {
-  b.add(cyl(0.05, 0.07, 1.9, 5), T(0, 0.95, 0), wood); b.add(sphere(0.12, 0), T(0, 1.95, 0), iron);
+export const flagGeo = (few = false) => build(91, (b) => {
+  b.add(cyl(0.05, 0.07, 1.9, few ? 3 : 5), T(0, 0.95, 0), wood); if (!few) b.add(sphere(0.12, 0), T(0, 1.95, 0), iron);
   for (const [x, w, h] of [[0.24, 0.42, 0.62], [0.62, 0.36, 0.42], [0.95, 0.32, 0.2]]) b.add(box(w, h, 0.05), T(x, 1.55, 0), glow);
 });
 /** a slab of rock torn out of the ground: foot at the origin, a metre high, leaning towards z, its element in the breaks */
@@ -27,14 +28,15 @@ export const slabGeo = () => build(92, (b) => {
   b.add(cone(0.16, 0.86, 4), T(0.1, 0.34, 0.2, 0.36, 0.3, -0.12), glow);
 });
 /** a keg on its side along z, middle at the origin, with a burning fuse */
-export const kegGeo = () => build(93, (b) => {
+export const kegGeo = (few = false) => build(93, (b) => {
+  if (few) { b.add(cyl(0.3, 0.24, 0.42, 6), T(0, 0, 0.21, Math.PI / 2), red); b.add(cyl(0.24, 0.3, 0.42, 6), T(0, 0, -0.21, Math.PI / 2), red); b.add(octa(0.13), T(0, 0.5, 0.06), glow); return; }
   b.add(cyl(0.3, 0.24, 0.42, 10), T(0, 0, 0.21, Math.PI / 2), red); b.add(cyl(0.24, 0.3, 0.42, 10), T(0, 0, -0.21, Math.PI / 2), red);
   for (const z of [-0.27, 0.27]) b.add(torus(0.285, 0.035, 4, 12), T(0, 0, z), iron);
   b.add(cyl(0.025, 0.025, 0.3, 4), T(0, 0.38, 0, 0.3), iron); b.add(octa(0.11), T(0, 0.56, 0.06), glow);
 });
 /** a broken boulder, about a metre across from its middle */
-export const rockGeo3 = () => build(94, (b) => {
-  b.add(sphere(0.86, 0), T(0, -0.1, 0, 0.3, 0.5, 0, 1, 1.05, 0.9), { ...stone, j: 0.4 }); b.add(cone(0.62, 1.7, 5), T(-0.12, 0.35, 0.05, 0.14, 0.4, 0.12), { ...stone, c: 0xa09383 }); b.add(cone(0.42, 1.2, 4), T(0.42, 0.2, -0.1, -0.1, 1, -0.3), stone); b.add(sphere(0.62, 1), T(0.45, -0.25, 0.3, 1, 0.2, 0), dark); b.add(sphere(0.55, 1), T(-0.5, 0.2, -0.15, 0.4, 2, 0), stone);
+export const rockGeo3 = (few = false) => build(94, (b) => {
+  b.add(sphere(0.86, 0), T(0, -0.1, 0, 0.3, 0.5, 0, 1, 1.05, 0.9), { ...stone, j: 0.4 }); b.add(cone(0.62, 1.7, 5), T(-0.12, 0.35, 0.05, 0.14, 0.4, 0.12), { ...stone, c: 0xa09383 }); b.add(cone(0.42, 1.2, 4), T(0.42, 0.2, -0.1, -0.1, 1, -0.3), stone); b.add(sphere(0.62, few ? 0 : 1), T(0.45, -0.25, 0.3, 1, 0.2, 0), dark); b.add(sphere(0.55, few ? 0 : 1), T(-0.5, 0.2, -0.15, 0.4, 2, 0), stone);
   for (const [x, y, z, a] of [[0.1, 0.5, 0.5, 0.5], [-0.4, 0.05, 0.62, 1.4], [0.55, 0.2, 0.25, 0.2]]) b.add(chamferBox(0.4, 0.08, 0.12, 0.02), T(x, y, z, 0.4, a, a), glow);
 });
 /** a splinter of one element, a metre long along z */
@@ -47,24 +49,34 @@ type Part = keyof typeof MOST;
 /** how far up a slab stands, 0..1: it shoots out, stands and sinks back */
 export const standing = (age: number, stay: number) => (age <= 0 ? 0 : age < 0.13 ? 1.12 * (age / 0.13) : age < stay ? 1 + 0.12 * Math.exp(-(age - 0.13) * 14) : Math.max(0, 1 - (age - stay) / 0.7));
 
+const VERTS = 30000; // of all pieces together
+interface Shape { pos: Float32Array; nor: Float32Array; col: Float32Array; mat: Float32Array; n: number }
+const shape = (g: THREE.BufferGeometry): Shape => { const a = (k: string) => g.attributes[k].array as Float32Array, o = { pos: a('position'), nor: a('normal'), col: a('color'), mat: a('mat'), n: g.attributes.position.count }; g.dispose(); return o; };
+
 export class PathParts {
   readonly group = new THREE.Group();
-  readonly part = {} as Record<Part, THREE.InstancedMesh>;
-  private tint = {} as Record<Part, THREE.InstancedBufferAttribute>;
-  private n: Record<Part, number> = { flag: 0, slab: 0, keg: 0, rock: 0, splinter: 0 };
+  readonly mesh: THREE.Mesh;
+  /** how many of each are drawn now */
+  readonly n: Record<Part, number> = { flag: 0, slab: 0, keg: 0, rock: 0, splinter: 0 };
+  private shapes: Record<Part, Shape>[] | null = null; private at = 0; private few = 0;
+  private pos = new Float32Array(VERTS * 3); private nor = new Float32Array(VERTS * 3); private col = new Float32Array(VERTS * 3); private loc = new Float32Array(VERTS * 3); private mat = new Float32Array(VERTS * 4); private tint = new Float32Array(VERTS * 4);
   private slabs: Slab[] = []; private rocks: Rock[] = [];
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private c = new THREE.Color();
   constructor() {
-    const mat = partMaterial('pTint'), geo = { flag: flagGeo, slab: slabGeo, keg: kegGeo, rock: rockGeo3, splinter: splinterGeo };
-    for (const k of Object.keys(MOST) as Part[]) {
-      const g = geo[k](); g.setAttribute('pTint', (this.tint[k] = new THREE.InstancedBufferAttribute(new Float32Array(MOST[k] * 4), 4)));
-      const o = (this.part[k] = new THREE.InstancedMesh(g, mat, MOST[k])); o.name = `fx-path-${k}`; o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = k !== 'splinter'; o.receiveShadow = true; this.group.add(o);
-    }
+    const g = new THREE.BufferGeometry(); for (const [k, a, w] of [['position', this.pos, 3], ['normal', this.nor, 3], ['color', this.col, 3], ['loc', this.loc, 3], ['mat', this.mat, 4], ['pTint', this.tint, 4]] as const) g.setAttribute(k, new THREE.BufferAttribute(a, w));
+    g.setDrawRange(0, 0); this.mesh = new THREE.Mesh(g, partMaterial('pTint', 'loc')); this.mesh.name = 'fx-path-parts'; this.mesh.visible = false; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.group.add(this.mesh);
   }
   private put(k: Part, x: number, y: number, z: number, rx: number, ry: number, rz: number, sx: number, sy: number, sz: number, el: ElementId | number, bright: number) {
-    const i = this.n[k]; if (i >= MOST[k]) return; this.n[k]++;
-    this.part[k].setMatrixAt(i, this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz, 'YXZ')), this.s.set(sx, sy, sz)));
-    this.c.setHex(typeof el === 'number' ? el : ELEMENTS[el].color); this.tint[k].setXYZW(i, this.c.r, this.c.g, this.c.b, bright);
+    if (this.n[k] >= MOST[k] || !seen(x, y, z, Math.max(sx, sy) * 1.3 + 2)) return; // 2 m more: its shadow
+    const all = (this.shapes ??= [false, true].map((f) => ({ flag: shape(flagGeo(f)), slab: shape(slabGeo()), keg: shape(kegGeo(f)), rock: shape(rockGeo3(f)), splinter: shape(splinterGeo()) }))), g = all[this.at > VERTS / 2 ? 1 : this.few][k], o = this.at * 3; if (this.at + g.n > VERTS) return;
+    this.n[k]++; const E = this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz, 'YXZ')), this.s.set(sx, sy, sz)).elements, P = this.pos, N = this.nor, ix = 1 / (sx * sx), iy = 1 / (sy * sy), iz = 1 / (sz * sz);
+    for (let i = 0; i < g.n * 3; i += 3) {
+      const a = g.pos[i], b = g.pos[i + 1], c = g.pos[i + 2], u = g.nor[i] * ix, v = g.nor[i + 1] * iy, w = g.nor[i + 2] * iz, X = E[0] * u + E[4] * v + E[8] * w, Y = E[1] * u + E[5] * v + E[9] * w, Z = E[2] * u + E[6] * v + E[10] * w, l = 1 / (Math.sqrt(X * X + Y * Y + Z * Z) || 1);
+      P[o + i] = E[0] * a + E[4] * b + E[8] * c + x; P[o + i + 1] = E[1] * a + E[5] * b + E[9] * c + y; P[o + i + 2] = E[2] * a + E[6] * b + E[10] * c + z; N[o + i] = X * l; N[o + i + 1] = Y * l; N[o + i + 2] = Z * l;
+    }
+    this.col.set(g.col, o); this.loc.set(g.pos, o); this.mat.set(g.mat, this.at * 4);
+    this.c.setHex(typeof el === 'number' ? el : ELEMENTS[el].color); const T = this.tint, { r, g: G, b: B } = this.c; for (let i = this.at * 4, z1 = i + g.n * 4; i < z1; i += 4) { T[i] = r; T[i + 1] = G; T[i + 2] = B; T[i + 3] = bright; }
+    this.at += g.n;
   }
   private slab(s: Slab) { if (this.slabs.length >= 180) this.slabs.shift(); this.slabs.push(s); }
 
@@ -83,6 +95,7 @@ export class PathParts {
 
   frame(o: { projectiles: readonly Projectile[]; towers?: readonly Tower[]; stones?: readonly Stone[] }, time: number, ground: (x: number, z: number) => number, spark?: (x: number, y: number, z: number, size: number) => void, lump?: PathFx['lump']) {
     for (const k of Object.keys(MOST) as Part[]) this.n[k] = 0;
+    this.at = 0; this.few = far() > 0.4 ? 1 : 0;
     const by = new Map<number, Tower>(); let shots = false;
     for (const t of o.towers ?? []) {
       const P = t.stats.path; if (!P || t.wrecked) continue;
@@ -114,8 +127,9 @@ export class PathParts {
     this.rocks = this.rocks.filter((r) => time >= r.at - 0.1 && time - r.at < r.stay + 0.8);
     for (const s of this.slabs) { const up = standing(time - s.at, s.stay); if (up > 0) this.put('slab', s.x, s.y - s.size * (1 - up), s.z, 0.28, s.yaw, 0.5 * Math.sin(s.x * 7 + s.z * 3), s.size * (0.75 + 0.35 * Math.sin(s.z * 5)), s.size * (0.4 + 0.75 * up), s.size, s.el, 2.6 * Math.exp(-Math.max(0, time - s.at) * 1.1) + 0.2); }
     this.slabs = this.slabs.filter((s) => time > s.at - 4 && time - s.at < s.stay + 0.8);
-    for (const k of Object.keys(MOST) as Part[]) { const o = this.part[k], n = this.n[k]; o.count = n; o.visible = n > 0; if (n) { o.instanceMatrix.needsUpdate = true; this.tint[k].needsUpdate = true; } }
+    const g = this.mesh.geometry; g.setDrawRange(0, this.at); this.mesh.visible = this.at > 0;
+    if (this.at) for (const k in g.attributes) { const a = g.attributes[k] as THREE.BufferAttribute; a.clearUpdateRanges(); a.addUpdateRange(0, this.at * a.itemSize); a.needsUpdate = true; }
   }
-  dispose() { for (const k of Object.keys(MOST) as Part[]) { this.part[k].geometry.dispose(); this.part[k].dispose(); } (this.part.flag.material as THREE.Material).dispose(); }
+  dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }
 const BITS = new Map<ElementId, number>(); const bit = (el: ElementId) => { let b = BITS.get(el); if (b === undefined) { for (b = 1; ELEMENTS_IN(b)[0] !== el; b <<= 1); BITS.set(el, b); } return b; };

@@ -9,7 +9,7 @@ import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition,
   normalize, cross, sin, cos, length, clamp, dot, abs, pow, atan, renderGroup, fract, step } from 'three/tsl';
 import { noise } from './noise';
-import { Cover, seen } from './view';
+import { Cover, seen, far } from './view';
 import { ss, addGain, capHDR, rim, hem } from './tslutil';
 
 /** additive pool modes */
@@ -26,7 +26,7 @@ export class ParticlePool {
   readonly capacity: number;
   private P: Float32Array; private V: Float32Array; private S: Float32Array; private C: Float32Array; private M: Float32Array;
   private attrs: THREE.InstancedBufferAttribute[];
-  private cursor = 0;
+  private cursor = 0; private grit = false;
   /** slots in use end here: the ring wraps back as soon as its first slot is free again, so only live ones are drawn */
   private high = 0;
   private geo: THREE.InstancedBufferGeometry;
@@ -55,6 +55,7 @@ export class ParticlePool {
       return a;
     };
     this.attrs = [mk('aP', this.P), mk('aV', this.V), mk('aS', this.S), mk('aC', this.C), mk('aM', this.M)];
+    this.grit = kind === 'alpha';
     const mat = kind === 'add' ? this.additiveMaterial() : this.alphaMaterial();
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
@@ -263,6 +264,7 @@ export class ParticlePool {
     const share = seen(x, y, z, Math.max(s0, s1) * 0.5 + Math.min(4, (Math.abs(vx) + Math.abs(vy) + Math.abs(vz)) * 0.12));
     if (!share) return;
     const big = Math.max(s0, s1), body = share * Math.min(1, (big * big) / 4);
+    if (this.grit && mode === ALPHA.CHUNK && big < 0.9 && Math.random() < 0.5 * far()) return; // from far off half the clods look the same
     if (this.live > MOST && body > 1e-5) return; // the screen is full of it
     this.live += body * Math.min(1, life / 0.9);
     if (this.cursor > 0 && this.cursor >= this.high && this.free(0)) this.cursor = 0;

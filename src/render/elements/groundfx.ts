@@ -194,7 +194,7 @@ export class GroundFx {
           if (rim && keep[0] >= 1 && h2 > 0.55 && pk < 0.4 && rd < 0.4) this.put(S, cx - (h - 0.5) * 1.9, y - 0.1, cz - (h2 - 0.5) * 1.9, h2 * 7 + h3, 1.1 * s, 1.5 * s, G.FLAME, kf);
         }
       }
-      if (fog > 0.02) { this.n[1]++; if (pick < keep[1] * room) this.put(S, jx, y + 0.4, jz, h * 3 + h3, (3 + h2 * 1.2) * (0.55 + 0.45 * room), 4.4 - 1.6 * pk, G.STEAM, fog * (1 - 0.6 * pk)); }
+      if (fog > 0.02) { this.n[1]++; if (pick < keep[1] * room * 0.45) this.put(S, jx, y + 0.4, jz, h * 3 + h3, (2.3 + h2) * (0.6 + 0.4 * room), 3.6 - 1.2 * pk, G.STEAM, fog * 0.75 * (1 - 0.6 * pk)); /* wisps, not a wall: the ground shows between them */ }
       if (q > 0.02) {
         this.n[2]++;
         if (pick < keep[2]) {

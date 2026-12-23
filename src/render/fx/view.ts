@@ -5,18 +5,24 @@ import type * as THREE from 'three/webgpu';
 import { ViewCull } from '../horde/cull';
 
 const cull = new ViewCull();
-let on = false, cx = 0, cy = 0, cz = 0, k = 1, scr = 1;
+let on = false, wide = 0, cx = 0, cy = 0, cz = 0, k = 1, scr = 1;
 /** pieces left out this frame and last: out of view, too small, over budget */
 export const fxSkipped = { hidden: 0, small: 0, budget: 0, last: 0 };
 
-export function setFxView(cam: THREE.PerspectiveCamera | null): void {
+/** 0 up to a zoom of 44 m, 1 from 58 m on: how much simpler pieces may be drawn that are a few pixels high there */
+export const far = (): number => wide;
+
+/** `ground`: the land, to know how far away the middle of the picture is */
+export function setFxView(cam: THREE.PerspectiveCamera | null, ground?: ((x: number, z: number) => number) | null): void {
   fxSkipped.last = fxSkipped.hidden + fxSkipped.small + fxSkipped.budget;
   fxSkipped.hidden = fxSkipped.small = fxSkipped.budget = 0;
-  on = !!cam?.isPerspectiveCamera;
+  on = !!cam?.isPerspectiveCamera; wide = 0;
   if (!cam || !on) return;
   cull.set(cam);
   const p = cam.position; cx = p.x; cy = p.y; cz = p.z;
   const t = Math.tan((cam.fov * Math.PI) / 360); k = 1 / t; scr = 1 / (4 * t * t * cam.aspect);
+  const e = cam.matrixWorld.elements, dy = -e[9]; if (!ground || dy > -0.15) return; // looking at the sky or along the ground: as if near
+  let d = -cy / dy; for (let i = 0; i < 2; i++) d = (ground(cx - e[8] * d, cz - e[10] * d) - cy) / dy; wide = Math.min(1, Math.max(0, (d - 44) / 14));
 }
 
 /** 0 = leave it out; else the share of the screen a disc of radius r there covers */

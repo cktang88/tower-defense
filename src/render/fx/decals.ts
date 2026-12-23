@@ -8,7 +8,7 @@ import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, min, mix, smoothstep, sin, cos, length, abs,
   pow, atan, fract, floor, log, positionLocal, normalize, cameraPosition, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
-import { Cover, seen } from './view';
+import { Cover, far, seen } from './view';
 import { ss, capHDR, addGain, hem, PAD } from './tslutil';
 import { drape, follows } from './land';
 
@@ -21,7 +21,7 @@ export class DecalPool {
   private A: Float32Array; private B: Float32Array; private Cc: Float32Array; private lie: Float32Array;
   private attrs: THREE.InstancedBufferAttribute[];
   private geo: THREE.InstancedBufferGeometry;
-  private n = 0;
+  private n = 0; private fine: THREE.BufferAttribute; private coarse: THREE.BufferAttribute;
   readonly uTime = uniform(0).setGroup(renderGroup);
 
   constructor(capacity: number, kind: 'glow' | 'dark') {
@@ -31,7 +31,10 @@ export class DecalPool {
     const plane = new THREE.PlaneGeometry(2, 2, 9, 9); // enough corners to lie on the land (land.ts)
     plane.rotateX(-Math.PI / 2);
     const geo = new THREE.InstancedBufferGeometry();
-    geo.setIndex(plane.index); geo.setAttribute('position', plane.attributes.position); geo.setAttribute('uv', plane.attributes.uv);
+    // from far off half the corners will do: the same ones, every other line left out
+    const line = [0, 2, 4, 5, 7, 9], few: number[] = []; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { const a = line[j] * 10 + line[i], b = line[j + 1] * 10 + line[i], c = line[j + 1] * 10 + line[i + 1], d = line[j] * 10 + line[i + 1]; few.push(a, b, d, b, c, d); }
+    this.fine = plane.index!; this.coarse = new THREE.Uint16BufferAttribute(few, 1);
+    geo.setIndex(this.fine); geo.setAttribute('position', plane.attributes.position); geo.setAttribute('uv', plane.attributes.uv);
     geo.instanceCount = 0;
     const mk = (name: string, arr: Float32Array, size = 4) => {
       const a = new THREE.InstancedBufferAttribute(arr, size); geo.setAttribute(name, a); return a;
@@ -219,6 +222,7 @@ export class DecalPool {
   }
 
   end() {
+    const ix = far() > 0.4 ? this.coarse : this.fine; if (this.geo.index !== ix) this.geo.setIndex(ix);
     this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0;
     if (this.n === 0) return;
     if (this.n) for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }

@@ -5,6 +5,7 @@ import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import { Fn, instanceColor, normalView, positionViewDirection, positionWorld, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { fnoise } from './noise';
+import { far, seen } from './view';
 import type { FxEvent, Tower } from '../../sim/types';
 import type { ElementId } from '../../sim/components';
 import type { World } from '../../sim/world';
@@ -45,6 +46,7 @@ export class PathFx {
   private links: THREE.InstancedMesh; private lumps: THREE.InstancedMesh; private balls: THREE.InstancedMesh; private uTime = uniform(0);
   private nLink = 0; private nLump = 0; private nBall = 0;
   private ties: Tie[] = []; private pits: Pit[] = []; private rays: Ray[] = [];
+  private many: THREE.BufferGeometry; private few: THREE.BufferGeometry;
   private pose = newPose();
   private P = new Float32Array(PTS * 3); private A = { x: 0, y: 0, z: 0, r: 0 }; private B = { x: 0, y: 0, z: 0, r: 0 };
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private d = new THREE.Vector3(); private z = new THREE.Vector3(0, 0, 1); private e = new THREE.Euler(); private c = new THREE.Color();
@@ -55,6 +57,7 @@ export class PathFx {
     const lump = new THREE.DodecahedronGeometry(1, 0), at = lump.attributes.position;
     for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), z = at.getZ(i), k = 0.8 + 0.3 * h1(Math.round(x * 9) * 3.1 + Math.round(y * 9) * 7.3 + Math.round(z * 9) * 1.7); at.setXYZ(i, x * k, y * k, z * k); }
     lump.computeVertexNormals();
+    this.many = lump; this.few = new THREE.IcosahedronGeometry(1.03, 0);
     this.lumps = new THREE.InstancedMesh(lump, new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 }), MOST_LUMPS);
     // balls of cloud: solid in the middle, torn at the limb, dark below and lighter on top; the colour carries the flash inside
     const vapour = new THREE.NodeMaterial(); vapour.transparent = true; vapour.depthWrite = false;
@@ -67,25 +70,26 @@ export class PathFx {
     this.links.name = 'fx-path-links'; this.lumps.name = 'fx-path-lumps'; this.lumps.setColorAt(0, this.c.set(1, 1, 1));
     for (const o of [this.links, this.lumps, this.balls]) { o.count = 0; o.visible = false; o.frustumCulled = false; this.group.add(o); }
   }
-  dispose() { for (const o of [this.links, this.lumps, this.balls]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }
+  dispose() { this.many.dispose(); this.few.dispose(); for (const o of [this.links, this.lumps, this.balls]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }
 
   // ------------------------------------------------------------------ building blocks, also for other files: call them between begin() and end(), every frame
   begin() { this.nLink = this.nLump = this.nBall = 0; this.uTime.value = this.h.time; }
   end() {
+    const g = far() > 0.4 ? this.few : this.many; if (this.lumps.geometry !== g) this.lumps.geometry = g;
     for (const [o, n] of [[this.links, this.nLink], [this.lumps, this.nLump], [this.balls, this.nBall]] as const) {
       o.count = n; o.visible = n > 0; if (n) { o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; }
     }
   }
   /** a rough lump of stone, earth or iron, one unit of scale = 1 m of radius; colours are linear */
   lump(x: number, y: number, z: number, sx: number, sy: number, sz: number, turn: number, r: number, g: number, b: number, roll = 0) {
-    if (this.nLump >= MOST_LUMPS) return;
+    if (this.nLump >= MOST_LUMPS || !seen(x, y, z, sx)) return;
     this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(roll, turn, 0, 'YXZ')), this.s.set(sx, sy, sz)); this.lumps.setMatrixAt(this.nLump, this.m); this.lumps.setColorAt(this.nLump++, this.c.setRGB(r, g, b));
   }
   /** an iron chain from a to b that hangs `sag` metres in the middle; `on` 0..1: how much of it is out yet */
   chain(a: At, b: At, sag = 0, on = 1, size = 1.35) {
     const len = hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1, n = Math.min(40, Math.max(2, Math.round(len / (0.37 * size))));
     for (let i = 0; i < n && this.nLink < MOST_LINKS; i++) {
-      const u = ((i + 0.5) / n) * on, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, y = a.y + (b.y - a.y) * u - sag * 4 * u * (1 - u);
+      const u = ((i + 0.5) / n) * on, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, y = a.y + (b.y - a.y) * u - sag * 4 * u * (1 - u); if (!seen(x, y, z, 0.3)) continue;
       this.d.set(b.x - a.x, b.y - a.y - sag * 4 * (1 - 2 * u), b.z - a.z).normalize(); this.q.setFromUnitVectors(this.z, this.d).multiply(this.q2.setFromAxisAngle(this.z, (i & 1) * Math.PI / 2));
       this.m.compose(this.p.set(x, y, z), this.q, this.s.setScalar(size)); this.links.setMatrixAt(this.nLink++, this.m);
     }
@@ -138,7 +142,7 @@ export class PathFx {
     this.rays.push({ x0: e.x0, y0: e.y0, z0: e.z0, x1: e.x1, y1: e.y1, z1: e.z1, el: e.element, age: 0 }); if (this.rays.length > 12) this.rays.shift();
     h.flash(e.x0, e.y0, e.z0, 3, 7, HOT, 2.6, 0.3, SPR.STAR, 8, 0, true); h.flash(e.x1, e.y1, e.z1, 3, 9, HOT, 3, 0.22, SPR.STAR, 6, 0, true); h.flash(e.x1, e.y1, e.z1, 1.5, 8, L.body, 1.6, 0.4, SPR.RING, 0, 0, true);
     h.burst(h.add, e.x1, e.y1, e.z1, 34, 8, 24, 0.5, 0.3, 0.7, 0.28, 0.05, 14, 1.4, L.accent, 1.8, ADD.STREAK, 0.055, g);
-    h.decal(true, e.x1, g + 0.06, e.z1, 5, NONE, 1, 6, DDARK.CRACK, true); h.decal(false, e.x1, g + 0.09, e.z1, 2.6, L.body, 0.8, 1.8, DGLOW.CRATER, true);
+    h.decal(true, e.x1, g + 0.06, e.z1, 4, NONE, 1, 5, DDARK.CRACK, true); h.decal(false, e.x1, g + 0.09, e.z1, 2.6, L.body, 0.8, 1.8, DGLOW.CRATER, true);
     h.light(e.x1, e.y1 + 1, e.z1, L.body, 90, 26, 4);
   }
   tie(e: Ev<'tie'>) { if (this.ties.length < 40) this.ties.push({ a: e.a, sa: e.sa, b: e.b, sb: e.sb, tower: -1, left: e.secs, age: 0, el: e.element }); }
@@ -247,7 +251,8 @@ export class PathFx {
   private cloud(t: Tower) {
     const h = this.h, c = t.cloud, L = LOOK[t.recipe.element]; if (!c) return;
     const R = CLOUD.wide, y = c.y + CLOUD.high, C = t.recipe.element === 'lightning' ? STORM : L.smoke, beat = Math.max(0, 1 - (CLOUD.every - (t.cloudT ?? 0)) / 0.18);
-    h.darkDecals.add(c.x, c.y + 0.12, c.z, R * 1.1, 0, 0, 0, 0.3, DDARK.SCORCH, 0, 0, 0.4); h.glowDecals.add(c.x, c.y + 0.14, c.z, R * 1.1, L.edge[0], L.edge[1], L.edge[2], 0.12 + 0.35 * beat, DGLOW.GLOW);
+    if (!seen(c.x, y, c.z, R + 2)) return;
+    h.darkDecals.add(c.x, c.y + 0.12, c.z, R * 0.8, 0, 0, 0, 0.3, DDARK.SCORCH, 0, 0, 0.4); h.glowDecals.add(c.x, c.y + 0.14, c.z, R * 1.1, L.edge[0], L.edge[1], L.edge[2], 0.12 + 0.35 * beat, DGLOW.GLOW);
     for (let k = 0; k < 12 && this.nBall < MOST_BALLS; k++) {
       const a = (k / 12) * TAU + h.time * (CALM ? 0.05 : 0.2), r = R * (0.56 + 0.26 * h1(k)), s = 1.15 + 0.7 * h1(k + 9), l = 0.02 + 0.12 * beat * h1(k + Math.floor(h.time * 2));
       this.m.compose(this.p.set(c.x + Math.sin(a) * r, y + 0.7 * h1(k + 4), c.z + Math.cos(a) * r), this.q.setFromEuler(this.e.set(0, a, 0)), this.s.set(s * 1.3, s * 0.8, s * 1.3)); this.balls.setMatrixAt(this.nBall, this.m);
@@ -305,7 +310,7 @@ export class PathFx {
       const up = Math.min(1, o.age / 0.18) * Math.min(1, out / 0.6), L = LOOK[o.el];
       if (!o.rim.length) o.rim = Float32Array.from({ length: 21 }, (_, k) => { if (k === 20) return this.top(o.x, o.z, o.y); const a = ((k + 0.6 * h1(k * 7 + o.seed)) / 20) * TAU, r = o.r * (0.84 + 0.24 * h1(k + o.seed)); return this.top(o.x + Math.sin(a) * r, o.z + Math.cos(a) * r, o.y); });
       const g = o.rim[20];
-      h.darkDecals.add(o.x, g + 0.08, o.z, o.r * 1.05, 0, 0, 0, 0.95 * up, DDARK.SCORCH, 0, o.seed, 0.4); h.glowDecals.add(o.x, g + 0.1, o.z, o.r * 0.62, L.body[0], L.body[1], L.body[2], 0.8 * up * Math.max(0.25, 1 - o.age / 2.5), DGLOW.GLOW);
+      h.darkDecals.add(o.x, g + 0.08, o.z, o.r * 0.88, 0, 0, 0, 0.95 * up, DDARK.SCORCH, 0, o.seed, 0.4); h.glowDecals.add(o.x, g + 0.1, o.z, o.r * 0.62, L.body[0], L.body[1], L.body[2], 0.8 * up * Math.max(0.25, 1 - o.age / 2.5), DGLOW.GLOW);
 for (let k = 0; k < 20; k++) { const a = ((k + 0.6 * h1(k * 7 + o.seed)) / 20) * TAU, r = o.r * (0.84 + 0.24 * h1(k + o.seed)), s = o.r * (0.085 + 0.1 * h1(k * 3 + o.seed)), d = 0.7 + 0.5 * h1(k * 5 + o.seed), x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r; this.lump(x, o.rim[k] + s * (0.7 * up - 0.6), z, s * 1.4, s, s * 1.1, a * 5, 0.15 * d, 0.09 * d, 0.052 * d); }
     }
     this.pits.length = w;

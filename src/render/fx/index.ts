@@ -330,7 +330,7 @@ export class FxRenderer {
     const { dt, time } = input;
     this.time = time;
     const cam = this.engine.camera;
-    setFxView(cam); murk.begin(cam);
+    setFxView(cam, this.gy); murk.begin(cam);
     this.add.begin(time); this.alpha.begin(time); this.flip.begin(time); this.sprites.begin(time);
     this.glowDecals.begin(time); this.darkDecals.begin(time); this.ribbons.begin(time, cam); this.walls.begin(time);
     this.muzzleThisFrame = 0;
@@ -485,6 +485,8 @@ export class FxRenderer {
     if (dark) life = Math.min(life, DARK.secs);
     // marks of one kind on one place do not pile up: the next blast refreshes the one that is there
     if (!progress) for (const o of this.decals) if (o.active && o.kind === kind && o.dark === dark && !o.progress && !turn && o.r >= r * 0.8 && hypot(o.x - x, o.z - z) < o.r * 0.35) { o.age = Math.min(o.age, 0.12); o.life = Math.max(o.life, life); return; }
+    // cracks do not cross fresh cracks: many stones that break on one place leave one star of them
+    if (dark && kind === DDARK.CRACK) for (const o of this.decals) if (o.active && o.dark && o.kind === kind && o.age < o.life * 0.6 && hypot(o.x - x, o.z - z) < (o.r + r) * 0.6) return;
     const d = this.decals[this.dCur]; this.dCur = (this.dCur + 1) % this.decals.length;
     d.active = true; d.dark = dark; d.x = x; d.y = y; d.z = z; d.r = r; d.col = col; d.int = dark ? int : int * this.iMul; d.life = life; d.age = 0; d.kind = kind; d.progress = progress; d.rot = rot; d.turn = turn; d.seed = rnd(); d.cap = d.show = undefined;
   }
@@ -549,6 +551,7 @@ export class FxRenderer {
       if (d.age >= d.life) { d.active = false; continue; }
       const k = d.age / d.life;
       const pool = d.dark ? this.darkDecals : this.glowDecals;
+      if (d.show !== undefined && d.show < 0.06) continue; // nobody can see it on ground that is dark already
       if (d.show !== undefined) pool.add(d.x, d.y, d.z, d.r, d.col[0], d.col[1], d.col[2], d.show, d.kind, d.progress ? k : 0, d.rot, d.seed);
       else if (d.progress) pool.add(d.x, d.y, d.z, d.r, d.col[0], d.col[1], d.col[2], d.int, d.kind, k, d.rot, d.seed);
       else {
@@ -764,7 +767,7 @@ export class FxRenderer {
       this.burst(this.alpha, x, y, z, n, 3, (7 + e.v * 0.7) * hard + 2, 0.9, 0.9, 1.9, 0.4 * big, 0.3, 17, 0.25, rock, 1, ALPHA.CHUNK, 0, foot);
       if (e.at === 'break') {
         this.cone(this.alpha, x, y, z, fx, 0.6, fz, 14, 0.6, 6, 10 + e.v * 0.8, 1.4, 0.55, 0.42, 17, 0.2, rock, 1, ALPHA.CHUNK);
-        this.decal(true, x, foot + 0.05, z, 3.1 * big, C9, 0.85, 9, DDARK.CRACK, true); this.decal(false, x, foot + 0.07, z, 5 * big, L.body, 0.9, 0.45, DGLOW.SHOCK, true);
+        this.decal(true, x, foot + 0.05, z, 2.7 * big, C9, 0.85, 5, DDARK.CRACK, true); this.decal(false, x, foot + 0.07, z, 5 * big, L.body, 0.9, 0.45, DGLOW.SHOCK, true);
         this.light(x, y + 1, z, L.body, 110, 15, 5);
       }
     }
@@ -1061,7 +1064,7 @@ export class FxRenderer {
         if (far) for (let b = 1, T = air, q = sp, X = x0 + ca * sp * air, Z = z0 + sa * sp * air; b < 3; b++) { const u = up * 0.42 ** b, t = u / 13; q *= 0.6; this.alpha.emit(X, y + 0.05, Z, ca * q, u, sa * q, b < 2 ? t : t + 0.4, s, b < 2 ? s : s * 0.6, 26, 0, DIRT[0] * c, DIRT[1] * c, DIRT[2] * c, 1, ALPHA.CHUNK, 0, y, T); T += t; X += ca * q * t; Z += sa * q * t; }
       }
       this.burst(this.add, x, y + 0.4, z, 26 * big, R * 2, R * 4.5, 0.9, 0.5, 1.1, 0.16, 0.04, 18, 1.1, C20, 1.3, ADD.EMBER, 0, y); // glowing splinters
-      this.decal(true, x, y + 0.05, z, R * 0.95, C0, 0.95, 6, DDARK.SCORCH);
+      this.decal(true, x, y + 0.05, z, R * 0.85, C0, 0.95, 4, DDARK.SCORCH);
     } finally { this.m = m0; }
   }
 

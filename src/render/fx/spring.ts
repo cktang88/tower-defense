@@ -82,8 +82,8 @@ export function openAt(since: number, load: number, twice: boolean, again = 1.1)
 }
 
 /** timber and iron of GeoBuilder parts drawn many at a time; `tint`: the instanced attribute (colour, strength) their glowing parts shine in */
-export function partMaterial(tint: string | null): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial(), k = attribute('mat', 'vec4'), at = positionGeometry;
+export function partMaterial(tint: string | null, loc?: string): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial(), k = attribute('mat', 'vec4'), at = loc ? attribute(loc, 'vec3') : positionGeometry;
   const dirt = float(0.9).add(sin(at.x.mul(5.1).add(at.z.mul(2.3))).mul(sin(at.z.mul(7.7))).mul(0.1));
   m.colorNode = mix(attribute('color', 'vec3'), vec3(0.2, 0.16, 0.12), 0.12).mul(dirt); m.roughnessNode = k.x; m.metalnessNode = k.y;
   if (tint) { const t = attribute(tint, 'vec4'); m.emissiveNode = t.xyz.mul(k.z).mul(t.w); }
