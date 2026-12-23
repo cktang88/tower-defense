@@ -4,7 +4,7 @@
 .wp.open .wp-more, .wp:has(.wp-say:hover, .wp-more:hover) .wp-more { display: block; }
 /* what one of them takes from the Heart */
 .foe em { margin-top: 3px; font: 700 13px/1 'Alegreya Sans', sans-serif; text-align: center; color: #9c1410; }
-.wp.open .foe em, .wp:has(.wp-say:hover, .wp-more:hover) .foe em { font-size: 12px; }
+.wp.open .foe em, .wp:has(.wp-say:hover, .wp-more:hover) .foe em { display: none; }
 /* with the roads open the faces shrink to one row */
 .foe.rest { align-content: center; } .foe.rest b { font-size: 21px; }
 .wp.open .foes-list, .wp:has(.wp-say:hover, .wp-more:hover) .foes-list { grid-template-columns: repeat(9, 1fr); }

@@ -8,7 +8,7 @@ import { gentle, open } from '../game/stages';
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
 import { roadName } from '../sim/map';
 import { partKey } from '../game/run';
-import { recipeAir } from '../sim/air';
+import { flyerRoads, recipeAir } from '../sim/air';
 import { LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll, answersTo, type WavePlan } from '../sim/waves';
 import { TRAITS, ELEMENT_WORD } from '../sim/surface';
 import { flyerLines } from './air';
@@ -52,7 +52,20 @@ export function gatherLine(g: Game, plan: WavePlan): string {
 /** what the wave just fought cost, and on which road: that is where the next tower belongs */
 export function lostLine(g: Game): string {
   const n = Math.round(g.world.through.reduce((s, q) => s + q.lives, 0)), road = n >= 3 ? whoGotThrough(g).road : '';
-  return n < 3 ? '' : `<p class="wp-lost">Wave ${g.run.wave} cost you <b>${n} lives</b>${road ? `, mostly on the <b>${esc(road)} road</b>` : ''}.</p>`;
+  const air = g.world.through.reduce((s, q) => s + (q.path < 0 ? q.lives : 0), 0) > n * 0.6; // they follow no road
+  return n < 3 ? '' : `<p class="wp-lost">Wave ${g.run.wave} cost you <b>${n} lives</b>${air ? ', mostly to <b>flyers</b>' : road ? `, mostly on the <b>${esc(road)} road</b>` : ''}.</p>`;
+}
+/** fewer than this get by the way */
+const FLOCK = 4;
+/** flyers that no tower will reach: weapons that cannot hit them, or towers beside another road */
+export function airGap(g: Game, plan: WavePlan): string {
+  const w = g.world, guns = w.towers.filter((t) => t.recipe.delivery !== 'prism'), fly = plan.lanes.reduce((s, l) => s + l.fliers, 0);
+  if (!guns.length || !fly) return '';
+  if (guns.every((t) => recipeAir(t.recipe, t.stats).level === 'no')) return `<div class="gearwarn">${icon('air-no')}<span>${fly.toLocaleString('en')} of them fly. <b>None of your towers can hit flyers.</b></span></div>`;
+  const free = flyerRoads(g.map, plan, w.towers, (t) => w.effectiveRange(t)).filter((q) => !q.near && q.flyers >= FLOCK && g.map.paths[q.path]).sort((a, b) => b.flyers - a.flyers);
+  if (!free.length) return '';
+  const n = free.reduce((s, q) => s + q.flyers, 0), from = free.map((q) => roadName(g.map.paths[q.path]).toLowerCase()).join(' and the ');
+  return `<div class="gearwarn">${icon('air-no')}<span>${n.toLocaleString('en')} flyers come from the ${from}. <b>No tower of yours reaches them there.</b></span></div>`;
 }
 /** the one thing worth saying aloud before this wave */
 export function waveWarning(g: Game, plan: WavePlan): string {
@@ -66,8 +79,6 @@ export function waveWarning(g: Game, plan: WavePlan): string {
   const geared = plan.lanes.filter((l) => l.equipped).sort((a, b) => b.equipped!.count - a.equipped!.count)[0];
   const soon = gatherLine(g, plan);
   if (geared) { const gear = gearLine(g, plan, geared, 'div'); return gentle(g) ? (built ? gear : heavy || gear) : heavy + gear + soon; } // one who still learns hears one thing
-  const fly = plan.lanes.reduce((s, l) => s + l.fliers, 0), guns = g.world.towers.filter((t) => t.recipe.delivery !== 'prism');
-  if (fly && guns.length && guns.every((t) => recipeAir(t.recipe, t.stats).level === 'no')) return `<div class="gearwarn">${icon('air-no')}<span>${fly.toLocaleString('en')} of them fly. <b>None of your towers can hit flyers.</b></span></div>${soon}`;
   return gentle(g) ? heavy || soon : heavy + soon;
 }
 
@@ -104,12 +115,13 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
   const menace = r.menace > 0 ? `<div class="menace" data-tip="kw:menace">${icon('skull')}<span><b>Menace ${r.menace}</b>: ${menaceMul(r.menace).toFixed(1)}× ogres and champions. Pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th reward card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}.</span></div>` : '';
   const greed = !open(g, 'greed') ? '' : `<div class="greed"><span data-tip="kw:greed">Greed</span><span class="step"><button class="btn small" data-act="greed" data-arg="-1" data-tip="bar:less" aria-label="Less greed">−</button><b>${r.greed}</b><button class="btn small" data-act="greed" data-arg="1" data-tip="bar:more" aria-label="More greed">+</button></span><small>${r.greed ? `+${r.greed * 25}% enemies<br>+${r.greed * 50}% gold` : 'More enemies, more gold'}</small></div>`;
   const stone = r.keystoneOffer ? `<button class="wp-stone" data-act="stone" data-tip="bar:stone">${icon('core')} <span>Keystone: <b>choose one</b></span></button>` : '';
+  const air = airGap(g, plan);
   return { live, html: `
     <div class="wp ${s.more ? 'open' : ''}">
     <div class="wp-head"><h3>Next: Wave ${g.nextWaveNumber}${plan.label.startsWith('Wave') || r.level ? '' : `: ${esc(plan.label)}`}</h3></div>
     <div class="foes-list">${foes}</div>
     <div class="wp-more">${lanes}${menace}${greed}</div>
     <button class="wp-say" data-act="wavemore" data-tip="bar:roads" aria-expanded="${s.more}"><span>${waveSentence(g, plan)}${r.menace > 0 ? ` <b data-tip="kw:menace">Menace ${r.menace}: ${menaceMul(r.menace).toFixed(1)}× ogres and champions.</b>` : ''}${r.greed ? ` <b>Greed ${r.greed}.</b>` : ''}</span><i class="v">${s.more ? '▼' : '▲'}</i></button>
-    ${lostLine(g)}${waveWarning(g, plan)}${stone}${todoHTML(g)}
+    ${lostLine(g)}${air}${gentle(g) && air ? '' : waveWarning(g, plan)}${stone}${todoHTML(g)}
     ${goHTML(g)}</div>` };
 }

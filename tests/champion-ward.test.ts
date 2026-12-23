@@ -60,3 +60,15 @@ test('no two turns of a Spring Plate say the same', () => {
     assert.equal(new Set(all).size, 8, all.join(' | '));
   }
 });
+test('flyers that no tower reaches are named in the open part of the wave panel, and so are lives lost to flyers', async () => {
+  const { airGap, lostLine } = await import('../src/ui/wave');
+  const g = new Game(); g.newRun(127278, { layout: 2 }); g.world.gold = 1e5;
+  const plan = g.run.plan; plan.lanes = [{ ...plan.lanes[0], path: 0, fliers: 19 }, { ...plan.lanes[0], path: 1, fliers: 12 }];
+  assert.equal(airGap(g, plan), '', 'nothing built yet');
+  const T = (delivery: 'cannon' | 'arc', x: number, z: number, element: 'fire' | 'lightning' = 'lightning') => assert.ok(g.world.placeTower({ delivery, element, mods: [], when: 'none', what: 'nova' }, x, z));
+  T('cannon', 6, -39, 'fire'); assert.match(airGap(g, plan), /31 of them fly/);
+  T('arc', -17, -52.5); assert.match(airGap(g, plan), /12 flyers come from the east\. <b>No tower/);
+  plan.lanes[1].fliers = 3; assert.equal(airGap(g, plan), '', 'a few get by the way');
+  g.world.through = [{ type: ENEMY_INDEX.imp, path: -1, n: 10, lives: 10 }, { type: ENEMY_INDEX.orc, path: 0, n: 1, lives: 2 }];
+  assert.match(lostLine(g), /12 lives<\/b>, mostly to <b>flyers/);
+});
