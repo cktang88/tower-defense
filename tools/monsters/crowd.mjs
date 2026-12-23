@@ -50,7 +50,7 @@ export class Crowd {
     });
     // a closed end is a low dome on a round patch of its own
     for (const [{ q, d, loop }, side] of caps) {
-      const R = Math.max(...q.r), out = d.map((v) => v * side), hex = q.hex; this.patch(R * 2, R * 2, q.bone, 'sculpt');
+      const R = Math.max(...q.r), out = d.map((v) => v * side), hex = q.hex; this.patch(R * 2, R * 2, q.bone, this.opt.bald ? 'leather' : 'sculpt'); // on a bald head the sculpt has only hair and fur here
       const mid = this.spot(this.vert(q.p.map((v, e) => v + out[e] * Math.min(...q.r) * 0.4), out, q.bone, hex, q.k ?? 1), R, R);
       const rim = loop.slice(0, sides).map((o, k) => { const a = (k / sides) * Math.PI * 2; return this.spot(this.vert(o.map((v, e) => v + q.p[e]), unit(o).map((v, e) => v * 0.7 + out[e]), q.bone, hex, q.k ?? 1), R + Math.sin(a) * R, R + Math.cos(a) * R); });
       rim.forEach((v, k) => this.tri(mid, v, rim[(k + 1) % sides]));

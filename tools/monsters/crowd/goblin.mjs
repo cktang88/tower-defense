@@ -34,7 +34,7 @@ export default function goblin(c) {
   for (const s of [1, -1]) {
     // they lie flat, so that both are seen from above: a leaf, light on top, red below
     const a = [s * 0.08, 0.985, 0.09], b = [s * 0.075, 0.955, 0.25], back = [s * 0.2, 1.02, 0.03], front = [s * 0.2, 0.95, 0.165], tip = [s * 0.35, 1.03, -0.03];
-    c.sheet([[a, b], [back, front], [tip, tip]], [0, 1, 0.45], ['Head'], SKIN_LT, { fade: 0.85 });
+    c.set({ rough: 0.6, how: 'ear' }); c.sheet([[a, b], [back, front], [tip, tip]], [0, 1, 0.45], ['Head'], SKIN_LT, { fade: 0.85 });
     if (!far) c.sheet([[a, b], [back, front], [tip, tip]], [0, -1, 0.3], ['Head'], EAR);
   }
   // the cape over the back and the cloth between the legs: red paint, dyed for each foe in the shader
@@ -62,5 +62,6 @@ export default function goblin(c) {
   { const base = [held(0.44, -0.055, -0.03), held(0.44, 0.055, -0.03), held(0.44, 0, 0.065)]; c.spike(base, held(0.74, 0.02, 0), 'hand_r', 0xffc040, 0xff5a10); c.spike(base, held(0.36, 0, 0), 'hand_r', 0xffc040, 0xff7a18); }
   c.set({ rough: 0.85, kit: kits[2], how: 'wood' }); stick(-0.3, 1.25, 0.02);
   c.set({ rough: 0.8, kit: kits[2] });
+  c.set({ rough: 0.92, kit: kits[2], how: 'banner' });
   c.sheet([[held(1.22, 0, 0), held(1.2, 0.46, 0.03)], [held(0.95, 0, 0), held(0.92, 0.4, -0.03)], [held(0.62, 0, 0), held(0.7, 0.24, 0)]], back, ['hand_r'], 0x6a1c12, { both: true, fade: 0.8 });
 }

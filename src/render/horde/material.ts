@@ -323,14 +323,12 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   else {
     const edges = rimCol.mul(rim.mul(S.rimK * 0.8)).mul(mix(float(1), hordeRimK as N, far)).mul(off(1)).add(crowdEdge(ndv, (normalWorld as N).y).mul(far).mul(S.ghost ? 0.4 : 1));
     // thin limbs are all edge: most of this light deepens the paint's own colour, or skin and iron alike fade to chalk
-    light = light.add(S.ghost || S.dim ? edges : edges.mul(0.22).add(col.mul(edges.g).mul(1.6)));
+    light = light.add(S.ghost ? edges : edges.mul(0.22).add(col.mul(edges.g).mul(1.6)));
   }
   if (S.ghost) light = light.mul(c.closeUp ? 0.3 : 0.4).add(vec3(0.3, 0.62, 0.95).mul(pow(float(1).sub(ndv), 3)).mul(c.closeUp ? 0.25 : 1.2));
-  // its big tilted plates all count as "edge", so the edge light turned dark iron to chalk: it keeps a hairline of it
-  if (S.dim && !c.closeUp) light = light.mul(smoothstep(0.35, 0.85, float(1).sub(ndv))).add(vec3(0.05, 0.054, 0.062).mul(pow(saturate((normalWorld as N).y), 2)).mul(far)); // ... and a sheen on what faces the sky
   // flat value lift at game zoom: separates units from dark ground without edge sparkle
   // (low ground takes the same lift up close; the two are never added, or road crowds bleach white under ACES)
-  if (!S.ghost && !S.dim) light = light.add(col.mul(dark).mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));
+  if (!S.ghost) light = light.add(col.mul(dark).mul((hordeFill as N).mul(max(far, iX.w.mul(0.9))).add(iX.w.mul(0.05))).mul(off(8)));
   if (S.ghost) light = light.mul(mix(float(1), float(0.35), saturate(float(1).sub(hordeValue as N)).mul(far))); // the cold rim/fill lift paled the ghost on snow
   if (S.cracks) {
     // warlord: warm under-light (hellfire from below) + warm rim in every biome

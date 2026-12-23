@@ -32,8 +32,8 @@ export default function juggernaut(opt = {}) {
   });
   const bone = mat(0xe6d8b2, { id: 'bone', r: 0.6, wear: 0.4, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x8a7a5e, smooth(0.2, 0.7, fbm(x * 9, y * 9, z * 9, 3)) * 0.4) });
   const horn = mat(0x221d1a, { id: 'horn', r: 0.5, wear: opt.hero ? 1.2 : 0.6, dirt: 1.2, paint: (x, y, z, c) => tint(c, 0x6a5a44, smooth(0.3, 0.8, fbm(x * 12, y * 12, z * 12, 2)) * 0.3) });
-  const iron = mat(opt.hero ? 0x2a2b30 : 0x1a1b1f, { id: 'iron', r: 0.45, m: 0.7, wear: opt.hero ? 1.5 : 0.9, dirt: 1, paint: (x, y, z, c) => tint(c, 0x6a3a1c, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.6) }); // dark forged iron against the pale hide
-  const ironDk = mat(opt.hero ? 0x303238 : 0x202126, { id: 'ironDk', r: 0.45, m: 0.75, wear: 1 });
+  const iron = mat(opt.hero ? 0x2a2b30 : 0x50545c, { id: 'iron', r: 0.45, m: 0.7, wear: opt.hero ? 1.5 : 0.9, dirt: 1, paint: (x, y, z, c) => tint(c, 0x6a3a1c, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.6) }); // dark forged iron against the pale hide
+  const ironDk = mat(opt.hero ? 0x303238 : 0x6a6e76, { id: 'ironDk', r: 0.45, m: 0.75, wear: 1 });
   const brass = mat(0x9a7030, { id: 'brass', r: 0.35, m: 0.9, wear: 0.6 });
   const eyeM = mat(0xff5a18, { id: 'eyeM', e: 2.8, r: 0.3 });
   const ember = mat(0xff6a1c, { id: 'ember', e: 2.4, r: 0.4 });
@@ -122,7 +122,7 @@ export default function juggernaut(opt = {}) {
   body.pair((s, sd) => foot(s, sd, L, { heel: 0.17, instep: 0.17, ball: 0.17, toes: 2, toe: 0.11, tl: 0.13, splay: 0.35 }, { mat: hide, claw: horn }));
 
   // ---------------- armour: riveted dorsal ridge, bracers, greaves, knee caps
-  const plates = new Part('plates', { smooth: 12, share1: 0.6 });
+  const plates = new Part('plates', { smooth: 25, share: 1.8, share1: 1.6 });
   // dorsal ridge: stations swept from the loins over the hump to the nape, each pushed out along its own direction
   // until it leaves the body's distance field, so the plates sit on the skin rather than inside it
   const N = 9, surf = [];
@@ -134,27 +134,36 @@ export default function juggernaut(opt = {}) {
     let q = 0; while (q < 1.5 && body.dist(c0[0] + d[0] * q, c0[1] + d[1] * q, c0[2] + d[2] * q) < 0) q += 0.01;
     surf.push({ p: add(c0, mul(d, q)), n: d });
   }
-  for (let i = 0; i < N; i++) {
+  // one plate's paint: worn steel, a bright worn edge all round and brightest towards the neck, soot under the plate before it.
+  // This, not a shader, is what makes him stand out on a dark road: light edges, black gaps, fire below
+  const forged = (id, base, c0, R, a, b, upK) => (opt.hero ? iron : mat(base, { id, r: 0.78, m: 0.35, wear: 0.4, dirt: 0.6, paint: (x, y, z, c) => {
+    const d = [x - c0[0], y - c0[1], z - c0[2]], u = (R[0] * d[0] + R[3] * d[1] + R[6] * d[2]) / a, v = (R[upK] * d[0] + R[upK + 3] * d[1] + R[upK + 6] * d[2]) / b, q = Math.hypot(u, v);
+    let o = tint(c, 0x6e4022, smooth(0.25, 0.6, fbm(x * 6, y * 6, z * 6, 2)) * 0.5); // rust in patches
+    o = tint(o, 0x2a2724, smooth(-0.35, -0.75, v) * 0.7);
+    return tint(o, 0xb9bec7, smooth(0.76, 0.86, q) * (0.55 + 0.45 * smooth(-0.6, 0.5, v)) * smooth(-0.95, -0.55, v));
+  } }));
+  for (const i of [0, 2, 4, 6, 8]) {
     const { p, n } = surf[i];
     const tg = norm(sub(surf[Math.min(N - 1, i + 1)].p, surf[Math.max(0, i - 1)].p)); // along the spine, loins -> nape
     const up = norm(sub(n, mul(tg, n[1] * tg[1] + n[2] * tg[2])));
     const bn = i < 2 ? 'pelvis' : i < 4 ? 'spine_01' : i < 6 ? 'spine_02' : 'spine_03';
-    const mid = 1 - Math.abs(i - 5) / 5; // biggest plates on the hump
-    const w = 0.32 + 0.2 * mid, ln = 0.19 + 0.05 * mid;
-    // shingled like a pangolin: each plate's tail-ward edge lifts over the next (a carve would bite the neighbours,
-    // since a part's carves act on everything added before them)
-    const R = frameY(norm(sub(tg, mul(up, 0.3))), [1, 0, 0]);
-    const c = add(p, mul(up, 0.025));
-    plates.add(P.ell(c, [w, ln, 0.075], R, { bone: bn, mat: iron, k: 0.0 })); // plate lying on the hide: x across, y along the spine, z (thin) out of the skin
-    plates.add(P.ell(add(c, mul(up, 0.05)), [0.035, ln * 0.9, 0.06], R, { bone: bn, mat: iron, k: 0.02 })); // raised keel
-    plates.add(P.cap(add(c, mul(up, 0.05)), add(add(c, mul(up, 0.2 + 0.16 * mid)), mul(tg, -0.1)), 0.055, 0.01, { bone: bn, mat: ironDk, k: 0.01 })); // spike, raked back
+    const mid = 1 - Math.abs(i - 4) / 4; // biggest plates on the hump
+    const w = i > 7 ? 0.36 : 0.5 + 0.24 * mid, ln = i > 7 ? 0.24 : 0.33 + 0.05 * mid;
+    // shingled like a pangolin: each plate's tail-ward edge lifts over the next. One arched body per plate, bent down round the
+    // back: few and thick, because many thin ones crumple like foil when the mesh is reduced
+    const along = norm(sub(tg, mul(up, 0.34))), R = frameY(along, up); // x across the back, y along the spine, z out of the skin
+    const c = add(p, mul(up, 0.05)), bend = 0.75, loc = (x, y, z) => { const d = [x - c[0], y - c[1], z - c[2]], X = R[0] * d[0] + R[3] * d[1] + R[6] * d[2]; return [X, R[1] * d[0] + R[4] * d[1] + R[7] * d[2], R[2] * d[0] + R[5] * d[1] + R[8] * d[2] + bend * X * X]; };
+    const slab = (x, y, z) => { const q = loc(x, y, z), e = (Math.hypot(q[0] / w, q[1] / ln) - 1) * ln; const r = 1 + e / ln; return Math.max(e, Math.abs(q[2]) - 0.035 - 0.04 * smooth(0.76, 0.84, r) - 0.03 * smooth(0.16, 0.05, Math.abs(q[0]) / w)) * 0.6; };
+    const m = w + 0.1; plates.add(P.fn(slab, [c[0] - m, c[1] - m, c[2] - m, c[0] + m, c[1] + m, c[2] + m], { bone: bn, mat: forged(`ridge${i}`, 0x33363c, c, R, w * 1.02, ln * 1.02, 1), k: 0 }));
+    plates.add(P.cap(add(c, mul(up, 0.03)), add(add(c, mul(up, 0.36 + 0.26 * mid)), mul(tg, -0.24)), 0.1, 0.012, { bone: bn, mat: ironDk, k: 0.03 })); // spike, raked back
   }
   // a fire burns under the ridge: it shows in the gaps between the plates over the hump, nowhere else but the eyes
   const seams = new Part('seams', { smooth: 0, share: 0.3, share1: 0.35 });
   for (const i of [2, 3, 4, 5, 6]) {
     const a = add(surf[i].p, mul(surf[i].n, -0.03)), b = add(surf[i + 1].p, mul(surf[i + 1].n, -0.03));
-    seams.add(P.cap(lerp3(a, b, 0.2), lerp3(a, b, 0.8), 0.085, 0.075, { bone: i < 4 ? 'spine_01' : i < 6 ? 'spine_02' : 'spine_03', mat: ember }));
+    seams.add(P.cap(lerp3(a, b, 0.2), lerp3(a, b, 0.8), opt.hero ? 0.085 : 0.115, opt.hero ? 0.075 : 0.1, { bone: i < 4 ? 'spine_01' : i < 6 ? 'spine_02' : 'spine_03', mat: ember }));
   }
+  if (!opt.hero) seams.pair((s, sd) => [P.torus(mx([1.33, 2.34, 0.3], s), 1, 0.05, eul(0, 0, Math.PI / 2), { bone: `lowerarm_${sd}`, mat: ember }, [0.2, 0.2]), P.torus(mx([0.44, 0.98, 0.02], s), 1, 0.05, null, { bone: `calf_${sd}`, mat: ember }, [0.22, 0.22])]); // the same fire at elbows and knees
   // hide folds sculpted into the body field itself (smooth-unioned ridges, not separate shards): forearm creases,
   // nape rolls and lower-back folds
   const onSkin = (c, d) => { let q = 0; while (q < 1 && body.dist(c[0] + d[0] * q, c[1] + d[1] * q, c[2] + d[2] * q) < 0) q += 0.004; return add(c, mul(d, q)); };
@@ -181,13 +190,14 @@ export default function juggernaut(opt = {}) {
   for (const f of folds) body.add(f);
   // riveted plates on the shoulders and flanks: domed iron plates pressed onto the hide, a dark forged rim and a
   // rivet ring, all in their own part (a conforming |dist| shell shredded under decimation)
-  const bolted = new Part('bolted', { smooth: 8, share: 1.0, share1: 0.5 });
+  const bolted = new Part('bolted', { smooth: 20, share: 1.6, share1: 1 });
   const padM = mat(opt.hero ? 0x2e3036 : 0x1e1f24, { id: 'iron', r: 0.42, m: 0.7, wear: opt.hero ? 1.5 : 0.9, dirt: 0.8, paint: (x, y, z, c) => tint(c, 0x5a3a24, smooth(0.3, 0.7, fbm(x * 7, y * 7, z * 7, 2)) * 0.45) }); // a shade above the ridge plates, with a brass rim
   const boltPlate = (c0, dir, a, b, roll, bone) => {
     const d = norm(dir), c = add(onSkin(c0, d), mul(d, -0.03));
     const R = frameY(d, [Math.cos(roll), 0, Math.sin(roll)]);
     const t1 = [R[0], R[3], R[6]], t2 = [R[2], R[5], R[8]];
-    const out = [P.torus(add(c, mul(d, 0.02)), 1, 0.03, R, { bone, mat: brass }, [a * 0.97, b * 0.97]), P.ell(c, [a, 0.075, b], R, { bone, mat: padM, disp: DISP.flesh(0.006, 3), dispAmp: 0.006 })];
+    const steel = opt.hero ? padM : forged(`pad${bone}`, 0x3c4047, c, R, a, b, 2);
+    const out = [P.torus(add(c, mul(d, 0.02)), 1, 0.03, R, { bone, mat: brass }, [a * 0.97, b * 0.97]), P.ell(c, [a, 0.075, b], R, { bone, mat: steel, disp: DISP.flesh(0.006, 3), dispAmp: 0.006 })];
     for (let k = 0; k < 8; k++) {
       const an = (k / 8) * Math.PI * 2, u = Math.cos(an) * 0.8, v = Math.sin(an) * 0.8;
       const lift = 0.075 * Math.sqrt(Math.max(0, 1 - u * u - v * v));

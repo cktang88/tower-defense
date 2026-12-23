@@ -32,6 +32,13 @@ function pack(charts, size, pad) {
   return { at: got, scale: lo };
 }
 
+/** the horde's sign on its banners, 0..1: a broad skull with fangs over crossed bones, a little worn */
+function sign(u, v, W, L, H) {
+  const x = (u / W - 0.46) * W / H, y = (v / L - 0.42) * L / H, r = Math.hypot(x / 0.13, (y + 0.03) / 0.11), jaw = Math.max(Math.abs(x) / 0.075, Math.abs(y - 0.09) / 0.055), eye = Math.hypot((Math.abs(x) - 0.055) / 0.034, (y + 0.02) / 0.036), tooth = Math.abs(((x / 0.036 + 10.5) % 1) - 0.5) > 0.36 && y > 0.075;
+  const bone = Math.abs(Math.abs(x) * 0.62 - Math.abs(y - 0.02)) < 0.02 && Math.abs(x) < 0.21 && r > 1.15 && jaw > 1.2;
+  return ((r < 1 || jaw < 1) && eye > 1 && !tooth) || bone ? smooth(-0.55, -0.25, noise3(u * 30 / H, v * 30 / H, 2)) : 0;
+}
+
 /** colour of the patterns, as factors on the recipe's colour; u, v in metres from the patch's corner, W and L its size, H the body's height */
 const PATTERN = {
   cloth(u, v, W, L, H, sd) {
@@ -45,6 +52,8 @@ const PATTERN = {
   },
   leather(u, v, W, L, H, sd) { const q = 16 / H, w = noise3(u * q, v * q, sd) * 0.6 + noise3(u * q * 2.6, v * q * 2.6, sd) * 0.4, seam = smooth(0.012 * H, 0.004 * H, Math.abs(((u / W) * 4) % 1 - 0.5) * W * 0.25); return (0.95 + 0.7 * w) * (1 - 0.5 * seam) * (0.8 + 0.5 * smooth(L, 0, v)); },
   wood(u, v, W, L, H, sd) { const q = 20 / H, g = noise3(u * q * 2.5, v * q * 0.3, sd), knot = smooth(0.06, 0, Math.abs(noise3(u * q * 1.2, v * q * 0.18, sd + 5))); return (1 + 0.55 * g) * (1 - 0.6 * knot); },
+  /** an ear seen from above: a light rim round a dark, reddish hollow; v runs from the head to the tip */
+  ear(u, v, W, L, H, sd) { const x = Math.abs(u / W - 0.5) * 2, y = v / L, hollow = smooth(0.8, 0.45, x) * smooth(0.95, 0.6, y), k = (1.15 + 0.25 * noise3(u * 40 / H, v * 40 / H, sd)) * (1 - 0.15 * y); return [k * (1 - 0.35 * hollow), k * (1 - 0.66 * hollow), k * (1 - 0.6 * hollow)]; },
   fur(u, v, W, L, H, sd) { const q = 26 / H, s = noise3(u * q, v * q * 0.18, sd) + 0.6 * noise3(u * q * 2.3, v * q * 0.3, sd + 2), clump = noise3(u * q * 0.35, v * q * 0.35, sd); return (0.85 + 0.65 * s) * (1 + 0.5 * clump) * (0.75 + 0.5 * smooth(0, 1, v / L)); },
 };
 
@@ -98,7 +107,8 @@ export async function paintCrowd(kind, meshes, height, size = 256) {
         }
         if (!c) {
           const how = q.how === 'sculpt' ? (metal ? 'iron' : 'fur') : q.how, cu = B[0] * m.corner[I[0]].u + B[1] * m.corner[I[1]].u + B[2] * m.corner[I[2]].u, cv = B[0] * m.corner[I[0]].v + B[1] * m.corner[I[1]].v + B[2] * m.corner[I[2]].v;
-          const k = PATTERN[how](cu, cv, q.w, q.h, H, (first + ci) * 7.3); c = want.map((v, e) => v * clamp(Array.isArray(k) ? k[e] : k, 0.25, 2.2));
+          const k = PATTERN[how === 'banner' ? 'cloth' : how](cu, cv, q.w, q.h, H, (first + ci) * 7.3); c = want.map((v, e) => v * clamp(Array.isArray(k) ? k[e] : k, 0.25, 2.2));
+          if (how === 'banner') { const m = sign(cu, cv, q.w, q.h, H); if (m > 0.3) { px.set(c.map((v, e) => v * (1 - m) + [0.52, 0.44, 0.3][e] * m * clamp(Number(k), 0.6, 1.2)), o * 3); continue; } }
         }
         if (eye) { px.set(c, o * 3); continue; }
         const key = `${ci}/${C[I[0] * 4]},${C[I[0] * 4 + 1]},${C[I[0] * 4 + 2]}`; let g = groups.get(key); if (!g) groups.set(key, (g = { t: [], c: [0, 0, 0], w: [0, 0, 0] }));

@@ -24,7 +24,7 @@ export default function orc(c) {
     c.spike([[s * 0.11, 1.6, 0.2], [s * 0.11, 1.68, 0.18], [s * 0.1, 1.63, 0.26]], [s * 0.27, 1.7, 0.12], 'Head', SKIN_DK);
     c.set({ rough: 0.5 }); c.spike([[s * 0.04, 1.51, 0.4], [s * 0.085, 1.51, 0.37], [s * 0.06, 1.5, 0.43]], [s * 0.085, 1.65, 0.46], 'Head', TUSK); c.set({ rough: 0.6 });
   }
-  c.set({ rough: 0.8 }); c.spike([[-0.045, 1.74, 0.16], [0.045, 1.74, 0.16], [0, 1.76, 0.27]], [0, 1.86, -0.06], 'Head', HAIR);
+  c.set({ rough: 0.8 }); c.spike([[-0.04, 1.755, 0.12], [0.04, 1.755, 0.12], [0, 1.77, 0.3]], [0.03, 1.72, -0.3], 'Head', HAIR); // lies back: standing up, the camera saw it end-on, as a hole in the head
   // iron on the left shoulder, with a spike; a strap on the right
   c.set({ rough: 0.5, metal: 0.5 });
   { const k = far ? 5 : 7, rim = Array.from({ length: k }, (_, i, t = (i / k) * 6.283) => [0.36 + Math.cos(t) * 0.16, 1.51 - Math.cos(t) * 0.07, 0.03 + Math.sin(t) * 0.17]); c.spike(rim, [0.37, 1.65, 0.03], 'clavicle_l', IRON_LT, IRON); }
