@@ -121,7 +121,7 @@ function goblin(): ModelDef {
     b.add(xf(cone(0.03, 0.12, 4), [BP[0], 2.26, BP[2] - 0.14]), M.iron);
   });
   void hp;
-  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ skins: true, kits: [0.26, 0.48, 0.7, 0.85, 0.964, 1], hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, atkHz: 1.3, rimK: 0.75 }) };
+  return { geom: b.build(), height: 1.1, radius: 0.45, spec: spec({ weather: true, skins: true, kits: [0.26, 0.48, 0.7, 0.85, 0.964, 1], hip: [0.46, 0], shoulder: [0.74, 0.06], neck: [0.76, 0.08], leg: 0.65, knee: 0.9, arm: 0.6, bob: 0.035, lean: 0.12, sway: 0.06, twist: 0.12, nod: 0.08, look: 0.35, weapon: 0.25, weaponHz: 2.3, tail: 0.25, rim: 0xc8ff6a, headK: 1.3, weaponK: 1.7, atkHz: 1.3, rimK: 0.75 }) };
 }
 
 // ================================================================== ORC BRUTE (1.9 m)
@@ -186,7 +186,7 @@ function orc(): ModelDef {
     b.add(xf(extrude([[0, -0.06], [-0.18, -0.02], [-0.22, 0.0], [-0.18, 0.02], [0, 0.06]], 0.04, 0.008), [0, 0.72, 0], [0, P / 2, 0]), M.iron, W);
     b.add(cone(0.04, 0.22, 5).translate(0, 0.9, 0), M.iron, W);
   });
-  return { geom: b.build(), height: 1.9, radius: 0.7, spec: spec({ hip: [0.95, 0], shoulder: [1.5, 0], neck: [1.6, 0.05], leg: 0.48, knee: 0.75, arm: 0.35, bob: 0.05, lean: 0.12, sway: 0.07, twist: 0.12, nod: 0.05, weapon: 0.12, weaponHz: 1.1, tail: 0.18, rim: 0xc8ff6a, headK: 1.15, weaponK: 1.3, atkHz: 0.95, rimK: 0.7, tone: 1.3 }) };
+  return { geom: b.build(), height: 1.9, radius: 0.7, spec: spec({ weather: true, hip: [0.95, 0], shoulder: [1.5, 0], neck: [1.6, 0.05], leg: 0.48, knee: 0.75, arm: 0.35, bob: 0.05, lean: 0.12, sway: 0.07, twist: 0.12, nod: 0.05, weapon: 0.12, weaponHz: 1.1, tail: 0.18, rim: 0xc8ff6a, headK: 1.15, weaponK: 1.3, atkHz: 0.95, rimK: 0.7, tone: 1.3 }) };
 }
 
 // ================================================================== SKELETON LEGIONARY (1.75 m)
@@ -388,7 +388,7 @@ function ogre(): ModelDef {
     b.add(xf(sp, [g[0] + lp.x, g[1] + lp.y, g[2] + lp.z]), M.iron, W);
   }
   b.add(xf(torus(0.2, 0.035, 4, 10), [0, 0.55, 0], [P / 2, 0, 0]).applyMatrix4(new THREE.Matrix4().makeRotationX(0.75)).translate(g[0], g[1], g[2]), M.iron, W);
-  return { geom: b.build(), height: 3.8, radius: 1.4, spec: spec({ hip: [1.35, 0], shoulder: [2.85, 0], neck: [3.05, 0.3], leg: 0.38, knee: 0.55, arm: 0.28, bob: 0.1, lean: 0.06, sway: 0.08, twist: 0.1, nod: 0.06, look: 0.3, weapon: 0.12, weaponHz: 0.8, tail: 0.12, tailHz: 1.0, rim: 0xffc78a, headK: 1.1, weaponK: 1.15, atkHz: 0.6, rimK: 0.6, tone: 1.34 }) };
+  return { geom: b.build(), height: 3.8, radius: 1.4, spec: spec({ weather: true, hip: [1.35, 0], shoulder: [2.85, 0], neck: [3.05, 0.3], leg: 0.38, knee: 0.55, arm: 0.28, bob: 0.1, lean: 0.06, sway: 0.08, twist: 0.1, nod: 0.06, look: 0.3, weapon: 0.12, weaponHz: 0.8, tail: 0.12, tailHz: 1.0, rim: 0xffc78a, headK: 1.1, weaponK: 1.15, atkHz: 0.6, rimK: 0.6, tone: 1.34 }) };
 }
 
 // ================================================================== DELVE MAW (burrower: armoured worm + umber-hulk front)

@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, positionGeometry, vec2, fract, exp2, normalGeometry, normalLocal, vec3, vec4, float, sin, cos, abs, step, max, mix, smoothstep,
-  clamp, floor, mx_noise_float, normalView, normalViewGeometry, normalWorld, positionView, pow, dot, normalize, saturate, sign, color, uniform, mrt, output, renderGroup } from 'three/tsl';
+  clamp, floor, mx_noise_float, cross, dFdx, dFdy, normalView, normalViewGeometry, normalWorld, positionView, pow, dot, normalize, saturate, sign, color, uniform, mrt, output, renderGroup } from 'three/tsl';
 import type { AnimSpec } from './spec';
 import { ss } from '../fx/tslutil';
 
@@ -262,6 +262,31 @@ export function ragDye(col: N, vcol: N, vmat: N, seed: N): N {
   return col.mul(mix(vec3(1, 1, 1), f, rag));
 }
 
+/** Weather, as on the paintings (tools/keyart/lib.py, monster_mat): dirt in blotches and specks, mud to the knees, quieter skin,
+ *  wine-red cloth, skin and iron that shine in patches. Worked out from the body's own coordinates: no texture, no second draw.
+ *  Strong near the lens and in the portrait; at game zoom only a trace is left, or the crowd would sink into the road. */
+function weather(col: N, vcol: N, vmat: N, seed: N, H: number, closeUp: boolean): { col: N; rough: N; normal: N | null } {
+  const q = (positionGeometry as N).div(H).add(vec3(seed.mul(9), seed, 0)), z = (positionView as N).z.negate();
+  const near = closeUp ? float(1) : float(1).sub(smoothstep(22, 60, z).mul(0.85)), close = closeUp ? float(1) : float(1).sub(smoothstep(20, 48, z));
+  const blot = mx_noise_float(q.mul(5)).add(mx_noise_float(q.mul(13)).mul(0.5)).mul(0.5).add(0.5).toVar() as N, spot = mx_noise_float(q.mul(34)).mul(0.5).add(0.5).toVar() as N;
+  const plain = float(1).sub(step(0.5, vmat.z)), metal = step(0.3, vmat.y), rag = step(0.8, vmat.x).mul(step(vcol.g.mul(3), vcol.r)), skin = float(1).sub(metal).mul(float(1).sub(rag));
+  const lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  let c: N = mix(col, vec3(lum), skin.mul(closeUp ? 0.3 : 0.08)); // the close-up's skin was painted for a duller lamp
+  c = mix(c, vec3(2.5, 0.42, 0.6).mul(lum), rag.mul(0.8));
+  c = c.mul(mix(vec3(0.58, 0.54, 0.43), vec3(1.12, 1.06, 0.92), smoothstep(0.34, 0.62, blot)));
+  const speck = smoothstep(0.56, 0.72, spot).toVar() as N;
+  c = mix(c, vec3(0.03, 0.022, 0.013), speck.mul(0.45));
+  const mud = ss(0.36, 0.06, (positionGeometry as N).y.div(H).add(blot.sub(0.5).mul(0.35)));
+  c = mix(c, vec3(0.034, 0.025, 0.016), mud.mul(0.8));
+  const k = near.mul(plain), sheen = smoothstep(0.45, 0.7, blot).mul(float(1).sub(mud)); // damp where the dirt is not
+  const rough = vmat.x.sub(sheen.mul(mix(float(0.2), float(0.08), metal)).mul(float(1).sub(rag))).add(speck.add(mud).mul(0.25)).clamp(0.28, 1);
+  if (closeUp) return { col: mix(col, c, k), rough: mix(vmat.x, rough, k), normal: null }; // it has a normal map
+  // grain: the slope of one noise, read from the neighbouring pixels
+  const h = mx_noise_float(q.mul(70)).mul(0.6).add(spot).mul(H * 0.0035).mul(close).toVar() as N, n0 = normalViewGeometry as N, dx = dFdx(positionView as N), dy = dFdy(positionView as N);
+  const x3 = cross as N, r1 = x3(dy, n0), r2 = x3(n0, dx), det = (dot as N)(dx, r1), grad = r1.mul(dFdx(h)).add(r2.mul(dFdy(h))).mul(sign(det));
+  return { col: mix(col, c, k), rough: mix(vmat.x, rough, k), normal: normalize(n0.mul(abs(det)).sub(grad)) };
+}
+
 /** Shared horde surface: value/hue jitter, cloth palette, status tints, faction rim, fill, glow (MRT split), dissolve. */
 export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragCtx): void {
   const { S, H, T, iSt, iElite, iX, vcol, vmat, seed, alt, molten } = c;
@@ -278,13 +303,15 @@ export function hordeFragment(mat: THREE.MeshStandardNodeMaterial, c: HordeFragC
   if (S.skins) col = goblinSkin(col, seed);
   const skinMask = step(vmat.x, 0.66).mul(step(vmat.y, 0.3)).mul(float(1).sub(step(0.5, vmat.z))); // hide/skin only (cloth is rough, armour metallic)
   if (S.cracks) col = mix(col, col.mul(vec3(0.3, 0.26, 0.34)), alt.mul(skinMask)); // ash-black hide
-  mat.roughnessNode = S.dim && !c.closeUp ? max(vmat.x, 0.68) : vmat.x;
+  const worn = S.weather ? weather(col, vcol, vmat, seed, H, !!c.closeUp) : null;
+  if (worn) { col = worn.col; if (worn.normal) mat.normalNode = worn.normal; }
+  mat.roughnessNode = worn ? worn.rough : S.dim && !c.closeUp ? max(vmat.x, 0.68) : vmat.x;
   mat.metalnessNode = vmat.y.mul(0.65);
 
   const V = normalize(positionView.negate());
   // abs, not a clamp at 0: on the crowd meshes many facing triangles carry normals that point away, and clamped they were
   // all "edge", so whole plates of the warlord and juggernaut wore the full rim light and looked like plaster
-  const ndv = saturate(abs(dot(c.closeUp ? normalViewGeometry : normalView, V))); // bumps must not each catch their own rim
+  const ndv = saturate(abs(dot(c.closeUp || worn ? normalViewGeometry : normalView, V))); // bumps must not each catch their own rim
   const fres = pow(float(1).sub(ndv), 4);
   const eliteK = iSt.z.mul(float(0.8).add(sin(T.mul(3.0).add(seed.mul(6))).mul(0.2)));
   const nd = mx_noise_float(lp.mul(6.0 / Math.max(1, H * 0.5)).add(seed.mul(17))).mul(0.5).add(0.5);
