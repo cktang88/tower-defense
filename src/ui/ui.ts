@@ -687,6 +687,8 @@ export class UI {
   pageAt(el: Element | null): string | undefined { const n = el?.closest<HTMLElement>('[data-tip]'); return n ? this.book.pageOf(n.dataset.tip!) : undefined; }
   /** the screen a page was opened from: its close button and Esc go back there */
   private from: 'menu' | 'game' = 'menu';
+  /** Esc and Enter put away what's new, also where it came up by itself over the title; false: it is not there */
+  newsKey(k: string): boolean { const m = this.game.meta, at = this.state.screen; if (!['escape', 'enter'].includes(k) || !(at === 'news' || (at === 'menu' && newsDue(m)))) return false; newsRead(m); this.state.screen = 'menu'; this.render(); return true; }
   back() { this.state.screen = this.from; this.from = 'menu'; }
   leave() { if (this.menu) { this.menu = null; this.game.paused = this.wasPaused; } this.state.forge = null; this.state.screen = this.game.level ? 'campaign' : 'menu'; campaign.at = ''; this.onMenu?.(); }
   /** arrow keys on the campaign map; false: not there */

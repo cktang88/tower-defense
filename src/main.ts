@@ -527,6 +527,7 @@ export class App {
       const g = this.game, st = this.ui.state;
       if (k === '?' || k === '/' || k === 'f1') { e.preventDefault(); this.rig.keys.delete(k); this.ui.guide(this.pageUnder(document.elementFromPoint(this.cx, this.cy))); this.ui.render(); return; }
       if (this.ui.campaignKey(k)) { this.rig.keys.delete(k); return; }
+      if (this.ui.newsKey(k)) { e.preventDefault(); return; }
       if (st.screen !== 'game') { if (k === 'escape' && st.screen !== 'menu') { this.ui.back(); this.ui.render(); } return; }
       if (this.ui.report.key(k)) { this.rig.keys.delete(k); e.preventDefault(); this.ui.render(); return; }
       if (this.ui.menuOpen && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; } // nothing behind the menu hears a key
