@@ -55,6 +55,8 @@ Every map is known by one big thing, not by its road, and has a gorge of its own
 | [The Braid](../screenshots/map-braid.webp) | a great tree | slanting the other way |
 
 Water is ice floes in the frost and lava in the last act. It is only a picture: whoever falls below the rims is gone as before.
+The king, the sword and the skull are carved: `tools/landmarks/sculpt.mts` builds them from distance functions, chips and cracks them, simplifies them to 5,000 to 11,500 triangles and bakes their shade.
+To look at one alone: `LR_ACES=1 LM=king D=62 node --import tsx tools/lightrender/shot.mts tools/lightrender/examples/landmark.mts out.png 1280 720`. Courses of stone on towers and walls are drawn by the material (`carved.ts`).
 Landmarks are data (`landmarks`, `walls`, `chasm` in `LAYOUTS`), drawn by `landmarks.ts` and `water.ts`. In the gorge they take no ground from the towers.
 A map whose gorge or landmark changes gets a new `rev`, so towers of a saved run move to free ground.
 

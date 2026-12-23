@@ -760,12 +760,12 @@ def bake_maps(W=460, H=300):
         soft = lines.filter(ImageFilter.GaussianBlur(3)); im.paste(Image.new('RGB', im.size, '#ffe2a0'), (0, 0), soft.point(lambda v: int(v * 0.42)))
         dr = ImageDraw.Draw(im); done = []
         for r in roads:
-            gone = 60
+            gone = 170
             for a, b in zip(r, r[1:]):
                 L = math.hypot(b[0] - a[0], b[1] - a[1]); gone += L
-                if gone < 135 or not L or not (a[3] and b[3]) or not (20 < b[0] < im.width - 20 and 20 < b[1] < im.height - 20): continue
-                if any(math.hypot(b[0] - q[0], b[1] - q[1]) < 80 for q in done): gone = 60; continue
-                gone = 0; done.append(b); ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L; k = max(1.0, b[2] / 13)
+                if gone < 260 or not L or not (a[3] and b[3]) or not (20 < b[0] < im.width - 20 and 20 < b[1] < im.height - 20): continue
+                if any(math.hypot(b[0] - q[0], b[1] - q[1]) < 150 for q in done): gone = 120; continue
+                gone = 0; done.append(b); ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L; k = max(0.72, b[2] / 19)
                 pt = lambda f, g: (b[0] + (ux * f - uy * g) * k, b[1] + (uy * f + ux * g) * k)
                 for grow, c in ((6, '#1a0d06'), (0, '#ffb52e')): dr.polygon([pt(20 + grow * 1.5, 0), pt(-13 - grow, 17 + grow * 1.2), pt(-6 - grow, 0), pt(-13 - grow, -17 - grow * 1.2)], fill=c)
         cut = (im.width - im.height * W / H) / 2; im = im.crop((int(cut), 0, int(im.width - cut), im.height))

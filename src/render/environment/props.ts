@@ -300,7 +300,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       scree.push({ x: p.x, z: p.z, y: L.hAt(p.x, p.z), ry: r2() * 6.28, s: 0.16 + r2() * r2() * 0.5, sy: 0.8 });
     }
     const w = { x: cx - 5.2, z: cz - 1.5 };
-    watch.push({ ...w, y: L.hAt(w.x, w.z) + 0.6, ry: -0.35, s: 1, pad: 1.4 });
+    watch.push({ ...w, y: L.hAt(w.x, w.z) + 0.6, ry: -0.35, s: 1.35, pad: 1.4 });
     for (let a = 0; a < 7; a++) occupied.push({ x: cx + (a - 3) * 4.4, z: cz, r: 7.5 }); // no bushes or graves on the rock
   }
 

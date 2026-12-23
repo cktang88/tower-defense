@@ -72,6 +72,7 @@ No files or code were copied; the shaders here are our own.
   [Rock 07](https://polyhaven.com/a/rock_07), [Rock 09](https://polyhaven.com/a/rock_09), [Stone 01](https://polyhaven.com/a/stone_01).
   Simplified to 500–1000 triangles with baked AO by `tools/env-rocks.mjs` into `public/assets/models/env/rocks.glb`
   (geometry only; surfaced at runtime with the Rock023 triplanar scan).
+- The carved landmarks (stone king, giant's sword, dragon skull), `public/assets/models/env/landmark-*.bin`: own work, made by `tools/landmarks/sculpt.mts`, CC0
 
 ## War horns and drums (`public/assets/warcalls/`)
 

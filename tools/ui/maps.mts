@@ -9,7 +9,7 @@ import { generateMap, floorAt, LAYOUTS } from '../../src/sim/map.ts';
 /** where the picture is taken from and looks at: x, y, z each */
 const VIEW: Record<string, number[]> = {
   'The Three Roads': [22, 66, 84, 8, 0, 8], 'The Two Gates': [0, 78, 118, 0, 0, 38], 'The Quarry': [0, 104, 104, 0, 0, 40], 'The Crossing': [4, 78, 92, 1, 0, 14],
-  'The Coil': [6, 104, 104, 5, 0, 25], 'The Ring': [22, 72, 66, 10, 0, -8], 'The Descent': [0, 92, 116, 0, 4, 44], 'The Braid': [2, 70, 106, 1, 0, 28],
+  'The Coil': [30, 66, 84, 20, 0, 16], 'The Ring': [22, 72, 66, 10, 0, -8], 'The Descent': [-14, 66, 104, -3, 6, 34], 'The Braid': [2, 70, 106, 1, 0, 28],
 };
 const [dir, only] = [process.argv[2] ?? '/tmp/maps', process.argv[3]?.split(',').map(Number)], W = 1440, H = 810; // the renderer's own shape; bake.py cuts the sides off
 fs.mkdirSync(dir, { recursive: true });

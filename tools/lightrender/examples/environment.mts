@@ -43,6 +43,8 @@ export default async (THREE: typeof T, given?: any) => { // `given`: a real engi
   const { provideRockShapes, rockShapes } = await import('../../../src/render/environment/models.ts');
   const glb = fs.readFileSync(new URL('../../../public/assets/models/env/rocks.glb', import.meta.url));
   provideRockShapes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength));
+  const { provideCarving } = await import('../../../src/render/environment/carved.ts');
+  for (const n of ['king', 'sword', 'skull'] as const) { const b = fs.readFileSync(new URL(`../../../public/assets/models/env/landmark-${n}.bin`, import.meta.url)); provideCarving(n, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); }
   const { generateMap } = await import('../../../src/sim/map.ts');
   const { buildEnvironment } = await import('../../../src/render/environment/index.ts');
   const { gameplayCamera } = await import('../metrics.mts');

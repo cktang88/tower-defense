@@ -57,7 +57,7 @@ export function buildGates(map: MapData, S: BiomeStyle, seed: number): GateParts
       if (map.over && p.lvl[n] === 0 && map.forks.some((g) => g.routes.some((r) => map.paths[r].lvl.some((l, j) => l === 1 && Math.hypot(map.paths[r].pts[j * 2] - x, map.paths[r].pts[j * 2 + 1] - z) < 4.6)))) continue; // not under a rampart
       b.emissive = [0, 0, 0]; b.color = scaleRGB(wood, 0.7); if (!p.lvl[n]) { b.setMatrix(trs(x, y + 1.1, z)); b.box(0.09, 1.3, 0.09, 0.02, 0, rnd); }
       const t = p.lvl[n] ? y + 0.35 : y + 2.6; b.color = iron; b.setMatrix(trs(x, t + 0.42, z)); b.lathe([[0.4, 0], [0, 0.35]], 4, undefined, true);
-      b.color = [0.25, 0.17, 0.08]; b.emissive = [3.2, 1.7, 0.5]; b.setMatrix(trs(x, t, z)); b.box(0.27, 0.36, 0.27, 0.06, 0, rnd);
+      b.color = [0.25, 0.17, 0.08]; b.emissive = [2.1, 0.85, 0.16]; b.setMatrix(trs(x, t, z)); b.box(0.27, 0.36, 0.27, 0.06, 0, rnd);
     }
     const g = b.identity().build(), m = propMaterial(S, { grain: 0.5, coverage: 0.2 }), glow = uniform(1), mesh = new THREE.Mesh(g, m);
     m.emissiveNode = (attribute('aEmissive', 'vec3') as unknown as N).mul(glow); mesh.name = 'gate-lamps'; objects.push(mesh);

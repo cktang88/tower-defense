@@ -16,12 +16,13 @@ export function waterGeo(L: Pick<Layout, 'hAt'>, level: number): THREE.BufferGeo
   const add = (i: number, j: number) => { if (i >= 0 && j >= 0 && i < n && j < n && !on[j * n + i] && low(i, j) < level) { on[j * n + i] = 1; todo.push(j * n + i); } };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (low(i, j) < CHASM_FLOOR + 10) add(i, j);
   while (todo.length) { const k = todo.pop()!, i = k % n, j = (k - i) / n; add(i - 1, j); add(i + 1, j); add(i, j - 1); add(i, j + 1); }
-  const pos: number[] = [], deep: number[] = [], nor: number[] = [], idx: number[] = [], id = new Map<number, number>();
-  const v = (i: number, j: number) => { const k = j * (n + 1) + i; let q = id.get(k); if (q === undefined) { id.set(k, (q = deep.length)); pos.push(at(i), level, at(j)); nor.push(0, 1, 0); deep.push(level - h[k]); } return q; };
+  const north = new Float32Array((n + 1) ** 2); for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const k = j * (n + 1) + i; north[k] = h[k] >= level ? 0 : j ? Math.min(30, north[k - n - 1] + STEP) : 30; } // how far it is to the bank across, away from the camera
+  const pos: number[] = [], far: number[] = [], deep: number[] = [], nor: number[] = [], idx: number[] = [], id = new Map<number, number>();
+  const v = (i: number, j: number) => { const k = j * (n + 1) + i; let q = id.get(k); if (q === undefined) { id.set(k, (q = deep.length)); pos.push(at(i), level, at(j)); nor.push(0, 1, 0); deep.push(level - h[k]); far.push(north[k]); } return q; };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (on[j * n + i]) { const a = v(i, j), b = v(i + 1, j), c = v(i, j + 1), d = v(i + 1, j + 1); idx.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aDeep', new THREE.Float32BufferAttribute(deep, 1));
-  g.setIndex(idx); if (pos.length) g.computeBoundingSphere();
+  g.setAttribute('aFar', new THREE.Float32BufferAttribute(far, 1)); g.setIndex(idx); if (pos.length) g.computeBoundingSphere();
   return g;
 }
 
@@ -35,10 +36,16 @@ export function waterMaterial(S: BiomeStyle): THREE.MeshStandardNodeMaterial {
     m.emissiveNode = mix(col(0xff4a08), col(0xffd070), seam.pow(3)).mul(seam.pow(2).mul(2.6).add(0.1)).mul(sin(t.mul(1.7).add(a.z.mul(20))).mul(0.12).add(0.95));
     return m;
   }
-  const open: N = mix(mix(col(0x123c46), col(0x0b2836), ss(0.35, 0.65, nz(P.xz, 40, 0.7).x)), col(0x3c7a74), shore.mul(0.8));
-  const ring: N = ss(1.5, 0.7, deep).mul(ss(0.2, 0.5, sin(deep.mul(5).add(t.mul(1.1)).add(wave.mul(4)))));
-  let c: N = open.mul(wave.mul(0.35).add(1)), rough: N = float(0.72);
-  c = mix(c, vec3(0.62, 0.68, 0.66), ring.mul(0.5));
+  // the bed shows through where it is shallow, then green, then nearly black; no line along the shore, only a thin wet lap at the stones
+  const bed: N = col(S.snow > 0 ? 0x5b6870 : 0x5a5240).mul(nz(P.xz, 3.1, 0.6).x.mul(0.5).add(0.7)), mid: N = col(0x2b5f58), deepC: N = mix(col(0x0e303a), col(0x091f2a), ss(0.35, 0.65, nz(P.xz, 40, 0.7).x));
+  const d: N = deep.add(wave.mul(0.35)); let c: N = mix(mix(bed, mid, ss(0.1, 2.2, d)), deepC, ss(1.8, 8, d)), rough: N = float(0.62);
+  // the wall on the far side stands in it upside down: dark rock, broken up by the ripples, gone a wall's height out
+  const away: N = attribute('aFar', 'float'), ripple: N = nz(vec2(P.x.add(wave.mul(0.5)), P.z.mul(0.35).add(t.mul(0.12))), 5, 0.9).x, wall: N = ss(8.5, 1.0, away.add(ripple.sub(0.5).mul(6)));
+  c = mix(c, mix(col(0x1c1b1a), col(0x3b342b), nz(vec2(P.x.add(wave.mul(1.5)), away.mul(0.35)), 6, 1.9).x), wall.mul(0.62).mul(ss(0.4, 2.5, deep)));
+  c = c.add(col(0x5c7484).mul(ss(6, 13, away)).mul(nz(vec2(P.x.mul(0.45).add(t.mul(0.15)), P.z.add(wave)), 8, 0.5).x.mul(0.5).add(0.25)).mul(0.26)); // and beyond it the sky
+  const foam: N = ss(0.55, 0.1, deep.sub(sin(t.mul(0.9).add(P.x.mul(0.6))).mul(0.12)).abs()).mul(ss(0.5, 0.72, nz(P.xz.add(vec2(t.mul(0.1), 0)), 2.3, 1.2).x)); c = mix(c, vec3(0.5, 0.55, 0.53), foam.mul(0.55));
+  // glints: small, short, only where the sun stands right
+  const g1: N = nz(P.xz.add(vec2(t.mul(0.5), t.mul(0.25))), 2.6, 0.2).x, g2: N = nz(P.xz.sub(vec2(t.mul(0.3), t.mul(-0.45))), 3.7, 1.1).x; c = c.add(vec3(0.9, 0.82, 0.62).mul(ss(1.44, 1.52, g1.add(g2))).mul(ss(1.5, 4, deep)).mul(wall.oneMinus()).mul(0.3));
   if (S.snow > 0) { // floes with dark seams between, the middle still open
     const q: N = nz(P.xz, 14, 0.9), ice: N = ss(0.42, 0.52, nz(P.xz, 46, 2.3).x.add(shore.mul(0.35))).mul(ss(0.03, 0.07, q.y));
     c = mix(c, mix(col(0x9fc0d2), col(S.snowColor), q.x), ice); rough = mix(rough, float(0.7), ice);
@@ -46,6 +53,6 @@ export function waterMaterial(S: BiomeStyle): THREE.MeshStandardNodeMaterial {
   m.colorNode = c; m.roughnessNode = rough;
   const e = 0.7, h = (o: N): N => nz(P.xz.add(o).add(vec2(t.mul(0.35), t.mul(0.2))), 9, 0.3).x, h0 = h(vec2(0, 0)), near: N = ss(170, 40, length(cameraPosition.sub(P)));
   const n: N = vec3(h0.sub(h(vec2(e, 0))), float(e).mul(1.6), h0.sub(h(vec2(0, e)))).normalize();
-  m.normalNode = cameraViewMatrix.mul(vec4(mix(vec3(0, 1, 0), n, near.mul(0.4)).normalize(), 0)).xyz.normalize();
+  m.normalNode = cameraViewMatrix.mul(vec4(mix(vec3(0, 1, 0), n, near.mul(0.14)).normalize(), 0)).xyz.normalize();
   return m;
 }
