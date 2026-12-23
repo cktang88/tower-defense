@@ -62,7 +62,7 @@ export class PostStack {
   readonly scenePass: N;
   private pipeline: THREE.RenderPipeline | null = null; // own pipeline (no rollshade)
   private feel: N = null; // rollshade's post, whose clocks we read
-  private near: Contact | null = null; private still!: Steady; private canSteady = true; private aoOn = true; private air: Air = air(); private glow: N; private hour: Hour | null = null; private lift: [number, number] | null = null;
+  private near: Contact | null = null; private still!: Steady; private canSteady = true; private aoOn = 1; private big: N; private glareEvery = 1; private seen = 0; private air: Air = air(); private glow: N; private hour: Hour | null = null; private lift: [number, number] | null = null;
   private u = {
     near: uniform(0.5), far: uniform(900), pixel: uniform(new THREE.Vector2(1 / 1280, 1 / 720)),
     inkPx: uniform(1), inkFar: uniform(0), fog: uniform(new THREE.Color(0x9a9488)),
@@ -106,7 +106,7 @@ export class PostStack {
       flashAmount: uniform(0), flashColor: uniform(new THREE.Color(1, 1, 1)), vignette: uniform(0.45),
     };
     // 0..1, how much a large bright place this is: counted at 24 spots about, so a lamp, however bright, is none
-    const big: N = rtt(Fn(() => {
+    const big: N = this.big = rtt(Fn(() => {
       const n: N = float(0).toVar(), wide = u.pixel.x.div(u.pixel.y);
       for (let k = 0; k < 24; k++) { const a = k * 2.4, d = GLARE.reach * Math.sqrt((k + 0.5) / 24), c: N = color.sample(uv().add(vec2(wide.mul(Math.cos(a) * d), Math.sin(a) * d))).level(0); n.addAssign(smoothstep(1.2, 2, max(max(c.r, c.g), c.b))); }
       return vec4(smoothstep(GLARE.from, GLARE.full, n.div(24)).mul(this.debugU.ceiling), 0, 0, 1);
@@ -257,6 +257,7 @@ export class PostStack {
 
   /** per-frame uniforms; call right before rendering */
   prepare(): void {
+    if (this.big) { this.big.autoUpdate = this.glareEvery <= 1; if (++this.seen % this.glareEvery === 0) this.big.textureNeedsUpdate = true; }
     const u = this.u, cam = this.camera;
     u.near.value = cam.near; u.far.value = cam.far;
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -271,7 +272,7 @@ export class PostStack {
     const f = this.scene.fog as THREE.FogExp2 | null;
     if (f && (f as N).color) u.fog.value.copy(f.color);
     const D = this.debugU, d = this.debug;
-    D.ink.value = d.ink; D.ao.value = this.aoOn ? d.ao : 0; D.grade.value = d.grade; D.ceiling.value = d.ceiling;
+    D.ink.value = d.ink; D.ao.value = d.ao * this.aoOn; D.grade.value = d.grade; D.ceiling.value = d.ceiling;
   }
 
   /** render (only used when rollshade's post is not driving the frame) */
@@ -281,7 +282,9 @@ export class PostStack {
   }
 
   /** contact shading on or off, without rebuilding anything */
-  setAO(on: boolean): void { this.aoOn = on; this.near?.run(on); }
+  setAO(on: boolean | number): void { this.aoOn = +on; this.near?.run(this.aoOn > 0); }
+  /** look for large bright places only every so many frames */
+  setGlare(every: number): void { this.glareEvery = every; }
 
   /** the mix with the last picture that keeps edges from crawling (steady.ts), on or off without rebuilding anything */
   setSteady(on: boolean): void { this.still.run(on && this.canSteady); }

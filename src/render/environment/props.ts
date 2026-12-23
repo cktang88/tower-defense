@@ -783,7 +783,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     grass: () => G.tuftGeo(seed + 40, true),
     ...(shadows && S.hour && { pines: () => G.topFirst(G.pineGeo(S, seed + 10, false, true, true)), ...(S.id !== 'inferno' && { firs: () => G.topFirst(G.pineGeo(S, seed + 19, false, true, true)) }) }),
   };
-  for (const { mesh } of registry) { cull.add(mesh, { veils: veils.find((v) => v.mesh === mesh)?.now, high: TALL[mesh.name]?.[0], thin: /^(grass|tufts|cobbles)$/.test(mesh.name), sparse: /^(tufts|cobbles)$/.test(mesh.name), far: afar[mesh.name]?.(), cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : mesh.name === 'fallen-stones' ? 2 : undefined }); yield; }
+  for (const { mesh } of registry) { cull.add(mesh, { veils: veils.find((v) => v.mesh === mesh)?.now, high: TALL[mesh.name]?.[0], thin: /^(grass|tufts|cobbles)$/.test(mesh.name), sparse: /^(tufts|cobbles)$/.test(mesh.name), far: afar[mesh.name]?.(), cells: /^(watchtower|cottages|cut-blocks|ruin-walls)/.test(mesh.name) ? 34 : mesh.name === 'fallen-stones' ? 2 : undefined }); yield; }
   // the far materials' shaders are written while loading, not in the frame that first zooms out (warm.ts): one unseen piece of each
   { const seen = new Set<THREE.Material>(); for (const { mesh } of registry) { const f = farOf(mesh.material as THREE.Material); if (!f || seen.has(f) || !(mesh instanceof ScatterMesh)) continue; seen.add(f); const m = new ScatterMesh(shapeOf(mesh), f, 1); m.name = 'far-material'; m.visible = false; m.receiveShadow = true; objects.push(m); } }
   const whole = new Map<Scattered, Float32Array>();

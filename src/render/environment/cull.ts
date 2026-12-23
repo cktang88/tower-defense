@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { ScatterMesh } from '../instances';
 import { clustered } from '../far';
 import { farOf } from './propMat';
-import { goPlain } from './plain';
+import { goPlain, thrift } from './plain';
 
 /** what can be culled: three's own, or ours that share a shader */
 export type Scattered = THREE.InstancedMesh | ScatterMesh;
@@ -41,7 +41,7 @@ function placed(M: Float32Array): Float32Array {
 
 export class SceneryCull {
   private fam: Family[] = [];
-  private dirty = true; /** the cheap material stands in (plain.ts) */ cheap = false;
+  private dirty = true; /** the cheap material stands in (plain.ts) */ cheap = false; private ground = 1; private again = false;
   /** the coarse shapes are drawn */
   far = false;
   private at = new THREE.Vector3(1e9, 0, 0); private dir = new THREE.Vector3(); private d = new THREE.Vector3();
@@ -82,10 +82,12 @@ export class SceneryCull {
   update(cam: THREE.Camera): void {
     cam.updateMatrixWorld();
     const cheap = goPlain(cam); if (cheap !== this.cheap) { this.cheap = cheap; for (const f of this.fam) f.mesh.material = (cheap && f.cheap) || f.full; }
+    // stones and tufts go and come a few at a time. The simpler shapes wait until the camera moves, which hides the change
+    if (Math.abs(this.ground - thrift.ground) > 0.03 || (thrift.ground === 1 && this.ground !== 1)) { this.ground = thrift.ground; this.again = true; }
     const e = cam.matrixWorld.elements, p = this.d.set(e[12], e[13], e[14]);
-    if (!this.dirty && p.distanceToSquared(this.at) < 4 && -(e[8] * this.dir.x + e[9] * this.dir.y + e[10] * this.dir.z) > 0.9997) return;
+    if (!this.dirty && !this.again && p.distanceToSquared(this.at) < 4 && -(e[8] * this.dir.x + e[9] * this.dir.y + e[10] * this.dir.z) > 0.9997) return;
     if (this.dirty) for (const f of this.fam) f.at = null;
-    this.dirty = false; this.at.copy(p); this.dir.set(-e[8], -e[9], -e[10]);
+    this.dirty = this.again = false; this.at.copy(p); this.dir.set(-e[8], -e[9], -e[10]);
     const v = this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, P = this.planes;
     for (let k = 0; k < 4; k++) {
       const row = k < 2 ? 0 : 1, sg = k & 1 ? -1 : 1, a = v[3] + sg * v[row], b = v[7] + sg * v[row + 4], c = v[11] + sg * v[row + 8], d = v[15] + sg * v[row + 12], l = Math.sqrt(a * a + b * b + c * c) || 1;
@@ -93,7 +95,7 @@ export class SceneryCull {
       this.reach[k] = Math.max(0, P[k * 4] * this.cast.x + P[k * 4 + 2] * this.cast.y - P[k * 4 + 1]);
     }
     // how far the view looks: distance to the ground along the middle of the picture
-    const look = this.dir.y < -0.05 ? Math.min(400, p.y / -this.dir.y) : 400, far = this.far = look > FAR, thinTo = Math.min(1, (70 / look) ** 1.5);
+    const look = this.dir.y < -0.05 ? Math.min(400, p.y / -this.dir.y) : 400, far = this.far = look > FAR - thrift.near, thinTo = Math.min(1, (70 / look) ** 1.5);
     this.count.drawn = this.count.all = 0;
     const level = Math.min(1, Math.max(0, (this.dir.y + 0.3) / 0.1)); // looking along the ground (under 12 degrees) everything stands; from 17 on, what hides a road draws back
     for (const f of this.fam) {
@@ -102,17 +104,17 @@ export class SceneryCull {
       if (f.casts) f.mesh.castShadow = !far || f.tall > LOW; // a knee-high stone's shadow is a pixel or two from there
       const [w0, w1, w2, w3] = f.thin ? [0, 0, 0, 0] : this.reach;
       const M = f.matrix, out = f.mesh.instanceMatrix.array as Float32Array, C = f.colour, co = C ? tintsOf(f.mesh)!.array as Float32Array : null, n = M.length / 16;
-      const at = f.at ??= placed(M), few = far && f.sparse ? thinTo * 0.4 : thinTo, thinned = f.thin && few < 1, off = MARGIN + 0.04 * look;
+      const at = f.at ??= placed(M), few = (far && f.sparse ? thinTo * 0.4 : thinTo) * this.ground, thinned = f.thin && few < 1, off = MARGIN + 0.04 * look;
       let k = 0;
       for (let i = 0; i < n; i++) {
         const o = i * 16, s = at[i * 4 + 3];
         if (s === 0 || (thinned && (i * 0.618034) % 1 > few)) continue;
         const x = at[i * 4], y = at[i * 4 + 1], z = at[i * 4 + 2], r = f.r * s, R = -(r + off);
         if (P[0] * x + P[1] * y + P[2] * z + P[3] < R - r * w0 || P[4] * x + P[5] * y + P[6] * z + P[7] < R - r * w1 || P[8] * x + P[9] * y + P[10] * z + P[11] < R - r * w2 || P[12] * x + P[13] * y + P[14] * z + P[15] < R - r * w3) continue;
-        let size = 1;
+        let size = thinned ? Math.min(1, (few - (i * 0.618034) % 1) / 0.06) : 1; // the next to go are already small
         if (f.veils && level < 1) {
           const dx = x - p.x, dz = z - p.z, a = (Math.atan2(dz, dx) / (Math.PI * 2) + 1) * VEILS, a0 = Math.floor(a), need = Math.max(f.veils[i * VEILS + a0 % VEILS], f.veils[i * VEILS + (a0 + 1) % VEILS]);
-          size = Math.max(level, Math.min(1, (Math.atan2(p.y - y - f.high * M[o + 5], Math.hypot(dx, dz)) - need) / 0.06 + 1)); if (size <= 0.02) continue;
+          size *= Math.max(level, Math.min(1, (Math.atan2(p.y - y - f.high * M[o + 5], Math.hypot(dx, dz)) - need) / 0.06 + 1)); if (size <= 0.02) continue;
         }
         const q = k * 16; for (let c = 0; c < 16; c++) out[q + c] = c < 12 ? M[o + c] * size : M[o + c];
         if (co) { co[k * 3] = C![i * 3]; co[k * 3 + 1] = C![i * 3 + 1]; co[k * 3 + 2] = C![i * 3 + 2]; }

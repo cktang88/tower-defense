@@ -3,6 +3,7 @@
 //   a view can also be zoom/pitch/yaw/x/z, such as 10/0.06/0.8/0/-20     FULL=1  also without the simpler shapes (out-full.png)     SHADOWS=1  is the picture the same with every shadow drawn?
 //   COUNT=1  no times at all: draws, triangles, passes, drawn pixels and texture reads in the shaders of one frame, on the setting and (on High) as Medium sets it; exact on a busy machine too
 //   SICK=60 with WAVE: ground effects in the thick of it, the view goes there
+//   RUNGS=1,2,3,4,5  the same view as the automatic quality draws it at these steps; RUNG_OUT=name also the pictures
 //   Q=high|ultra|low   Q_URL='terrain=full&...'  the page's own switches   PARTS='^firs,^outcrops'  what these cost     WAVE=6  a battle on the board (slow to set up)   SPLIT=1  cost of single parts   DRAWS=1  triangles per part (DRAWS=8: the largest 8)   MASK=1  the scene pass's targets
 // SwiftShader runs the shaders on the processor, so "cpu ms" (this process, all threads, unaffected by other programs) ranks
 // pixel shaders and passes against each other. It says nothing about milliseconds on a real card.
@@ -175,6 +176,14 @@ for (let z = 0; z < zooms.length; z++) {
       line += `\n    bare ground ${mid(on).toFixed(0)}, of it contact shading ${(mid(on) - mid(off)).toFixed(0)} (five times on ${on.map((v) => v.toFixed(0)).join(' ')}, off ${off.map((v) => v.toFixed(0)).join(' ')})`;
     }
     sun.shadow.autoUpdate = true;
+  }
+  if (process.env.RUNGS) { // what the automatic quality wins with each step (perf/governor.ts), and with OUT.png given the pictures
+    const { PICTURE } = await import('../../src/perf/governor.ts'), { thrift } = await import('../../src/render/environment/plain.ts'), was = [camera.position.clone()];
+    for (const n of process.env.RUNGS.split(',').map(Number)) {
+      const p = PICTURE[n], P = (engine as any).post; P.setAO(p.ao); P.setGlare(p.glareEvery); thrift.set(p.relief, p.near, p.ground); camera.position.x += 3; env.update(0.016, 4); camera.position.copy(was[0]); env.update(0.016, 4);
+      await cost(4); line += `\n    step ${n} ${(await cost(3)).toFixed(0)}`;
+      if (process.env.RUNG_OUT) { engine.render(); const g = new PNG({ width: W, height: H }); g.data.set(await finish()); for (let i = 3; i < g.data.length; i += 4) g.data[i] = 255; fs.writeFileSync(`${process.env.RUNG_OUT}-${n}.png`, PNG.sync.write(g)); }
+    }
   }
   if (process.env.PARTS) for (const part of process.env.PARTS.split(',')) { // what each of these saves when it is left out, its shadow too: PARTS='^firs,^outcrops'
     const hid: any[] = [], f = new RegExp(part); scene.traverse((o: any) => { if (f.test(o.name) && o.visible) { o.visible = false; hid.push(o); } });
