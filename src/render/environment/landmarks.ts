@@ -87,7 +87,7 @@ function spire(gb: GeoBuilder, K: Look, B: THREE.Matrix4, r: number, y: number, 
 }
 /** a torch in an iron bracket */
 function torch(gb: GeoBuilder, K: Look, M: THREE.Matrix4, x: number, y: number, z: number, s = 1): void {
-  gb.color = K.iron; put(gb, M, x, y, z, 0.35, 0, 0); gb.box(0.07 * s, 0.5 * s, 0.07 * s, 0, 0); gb.color = [0.3, 0.15, 0.05]; gb.emissive = [2.4, 0.85, 0.14]; put(gb, M, x, y + 0.72 * s, z + 0.16 * s, 0, 0.4, 0); gb.lathe([[0.16 * s, 0], [0.24 * s, 0.22 * s], [0, 0.85 * s]], 6); gb.emissive = [0, 0, 0];
+  gb.color = K.iron; put(gb, M, x, y, z, 0.35, 0, 0); gb.box(0.07 * s, 0.5 * s, 0.07 * s, 0, 0); gb.color = [0.3, 0.15, 0.05]; gb.emissive = [1.5, 0.42, 0.05]; put(gb, M, x, y + 0.72 * s, z + 0.16 * s, 0, 0.4, 0); gb.lathe([[0.16 * s, 0], [0.24 * s, 0.22 * s], [0, 0.85 * s]], 6); gb.emissive = [0, 0, 0];
 }
 /** cloth that hangs from y down, torn at the hem */
 function banner(gb: GeoBuilder, K: Look, M: THREE.Matrix4, x: number, y: number, z: number, w: number, h: number): void {
@@ -129,7 +129,7 @@ const SHAPES: Record<Landmark['kind'], (gb: GeoBuilder, K: Look, M: THREE.Matrix
     // the keep behind
     const Q = M.clone().multiply(trs(0.6, 0, -1.6)), k = 2.7, side = (a: number, top: (x: number) => number) => curtain(gb, K, Q.clone().multiply(trs(0, 0, 0, 0, a, 0)).multiply(trs(0, 0, k)), -k, k, 0.9, top, () => 0, [], 9.5, 1.05);
     side(0, () => 9.5); side(-Math.PI / 2, () => 9.5); side(Math.PI, (x) => 9.5 - Math.round(Math.max(0, x + 1) * 1.1) * ROW); side(Math.PI / 2, (x) => 9.5 - Math.round(Math.max(0, 1 - x) * 0.9) * ROW);
-    kind(gb, 0); for (const [x, y] of [[-1.1, 7.4], [1.1, 7.4], [0, 5.2]]) { gb.color = y > 7 ? [0.35, 0.18, 0.06] : [0.02, 0.018, 0.016]; gb.emissive = y > 7 ? [1.6, 0.75, 0.2] : [0, 0, 0]; put(gb, Q, x, y, k + 0.02); gb.box(0.28, 0.7, 0.06, 0, 0); gb.emissive = [0, 0, 0]; }
+    kind(gb, 0); for (const [x, y, lit] of [[-1.5, 8.1, 0], [-0.2, 6.9, 1], [1.6, 5.4, 0]]) { gb.color = scaleRGB(K.stone, 1.15); put(gb, Q, x, y - 0.75, k + 0.05); gb.box(0.34, 0.1, 0.14, 0.03, 0); gb.color = lit ? [0.3, 0.14, 0.04] : [0.02, 0.018, 0.016]; gb.emissive = lit ? [0.9, 0.34, 0.06] : [0, 0, 0]; put(gb, Q, x, y, k + 0.02); gb.box(0.17, 0.62, 0.06, 0, 0); gb.emissive = [0, 0, 0]; }
     spire(gb, K, Q.clone().multiply(trs(0, 0, 0, 0, 0.3, 0)), k * 1.28, 9.7, 4.6, 8, 0.42);
     banner(gb, K, F, 0, 3.3, 0.14, 1.5, 4.2); banner(gb, K, M, -6.2, 6.4, 4.75, 1.2, 3.6);
     for (const x of [-4.3, -0.55, 0.55, 4.3]) torch(gb, K, F, x * 1.02, -2.4, 0.25, 1.25);
@@ -143,7 +143,7 @@ const SHAPES: Record<Landmark['kind'], (gb: GeoBuilder, K: Look, M: THREE.Matrix
     for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = ((k + 1) / n) * Math.PI * 2; gb.color = scaleRGB(K.wood, 0.7 + K.rnd() * 0.4); beam(gb, M, [c * 3.55, 4.9, s * 3.55], [c * 3.55, 5.85, s * 3.55], 0.07, 0.07, 0); beam(gb, M, [c * 3.55, 5.8, s * 3.55], [Math.cos(e) * 3.55, 5.8, Math.sin(e) * 3.55], 0.06, 0.06, 0); beam(gb, M, [c * 2.7, 3.5, s * 2.7], [c * 3.5, 4.7, s * 3.5], 0.09, 0.09, 0); }
     spire(gb, K, M.clone().multiply(trs(0, 0, 0, 0, 2.6, 0)), 2.75, 7.9, 3.4, n, 0.12);
     gb.color = scaleRGB(K.wood, 0.55); put(gb, M, 0, 1.0, 3.35); gb.box(0.8, 1.5, 0.14, 0.05, 0); gb.color = K.stone; put(gb, M, 0, 2.65, 3.4); gb.box(1.15, 0.2, 0.25, 0.05, 0.02, K.rnd);
-    for (const [a, y] of [[0.9, 3.4], [-0.9, 6.6], [0.5, 6.7]]) { gb.color = [0.4, 0.22, 0.08]; gb.emissive = [1.5, 0.75, 0.22]; put(gb, M, Math.sin(a) * r(y), y, Math.cos(a) * r(y), 0, a, 0); gb.box(0.3, 0.42, 0.06, 0, 0); gb.emissive = [0, 0, 0]; }
+    for (const [a, y] of [[0.9, 3.4], [-0.9, 6.6], [0.5, 6.7]]) { gb.color = [0.4, 0.22, 0.08]; gb.emissive = [0.9, 0.34, 0.06]; put(gb, M, Math.sin(a) * r(y), y, Math.cos(a) * r(y), 0, a, 0); gb.box(0.3, 0.42, 0.06, 0, 0); gb.emissive = [0, 0, 0]; }
     gb.color = K.wood; beam(gb, M, [0, 8.6, 0], [0, 8.9, 3.6], 0.26); for (const [x, z] of [[2.3, 4.4], [3.0, 3.6], [2.7, 4.2]]) { gb.color = mixRGB(K.wood, [0.7, 0.6, 0.42], 0.6); put(gb, M, x, z === 4.2 ? 1.0 : 0.35, z, 0, x, 0); gb.box(0.45, 0.35, 0.35, 0.15, 0.04, K.rnd); }
   },
   /** a dragon that fell into the gorge: spine from west to east, ribs above the rim, the skull on its side */

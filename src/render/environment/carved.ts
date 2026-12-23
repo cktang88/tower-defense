@@ -23,7 +23,7 @@ export function carving(name: Carving): Promise<ArrayBuffer | null> {
 /** what each material looks like in this land; index = kind */
 export function carvedLook(S: BiomeStyle, stone: RGB, bone = stone): (name: Carving) => RGB[] {
   const hot = S.id === 'inferno', rock = scaleRGB(hex(hot ? 0x7d5a45 : S.id === 'frost' ? 0x5d6470 : 0x6d6658), 1);
-  return (name) => { const st = name === 'skull' ? bone : stone; return [st, scaleRGB(st, 0.12), hex(hot ? 0x6f6964 : 0x6b747c), hex(hot ? 0x66502f : 0x574a30), hex(0x3b291e), hex(0x57402f), rock]; };
+  return (name) => { const st = name === 'skull' ? bone : stone; return [st, scaleRGB(st, 0.12), hex(hot ? 0x6f6964 : 0x858d94), hex(hot ? 0x66502f : 0x574a30), hex(0x3b291e), hex(0x57402f), rock]; };
 }
 
 export function decodeCarving(buf: ArrayBuffer, look: RGB[], M: THREE.Matrix4): THREE.BufferGeometry {
@@ -50,7 +50,7 @@ export function landmarkMaterial(S: BiomeStyle): THREE.MeshStandardNodeMaterial 
   const wob: N = nz(P.xz.add(P.y.mul(0.6)), 9, 0.4).x.sub(0.5).mul(0.35), y: N = P.y.add(wob).div(ROW), row: N = floor(y), len: N = hash(row.add(311)).mul(0.9).add(1.35), x: N = side.div(len).add(hash(row.add(97)).mul(7)), id: N = floor(x), q: N = vec2(fract(x), fract(y));
   const dx: N = q.x.min(q.x.oneMinus()).mul(len), dy: N = q.y.min(q.y.oneMinus()).mul(ROW), aa: N = fwidth(P.y).add(fwidth(side)).clamp(0.01, 0.6), joint: N = ss(aa.mul(0.8).add(0.09), 0.02, dx.min(dy)).mul(float(0.13).div(aa.add(0.09)).clamp(0.35, 1));
   const tone: N = hash(id.mul(17.13).add(row.mul(57.7)).add(1000)), mas: N = is(MASONRY).mul(wall);
-  let c: N = base.mul(mix(float(1), tone.mul(0.55).add(0.72).mul(joint.mul(0.62).oneMinus()), mas));
+  let c: N = base.mul(mix(float(1), tone.mul(0.55).add(0.72).mul(joint.mul(0.46).oneMinus()), mas));
   // quarry faces: drill marks down the cut, damp streaks from the ledges
   const face: N = is(FACE).mul(wall), drill: N = ss(0.16, 0.05, fract(side.div(0.8)).sub(0.5).abs()).mul(ss(0.3, 0.62, nz(vec2(floor(side.div(6.4)), P.y.mul(0.15)), 1.7, 0.2).x)).mul(ss(90, 40, far).mul(0.7).add(0.3));
   c = c.mul(mix(float(1), float(1).sub(drill.mul(0.3)).mul(nz(vec2(side, P.y.mul(0.12)), 5, 0.7).x.mul(0.5).add(0.76)), face));
