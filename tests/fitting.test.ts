@@ -149,3 +149,13 @@ test('a rune that trades one strong shot for several weak ones says so: the numb
   const say = changes(g, t, F.fitRune(g, t, 'mod:multishot')); assert.match(say[0], /^Damage \d+(\.\d)? → \d+(\.\d)? ×3$/, say.join());
   assert.ok(!changes(g, t, F.fitRune(g, t, 'mod:rapid')).join().includes('×'), 'one shot needs no count');
 });
+
+test('undo of a rune leaves alone whom the tower aims at and where it sends its shots, when that was changed since', () => {
+  const { g, t } = withTower(); g.run.unlocked.add('mod:rapid');
+  const u = F.applyFit(g, t, F.fitRune(g, t, 'mod:rapid'))!; assert.ok(u);
+  const prism = [...Array(400)].map((_, i) => [t.x + (i % 20) - 10, t.z + Math.floor(i / 20) - 10]).filter(([x, z]) => g.canPlace(x, z)).map(([x, z]) => g.placeTower({ delivery: 'prism', element: 'fire', mods: [], when: 'none', what: 'nova' } as any, x, z)).find(Boolean)!;
+  g.world.gold = 1000; assert.ok(g.routeTower(t.id, prism.id)); t.targetMode = 'toughest' as any;
+  assert.equal(t.link, prism.id);
+  assert.ok(F.undoFit(g, u)); assert.deepEqual(t.recipe.mods, ['pierce']);
+  assert.equal(t.link, prism.id); assert.equal(t.targetMode, 'toughest');
+});

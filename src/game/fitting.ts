@@ -141,15 +141,15 @@ export function usersOf(g: Game, key: string): number {
   return g.world.towers.filter((t) => { const r = t.recipe; return cat === 'mod' ? r.mods.includes(id as ModId) : cat === 'element' ? r.element === id || r.element2 === id : cat === 'delivery' ? r.delivery === id : cat === 'when' ? r.when === id : cat === 'what' ? r.when !== 'none' && r.what === id : (t.cores ?? []).includes(id); }).length;
 }
 
-export interface Undo { id: number; wave: number; recipe: Recipe; /** what it was once fitted: anything done to it since ends the undo */ made: string; /** its paths and Keystones before, and the Keystones the change sent to the satchel */ specs?: string[]; cores?: string[]; back: string[]; paid: number; /** what the change added to its worth */ added: number; link: number; targetMode: Tower['targetMode']; label: string }
+export interface Undo { id: number; wave: number; recipe: Recipe; /** what it was once fitted: anything done to it since ends the undo */ made: string; /** its paths and Keystones before, and the Keystones the change sent to the satchel */ specs?: string[]; cores?: string[]; back: string[]; paid: number; /** what the change added to its worth */ added: number; link: number; /** and what the change made of its route: one the player set since stays */ linked: number; label: string }
 /** pay and fit. Hands back what undoes it, or null when it did not happen. */
 export function applyFit(g: Game, t: Tower, f: Fit): Undo | null {
   if (f.why) return null;
   if (f.key.startsWith('core:')) { g.socketCore(t.id, f.key.slice(5)); return null; } // Keystones are free and stay in
-  const gold = g.world.gold, worth = g.invested(t), u = { specs: t.specs, cores: t.cores, back: f.recipe ? g.keeps(t, f.recipe).back : [], id: t.id, wave: g.run.wave, recipe: t.recipe, link: t.link ?? -1, targetMode: t.targetMode };
+  const gold = g.world.gold, worth = g.invested(t), u = { specs: t.specs, cores: t.cores, back: f.recipe ? g.keeps(t, f.recipe).back : [], id: t.id, wave: g.run.wave, recipe: t.recipe, link: t.link ?? -1 }, aim = t.targetMode;
   if (!f.recipe || !g.reforge(t.id, f.recipe)) return null;
-  t.targetMode = u.targetMode; // who it aims at is its own business
-  return { ...u, made: state(t), paid: gold - g.world.gold, added: g.invested(t) - worth, label: f.key };
+  t.targetMode = aim; // who it aims at is its own business
+  return { ...u, linked: t.link ?? -1, made: state(t), paid: gold - g.world.gold, added: g.invested(t) - worth, label: f.key };
 }
 const state = (t: Tower) => JSON.stringify([t.recipe, t.specs ?? [], t.cores ?? []]);
 /** not once the tower was changed again, a Keystone it lost sits in another, nor when the gold its old parts gave back is spent */
@@ -161,9 +161,9 @@ export function canUndo(g: Game, u: Undo): boolean {
 export function undoFit(g: Game, u: Undo): boolean {
   const t = g.world.towerById(u.id);
   if (!t || !canUndo(g, u)) return false;
-  g.world.gold += u.paid; g.world.led.spend(t.id, -u.paid); t.recipe = u.recipe; t.targetMode = u.targetMode; t.specs = u.specs; t.cores = u.cores;
+  g.world.gold += u.paid; g.world.led.spend(t.id, -u.paid); t.recipe = u.recipe; t.specs = u.specs; t.cores = u.cores;
   for (const id of u.back) g.run.cores[id]--;
-  (t as Tower & { invested?: number }).invested = g.invested(t) - u.added; t.link = u.link; t.evolution = evolutionOf(u.recipe)?.name;
+  (t as Tower & { invested?: number }).invested = g.invested(t) - u.added; if ((t.link ?? -1) === u.linked) t.link = u.link; t.evolution = evolutionOf(u.recipe)?.name;
   g.world.pruneRoutes(); g.world.recompileAll(); g.emit();
   return true;
 }
