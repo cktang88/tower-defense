@@ -31,7 +31,7 @@ interface Form { lo: P; hi: P; step: number; tris: number; f(x: number, y: numbe
 /** A king of stone, 43 m from his feet to the tip of his crown (y = 0 at the feet, +z in front), one arm gone, his hand on his sword.
  *  Cut in few large planes with deep shade between them, and looking up: he has to read as a king from high above and far away */
 const king = (): Form => {
-  const BIG = 1.5, tilt = 0.6, ct = cos(tilt), st = sin(tilt);
+  const BIG = 1.5, tilt = 0.5, ct = cos(tilt), st = sin(tilt);
   const headSpace = (x: number, y: number, z: number): P => { const X = x / BIG, Y = (y - 32.6) / BIG, Z = (z - 0.2) / BIG; return [X * cos(0.1) - Z * sin(0.1), Y * ct - Z * st, (Z * ct + Y * st) * cos(0.1) + X * sin(0.1)]; };
   /** a slab: centre, half sizes, turned about z by `rz` and about x by `rx` */
   const slab = (x: number, y: number, z: number, c: P, h: P, rz = 0, rx = 0, r = 0.12) => { const X = x - c[0], Y = y - c[1], Z = z - c[2], a = X * cos(rz) + Y * sin(rz), b = Y * cos(rz) - X * sin(rz); return box(a, b * cos(rx) + Z * sin(rx), Z * cos(rx) - b * sin(rx), h[0], h[1], h[2], r); };
@@ -66,9 +66,9 @@ const king = (): Form => {
     h = min(h, slab(hax, hy, hz, [0.85, 2.42, 1.45], [0.95, 0.27, 0.72], -0.16, 0.12, 0.08)); // one hard brow
     h = min(h, max(hax * 0.8 + (hz - 2.5 + (hy - 0.95) * 0.32) * 0.6, 0.85 - hy, hy - 2.6, 1.2 - hz) - 0.02); // nose: a wedge
     h = min(h, slab(hax, hy, hz, [1.12, 1.12, 1.25], [0.42, 0.34, 0.55], 0.35, 0, 0.12)); // cheek bones
-    h = min(h, slab(hax, hy, hz, [0.72, 0.42, 1.95], [0.85, 0.3, 0.42], -0.5, 0, 0.12)); // moustache
-    { const by = clamp((0.5 - hy) / 4.6), w = mixn(1.75, 0.45, by), front = mixn(1.9, 2.5, by); // beard: one wedge, cut by four deep grooves
-      const g = 0.34 * max(0, 1 - abs(((hx / max(w, 0.3)) * 2.2 + 10.5 + 0.12 * sin(hy * 2)) % 1 - 0.5) * 5); h = min(h, max(hax - w, hz + hax * 0.45 - front + g, 0.5 - hz, hy - 0.45, -4.3 - hy + hax * 0.8) * 0.85); }
+    h = min(h, slab(hax, hy, hz, [0.7, 0.5, 2.0], [0.82, 0.24, 0.5], -0.5, 0, 0.12)); // moustache
+    { const by = clamp((0.5 - hy) / 4.6), w = mixn(1.75, 0.45, by), front = 2.45 - by * 0.75; // beard: one wedge that hangs straight down (his head is thrown back), cut by grooves that begin below the mouth
+      const g = 0.26 * sm(0.12, 0.35, by) * max(0, 1 - abs(((hx / max(w, 0.3)) * 2.2 + 10.5 + 0.12 * sin(hy * 2)) % 1 - 0.5) * 5); h = min(h, max(hax - w, hz + hax * 0.45 - front + g, -0.6 - by * 1.2 - hz, hy - 0.5, -4.5 - hy + hax * 0.8) * 0.85); }
     h = min(h, max(slab(hax, hy, hz, [2.05, 0.3, 0.0], [0.42, 2.5, 0.95], 0.07, 0, 0.15), -(abs(hz + 0.1) - 0.1) * 0.5 - 0.03 + 0 * hy - (hax > 2.3 ? 0 : 9))); // hair, a straight fall beside the face
     // helmet with a crown round it: a band standing off the brow, five strong points of which one is broken
     { const ty = hy - 3.0 - hz * 0.02, R = hypot(hx, hz * 0.97), ca = atan2(hx, hz), k = Math.round(ca / (PI * 2 / 7)), da = ca - k * (PI * 2 / 7), top = k === 2 ? 0.95 : k === 0 ? 3.3 : 2.5;
