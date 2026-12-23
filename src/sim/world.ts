@@ -1646,7 +1646,10 @@ export class World implements HordeView {
     if (this.ties.length && !this.tied) for (const c of this.ties) { // Whaler: the other end of the chain feels it too
       const o = c.a === i && c.sa === this.eSerial[i] ? c.b : c.b === i && c.sb === this.eSerial[i] ? c.a : -1;
       if (o < 0 || !this.same(o, o === c.a ? c.sa : c.sb)) continue;
-      this.tied = this.whole = true; this.hurt(o, dealt * TIE.share, 'arcane', c.towerId, false, 9, true); this.tied = this.whole = false; break;
+      const me = this.eSerial[i], was = this.whole;
+      this.tied = this.whole = true; this.hurt(o, dealt * TIE.share, 'arcane', c.towerId, false, 9, true); this.tied = false; this.whole = was;
+      if (!this.same(i, me)) return dmg; // the other one died of it, and what its death set off has killed this one already
+      break;
     }
     this.eDmgAcc[i] += dmg;
     this.tally(i, dealt, element, towerId, W);

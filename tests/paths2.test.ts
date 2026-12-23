@@ -304,3 +304,10 @@ on('the renderer hears of a bounce, an air burst, a stage and a hoard', () => {
   { const w = world(), c = crowd(w, [[px + 14, pz]]); put(w, 'cannon', ['siegebreaker'], px, pz); run(w, c, 40, hear); }
   for (const t of ['ricochet', 'airburst', 'grow', 'hoard']) assert.ok(heard.has(t), t);
 });
+on('Whaler: two in one chain who die of each other are two dead, not three', () => {
+  const w = world(), [a, b, c] = crowd(w, [[px, pz], [px + 4, pz], [px + 40, pz]], 100, 'ogre').map((p) => p.i), kill = w.kill.bind(w);
+  w.ties.push({ a, sa: w.eSerial[a], b, sb: w.eSerial[b], left: 9, tick: 9, towerId: 0 });
+  w.kill = (i: number, ...r: any[]) => { kill(i, ...r); if (i === b) w.hurt(a, 1e6, 'fire', 0, false, 9); }; // its death is a blast that reaches the other
+  w.hurt(a, 1e6, 'gold', 0, false, 0);
+  assert.deepEqual([w.eAlive[a], w.eAlive[b], w.eAlive[c]], [0, 0, 1]); assert.equal(w.aliveCount, 1); assert.equal(w.stats.kills, 2);
+});
