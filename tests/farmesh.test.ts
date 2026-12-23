@@ -45,7 +45,7 @@ test('spears and axes keep their shaft in the crowd: a whole bar in both crowd m
 
 // A simplified blade became a flat pale slab across the body: blades are exact plates (P.blade), marked 2, and dark but for the cutting edge.
 test('blades keep their outline and their dark iron in both crowd meshes', () => {
-  for (const [kind, kits] of [['goblin', [1, 4]], ['orc', [1, 8]], ['skeleton', [1, 8]]] as const) {
+  for (const [kind, kits] of [['goblin', [1, 4]], ['orc', [1, 8]], ['skeleton', [2, 8]]] as const) {
     const b = fs.readFileSync(`public/assets/models/horde/${kind}.glb`), m = parseHordeGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, kind);
     const j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()), bin = 28 + b.readUInt32LE(12);
     for (const lod of [1, 2]) for (const bit of kits) {

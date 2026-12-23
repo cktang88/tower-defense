@@ -39,6 +39,7 @@ export default function goblin(c) {
   }
   // the cape over the back and the cloth between the legs: hide; red, dyed for each foe in the shader, only for who carries the banner
   for (const [hex, kit, w] of [[HIDE, 0b000100, 0.8], [RAG, 0b100000, 0.9]]) { // one in four, short and torn: a cape on every back hides the bodies
+    if (far && kit === 0b100000) continue; // 3 in 100 carry it, and far off the banner says it
     c.set({ rough: 0.92, kit });
     c.sheet([[[-0.1 * w, 0.9, 0.06], [0, 0.93, 0.03], [0.1 * w, 0.9, 0.06]], [[-0.12 * w, 0.72, -0.055], [0, 0.79, -0.105], [0.12 * w, 0.75, -0.045]], [[-0.075, 0.6, -0.085], [0.015, 0.72, -0.115], [0.07, 0.64, -0.075]]], [0, 0.6, -1], ['spine_03', 'spine_02', 'spine_01'], hex, { fade: 0.45, round: 1.1 });
   }
