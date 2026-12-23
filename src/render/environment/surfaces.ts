@@ -207,16 +207,16 @@ export function triplanar(s: Surf, P: N, nrm: N, sharp = 6): { c: N; h: N; dn: N
 
 /** The same for things drawn every frame. A side that lends less than a tenth is left out, and only the others are read: one picture instead of
  *  three on most faces of a broken rock. */
-export function triplanarLean(s: Surf, P: N, nrm: N, sharp = 6): { c: N; dn: N } {
+export function triplanarLean(s: Surf, P: N, nrm: N, sharp = 6, /** where this is 0 the slope is not read */ near: N = float(1)): { c: N; dn: N } {
   // colour and slope each on their own: three works them out at different stages, and the slope decides the normal that the colour's stage sees
-  const read = (t: THREE.Texture, lay: ((v: N) => N)[]): N => (Fn(([P_, face]: N[]) => {
+  const read = (t: THREE.Texture, lay: ((v: N) => N)[], on: N): N => (Fn(([P_, face, on_]: N[]) => {
     const w0: N = pow(abs(face), vec3(sharp)), w1: N = w0.div(w0.x.add(w0.y).add(w0.z)).sub(0.1).max(0), w: N = w1.div(w1.x.add(w1.y).add(w1.z)).toVar();
     const at: N = P_.div(s.size).toVar(), dx: N = dFdx(at).toVar(), dy: N = dFdy(at).toVar(), sum: N = vec3(0).toVar();
-    [w.x, w.y, w.z].forEach((k: N, i) => { const uv = (p: N): N => [p.zy, p.xz, p.xy][i]; If(k.greaterThan(0), () => { sum.addAssign(lay[i]((texture(t, uv(at)) as N).grad(uv(dx), uv(dy))).mul(k)); }); });
+    [w.x, w.y, w.z].forEach((k: N, i) => { const uv = (p: N): N => [p.zy, p.xz, p.xy][i]; If(k.mul(on_).greaterThan(0), () => { sum.addAssign(lay[i]((texture(t, uv(at)) as N).grad(uv(dx), uv(dy))).mul(k)); }); });
     return sum;
-  }) as N)(P, nrm);
+  }) as N)(P, nrm, on);
   const rgb = (v: N): N => v.rgb, way = (v: N): N => v.xy.mul(2).sub(1);
-  return { c: read(s.c, [rgb, rgb, rgb]), dn: read(s.n, [(v) => vec3(0, way(v).y, way(v).x), (v) => vec3(way(v).x, 0, way(v).y), (v) => vec3(way(v), 0)]) };
+  return { c: read(s.c, [rgb, rgb, rgb], float(1)), dn: read(s.n, [(v) => vec3(0, way(v).y, way(v).x), (v) => vec3(way(v).x, 0, way(v).y), (v) => vec3(way(v), 0)], near) };
 }
 
 /** saturation / value grade toward a biome tint (keeps every scan in one palette) */

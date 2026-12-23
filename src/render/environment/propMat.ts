@@ -3,10 +3,10 @@
 import { shine } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, vec4, attribute, length, cameraViewMatrix, cameraPosition, mix, sin, positionWorld, positionLocal, normalWorld, vertexColor, max, fwidth,
+  float, vec3, vec4, attribute, length, cameraViewMatrix, cameraPosition, mix, sin, positionWorld, positionLocal, normalWorld, vertexColor, max, fwidth, Fn, If, dFdx, dFdy,
 } from 'three/tsl';
 import type { BiomeStyle } from './biomes';
-import { nz, col, envTime, ss, bumpNormal, type N } from './tsl';
+import { nz, nzGrad, col, envTime, ss, bumpNormal, type N } from './tsl';
 import { blown } from './wind';
 import { placed } from '../instances';
 import { surf, triplanarLean, MEAN, type SetId } from './surfaces';
@@ -34,9 +34,10 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
   const g2: N = nz(P.xy.add(P.zz), 3.6, 1.2).x; // smooth fbm (ridged channel dithered at gameplay distance)
   const grain = o.grain ?? 1;
   let c: N = vc.mul(g1.mul(0.35 * grain).add(1 - 0.17 * grain)).mul(g2.mul(0.25 * grain).add(1 - 0.12 * grain));
+  const away: N = length(cameraPosition.sub(P)), near: N = float(1).sub(ss(92, 108, away)); // beyond that the scan's relief is not read
   let scanDn: N | null = null;
   if (o.scan) {
-    const t = triplanarLean(surf(o.scan.id, o.scan.size), P, n, 5);
+    const t = triplanarLean(surf(o.scan.id, o.scan.size), P, n, 5, near);
     const mean = MEAN[o.scan.id];
     const detail: N = mix(vec3(1), t.c.div(vec3(mean[0], mean[1], mean[2])), o.scan.contrast ?? 0.85);
     // baked AO lives in the vertex colour; keep it soft at the top, deep in crevices and at the base
@@ -53,8 +54,13 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
     c = mix(c, col(S.ashColor).mul(0.8), up.mul(S.ash * 0.6 * cov));
   } else {
     // moss from two unrelated world-space scales (no short-period repeat across a bridge deck)
-    const mossN: N = g1.mul(0.45).add(nz(P.xz, 23, 2.1).x.mul(0.65)).add(nz(P.xz.add(P.y), 7.3, 0.9).w.mul(0.2)).sub(0.12);
-    c = mix(c, col(S.moss).mul(1.1), up.mul(ss(0.45, 0.72, mossN)).mul(0.7 * cov));
+    const at1: N = P.xz, at2: N = P.xz.add(P.y);
+    const moss: N = (Fn(([up_, g_, p, q]: N[]) => {
+      const m: N = float(0).toVar(), a: N = dFdx(p).toVar(), b: N = dFdy(p).toVar(), d: N = dFdx(q).toVar(), e: N = dFdy(q).toVar();
+      If(up_.greaterThan(0.01), () => { m.assign(up_.mul(ss(0.45, 0.72, g_.mul(0.45).add(nzGrad(p, 23, 2.1, a, b).x.mul(0.65)).add(nzGrad(q, 7.3, 0.9, d, e).w.mul(0.2)).sub(0.12)))); }); // nothing grows on a wall: nothing is read there
+      return m;
+    }) as N)(up, g1, at1, at2);
+    c = mix(c, col(S.moss).mul(1.1), moss.mul(0.7 * cov));
   }
   m.colorNode = c;
   m.roughnessNode = float(o.rough ?? 0.86);
@@ -62,7 +68,7 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
   // low-frequency relief only; the bump helper also fades it with the pixel footprint
   const gb: N = nz(P.xz.add(P.y.mul(0.9)), 6.5, 0.7).x;
   if (scanDn) {
-    const fade: N = float(1).sub(ss(30, 110, length(cameraPosition.sub(P))).mul(0.7));
+    const fade: N = near.mul(float(1).sub(ss(30, 110, away).mul(0.7)));
     m.normalNode = cameraViewMatrix.mul(vec4(n.add(scanDn.mul(fade).mul(1.1)).normalize(), 0)).xyz.normalize();
   } else if (grain > 0) m.normalNode = bumpNormal(gb.mul(0.05 * grain).add(g1.mul(0.03 * grain)), float(1).sub(ss(25, 70, length(cameraPosition.sub(P))).mul(0.95)));
   const emi: N = attribute('aEmissive', 'vec3');

@@ -14,6 +14,11 @@ export function noiseTex(): THREE.DataTexture {
   return getNoiseTexture();
 }
 
+/** the same inside a branch, where the slopes of p2 have to be brought along */
+export function nzGrad(p2: N, metresPerTile: number, rot: number, dx: N, dy: N): N {
+  const c = Math.cos(rot) / metresPerTile, s = Math.sin(rot) / metresPerTile, turn = (v: N): N => mat2(c, -s, s, c).mul(v);
+  return (texture(noiseTex(), turn(p2)) as N).grad(turn(dx), turn(dy));
+}
 /** sample the shared noise texture at world-space 2D coords / scale (metres per tile) */
 export function nz(p2: N, metresPerTile: number, rot = 0): N {
   let q = p2.div(metresPerTile);
