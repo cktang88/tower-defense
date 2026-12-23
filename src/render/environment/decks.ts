@@ -66,10 +66,11 @@ export function* decksJob(map: MapData, L: Layout, S: BiomeStyle): Generator<voi
     // over the gorge: tall piers, an arch from each to the next
     let ga = len, gb1 = 0;
     for (let t = 0; t <= len; t += 0.25) if (ground(at(t), 0) < CHASM_FLOOR + 11) { ga = Math.min(ga, t); gb1 = Math.max(gb1, t); }
-    if (gb1 > ga) { ga = Math.max(1.5, ga - 1); gb1 = Math.min(len - 1.5, gb1 + 1); const n = Math.max(1, Math.round((gb1 - ga) / 9)), step = (gb1 - ga) / n; for (let i = 0; i < n; i++) arches.push({ a: ga + i * step + (i ? 0.9 : 0), b: ga + (i + 1) * step - (i < n - 1 ? 0.9 : 0), great: true }); }
+    if (gb1 > ga) { ga = Math.max(1.5, ga - 1); gb1 = Math.min(len - 1.5, gb1 + 1); const n = Math.max(1, Math.round((gb1 - ga) / 11)), step = (gb1 - ga) / n; for (let i = 0; i < n; i++) arches.push({ a: ga + i * step + (i ? 1.35 : 1.6), b: ga + (i + 1) * step - (i < n - 1 ? 1.35 : 1.6), great: true }); }
     if (over) for (const dir of [-1, 1]) for (let e = dir < 0 ? a - 2.4 : b + 2.4; dir < 0 ? e - 4.6 > 1.5 : e + 4.6 < len - 1.5; e += dir * (map.gates ? 5.8 : 6.6)) {
       const m = at(e + dir * 2.3), h = m.y - Math.max(ground(m, W), ground(m, -W));
       if (h < (map.gates ? 3.4 : 5.4)) break; // the rampart over a road that is used stands on slim piers: the crowd is seen through it
+      if (arches.some((q) => q !== arches[0] && q.great && q.a < Math.max(e, e + dir * 4.6) + 1 && q.b > Math.min(e, e + dir * 4.6) - 1)) continue; // it would cut through a pier of the gorge
       arches.push(dir < 0 ? { a: e - 4.6, b: e, great: false } : { a: e, b: e + 4.6, great: false });
     }
     const vault = (t: number): number => { // underside of the stone at t; far below where it is solid
