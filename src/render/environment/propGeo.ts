@@ -135,26 +135,24 @@ export function boulderGeo(S: BiomeStyle, seed: number, cluster = false): THREE.
 }
 
 /**
- * Broken beds of stone in a bank, one over the other, each a little further back: about 5 m along x, 4 m high round y = 0, the way down is +z.
- * Its corners carry light and dark alone: the rock's own colour comes from the scan (props.ts, matRock).
+ * Broken beds of stone on a slope of 45 degrees that runs down to +z through the origin: about 5 m along x, 4 m high. Each bed looks out of the hill
+ * in the middle and runs into it at both ends, so nothing hangs in the air. Its corners carry light and dark alone: the colour comes from the scan.
  */
 export function outcropGeo(seed: number): THREE.BufferGeometry {
-  const rnd = mulberry32(seed), gb = new GeoBuilder(), shade = (k: number): void => { gb.color = [k, k * 0.95, k * 0.88]; };
-  let y = -2.2, back = 1.75;
-  for (let b = 0; b < 5; b++) {
-    const h = 0.6 + rnd() * 0.55, wide = (2.8 - Math.abs(b - 1.8) * 0.4) * (0.8 + rnd() * 0.35), off = (rnd() - 0.5) * 1.5, n = 6, low: THREE.Vector3[] = [], top: THREE.Vector3[] = [];
-    // the broken front from left to right, corner by corner; the back runs into the hill
+  const rnd = mulberry32(seed), gb = new GeoBuilder(), shade = (k: number): void => { gb.color = [k, k * 0.95, k * 0.88]; }, BEDS = 6, n = 6;
+  let y = -2.1;
+  for (let b = 0; b < BEDS; b++) {
+    const h = (b % 3 === 1 ? 1.05 : 0.38) * (0.75 + rnd() * 0.6), mid = 1 - Math.abs(b - (BEDS - 1) / 2) / BEDS, wide = (1.3 + 1.6 * mid) * (0.6 + rnd() * 0.6), off = (rnd() - 0.5) * 2.4, out = 0.15 + 0.85 * mid * rnd() + (b % 3 === 1 ? 0.25 : 0), low: THREE.Vector3[] = [], top: THREE.Vector3[] = [];
+    // the broken front from left to right, corner by corner; its ends lie under the ground
     for (let i = 0; i <= n; i++) {
-      const u = i / n * 2 - 1, x = off + wide * (u + (i % n ? (rnd() - 0.5) * 0.24 : 0)), z = back - u * u * 0.9 - (i % 2 ? 0 : 0.4) + (rnd() - 0.5) * 0.4;
-      low.push(V(x, y - 0.12, z - 0.2)); top.push(V(x * 0.98, y + h * (0.84 + rnd() * 0.32), z));
+      const end = i % n === 0, u = i / n * 2 - 1, x = off + wide * (u + (end ? 0 : (rnd() - 0.5) * 0.3)), z = end ? -0.75 : out * (1 - u * u * 0.6) + (rnd() - 0.5) * 0.5, up = end ? h * 0.8 : h * (0.8 + rnd() * 0.4);
+      low.push(V(x, y - 0.3, z - y - (b ? 0.1 : 0.9))); top.push(V(x + (rnd() - 0.5) * 0.12, y + up, z - y - 0.12));
     }
     for (let i = 0; i < n; i++) {
-      shade(0.5 + rnd() * 0.3); gb.quad(low[i], low[i + 1], top[i + 1], top[i]);
-      const k0 = V(top[i].x * 0.92, top[i].y + 0.1, back - 2.6), k1 = V(top[i + 1].x * 0.92, top[i + 1].y + 0.1, back - 2.6);
-      shade(0.7 + rnd() * 0.16); gb.quad(top[i], top[i + 1], k1, k0);
+      shade(0.36 + rnd() * 0.26); gb.quad(low[i], low[i + 1], top[i + 1], top[i]);
+      const back = -y - h - 0.7; shade(0.54 + rnd() * 0.16); gb.quad(top[i], top[i + 1], V(top[i + 1].x, y + h * 1.02, back), V(top[i].x, y + h * 1.02, back));
     }
-    for (const e of [0, n]) { const a = V(low[e].x, low[e].y, back - 2.6), c = V(top[e].x * 0.92, top[e].y, back - 2.6); shade(0.55); if (e) gb.quad(low[e], a, c, top[e]); else gb.quad(a, low[e], top[e], c); }
-    y += h * 0.9; back -= 0.6 + rnd() * 0.45;
+    y += h * 0.95;
   }
   return gb.build();
 }

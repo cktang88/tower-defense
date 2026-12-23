@@ -183,7 +183,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     // what stands here changes the ground round it
     const [, r, kind, much] = GROUND_UNDER.find(([n]) => n.test(name)) ?? [];
     if (r) for (const p of list) cover.stamp(p.x, p.z, r * p.s, kind!, much!, 0.1);
-    if (!/^(grass|tufts|outcrops-.)$/.test(name)) {
+    if (!/^(grass|tufts|outcrops)$/.test(name)) {
       // where its lowest metre touches the ground, on a grid of 40 cm: small round things and long walls alike
       const P = geo.getAttribute('position'), foot = new Map<string, [number, number]>();
       for (let i = 0; i < P.count; i++) if (P.getY(i) < 0.9) foot.set(`${Math.round(P.getX(i) / 0.4)},${Math.round(P.getZ(i) / 0.4)}`, [P.getX(i), P.getZ(i)]);
@@ -562,6 +562,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     return g;
   };
   // broken rock in the steep banks (ledges.ts), as in the battle paintings, and what fell from it at the foot. Dice of their own; Low goes without
+  const fallen: Inst[] = [];
   if (L.clear) {
     const dice = mulberry32(seed * 11 + 507 + map.layout), rock: Inst[] = [], clear = L.clear;
     const open = (x: number, z: number): number => clear[Math.round((z + MAP_HALF) / CELL) * L.N + Math.round((x + MAP_HALF) / CELL)];
@@ -575,21 +576,28 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     for (const [x, z] of spots) {
       if (++i % 300 === 0) yield;
       if (Math.max(Math.abs(x), Math.abs(z)) > MAP_HALF - 7 || L.slopeAt(x, z) < 0.6) continue;
-      if (nearChasm(x, z, 1) || nearPortal(x, z, 9) || fortressDist(x, z) < FORTRESS.r + 3 || overEdge(map, x, z) < 4) continue;
+      if (L.chasmDepth(x, z) > 0.55 || nearPortal(x, z, 9) || fortressDist(x, z) < FORTRESS.r + 3 || overEdge(map, x, z) < 4) continue;
       if (open(x, z) < 0.7 || rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (1.3 * (q.s + 0.43)) ** 2)) continue;
-      const gx = L.hAt(x + 1.5, z) - L.hAt(x - 1.5, z), gz = L.hAt(x, z + 1.5) - L.hAt(x, z - 1.5), ry = Math.atan2(-gx, -gz) + (dice() - 0.5) * 0.4, c = Math.cos(ry), d = Math.sin(ry), most = 0.85 + dice() * 0.75;
-      let p: Inst | null = null;
-      for (const s of [most, most * 0.72, most * 0.5]) {
-        // no corner of it on a road or a building place
-        let ok = true; for (const [u, v] of [[-2.4, 0.6], [0, 1.7], [2.4, 0.6], [-1.8, -1.2], [1.8, -1.2]]) { const X = x + (u * c + v * d) * s, Z = z + (v * c - u * d) * s; if (L.roadDistAt(X, Z) < 3.9 || open(X, Z) < 0.7) { ok = false; break; } }
-        if (ok) { p = { x, y: L.hAt(x, z), z, ry, s, sy: Math.min(1.75, Math.max(0.8, Math.hypot(gx, gz) / 3 * 1.05)) * (0.9 + dice() * 0.25), tilt: (dice() - 0.5) * 0.12 }; break; }
+      let p: Inst | null = null; const most = 0.7 + dice() * 0.75, turn = (dice() - 0.5) * 0.3, slant = (dice() - 0.5) * 0.12;
+      for (const s of [most, most * 0.7, most * 0.5]) {
+        const e = 1.7 * s, h = L.hAt(x, z), gx = (L.hAt(x + e, z) - L.hAt(x - e, z)) / (2 * e), gz = (L.hAt(x, z + e) - L.hAt(x, z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g < 0.55) continue;
+        const ry = Math.atan2(-gx, -gz) + turn, c = Math.cos(ry), d = Math.sin(ry), run = 2.1 * s / Math.max(1, g);
+        // no corner of it on a road or a building place, and the ground under it as even as the piece is: none sticks out into the air
+        let ok = true; for (const [u, v] of [[-2.3 * s, 0], [2.3 * s, 0], [0, run], [0, -run], [-1.4 * s, run * 0.7], [1.4 * s, run * 0.7]]) { const X = x + u * c + v * d, Z = z + v * c - u * d, off = L.hAt(X, Z) - (h - v * g); if (L.roadDistAt(X, Z) < 3.9 || open(X, Z) < 0.7 || off < -0.5 * s || off > 0.9 * s) { ok = false; break; } }
+        if (ok) { p = { x, y: h, z, ry, s, sy: 0.9 + dice() * 0.2, lies: true, tilt: Math.atan(g) - Math.PI / 4 + slant }; break; }
       }
       if (!p) continue;
-      const { s } = p; if (rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (1.3 * (q.s + s)) ** 2)) continue;
+      const { s, ry } = p; if (rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (1.3 * (q.s + s)) ** 2)) continue;
       if (L.roadDistAt(x, z) < 34 && hidesRoad(map, L, { x: x - Math.sin(ry) * s, y: p.y, z: z - Math.cos(ry) * s }, 0.8 * s, 0.4 * s, false)) continue;
       rock.push(p);
     }
-    for (const j of [0, 1]) addFamily(`outcrops-${j}`, G.outcropGeo(seed + 71 + j), matRock, rock.filter((_, i) => i % 2 === j));
+    // what fell from the banks lies at their foot, along the roads
+    for (const p of map.paths) for (let i = 3, n = p.pts.length / 2; i < n - 3; i++) for (const side of [-1, 1]) {
+      const tx = p.pts[i * 2 + 2] - p.pts[i * 2 - 2], tz = p.pts[i * 2 + 3] - p.pts[i * 2 - 1], l = side / (Math.hypot(tx, tz) || 1), d = 4.3 + dice() * 1.5, s = 0.2 + dice() ** 2 * 0.24, x = p.pts[i * 2] + tz * d * l, z = p.pts[i * 2 + 1] - tx * d * l;
+      if (dice() < 0.35 || p.lvl[i] || Math.max(Math.abs(x), Math.abs(z)) > MAP_HALF - 7 || L.roadDistAt(x, z) < 3.4 + 2 * s || L.slopeAt(x + tz * l * 2.2, z - tx * l * 2.2) < 0.7 || L.hAt(x + tz * l * 2.5, z - tx * l * 2.5) < L.hAt(x, z) + 1 || L.chasmDepth(x, z) > 0.05 || nearPortal(x, z, 9) || open(x, z) < 0.7 || overEdge(map, x, z) < 4) continue;
+      fallen.push({ x, y: L.hAt(x, z), z, ry: dice() * 6.28, s: s * 2, sy: 0.7 + dice() * 0.5, tilt: (dice() - 0.5) * 0.5 });
+    }
+    addFamily('outcrops', G.outcropGeo(seed + 71), matRock, rock);
   }
   const BOULDERS = ['boulder', 'slab', 'mossy_1', 'mossy_2', 'mossy_4', 'mossy_5', 'rock07', 'stone'];
   const boulderList = yield* pickN(S.snow > 0 ? 70 : 200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2);
@@ -598,7 +606,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const loose = boulderList.filter(lies(0.72, 1.6));
   for (const [j, id] of BOULDERS.entries()) {
     yield;
-    const sub = loose.filter((_, i) => i % BOULDERS.length === j);
+    const sub = loose.filter((_, i) => i % BOULDERS.length === j); if (id === 'rock07') sub.push(...fallen);
     scanned(`boulders-${id}`, sub, 20 + j, false, (sh) => shape(sh, id, 1.25, 1.25 * (id === 'mossy_4' ? 0.7 : 1)));
   }
   const browned = (g: THREE.BufferGeometry) => { // the hill's own rock: a little warmer than loose boulders, its hollows not black

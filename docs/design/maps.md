@@ -182,6 +182,17 @@ and are carried by a deck. `MapData.over` holds that second surface; it is null 
 `floorAt(map, x, z, y)` is the one answer to "what is under this", `World.nearAt` finds foes without stone in between, and
 `World.canHit(tower, foe)` is the sight rule. `tools/maps/sketch.mts` draws the sketches.
 
+## Rock and firs in the banks
+
+The battle paintings are the measure: `docs/screenshots/land-paintings.webp` (painting, the same lens in the game, zoom 62; made with `tools/keyart/pair.mts`).
+All of this is drawn only, and only from Medium up. The sim's heights, roads, building places and lines of fire do not change.
+
+- `ledges.ts` breaks steep banks into beds of 2.4 m, by 1.1 m at most. Roads stay within 1 cm, building places within 10 cm, but for a few slivers narrower than a cell.
+  The land's grid is 78 cm wide, so this alone still looks soft: the sharp edges come from the outcrops.
+- `outcropGeo` is made for a slope of 45 degrees and tilted to the real one. Its ends lie under the ground, and it is refused where the ground is less even than itself. Otherwise pieces hang in the air: look from the side too.
+- Firs stand where nothing can be built, each as tall as it can be without hiding a road from the usual side. Turned so that one would hide a road or a standing tower, it draws back (`veilOf` in `props.ts`, `cull.ts`).
+- `tools/maps/hidden.mts` measures by rays what firs and outcrops hide, on every map at zoom 25, 62 and 120 and eight turns: 0 to 1.5 % of the road, 0 to 6 % of the towers.
+
 ## Faults and cost, by maths
 
 - `node --import tsx tools/maps/audit.mts [maps] [lands] [seeds]` lists what is wrong on a map: feet off the road, ways through walls or

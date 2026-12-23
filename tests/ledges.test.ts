@@ -26,7 +26,7 @@ test('firs by the roads stand on no building place, and draw back when the camer
   const map = generateMap(3, 'barrows', 0), S = atHour(BIOMES.barrows, hourOf('barrows', 0)), props = buildProps(computeLayout(map, true), map, S, [], true), firs = props.objects.find((o) => o.name === 'firs') as THREE.Mesh & { instanceMatrix: THREE.InstancedBufferAttribute };
   const M = firs.instanceMatrix.array.slice(), n = M.length / 16; assert.ok(n > 80, `${n}`);
   for (let i = 0; i < n; i++) assert.ok(!canBuild(map, M[i * 16 + 12], M[i * 16 + 14]));
-  for (const name of ['outcrops-0', 'outcrops-1']) assert.ok(props.objects.some((o) => o.name === name));
+  assert.ok(props.objects.some((o) => o.name === 'outcrops'));
   const cam = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 2000), count = (turn: number): number => { let all = 0; for (const [x, z] of [[-40, -30], [0, -30], [40, -30]]) { cam.position.set(x + Math.sin(turn) * 35, 60, z + Math.cos(turn) * 35); cam.lookAt(x, 5, z); cam.updateMatrixWorld(); props.see(cam); all += firs.visible ? shownOf(firs as never) : 0; } return all; };
   const front = count(0), back = count(Math.PI); assert.ok(front > 30 && back < front, `${front} from the front, ${back} from behind`);
   for (let i = 0; i < n; i += 4) props.clearArea(M[i * 16 + 12], M[i * 16 + 14] - 9, 2); const cleared = count(0); assert.ok(cleared < front); // towers behind every fourth

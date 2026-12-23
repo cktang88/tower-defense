@@ -1,7 +1,7 @@
 // Steep banks as broken rock: beds of stone one over the other with sharp edges, and flat steps between them where grass or snow lies.
 // Only the drawn land: the sim keeps its smooth heights, and wherever somebody walks or builds the two are the same.
 import { GRID, CELL, MAP_HALF, canBuild, type MapData } from '../../sim/map';
-import { smoothstep, clamp } from '../../sim/rng';
+import { smoothstep } from '../../sim/rng';
 
 /** metres from one bed to the next */
 export const BED = 2.4;
@@ -41,7 +41,7 @@ export function* breakBanks(map: MapData, heights: Float32Array, roadDist: Float
     const k = j * N + i; if (steep[k] < 0.5) continue;
     const x = i * CELL - MAP_HALF, z = j * CELL - MAP_HALF;
     const m = smoothstep(0.5, 0.95, steep[k]) * smoothstep(ROAD_CLEAR, ROAD_CLEAR + 1.6, roadDist[k]) * smoothstep(BUILD_CLEAR, BUILD_CLEAR + 1.3, near[k]) * (1 - smoothstep(91, 97, Math.max(Math.abs(x), Math.abs(z))))
-      * (1 - clamp(chasmDepth(x, z) * 8, 0, 1));
+      * (1 - smoothstep(0.75, 0.95, chasmDepth(x, z))); // the gorge's rim breaks too, its deep walls do not
     if (m <= 0) continue;
     // the beds lean and wave a little, and jump where a crack runs through
     const wave = Math.sin(x * 0.21 + z * 0.13 + turn) + Math.sin(z * 0.27 - x * 0.09 + turn * 2.3), block = Math.floor((x * 0.8 + z * 0.6) / 5.5 + wave * 0.6), jump = Math.sin(block * 12.9898) * 43758.5453;
