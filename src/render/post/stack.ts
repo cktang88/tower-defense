@@ -22,6 +22,10 @@ import { INK, maskBlend, maskNode, patchFragmentNodeMRT } from './ink';
 import { contact, type Contact } from './contact';
 import { ACTOR, BUILT, steady, type Steady } from './steady';
 import { GRADES, type GradeStyle } from './grade';
+import { air, type Air } from './air';
+import { atHour, hourOf } from '../environment/hours';
+import { BIOMES } from '../environment/biomes';
+import { sunDirection } from '../environment/sky';
 
 type N = any;
 
@@ -45,7 +49,7 @@ export class PostStack {
   readonly scenePass: N;
   private pipeline: THREE.RenderPipeline | null = null; // own pipeline (no rollshade)
   private feel: N = null; // rollshade's post, whose clocks we read
-  private near: Contact | null = null; private still!: Steady; private canSteady = true; private aoOn = true;
+  private near: Contact | null = null; private still!: Steady; private canSteady = true; private aoOn = true; private air: Air = air(); private expo = 1; private eye = 0; private lift: [number, number] | null = null;
   private u = {
     near: uniform(0.5), far: uniform(900), pixel: uniform(new THREE.Vector2(1 / 1280, 1 / 720)),
     inkPx: uniform(1), inkFar: uniform(0), fog: uniform(new THREE.Color(0x9a9488)),
@@ -53,7 +57,7 @@ export class PostStack {
     lift: uniform(new THREE.Color()), gamma: uniform(1), gain: uniform(new THREE.Vector3(1, 1, 1)), contrast: uniform(0.2),
     bgSat: uniform(0.8), bgGain: uniform(0.9), actorSat: uniform(1.1), actorGain: uniform(1.08),
     hazeNear: uniform(85), hazeFar: uniform(320), haze: uniform(0.4), ao: uniform(0.85),
-    waves: uniform(0),
+    waves: uniform(0), film: uniform(1),
   };
   /** live tuning hook (window.app.engine.post.debug) */
   debug = { ink: 1, ao: 1, grade: 1 };
@@ -136,7 +140,8 @@ export class PostStack {
       // ---- aerial perspective: far ground loses saturation and contrast toward the fog colour
       const dist: N = perspectiveDepthToViewZ(d, u.near, u.far).negate().toVar();
       const h: N = smoothstep(u.hazeNear, u.hazeFar, dist).mul(u.haze).mul(float(1).sub(actor.mul(0.75))).mul(land), l2: N = luma(c);
-      c.assign(mix(c, mix(vec3(l2), u.fog.mul(l2.mul(0.6).add(0.4)), 0.65), h));
+      c.assign(mix(c, mix(vec3(l2), u.fog.mul(l2.mul(0.6).add(0.4)), 0.65), h.mul(this.air.on.oneMinus())));
+      If(this.air.on.greaterThan(0), () => { c.assign(this.air.over(c, st, d, actor.mul(0.45))); });
 
       // ---- ink: dark silhouette on the outside of actors (and where an actor overlaps a farther one)
       const who: N = m.r.toVar(); // whose pixel, its outline counted in
@@ -166,6 +171,11 @@ export class PostStack {
 
       // ---- tone curve, then lift / gamma / gain (ASC-CDL-like, display space)
       const t: N = clamp(renderOutput(vec4(c, 1), curve, space).rgb, 0, 1).toVar();
+      // at an hour of the paintings: their film curve, colour by colour, so that amber stays amber where three's turns it pale
+      If(this.air.on.greaterThan(0), () => {
+        const x: N = max(c.mul(u.film), 0).toVar(), y: N = x.mul(x.mul(2.51).add(0.03)).div(x.mul(x.mul(2.43).add(0.59)).add(0.14)).clamp(0, 1).toVar();
+        t.assign(select(y.lessThan(0.0031308), y.mul(12.92), pow(y.max(1e-6), vec3(1 / 2.4)).mul(1.055).sub(0.055)));
+      });
       const g: N = pow(t.add(u.lift.mul(t.oneMinus().pow(2))).mul(u.gain).max(vec3(0)), vec3(float(1).div(u.gamma))).toVar();
       // gentle S-curve around mid grey; black floor stays at ~#0A0A0C
       return vec4((mix as N)(t, (mix as N)(g, g.mul(g).mul(vec3(3).sub(g.mul(2))), u.contrast), D.grade), max(select(abs(who.sub(INK.structure)).lessThan(0.05), float(BUILT), actor.mul(ACTOR)), m.b));
@@ -189,8 +199,10 @@ export class PostStack {
     this.setBiome('barrows');
   }
 
-  setWorld(_map: MapData, biome: BiomeId): void {
+  setWorld(map: MapData, biome: BiomeId): void {
     this.setBiome(biome);
+    const h = hourOf(biome, map.layout), S = atHour(BIOMES[biome], h); this.air.set(h, sunDirection(S)); this.expo = S.exposure * 0.72;
+    if (h) { const u = this.u; u.lift.value.setRGB(0.004, 0.008, 0.012, THREE.LinearSRGBColorSpace); u.gain.value.set(1.02, 1, 0.96); u.gamma.value = 1; u.contrast.value = 0.05; u.bgSat.value = 1.06; u.bgGain.value = 1; u.actorSat.value = 1.08; this.lift = [1.12, biome === 'barrows' ? 1.5 : 1.75]; this.eye = h.eye; } else this.lift = null;
   }
 
   setBiome(biome: BiomeId): void {
@@ -212,7 +224,10 @@ export class PostStack {
     u.near.value = cam.near; u.far.value = cam.far;
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     u.pixel.value.set(1 / Math.max(1, size.x), 1 / Math.max(1, size.y));
-    this.near?.update(cam, size.x, size.y); this.still.update(cam, size.x, size.y, this.passed);
+    this.near?.update(cam, size.x, size.y); this.still.update(cam, size.x, size.y, this.passed); this.air.update(cam);
+    // the eye gets used to it: looking down on the shaded land it opens, against the bright sky it closes
+    const down = Math.min(1, Math.max(0, (cam.matrixWorld.elements[9] - 0.25) / 0.5)); const from = down * down * (3 - 2 * down);
+    u.film.value = this.expo * (1 + this.eye * from); if (this.lift) u.actorGain.value = this.lift[0] + (this.lift[1] - this.lift[0]) * from; // level, foes stand half in shade as they would; from above they must be read
     u.inkFar.value = this.still.away(cam);
     u.inkPx.value = Math.min(2.2, Math.max(1, size.y / 820));
     u.waves.value = this.feel?.waveData.some((v: THREE.Vector4) => v.w !== 0) ? 1 : 0;

@@ -15,6 +15,7 @@ import type { Layout } from './layout';
 import { fortressDist } from './layout';
 import { Cover, pathToRoad, LITTER, LUSH, STONES, WORN } from './cover';
 import type { BiomeStyle } from './biomes';
+import { sunDirection } from './sky';
 import { SceneryCull, setShape, shapeOf, type Scattered } from './cull';
 import { ScatterMesh, roomFor, roomy } from '../instances';
 import { foliageMaterial } from './foliage';
@@ -98,7 +99,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const objects: THREE.Object3D[] = [];
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
-  const cull = new SceneryCull();
+  const cull = new SceneryCull(); if (shadows) cull.sun = sunDirection(S);
   const registry: { mesh: Scattered; list: Inst[] }[] = [];
 
   const matStone = propMaterial(S, { grain: 1, instanced: true });

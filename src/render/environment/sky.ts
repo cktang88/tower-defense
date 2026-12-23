@@ -3,13 +3,14 @@
 import { Lamp, LampField, useLampField } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
-  sin,  float, vec2, vec3, positionLocal, positionWorld, positionView, uniform, normalize, dot, max, pow, mix, exp, clamp, abs,
+  sin, length, float, vec2, vec3, positionLocal, positionWorld, positionView, uniform, normalize, dot, max, pow, mix, exp, clamp, abs,
 } from 'three/tsl';
 import { haze } from '../haze';
 import { SHADOW_ONLY } from '../far';
 import type { Engine } from '../engine';
 import type { BiomeStyle } from './biomes';
 import { nz, col, envTime, ss, type N } from './tsl';
+import type { Hour } from './hours';
 import { MAP_HALF } from '../../sim/map';
 
 export interface SkyRig {
@@ -53,7 +54,7 @@ function rigFor(engine: Engine): LightRig {
   sun.shadow.normalBias = 0.18;
   sun.shadow.radius = 4;
   sun.shadow.camera.layers.enable(SHADOW_ONLY); // simpler shapes stand in for the big ones
-  const hemi = new THREE.HemisphereLight(), lamps = new LampField();
+  const hemi = new THREE.HemisphereLight(), lamps = new LampField(); lamps.edged = engine.renderer.shadowMap.enabled;
   useLampField(engine.renderer);
   const points = Array.from({ length: LAMPS }, () => new Lamp(0xffffff, 0, 16, 1.6));
   group.add(sun, sun.target, hemi, lamps, ...points);
@@ -145,6 +146,19 @@ class HeavyCasters {
   }
 }
 
+/** The sky of the battle paintings (tools/keyart/paint_battles.py): low, high and round the sun, clouds with a lit side and a shaded one. */
+function paintedSky(d: N, sun: THREE.Vector3, h: Hour): N {
+  const flat = Math.hypot(sun.x, sun.z), S = new THREE.Vector3(sun.x / flat, h.sun[2] / Math.hypot(h.sun[0], h.sun[1]), sun.z / flat).normalize(); // it is painted where the hour has it, lower than the shadows say
+  const y: N = d.y.toVar(), away: N = length(vec3(d.x.sub(S.x), y.sub(S.y).mul(1.4), d.z.sub(S.z))).toVar(), near: N = exp(away.mul(-13)), wide: N = exp(away.mul(-3.4)).toVar(), high: N = ss(0, 0.36, y).toVar();
+  const open: N = col(h.low).mul(high.oneMinus().mul(0.85)).add(col(h.high).mul(high.mul(0.8))).add(col(h.disc).mul(wide.mul(0.6).add(near.mul(1.6))));
+  // heaps on a ceiling: more cloud towards the sun than here means this side is in shade
+  const at: N = d.xz.div(y.max(0).add(0.16)).mul(46).add(vec2(envTime.mul(0.9), envTime.mul(0.3))).toVar(), to = vec2(S.x, S.z);
+  const heap = (p: N): N => nz(p, 210).x.mul(0.6).add(nz(p.add(vec2(13, 71)), 77, 0.6).x.mul(0.28)).add(nz(p, 27, 1.7).x.mul(0.12));
+  const here: N = heap(at).toVar(), there: N = heap(at.add(to.mul(11))), edge = 0.74 - h.cover * 0.5;
+  const cloud: N = ss(edge, edge + 0.2, here).mul(ss(0.02, 0.1, y)).toVar(), lit: N = here.sub(there).mul(4.5).add(0.5).clamp(0, 1.4).mul(cloud.mul(-0.45).add(1.15));
+  return mix(open, col(h.cloudLit).mul(lit).mul(wide.mul(1.3).add(0.3)).add(col(h.cloudDim).mul(0.46)), cloud.mul(0.9));
+}
+
 export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   const group = new THREE.Group();
   group.name = 'sky-rig';
@@ -176,7 +190,8 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
   sky = mix(sky, ccol, cloud.mul(0.92));
   // sun disk (behind clouds)
   sky = sky.add(col(S.sunDisk).mul(ss(0.9985, 0.9995, sd)).mul(float(1).sub(cloud)).mul(6));
-  if (S.id === 'inferno') {
+  if (S.hour) sky = paintedSky(d, sunDir, S.hour);
+  else if (S.id === 'inferno') {
     // a little of the lava's gold low in the sky
     sky = sky.add(col(0xffb050).mul(ss(0.3, 0.0, y)).mul(0.12));
   }
@@ -215,7 +230,8 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
     const md = (v: number, m: number) => ((v % m) + m) % m;
     const ox = md(f.dot(axR) + box.min.x, tx), oy = md(f.dot(axU) + box.min.y, ty);
     sc.left = box.min.x - ox; sc.right = box.max.x - ox; sc.bottom = box.min.y - oy; sc.top = box.max.y - oy;
-    sc.near = Math.max(1, -box.max.z - 10); sc.far = -box.min.z + 10;
+    sc.near = Math.max(1, -box.max.z - (S.hour ? 60 : 10)); // a low sun: trees uphill of the box throw their shadows far into it
+    sc.far = -box.min.z + 10;
     sc.updateProjectionMatrix();
   };
   const heavy = new HeavyCasters(engine.scene, sunDir);
@@ -232,9 +248,10 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
     rig.hemi.color.setHex(S.hemiSky); rig.hemi.groundColor.setHex(S.hemiGround); rig.hemi.intensity = S.hemiIntensity;
     rig.lamps.back.value.setHex(S.backColor).multiplyScalar(S.backIntensity);
     rig.lamps.backDir.value.set(-sunDir.x * 100, 60, -sunDir.z * 100).normalize();
+    rig.lamps.edge.value.setHex(S.sunColor).multiplyScalar(S.hour ? S.sunIntensity * 0.16 : 0); rig.lamps.edgeDir.value.set(sunDir.x, 0, sunDir.z).normalize();
     const U = rig.fog;
     U.fog.value.setHex(S.fogColor); U.mist.value.setHex(S.mistColor); U.abyssA.value.setHex(S.abyssA); U.abyssB.value.setHex(S.abyssB); U.far.value.setHex(S.farShadow);
-    U.density.value = S.fogDensity * 1.25; U.gorge.value = S.lava ? 0.78 : 0.62; U.band.value = S.lava ? 0 : 0.27;
+    U.density.value = S.fogDensity * 1.25; U.gorge.value = S.lava ? 0.78 : S.hour ? 0.3 : 0.62; U.band.value = S.lava || S.hour ? 0 : 0.27; // an hour's mist is drawn by the last pass (post/air.ts)
     U.abyssK.value = S.lava ? 0.8 : 0.4 * Math.min(1, S.abyssIntensity) ** 2;
     const f = engine.scene.fog as THREE.FogExp2; f.color.setHex(S.fogColor); f.density = S.fogDensity;
     engine.renderer.toneMappingExposure = S.exposure;

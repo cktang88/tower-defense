@@ -3,7 +3,8 @@
 // foe does not change brightness when it changes from one to the other.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { hordeFill, hordeValue } from './material';
+import type { LampField } from '../lamps';
+import { crowdEdgeTint, hordeFill, hordeValue } from './material';
 
 type N = any;
 const { uniform, max, dot, mix, float, smoothstep, vec3 } = TSL as N;
@@ -22,12 +23,12 @@ export function crowdLit(base: N, n: N): N {
   return body.mul(E).mul(0.88 / Math.PI).add(body.mul(dark).mul(hordeFill));
 }
 
-let rig: { scene: THREE.Scene; sun: THREE.DirectionalLight | null; back: THREE.DirectionalLight | null; hemi: THREE.HemisphereLight | null } | null = null;
+let rig: { scene: THREE.Scene; sun: THREE.DirectionalLight | null; back: THREE.DirectionalLight | null; hemi: THREE.HemisphereLight | null; field?: LampField } | null = null;
 /** once a frame: copy the scene's sun, back light and sky */
 export function updateCrowdLight(scene: THREE.Scene): void {
   if (!rig || rig.scene !== scene) {
-    const r = { scene, sun: null as THREE.DirectionalLight | null, back: null as THREE.DirectionalLight | null, hemi: null as THREE.HemisphereLight | null };
-    scene.traverse((o: N) => { if (o.isHemisphereLight) r.hemi ??= o; else if (o.isDirectionalLight) { if (!r.sun && (o.name === 'sun' || o.castShadow)) r.sun = o; else r.back ??= o; } });
+    const r = { scene, sun: null as THREE.DirectionalLight | null, back: null as THREE.DirectionalLight | null, hemi: null as THREE.HemisphereLight | null, field: undefined as LampField | undefined };
+    scene.traverse((o: N) => { if (o.isHemisphereLight) r.hemi ??= o; else if (o.isLampField) r.field = o; else if (o.isDirectionalLight) { if (!r.sun && (o.name === 'sun' || o.castShadow)) r.sun = o; else r.back ??= o; } });
     if (!r.sun) { r.sun = r.back; r.back = null; }
     if (!r.sun && !r.hemi) return; // not lit yet
     rig = r;
@@ -35,5 +36,7 @@ export function updateCrowdLight(scene: THREE.Scene): void {
   const set = (d: N, c: N, l: THREE.DirectionalLight): void => { d.value.copy(l.position).sub(l.target.position).normalize(); c.value.copy(l.color).multiplyScalar(l.intensity); };
   if (rig.sun) set(sunDir, sunCol, rig.sun);
   if (rig.back) set(backDir, backCol, rig.back);
+  const edge = rig.field?.edge.value, top = edge ? Math.max(edge.r, edge.g, edge.b) : 0;
+  if (top > 0) crowdEdgeTint.value.copy(edge!).multiplyScalar(1.5 / top); else crowdEdgeTint.value.setRGB(0.94, 0.97, 1);
   if (rig.hemi) { sky.value.copy(rig.hemi.color).multiplyScalar(rig.hemi.intensity); earth.value.copy(rig.hemi.groundColor).multiplyScalar(rig.hemi.intensity); }
 }

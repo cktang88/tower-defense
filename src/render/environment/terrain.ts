@@ -185,6 +185,12 @@ const PAVED: Partial<Record<BiomeStyle['id'], { cobble: number; road: number; ro
   inferno: { cobble: 0x453f3b, road: 0x493e36, roadDark: 0x352e2a, roadEdge: 0x8a7050 },
 };
 
+/** under a low sun that rakes along the road its stones are darker still: foes are seen from their shaded side then */
+function paved(S: BiomeStyle): Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'> {
+  const p = PAVED[S.id] ?? S, k = !S.hour ? 1 : S.id === 'barrows' ? 0.6 : 0.5, dim = (c: number): number => (k === 1 ? c : new THREE.Color(c).multiplyScalar(k).getHex());
+  return { cobble: dim(p.cobble), road: dim(p.road), roadDark: dim(p.roadDark), roadEdge: dim(p.roadEdge ?? p.cobble) };
+}
+
 /** the scans each biome's ground is made of */
 interface GroundSet { ground: [SetId, number]; dirt: [SetId, number]; road: [SetId, number]; rock: [SetId, number]; snow: [SetId, number]; stones?: [SetId, number]; litter?: [SetId, number]; /** what lies on top seen close up, when that is not `ground` */ top?: [SetId, number] }
 export const SETS: Record<string, GroundSet> = {
@@ -411,7 +417,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   // crisp edge (~0.5 m ramp, small wobble) that lines up with post's kerb line at roadMask 0.5 (3.4 m)
   const rEdge: N = ss(3.4, 2.9, roadD.add(edgeNoise.mul(0.3))).max(roadMask.mul(ss(2.0, 3.2, roadD).oneMinus()));
   const pix: N = length(fwidth(xz)); // metres per pixel
-  const road = oldRoad(PAVED[S.id] ?? S, xz, roadD, ratio(sRock, tK.c, 0.75), tD, DD, S.snow > 0 ? { turf: col(S.snowColor).mul(DS), turfH: tS.h } : meadowN, paint, S.id === 'barrows', S.snow > 0);
+  const road = oldRoad(paved(S), xz, roadD, ratio(sRock, tK.c, 0.75), tD, DD, S.snow > 0 ? { turf: col(S.snowColor).mul(DS), turfH: tS.h } : meadowN, paint, S.id === 'barrows', S.snow > 0);
   const packed: N = mix(col(S.road), col(S.roadDark), det2.mul(0.4)).mul(DD);
   const roadW: N = hblend(rEdge, meadowN.h, road.h, 0.12).mul(float(1).sub(rockAmt.mul(0.85)));
   if (!(S.snow > 0)) albedo = mix(albedo, road.c, roadW);

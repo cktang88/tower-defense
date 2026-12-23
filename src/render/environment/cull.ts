@@ -38,6 +38,9 @@ export class SceneryCull {
   private dirty = true;
   private at = new THREE.Vector3(1e9, 0, 0); private dir = new THREE.Vector3(); private d = new THREE.Vector3();
   private m = new THREE.Matrix4(); private planes = new Float64Array(16);
+  /** where a shadow of something one metre high ends, from its foot (x, z): what stands out of view may still throw one into it */
+  private cast = new THREE.Vector2(); private reach = new Float64Array(4);
+  set sun(d: THREE.Vector3) { this.cast.set(-d.x / d.y, -d.z / d.y); this.dirty = true; }
   /** instances drawn / known (stats) */
   readonly count = { drawn: 0, all: 0 };
 
@@ -73,6 +76,7 @@ export class SceneryCull {
     for (let k = 0; k < 4; k++) {
       const row = k < 2 ? 0 : 1, sg = k & 1 ? -1 : 1, a = v[3] + sg * v[row], b = v[7] + sg * v[row + 4], c = v[11] + sg * v[row + 8], d = v[15] + sg * v[row + 12], l = Math.sqrt(a * a + b * b + c * c) || 1;
       P[k * 4] = a / l; P[k * 4 + 1] = b / l; P[k * 4 + 2] = c / l; P[k * 4 + 3] = d / l;
+      this.reach[k] = Math.max(0, P[k * 4] * this.cast.x + P[k * 4 + 2] * this.cast.y - P[k * 4 + 1]);
     }
     // how far the view looks: distance to the ground along the middle of the picture
     const look = this.dir.y < -0.05 ? Math.min(400, p.y / -this.dir.y) : 400, far = look > FAR, thinTo = Math.min(1, (70 / look) ** 1.5);
@@ -80,14 +84,15 @@ export class SceneryCull {
     for (const f of this.fam) {
       const g = far && f.far ? f.far : f.near;
       if (shapeOf(f.mesh) !== g) setShape(f.mesh, g);
+      const [w0, w1, w2, w3] = f.thin ? [0, 0, 0, 0] : this.reach;
       const M = f.matrix, out = f.mesh.instanceMatrix.array as Float32Array, C = f.colour, co = C ? tintsOf(f.mesh)!.array as Float32Array : null, n = M.length / 16;
       const at = f.at ??= placed(M), thinned = f.thin && thinTo < 1, off = MARGIN + 0.04 * look;
       let k = 0;
       for (let i = 0; i < n; i++) {
         const o = i * 16, s = at[i * 4 + 3];
         if (s === 0 || (thinned && (i * 0.618034) % 1 > thinTo)) continue;
-        const x = at[i * 4], y = at[i * 4 + 1], z = at[i * 4 + 2], R = -(f.r * s + off);
-        if (P[0] * x + P[1] * y + P[2] * z + P[3] < R || P[4] * x + P[5] * y + P[6] * z + P[7] < R || P[8] * x + P[9] * y + P[10] * z + P[11] < R || P[12] * x + P[13] * y + P[14] * z + P[15] < R) continue;
+        const x = at[i * 4], y = at[i * 4 + 1], z = at[i * 4 + 2], r = f.r * s, R = -(r + off);
+        if (P[0] * x + P[1] * y + P[2] * z + P[3] < R - r * w0 || P[4] * x + P[5] * y + P[6] * z + P[7] < R - r * w1 || P[8] * x + P[9] * y + P[10] * z + P[11] < R - r * w2 || P[12] * x + P[13] * y + P[14] * z + P[15] < R - r * w3) continue;
         const q = k * 16; for (let c = 0; c < 16; c++) out[q + c] = M[o + c];
         if (co) { co[k * 3] = C![i * 3]; co[k * 3 + 1] = C![i * 3 + 1]; co[k * 3 + 2] = C![i * 3 + 2]; }
         k++;

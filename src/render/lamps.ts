@@ -5,7 +5,7 @@
 // and a lit pixel reads that map once. `Lamp` is used like a PointLight: color, intensity, distance, decay. The number of
 // lamps is not baked into any shader, so they can come and go in play.
 import * as THREE from 'three/webgpu';
-import { texture, positionWorld, normalWorld, uniform, saturate, dot, float, abs } from 'three/tsl';
+import { texture, positionWorld, normalWorld, uniform, saturate, dot, float, abs, cameraPosition, vec3 } from 'three/tsl';
 import { MAP_HALF } from '../sim/map';
 
 type N = any;
@@ -30,6 +30,10 @@ export class LampField extends THREE.Light {
   readonly isLampField = true;
   readonly map: THREE.DataTexture;
   readonly back = uniform(new THREE.Color(0)); readonly backDir = uniform(new THREE.Vector3(0, 1, 0));
+  /** the lit edge a low sun behind the scene draws round things that stand up: its colour, black for none; where the sun stands (level) */
+  readonly edge = uniform(new THREE.Color(0)); readonly edgeDir = uniform(new THREE.Vector3(0, 0, -1));
+  /** false: no shader has the lit edge at all (Low) */
+  edged = true;
   /** height of the ground, to know how far below a lamp the lit surface is */
   ground: (x: number, z: number) => number = () => 0;
   private stale = false; private lamps: Lamp[] = []; private age = 1e9;
@@ -123,6 +127,11 @@ class LampFieldNode extends (THREE.AnalyticLightNode as N) {
     const y: N = saturate(float(1).sub(abs(P.y.sub(t.a)).sub(REACH_Y / 2).div(REACH_Y / 2)));
     builder.context.irradiance.addAssign(t.rgb.mul(y).mul(n.y.mul(0.35).add(0.65)));
     builder.context.irradiance.addAssign((L.back as N).mul(saturate(dot(n, L.backDir as N))));
+    if (!L.edged || builder.material.transparent || builder.material.userData.noEdge) return;
+    // not on what lies flat (ground, floors): that would be a sheen over the whole land in a level view
+    const V: N = (cameraPosition as N).sub(P).normalize().toVar(), side: N = saturate(dot(n, L.edgeDir as N).mul(0.8).add(0.3)), against: N = saturate(dot(V, L.edgeDir as N).mul(-0.6).add(0.5));
+    const rim: N = saturate(float(1).sub(saturate(dot(n, V)))).pow(3.5).mul(side).mul(against).mul(saturate(float(1.15).sub(n.y.mul(n.y).mul(1.3))));
+    builder.context.reflectedLight.directSpecular.addAssign((L.edge as N).mul(vec3(rim)));
   }
 }
 /** teach a renderer the lamp field; once, before anything is drawn */

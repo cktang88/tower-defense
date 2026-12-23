@@ -3,6 +3,8 @@ import type { BiomeId } from '../../sim/map';
 
 export interface BiomeStyle {
   id: BiomeId;
+  /** the hour this palette is lit at (hours.ts); none: the plain light below */
+  hour?: import('./hours').Hour;
   // sky
   skyZenith: number;
   skyHorizon: number;

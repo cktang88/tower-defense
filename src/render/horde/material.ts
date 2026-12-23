@@ -47,7 +47,9 @@ export function applyHordeBiome(biome: string): void {
 }
 /** The light edge that lifts a foe off the ground: plain daylight on its outline, most on the side turned to the sky. It adds
  *  light and no hue, so skins keep their colours. ndv: 1 facing the camera .. 0 on the outline; ny: the normal's height */
-export const crowdEdge = (ndv: N, ny: N): N => vec3(0.94, 0.97, 1).mul(pow(saturate(float(1).sub(ndv)), 2.5)).mul(saturate(ny.mul(0.6).add(0.5))).mul(0.42);
+/** its colour: neutral, or the low sun's behind the scene (crowdlight.ts) */
+export const crowdEdgeTint = uniform(new THREE.Color().setRGB(0.94, 0.97, 1));
+export const crowdEdge = (ndv: N, ny: N): N => (crowdEdgeTint as N).mul(pow(saturate(float(1).sub(ndv)), 2.5)).mul(saturate(ny.mul(0.6).add(0.5))).mul(0.42);
 /** close-up models: strength of their neutral edge light (the crowd's coloured faction rim reads as fringes up close) */
 export const hordeCloseRim = uniform(0.09);
 /** debug: global emissive multiplier for the horde (HordeRenderer.debugEmissive) */

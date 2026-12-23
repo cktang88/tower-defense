@@ -8,6 +8,7 @@ import { heightAt, MAP_HALF, type BiomeId, type MapData } from '../../sim/map';
 import { BIOMES } from './biomes';
 import { layoutJob, type BridgeSpan, type Layout } from './layout';
 import { farWoods } from './farWoods';
+import { atHour, hourOf } from './hours';
 import { buildTerrainGeometry, skirtJob, buildTerrainMaterial, buildBakedMaterial, fillRoadMask, shadowGround, groundDetail, requestGround } from './terrain';
 import { bakeGrain, bakeGround, paintOnly, type BakedGround } from './terrainBake';
 import { coverJob } from './cover';
@@ -106,7 +107,7 @@ function* sharedJob(map: MapData): Generator<void, Shared> {
 /** yields the name of the part it goes on to */
 /** `bake`: paint the ground ahead, this many tiles at a time; 0: it is worked out live */
 function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: number, files: Set<string>): Generator<unknown, Omit<Built, 'files'>, any> {
-  const S = BIOMES[map.biome] || BIOMES.barrows;
+  const S = atHour(BIOMES[map.biome] || BIOMES.barrows, hourOf(map.biome, map.layout));
   const objects: THREE.Object3D[] = [];
   const disposers: (() => void)[] = [];
   const updaters: ((dt: number, t: number) => void)[] = [];
@@ -320,7 +321,7 @@ export function* environmentJob(engine: Engine, map: MapData, bake = false): Gen
     },
     plainGround() {
       for (const [b, biome] of [[cur, curBiome], ...(next ? [[next.built, next.biome]] : [])] as [Built, BiomeId][]) {
-        const m = buildTerrainMaterial(BIOMES[biome] || BIOMES.barrows, map.seed);
+        const m = buildTerrainMaterial(atHour(BIOMES[biome] || BIOMES.barrows, hourOf(biome, map.layout)), map.seed);
         for (const o of b.objects) if (o.name.startsWith('terrain')) (o as THREE.Mesh).material = m;
       }
     },
