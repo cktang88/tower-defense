@@ -33,6 +33,7 @@ const { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
 await (await import('../fxbake/pictures.mts')).lightFires(THREE);
 const w: any = new World(map, 3), horde: any = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome);
 const towers = new TowerRenderer(engine), fx: any = new FxRenderer(engine), elements = new ElementFx(engine); if (fx.flip) fx.flip.ready = true;
+{ const { markInk, INK } = await import('../../src/render/post/ink.ts'); markInk(horde.group, INK.enemy); markInk(towers.group, INK.structure); } // as main.ts does
 elements.attach(horde); elements.setWorld(map); fx.groundAt = (x: number, z: number) => heightAt(map, x, z);
 
 // the painter's numbers: f, the place across the picture (-0.5..0.5), and y, metres away
