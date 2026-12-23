@@ -742,6 +742,11 @@ export function segHint(cum: Float32Array, s: number, hint: number): number {
   return lo;
 }
 
+/** the point at arc length s on stretch `lo`, without the direction of the road there: a long search along the road needs only this */
+export function pathSpot(p: Path, s: number, lo: number, out: { x: number; z: number }): void {
+  const t = (s - p.cum[lo]) / (p.cum[lo + 1] - p.cum[lo] || 1), ax = p.pts[lo * 2], az = p.pts[lo * 2 + 1];
+  out.x = ax + (p.pts[lo * 2 + 2] - ax) * t; out.z = az + (p.pts[lo * 2 + 3] - az) * t;
+}
 function pathSegPoint(p: Path, s: number, lo: number, hi: number, out: { x: number; z: number; tx: number; tz: number }) {
   const seg = p.cum[hi] - p.cum[lo] || 1;
   const t = (s - p.cum[lo]) / seg;

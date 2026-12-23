@@ -46,6 +46,7 @@ Ultra draws up to 4K, the others up to about 1440p.
   fifth from run to run: compare two commits only by turns, at least four runs each, and give the range. On a busy machine only the *mean* of the *cpu* column holds: that clock ticks every 4 ms.
   The software card draws only the first frames (`GPU=1`: all), or its threads take turns with what is measured. `PIPES=1` names shaders built mid-run,
   `DRAWS=1` lists draw calls, `ALLOC=1` lists garbage, `PROF=file` writes a profile for `tools/perf/top.mjs`.
+- `node tools/perf/thick.mjs "<url>?webgl=1&seed=3&quality=high"`: the same in the real page, 29 towers, a tower's panel open: milliseconds by part and by function.
 - `node --import tsx tools/perf/latesim.mts 19 200`: one sim step in the same battle, with a hash of the outcome.
 - `STORY=1 ... frame.mts 19 325`: 600 foes at once, a boss, 2,000 deaths at once and a fast zoom, with the worst frame of each.
 - `node --import tsx tools/lightrender/flicker.mts 62,120,120/0.5 out`: how much each part of the picture (grass, bridges, foes ...)
@@ -138,4 +139,22 @@ Measured on WebGL2 with software drawing. At normal speed (47 minutes, before th
 
 - Tower models: up to 60 old levels were kept. Now what stands, the next level, the first level of the hand and a few more (`trim` in `towers.ts`).
 - WebGL2 vertex arrays were never freed and kept deleted buffers alive (`vaos.ts`). WebGPU has none.
-- **Left over:** a calm frame costs the old page 1.2 to 1.4 ms more of script than a fresh one at the last break (4.3 against 3.1 ms in the last run), with the same number of draws but about 90 uploads instead of 60. After 4 minutes it is 0.6 ms, with 91 uploads against 71. The cause is not found.
+- A tower struck by a heavy foe trembled for the rest of the siege (`hitT` was never counted down) and sent all its parts to the card in every frame. With that fixed, and with both pages at normal speed (the first comparison left the old page at 3x), the old page sends 53.5 uploads a frame and a fresh one 53.7. A calm frame takes 5.1 against 4.6 ms.
+- What lies on the ground stays in the picture while the player chooses a card after a wave, because time stands still then. That is not growth.
+
+## The thick of it in the real page (December 2026)
+`thick.mjs --foes 3000`, about 5,450 foes on the build machine, old and new by turns, four runs each, mean. A frame there holds about two sim steps, because the machine only manages 25 to 35 frames a second.
+
+| ms a frame | before | after |
+|---|---|---|
+| whole frame | 28.6 | 25.7 |
+| sim | 12.5 | 10.0 |
+| three's own work (`render`) | 8.2 | 7.9 |
+| browser and driver | 6.6 | 6.5 |
+| crowd data (`update`) | 3.2 | 3.2 |
+| interface, a tower's panel open | 0.4 | 0.4 |
+
+- Damage sums by element were written to a record by a changing name on every hit. They lie in a list now (`dmgRecord`), and `hurt()` costs half.
+- Every foe a black hole threw looked along its whole road from the start. It starts from its own place now (`roadNextTo`, same result, `tests/road-next-to.test.ts`).
+- The damage numbers read the size of the page in every frame, which makes the browser lay it out first.
+- The interface is not worth more work: with the panel shut it costs the same.

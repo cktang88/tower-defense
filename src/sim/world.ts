@@ -11,7 +11,7 @@ import { DELIVERIES, RUNES, WANE, FUSE, LITTER, ELEMENTS, ELEMENT_INDEX, ALL_ELE
 import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, thinned, FAMILIAR, BEAM_LINE, BEAM_KEEP, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM, MINE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { GROUND_ONLY } from './air';
-import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
+import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSpot, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { type Dice, mulberry32, clamp } from './rng';
 import { asFractions, hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, nearestComet, cometAngle, ringCentre, ringPoint, type MuzzleSpec } from './muzzles';
@@ -150,7 +150,16 @@ export interface RunStats {
   refractions: number;
 }
 
-const newDmgRecord = (): Record<ElementId, number> => ({ fire: 0, frost: 0, lightning: 0, gravity: 0, poison: 0, arcane: 0, gold: 0 });
+/** damage by element: read and set by name like any record, but the numbers lie in `sum` (by ELEMENT_INDEX). hurt() adds to them thousands of times a
+ *  step, and a write to a record by a changing name costs many times one to a list */
+const dmgRecord = (sum: Float64Array): Record<ElementId, number> => {
+  const o = {} as Record<ElementId, number>;
+  for (const e of ALL_ELEMENTS) { const k = ELEMENT_INDEX[e]; Object.defineProperty(o, e, { enumerable: true, get: () => sum[k], set: (v: number) => { sum[k] = v; } }); }
+  return o;
+};
+/** what skin stops by itself, foe type * 7 + ELEMENT_INDEX (Arcane passes every skin), and how wide each type is */
+const SKIN = new Float64Array(ENEMY_TYPES.length * 7), WIDE = Float64Array.from(ENEMY_TYPES, (d) => d.radius);
+ENEMY_TYPES.forEach((d, t) => { for (const e of ALL_ELEMENTS) if (e !== 'arcane') SKIN[t * 7 + ELEMENT_INDEX[e]] = d.resist[e] ?? 0; });
 
 export interface Soldier { x: number; z: number; ox: number; oz: number; yaw: number; hp: number; maxHp: number; respawn: number; cd: number; target: number; hitT: number; swing: number; kills: number; atk: number }
 export interface Post { id: number; x: number; y: number; z: number; dmg: number; soldiers: Soldier[] }
@@ -330,7 +339,7 @@ export class World implements HordeView {
   /** road segment a foe is on (index into its path's points) */
   roadSeg(i: number) {
     const c = this.map.paths[this.ePath[i]].cum, k = this.eSegB[i], s = this.eS[i];
-    return k < c.length - 1 && c[k] <= s && s <= c[k + 1] ? k : (this.eSegB[i] = pathPointHint(this.map.paths[this.ePath[i]], s, this.tmpP, k));
+    return k < c.length - 1 && c[k] <= s && s <= c[k + 1] ? k : (this.eSegB[i] = segHint(c, clamp(s, 0, this.map.paths[this.ePath[i]].length), k));
   }
   aliveCount = 0;
   /** destructible bridges: hp, max hp, seconds until rebuilt (0 = standing) */
@@ -434,8 +443,9 @@ export class World implements HordeView {
   /** share of the last wave's damage each element did: near 1, the next wave wears gear on every road (waves.ts equipHorde) */
   lean = new Float32Array(7);
   adaptive = new Float32Array(7); // extra resistance per element from adaptive waves
-  stats: RunStats = { kills: 0, leaked: 0, damage: 0, damageByElement: newDmgRecord(), biggestHit: 0, maxOnScreen: 0, fellToDeath: 0, shatters: 0, triggers: 0, combos: 0, warlords: 0, goldEarned: 0, refractions: 0 };
-  waveDamage = newDmgRecord();
+  private dealtBy = new Float64Array(7); private waveBy = new Float64Array(7);
+  stats: RunStats = { kills: 0, leaked: 0, damage: 0, damageByElement: dmgRecord(this.dealtBy), biggestHit: 0, maxOnScreen: 0, fellToDeath: 0, shatters: 0, triggers: 0, combos: 0, warlords: 0, goldEarned: 0, refractions: 0 };
+  waveDamage = dmgRecord(this.waveBy);
   spawnQueue: SpawnOrder[] = []; // sorted by `at` descending
   /** how many the wave had at its fullest, and whether its last tenth now runs: nobody waits for one ogre */
   private host = 0; /** 0 while the horde is whole, up to 1 as the last ones run */ run = 0; /** 1 for a horde of a thousand and more; the last of a small wave start later and run less */ private big = 0;
@@ -1238,7 +1248,7 @@ export class World implements HordeView {
         const i = this.cellItems[k];
         if (!this.eAlive[i] || (!includeBuried && this.eBuried[i])) continue;
         const dx = this.eX[i] - x, dz = this.eZ[i] - z;
-        const rr = r + ENEMY_TYPES[this.eType[i]].radius;
+        const rr = r + WIDE[this.eType[i]];
         if (dx * dx + dz * dz <= Math.max(r2, rr * rr)) q[n++] = i;
       }
     }
@@ -1330,18 +1340,22 @@ export class World implements HordeView {
   /** the road by a place on a storey, for this foe: into byRoad and byS. On a map without decks only its own road counts */
   private roadNextTo(i: number, x: number, y: number, z: number, lvl: number): boolean {
     const own = this.ePath[i], P = this.tmpP, paths = this.map.paths, flat = this.map.over === null;
-    let bp = -1, bs = 0, bd = 1e9;
+    let bp = -1, bs = 0, bd = 1e9, top = 1e9;
+    { // it lands near where it is on its own road: what is farther than that need not be looked at (the result is the same, a tenth of the way)
+      const p = paths[own], s = own < 0 ? 0 : 1.5 * Math.floor(clamp(this.eS[i], 0, p.length - 0.01) / 1.5);
+      if (own >= 0) { const g = segHint(p.cum, s, this.eSegB[i]); pathSpot(p, s, g, P); if (flat || Math.abs(p.y[g] - y) <= LEVEL_GAP || (p.lvl[g] === lvl && p.lvl[g] !== 1)) top = hypot2(P.x - x, P.z - z); }
+    }
     for (let k = 0; k < paths.length; k++) {
       if (flat && k !== own) continue;
       const p = paths[k], cost = k === own ? 0 : 8;
       for (let s = 0, g = 0; s < p.length;) {
-        g = pathPointHint(p, s, P, g);
+        g = segHint(p.cum, s, g); pathSpot(p, s, g, P);
         const near = hypot2(P.x - x, P.z - z) + cost;
         if (flat || Math.abs(p.y[g] - y) <= LEVEL_GAP || (p.lvl[g] === lvl && p.lvl[g] !== 1)) {
           const d = near + (Math.abs(s - this.eS[i]) > 30 ? 3 : 0);
           if (d < bd) { bd = d; bp = k; bs = s; }
         }
-        s += 1.5 * Math.max(1, Math.floor((near - bd) / 1.5)); // nothing closer can come sooner than that
+        s += 1.5 * Math.max(1, Math.floor((near - (bd < top ? bd : top)) / 1.5)); // nothing closer can come sooner than that
       }
     }
     this.byRoad = bp; this.byS = bs;
@@ -1536,8 +1550,8 @@ export class World implements HordeView {
   private flame = -1;
   /** share of `element` that skin and gear stop on foe i, before armour */
   soakOf(i: number, element: ElementId): number {
-    if (this.eTrait[i] === ELEMENT_INDEX[element] + 1) return VERB.traitResist;
-    return element === 'arcane' ? 0 : ENEMY_TYPES[this.eType[i]].resist[element] ?? 0; // Arcane passes every skin
+    const k = ELEMENT_INDEX[element];
+    return this.eTrait[i] === k + 1 ? VERB.traitResist : SKIN[this.eType[i] * 7 + k];
   }
   /** `cover`, raised as far as it must be for cover and soak together to stay under the ceiling */
   private coverFor(i: number, element: ElementId, cover: number): number {
@@ -1561,7 +1575,7 @@ export class World implements HordeView {
     if (this.eStatue[i]) { // the ice holds the blow until it breaks
       L.blow(i, by, amount, this.eIce[i]);
       this.eIce[i] = Math.min(1e30, this.eIce[i] + amount);
-      this.eLastTower[i] = towerId; this.eLastEl[i] = ELEMENT_INDEX[element];
+      this.eLastTower[i] = towerId; this.eLastEl[i] = k;
       return 0;
     }
     const counts = this.lump || (dot && element === 'poison' && tower && !tower.stats.lone ? PLAGUE_COUNTS : 1);
@@ -1575,7 +1589,7 @@ export class World implements HordeView {
       this.events.push({ t: 'resist', x: this.eX[i], y: this.eY[i] + def.height * this.eScale[i], z: this.eZ[i], element });
     }
     if (element !== 'arcane') {
-      const soak = this.soakOf(i, element);
+      const soak = geared ? VERB.traitResist : SKIN[this.eType[i] * 7 + k]; // soakOf
       dmg *= 1 - soak;
       if (soak > 0) L.resisted(by, k, aimed, soak, geared ? GEAR : this.eType[i]);
     } else if (geared) { dmg *= 1 - VERB.traitResist; L.resisted(by, k, aimed, VERB.traitResist, GEAR); } // Arcane breaks every rule but time: its wounds close on an Anchored foe...
@@ -1633,10 +1647,10 @@ export class World implements HordeView {
     if (!dot) this.eFlash[i] = 1;
     if (tower && gen > 0 && gen < 6 && tower.stats.limp > 0 && !this.jump && (!dot || tower.recipe.delivery === 'beam')) this.eLimp[i] = TRIAL.limpTime; // a piece of a Fracture
     this.eLastTower[i] = towerId;
-    this.eLastEl[i] = ELEMENT_INDEX[element];
+    this.eLastEl[i] = k;
     this.stats.damage += dealt;
-    this.stats.damageByElement[element] += dealt;
-    this.waveDamage[element] += dmg;
+    this.dealtBy[k] += dealt;
+    this.waveBy[k] += dmg;
     if (dmg > this.stats.biggestHit) this.stats.biggestHit = dmg;
     if (tower) tower.damageDealt += dealt;
     if (RUNES.ransom && (this.eFx[i] & 64) !== 0 && def.mass >= 8) { // once gold has touched a big one, every tenth of its health it loses shakes coins out of it
@@ -1652,7 +1666,7 @@ export class World implements HordeView {
       break;
     }
     this.eDmgAcc[i] += dmg;
-    this.tally(i, dealt, element, towerId, W);
+    this.tally(i, dealt, element, k, towerId, W);
     if (crit) this.eDmgCrit[i] = 1;
     if (this.eHp[i] <= 0) this.kill(i, element, towerId, gen, false, by);
     else if (!dot && tower !== undefined && (tower.stats.shred > 0 || tower.stats.bleed > 0 || tower.stats.curse > 0 || tower.stats.catalystEvery > 0 || this.lensAff !== null)) this.afflict(i, tower, amount);
@@ -1766,9 +1780,9 @@ export class World implements HordeView {
   }
 
   /** inspector bookkeeping for one landed hit (no gameplay effect) */
-  private tally(i: number, dmg: number, element: ElementId, towerId: number, W: Watch | null) {
+  private tally(i: number, dmg: number, element: ElementId, k: number, towerId: number, W: Watch | null) {
     this.eDmgTaken[i] += dmg;
-    this.eDmgEl[i * 7 + ELEMENT_INDEX[element]] += dmg;
+    this.eDmgEl[i * 7 + k] += dmg;
     if (dmg > this.eBigHit[i]) this.eBigHit[i] = dmg;
     if (this.eTopTower[i] === towerId) this.eTopW[i] += dmg;
     else if ((this.eTopW[i] -= dmg) < 0) { this.eTopTower[i] = towerId; this.eTopW[i] = -this.eTopW[i]; }

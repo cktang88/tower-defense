@@ -27,6 +27,8 @@ function fmt(n: number): string {
 
 export class DamageNumbers {
   readonly canvas: HTMLCanvasElement;
+  /** its size on the page, 0: to be read again */
+  private wide = 0; private high = 0;
   private ctx: CanvasRenderingContext2D;
   private pool: Num[] = [];
   private v = new THREE.Vector3();
@@ -39,6 +41,7 @@ export class DamageNumbers {
     const cs = getComputedStyle(container);
     if (cs.position === 'static') container.style.position = 'relative';
     container.appendChild(this.canvas);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { this.wide = 0; }).observe(this.canvas); // reading the size in every frame makes the browser lay out the page first
     this.ctx = this.canvas.getContext('2d')!;
     for (let i = 0; i < capacity; i++) {
       this.pool.push({ active: false, x: 0, y: 0, z: 0, amount: 0, crit: false, css: '#fff', gold: false, age: 0, life: 1, pop: 0, dx: 0, sum: false, counting: 0, top: 0, text: '', lastAmount: -1 });
@@ -116,7 +119,8 @@ export class DamageNumbers {
   frame(dt: number, camera: THREE.PerspectiveCamera) {
     this.reach = Math.max(4, Math.min(20, camera.position.y * 0.16));
     const c = this.canvas;
-    const w = c.clientWidth, h = c.clientHeight;
+    if (!this.wide) { this.wide = c.clientWidth; this.high = c.clientHeight; }
+    const w = this.wide, h = this.high;
     const dpr = Math.min(2, devicePixelRatio || 1);
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr) || dpr !== this.dpr) {
       c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); this.dpr = dpr;
@@ -154,7 +158,7 @@ export class DamageNumbers {
         const band = Math.min(1, (sy - (BAR_BAND - 30)) / 30);
         const alpha = (f < 0.7 ? 1 : 1 - (f - 0.7) / 0.3) * band;
         ctx.globalAlpha = alpha;
-        ctx.font = `${n.crit ? 900 : 800} ${size.toFixed(1)}px ${FONT}`;
+        ctx.font = `${n.crit ? 900 : 800} ${Math.round(size * 2) / 2}px ${FONT}`; // whole halves: the browser reads every new font text anew
         const text = n.crit ? n.text + '!' : n.text;
         ctx.lineWidth = n.crit || n.sum ? 5 : 3.2;
         ctx.strokeStyle = n.crit ? 'rgba(60,24,0,0.95)' : 'rgba(8,6,10,0.9)';
