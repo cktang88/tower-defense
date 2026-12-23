@@ -96,11 +96,12 @@ export function held(): Record<string, number> {
 export async function calm(): Promise<Record<string, number>> {
   const a = W.app, b = a.engine.renderer.backend, out: Record<string, number> = {}, draw = b.draw, f0 = a.frames ?? 0;
   const add = (k: string, n: number) => { out[k] = (out[k] ?? 0) + n; };
+  const up = b.updateBinding, ua = b.updateAttribute; b.updateBinding = function (q: any) { now = `block ${q.name}`; up.call(this, q); now = ''; }; b.updateAttribute = function (q: any) { now = `list of ${q.count ?? q.data?.count}x${q.itemSize}`; ua.call(this, q); now = ''; };
   b.draw = function (ro: any, info: any) { add(`draw ${called(ro.object)} ${ro.material.name || ro.material.type}`, 1); return draw.call(this, ro, info); };
-  const P = WebGL2RenderingContext.prototype, sub = P.bufferSubData; let calls = 0;
-  (P as any).bufferSubData = function (...q: any[]) { calls++; return (sub as any).apply(this, q); };
+  const P = WebGL2RenderingContext.prototype, sub = P.bufferSubData; let calls = 0, n0 = 0, now = '';
+  (P as any).bufferSubData = function (...q: any[]) { calls++; if (n0++ % 7 === 0) add(`upload ${(new Error().stack ?? '').split('\n').map((l) => /at (?:async )?(\S+)/.exec(l)?.[1]?.split('.').pop() ?? '').filter((f) => f && !/^(Error|bufferSubData|time|frame|render|http|<anon)/i.test(f)).slice(0, 7).join('<')} ${now}`, 7); return (sub as any).apply(this, q); };
   await new Promise((r) => setTimeout(r, 2000));
-  b.draw = draw; P.bufferSubData = sub; const n = Math.max(1, (a.frames ?? 0) - f0 || 120);
+  b.draw = draw; b.updateBinding = up; b.updateAttribute = ua; P.bufferSubData = sub; const n = Math.max(1, (a.frames ?? 0) - f0 || 120);
   for (const k in out) out[k] = +(out[k] / n).toFixed(2);
   out['uploads'] = +(calls / n).toFixed(1); out['paused'] = Number(!!a.game.paused); out['all draws'] = +Object.entries(out).filter(([k]) => k.startsWith('draw ')).reduce((x, [, v]) => x + v, 0).toFixed(0);
   return out;

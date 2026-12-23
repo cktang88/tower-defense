@@ -107,6 +107,8 @@ At full processor speed, one run each: title 8.8 to 7.7 s, siege 7.5 to 3.2 s, c
 
 **Not reached:** no freeze over 100 ms. On the slow processor 21 to 32 remain before the title. The longest is the first empty frame (0.6 s): three writes the nested picture passes in one go. Most others are single shaders (0.1 to 0.4 s each), which can't be split either.
 
+Later the engine start, the big effects and the fortress were cut into smaller slices. Three first visits each at 4x slowdown show no clear gain: 15 to 19 freezes over 100 ms before the title, 16 to 21 without the cuts.
+
 Rules that came out of it:
 - The title shows the land of the battle most likely to be next (`nextLevel`), so the first click finds it ready.
 - Behind the loading screen, jobs of normal priority or lower wait until nothing the player needs has run for a second (`scheduler.ts`).

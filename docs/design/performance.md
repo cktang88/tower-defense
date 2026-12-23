@@ -124,3 +124,18 @@ falls from 15 to about 9 to 10. More foes and 3x speed gain more, as the step is
 
 **Effort, an estimate:** three to five hours for one agent, most of it testing, and half of it step 1. Step 1 clashes with everybody who works in
 `game.ts`, so it wants a quiet hour there.
+
+## Long play: does a siege creep up?
+
+`node tools/perf/soak.mjs "<url>?webgl=1&seed=3&quality=high" --minutes 20 --speed 3` lets a bot play a whole siege, prints memory, card objects and frame time each minute, then opens the last save in a fresh page and lists what the old page holds more of.
+Measured on WebGL2 with software drawing. At normal speed (47 minutes, before the fixes) the script's own objects, textures, sounds and page elements stayed flat. Shapes and their buffers grew at every break.
+
+| End of a siege, 14 towers, 3x speed | Before the model fix | Now | Fresh page, same save |
+|---|---|---|---|
+| Tower models | 72 MB | 40 MB | 0.3 to 5 MB |
+| Shapes on the card | 780 | 543 | 399 to 445 |
+| Buffers in memory | 399 MB | 360 MB | 347 to 367 MB |
+
+- Tower models: up to 60 old levels were kept. Now what stands, the next level, the first level of the hand and a few more (`trim` in `towers.ts`).
+- WebGL2 vertex arrays were never freed and kept deleted buffers alive (`vaos.ts`). WebGPU has none.
+- **Left over:** a calm frame costs the old page 1.2 to 1.4 ms more of script than a fresh one at the last break (4.3 against 3.1 ms in the last run), with the same number of draws but about 90 uploads instead of 60. After 4 minutes it is 0.6 ms, with 91 uploads against 71. The cause is not found.
