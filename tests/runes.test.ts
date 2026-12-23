@@ -64,6 +64,16 @@ test('A Kiln with Longshot spares nobody, and Mitosis there splits on every kill
   on3('mitosis', () => on3('litter', () => { const one = hp([], 1, 60).most, two = hp(['duplicate'], 1, 60).most; assert.ok(two > one && two <= 34, `${one} -> ${two} familiars at once`); }));
 });
 
+test('Ricochet: a round bounces before it runs through, and does more to a loose group', () => {
+  const play = () => { const w = marked(R('bolt', ['bounce']), 0, 14), t = w.towers[0], at = w.eX.slice(0, 14).map((_: number, i: number) => t.x + ((i % 4) - 1.5) * 6), az = w.eZ.slice(0, 14).map((_: number, i: number) => t.z + 5 + Math.floor(i / 4) * 5);
+    let leaps = 0, through = 0; const seen = new Map<any, [number, number]>();
+    for (let k = 0; k < 20 * 30; k++) { for (let i = 0; i < 14; i++) { w.eX[i] = at[i]; w.eZ[i] = az[i]; w.eAir[i] = 0; } w.tick(1 / 30); w.drain(); t.hp = t.maxHp;
+      for (const p of w.projectiles) { const [b, r] = seen.get(p) ?? [p.bounce, p.pierce]; if (p.age > 0.04 && p.bounce < b) leaps++; if (p.age > 0.04 && p.pierce < r) through++; seen.set(p, [p.bounce, p.pierce]); } }
+    return { dealt: t.damageDealt, first: leaps / Math.max(1, leaps + through) }; };
+  on3('ricochet', () => { const [was, now] = both('leap', play); assert.ok(now.first > was.first + 0.2, `${was.first.toFixed(2)} -> ${now.first.toFixed(2)} of the passes are bounces`); assert.ok(now.dealt > 1.08 * was.dealt, `${was.dealt.toFixed(0)} -> ${now.dealt.toFixed(0)}`); });
+  assert.deepEqual(on3('ricochet', () => both('leap', () => compileRecipe(R('bolt', ['bounce']), 5).skip)), [0.8, 0.85]);
+});
+
 test('Detonator, Mitosis and Ricochet do more to a crowd with their switch on', () => {
   for (const [k, m, d] of [['detonator', 'explosive', 'nova'], ['detonator', 'explosive', 'cannon'], ['mitosis', 'duplicate', 'summon'], ['ricochet', 'bounce', 'bolt']] as [keyof typeof RUNES, ModId, DeliveryId][]) {
     const [off, now] = both(k, () => sum(losses(R(d, [m]), 9, 20)));

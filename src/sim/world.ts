@@ -3520,11 +3520,13 @@ export class World implements HordeView {
         break;
       }
       // Lance Tip: running a foe through costs a pierce only if it survives; each one passed adds damage
-      if (p.pierce > 0) { if (this.eAlive[hitIdx]) p.pierce--; p.passed++; continue; }
+      // Ricochet, on trial: it leaps while there is somebody in reach, and runs through only when there is not
+      const leap = p.bounce > 0 && (RUNES.leap || p.pierce <= 0) ? this.nearestExcept(p.x, p.y, p.z, CROWD.bounceReach, p.hit, p.hitN) : -1;
+      if (p.pierce > 0 && leap < 0) { if (this.eAlive[hitIdx]) p.pierce--; p.passed++; continue; }
       if (p.bounce > 0) {
         if (this.eAlive[hitIdx]) p.bounce--;
         p.passed++;
-        const nxt = this.nearestExcept(p.x, p.y, p.z, CROWD.bounceReach, p.hit, p.hitN);
+        const nxt = leap;
         if (nxt >= 0) {
           const dx = this.eX[nxt] - p.x, dy = this.hitY(nxt) - p.y, dz = this.eZ[nxt] - p.z;
           const d = hypot3(dx, dy, dz) || 1;
