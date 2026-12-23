@@ -11,7 +11,7 @@ import { AFFIX, ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
 import { DELIVERIES, ELEMENTS, MODS, SPRING_ON, WRECKER_ON, type DeliveryId, type ElementId, type ModId, type Recipe, type TargetMode, type TriggerWhat, type TriggerWhen } from '../../src/sim/components';
 import { SPEC_BY_ID, pendingSpecTier, specsForTier } from '../../src/sim/specs';
 import { CORE_BY_ID, CORE_SLOTS, turnRecipe } from '../../src/sim/cores';
-import { recipeCost } from '../../src/sim/recipe';
+import { compileRecipe, recipeCost } from '../../src/sim/recipe';
 import { INERT } from '../../src/sim/inert';
 import { EVENTS, RELIC_BY_ID, ROADS, partInfo } from '../../src/game/run';
 import { mergeTowers } from '../../src/game/absorb';
@@ -66,7 +66,7 @@ export const PLANS: Plan[] = [
     roles: [
       { id: 'orbs', d: 'cannon', e: ['fire', 'lightning'], mods: ['explosive', 'split', 'overcharge', 'explosive', 'giant'], specs: ['heavyshot', 'clustershell', 'siegebreaker'], where: 'gun', share: 4, max: 5 },
       { id: 'coil', d: 'arc', e: ['lightning'], mods: ['multishot', 'chain', 'hex', 'rapid', 'multishot'], specs: ['barrage', 'conductor', 'thunderhead'], where: 'gun', share: 3, max: 4 },
-      { id: 'ball', d: 'wrecker', e: ['frost', 'lightning', 'gravity'], mods: ['multishot', 'giant', 'vortex', 'lingering', 'growing'], specs: ['flywheel', 'deadweight', 'twinballs'], where: 'hold', share: 1.5, max: 3 },
+      { id: 'ball', d: 'wrecker', e: ['frost', 'lightning', 'gravity'], mods: ['multishot', 'vortex', 'giant', 'growing', 'multishot', 'spinup'], specs: ['flywheel', 'deadweight', 'twinballs'], where: 'hold', share: 2.5, max: 4 },
       { id: 'harpoon', d: 'harpoon', e: ['arcane', 'lightning', 'frost', 'fire'], mods: ['overcharge', 'rapid', 'giant', 'longshot', 'hex', 'overcharge'], specs: ['barbs', 'winch', 'whaler'], where: 'gun', share: 2.5, max: 2, target: 'strong' },
     ], keystones: ['farsight', 'gambler', 'overdrive'], relics: ['conductor', 'whetstone'] } as Plan] : []),
   { id: 'wildfire', what: 'Walls stop the horde on burning ground; everything that dies there feeds the fire; cold rounds for the brave.',
@@ -125,9 +125,9 @@ const runeName = (m: string) => MODS[m as ModId]?.name ?? m, runes = (ms: string
 const gun = (r: { delivery: DeliveryId; element: ElementId }) => `${ELEMENTS[r.element].name} ${DELIVERIES[r.delivery].name}`;
 const cardName = (c: any): string => (c.kind === 'part' ? (partInfo(c.id)?.name ?? c.id) + (c.also ? ` and ${partInfo(c.also)?.name}` : '') : c.kind === 'relic' ? RELIC_BY_ID[c.id].name : c.kind === 'road' ? ROADS[c.id].name : c.kind === 'event' ? EVENTS[c.id].name : `${c.amount} ${c.kind === 'gold' ? 'gold' : c.kind === 'integrity' ? 'lives' : 'mana'}`);
 
-type Spot = { x: number; z: number };
+type Spot = { x: number; z: number; /** Wrecking Ball: the line it swings along */ way?: number };
 type Step = { r: Role; what: string; cost: number; go: () => void; then: (now: Copy[]) => Copy[] };
-type Copy = { recipe: Recipe; x: number; z: number; level: number; specs?: string[]; cores?: string[]; targetMode?: TargetMode; link?: number };
+type Copy = { recipe: Recipe; x: number; z: number; level: number; specs?: string[]; cores?: string[]; targetMode?: TargetMode; link?: number; way?: number };
 const RELIC: Record<string, number> = { glasscannon: 1.5, whetstone: 1.3, clockwork: 1.25, overgrowth: 1.4, bloodmoon: 1.1, eye: 1.2, leyline: 1.15, midas: 1.2, conductor: 1.2, heartstone: 1.1, capitalism: 1.15, chainreaction: 1.2 };
 
 export class Planner {
@@ -227,7 +227,13 @@ export class Planner {
         let s = 0;
         for (const p of g.map.paths) { const m = p.pts.length / 2; for (let k = r.where === 'far' ? Math.floor(m * 0.15) : 0; k < (r.where === 'far' ? m * 0.55 : m); k += 3) if ((p.pts[k * 2] - x) ** 2 + (p.pts[k * 2 + 1] - z) ** 2 < reach * reach) s++; if (r.where === 'gun') s += this.flight(p, x, z, reach); }
         if (r.where === 'feed') s = 30 - away; else if (r.where !== 'far') s *= 1 - away / 60;
-        if (s > 0) out.push({ x, z, s });
+        let way: number | undefined;
+        if (d === 'wrecker' && s > 0) { // the line it can swing along decides: by a drop or on a bridge if there is one (the hand draws it red), and never one without room
+          const l = [...g.world.wreckers.linesAt(-1, x, heightAt(g.map, x, z), z, DELIVERIES[d].range, compileRecipe({ delivery: d, element: 'arcane', mods: [], when: 'none', what: 'nova' }))].sort((a, b) => Number(b.edge) - Number(a.edge) || b.wide - a.wide)[0];
+          if (!l) continue;
+          way = l.key; s *= (l.edge ? 2.5 : 1) * Math.min(1, l.wide / 0.85);
+        }
+        if (s > 0) out.push({ x, z, s, way });
       }
       out.sort((a, b) => b.s - a.s);
       if (g.map.over !== null && r.where !== 'feed') { // a deck hides the road below it: count again what the best places really see
@@ -244,14 +250,14 @@ export class Planner {
   }
 
   // ------------------------------------------------------------------ what the group does together
-  private asNow(): Copy[] { const at = new Map(this.g.world.towers.map((t, k) => [t.id, k])); return this.g.world.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, level: t.level, specs: t.specs, cores: t.cores, targetMode: t.targetMode, link: at.get(t.link ?? -1) ?? -1 })); }
+  private asNow(): Copy[] { const at = new Map(this.g.world.towers.map((t, k) => [t.id, k])); return this.g.world.towers.map((t) => ({ recipe: t.recipe, x: t.x, z: t.z, ...(t.recipe.delivery === 'wrecker' && { way: t.way }), level: t.level, specs: t.specs, cores: t.cores, targetMode: t.targetMode, link: at.get(t.link ?? -1) ?? -1 })); }
   /** the share of a slice of the next wave that these towers stop, 0..1: kinds count by what they would cost at the gate and by their health */
   arena(set: Copy[], hard = this.hard, change?: (w: World) => void, seed = 7): number {
     const g = this.g, plan = g.run.plan, w = new World(g.map, seed + g.run.wave) as any;
     w.gold = g.world.gold; w.lives = w.maxLives = 1e9;
     Object.assign(w.relics, g.world.relics); Object.assign(w.bonuses, g.world.bonuses); w.laws = [...g.world.laws]; w.surface.setBiome(g.map, g.biome); w.waveNo = g.run.wave + 1; w.march = plan.march ?? 1; w.lordMarch = plan.lord ?? 1;
     change?.(w);
-    const ts: Tower[] = set.map((c) => { const t = w.placeTower(c.recipe, c.x, c.z); t.level = c.level; t.specs = c.specs; t.cores = c.cores; if (c.targetMode) t.targetMode = c.targetMode; return t; });
+    const ts: Tower[] = set.map((c) => { const t = w.placeTower(c.recipe, c.x, c.z); t.level = c.level; t.specs = c.specs; t.cores = c.cores; if (c.targetMode) t.targetMode = c.targetMode; if (c.way !== undefined) t.way = c.way; return t; });
     set.forEach((c, k) => { if (c.link !== undefined) ts[k].link = c.link >= 0 ? ts[c.link].id : -1; });
     w.recompileAll();
     for (const b of g.world.barricades) w.placeBarricade(b.x, b.z, b.hp);
@@ -406,8 +412,8 @@ export class Planner {
     // plain to begin with: two towers that stand beat one that is perfect, and the modifiers follow
     for (let n = 2, most = w.gold * (w.towers.length < 1 ? 0.55 : 1); n >= 0 && w.towers.length < 5 && g.towerPrice(fresh) > most; n--) fresh = this.recipe(r, n)!;
     const first = fresh, spot = mine.length < r.max ? this.spotFor(r, first.delivery) : undefined;
-    if (spot) out.push({ r, what: `new[${first.mods}]`, cost: g.towerPrice(first), then: (now) => [...now, { recipe: first, x: spot.x, z: spot.z, level: 1, targetMode: r.target }],
-      go: () => { g.run.blueprints[0] = first; const t = g.placeTower(first, spot.x, spot.z); if (t) this.roleOf.set(t.id, r); else this.spots.delete(r.where + first.delivery); } });
+    if (spot) out.push({ r, what: `new[${first.mods}]`, cost: g.towerPrice(first), then: (now) => [...now, { recipe: first, x: spot.x, z: spot.z, way: spot.way, level: 1, targetMode: r.target }],
+      go: () => { g.run.blueprints[0] = first; const t = g.placeTower(first, spot.x, spot.z); if (t && spot.way !== undefined) t.way = spot.way; if (t) this.roleOf.set(t.id, r); else this.spots.delete(r.where + first.delivery); } });
     for (const t of mine) {
       const want = this.recipe(r, Math.max(t.stats.slots, t.recipe.mods.length)); if (!want) continue;
       const count = (q: Recipe, m: ModId) => q.mods.filter((x) => x === m).length;

@@ -1,39 +1,28 @@
 {
-  "note": "The harder horde as it is to go live: strong, a Heart of 70 lives, a slower first Warlord, flocks that arrive over half a minute, a softer Braid, RUNES2 and the four relics.",
+  "note": "Wrecking Ball after it got its own job (268861f): does it earn a tenth of the damage in its own plan? On the harder horde and on the game as it is.",
   "modes": [
-    "synergy-plague",
-    "synergy-shatter",
-    "synergy-rift",
-    "synergy-livewire",
-    "synergy-focus",
-    "synergy-hunters"
+    "synergy-undertow"
   ],
   "seeds": [
+    3,
+    11,
     23,
-    29,
-    31,
-    37,
-    41,
-    43,
-    47,
-    53
+    37
   ],
   "layouts": [
-    0,
-    1,
-    2,
     3,
     4,
-    5,
-    6,
-    7
+    7,
+    2
   ],
-  "pair": false,
+  "pair": true,
   "ascension": 0,
   "env": {
-    "TELL": "1"
+    "TELL": "1",
+    "GIVE": "delivery:wrecker"
   },
   "variants": {
+    "now": {},
     "live": {
       "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1.25,\"hp\":[1,1.35,1.7],\"march\":[1,1.05,1.12],\"boss\":[0.85,1.9,2.1],\"early\":3,\"lord\":[0.75,1,1],\"spread\":true,\"lives\":70,\"maps\":{\"7\":0.85}}",
       "CENSER": "1",
@@ -43,5 +32,5 @@
       "RUNES2": "1"
     }
   },
-  "mixed": true
+  "mixed": false
 }
