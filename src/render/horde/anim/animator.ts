@@ -73,6 +73,8 @@ export class HordeAnimator {
   private dyMax = new Float32Array(MAX_ENEMIES);
   private yawRate = new Float32Array(MAX_ENEMIES);
   private frame = 0;
+  /** the last four frames' dt */
+  private dts = new Float64Array(4);
   // per-type constants (flat, indexed by type)
   private readonly tH = new Float32Array(ENEMY_TYPES.length); // rendered height before per-instance scale
   private readonly tFly = new Uint8Array(ENEMY_TYPES.length);
@@ -129,7 +131,8 @@ export class HordeAnimator {
   update(v: HordeView & HordeViewExtra, dt: number, attack?: ArrayLike<number> | ((i: number) => number)): void {
     this.eventCount = 0;
     const n = Math.min(v.eCount, MAX_ENEMIES);
-    const frame = ++this.frame;
+    const frame = ++this.frame, D = this.dts; D[frame & 3] = dt;
+    const past = D[0] + D[1] + D[2] + D[3];
     const atkFn = typeof attack === 'function' ? attack : null;
     const atkArr = attack && typeof attack !== 'function' ? attack : null;
     const eStun = v.eStun, eHeld = v.eHeld;
@@ -140,10 +143,12 @@ export class HordeAnimator {
       if (!alive && !(eDying[i] > 0)) { live[i] = 0; continue; }
       // ---- cheap path: a far / low-detail walker between its staggered full updates
       const l = lod[i];
-      if (l === 3 && alive && live[i] && this.tHeavy[eType[i]] === 0 && ((i + frame) & 15) !== 0) {
-        acc[i] += dt;
-        const p = phase[i] + rate[i] * dt; phase[i] = p - Math.floor(p);
-        continue;
+      if (l === 3 && alive && live[i] && this.tHeavy[eType[i]] === 0) { // out of view: every fourth frame, for the last four
+        const g = (i + frame) & 15;
+        if ((g & 3) !== 0) continue;
+        const d = g ? past : past - dt, p = phase[i] + rate[i] * d; // in the frame of a full update that adds its own dt
+        acc[i] += d; phase[i] = p - Math.floor(p);
+        if (g) continue;
       }
       if (l && alive && this.tHeavy[eType[i]] === 0 && live[i] && state[i] === ROLE.walk && fade[i] === 0 && ((i + frame) & (l === 1 ? 1 : l === 2 ? 3 : 15)) !== 0
         && eAir[i] === 0 && !(v.eDown !== undefined && v.eDown[i] > 0) && !(eFrozen[i] > 0) && !(eFlash[i] > prevFlash[i] + 0.05) && !(flinch[i] > 0)

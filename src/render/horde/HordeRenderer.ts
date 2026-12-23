@@ -138,6 +138,8 @@ export class HordeRenderer {
   private jyaw = new Float32Array(MAX_ENEMIES);
   private jsc = new Float32Array(MAX_ENEMIES);
   private atkW = new Float32Array(MAX_ENEMIES);
+  /** time a foe out of view has not been told of yet */
+  private owed = new Float32Array(MAX_ENEMIES); private turn = 0;
   private isBig: boolean[] = [];
   private isHeavy: boolean[] = [];
   private prevFlash = new Float32Array(MAX_ENEMIES);
@@ -397,11 +399,11 @@ export class HordeRenderer {
     if (!this.lazy && typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); updateCrowdLight(this.engine.scene); this.far.begin();
     const n = Math.min(v.eCount, MAX_ENEMIES);
     const fx = FORTRESS.x, fz = FORTRESS.z, fr = FORTRESS.r + 11;
+    const { eX: X, eY: Y, eZ: Z, eAlive, eFrozen, eType } = v, { atkW, owed, prevAlive } = this, turn = this.turn++;
     // gate assault weight (also drives the animator's attack state)
     for (let i = 0; i < n; i++) {
-      const dx = v.eX[i] - fx, dz = v.eZ[i] - fz;
-      const gd = Math.sqrt(dx * dx + dz * dz);
-      this.atkW[i] = v.eAlive[i] === 1 && !(v.eFrozen[i] > 0) ? Math.max(0, Math.min(1, (fr - gd) / 6)) : 0;
+      const dx = X[i] - fx, dz = Z[i] - fz, d2 = dx * dx + dz * dz;
+      atkW[i] = d2 < fr * fr && v.eAlive[i] === 1 && !(v.eFrozen[i] > 0) ? Math.min(1, (fr - Math.sqrt(d2)) / 6) : 0;
     }
     const an = skinned ? this.animator : null;
     const ta = performance.now();
@@ -418,7 +420,14 @@ export class HordeRenderer {
     this.culled = 0;
     // the portrait looks at the inspected foe from its own camera: whatever stands around it is drawn too
     const q0 = this.closeUpSlot, qx = q0 >= 0 ? v.eX[q0] : 1e9, qz = q0 >= 0 ? v.eZ[q0] : 1e9;
+    const lod = an ? an.lod : null, { cull, cullR } = this;
     for (let i = 0; i < n; i++) {
+      // Nine foes in ten are out of view in a big battle: while that stays so, what is kept of them is brought up to date every
+      // fourth frame, for all the time since. Not of those in ice, which counts the time itself (elements/units.ts)
+      if (lod !== null && lod[i] === 3 && ((i + turn) & 3) !== 0 && prevAlive[i] === 1 && eAlive[i] === 1 && !(eFrozen[i] > 0) && cull.foe(X, Y, Z, i, cullR, eType[i]) && (X[i] - qx) * (X[i] - qx) + (Z[i] - qz) * (Z[i] - qz) > PORTRAIT_VIEW2) {
+        owed[i] += dt; this.culled++;
+        continue;
+      }
       const alive = v.eAlive[i] === 1;
       const dying = v.eDying[i];
       if (!alive) {
@@ -427,14 +436,13 @@ export class HordeRenderer {
         if (this.elements?.gone(i)) continue; // burst with its ice: no body left to fall
         { const lies = DEATH_WINDOW[ENEMY_TYPES[v.eType[i]].kind], w = dying < lies ? dying : lies; if (w > this.dyMax[i]) this.dyMax[i] = w; } // one a blast threw flies whole: it fades once it lies there
       } else {
-        if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; this.pulseAt[i] = -99; this.prevFlash[i] = 0; st.reset(i); }
+        if (!this.prevAlive[i]) { this.clock[i] = this.seed[i] * 10; this.chip[i] = 1; this.dyMax[i] = 0; this.prevAlive[i] = 1; owed[i] = 0; this.pulseAt[i] = -99; this.prevFlash[i] = 0; st.reset(i); }
       }
       const t = v.eType[i];
       if (!ENEMY_TYPES[t]) continue;
       const m = this.model(t);
       const frozen = v.eFrozen[i] > 0;
-      if (alive && !frozen) this.clock[i] += dt;
-      if (alive) st.step(v, i, dt);
+      if (alive) { const d = dt + owed[i]; owed[i] = 0; if (!frozen) this.clock[i] += d; st.step(v, i, d); }
       // nobody can see it: no instance, no shadow, no signs, and the animator lets it coast
       const wx = v.eX[i], wz = v.eZ[i];
       if (this.cull.foe(v.eX, v.eY, v.eZ, i, this.cullR, t) && (wx - qx) * (wx - qx) + (wz - qz) * (wz - qz) > PORTRAIT_VIEW2) {
