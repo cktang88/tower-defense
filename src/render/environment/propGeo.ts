@@ -134,6 +134,31 @@ export function boulderGeo(S: BiomeStyle, seed: number, cluster = false): THREE.
   return gb.identity().build();
 }
 
+/**
+ * Broken beds of stone in a bank, one over the other, each a little further back: about 5 m along x, 4 m high round y = 0, the way down is +z.
+ * Its corners carry light and dark alone: the rock's own colour comes from the scan (props.ts, matRock).
+ */
+export function outcropGeo(seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed), gb = new GeoBuilder(), shade = (k: number): void => { gb.color = [k, k * 0.95, k * 0.88]; };
+  let y = -2.2, back = 1.75;
+  for (let b = 0; b < 5; b++) {
+    const h = 0.6 + rnd() * 0.55, wide = (2.8 - Math.abs(b - 1.8) * 0.4) * (0.8 + rnd() * 0.35), off = (rnd() - 0.5) * 1.5, n = 6, low: THREE.Vector3[] = [], top: THREE.Vector3[] = [];
+    // the broken front from left to right, corner by corner; the back runs into the hill
+    for (let i = 0; i <= n; i++) {
+      const u = i / n * 2 - 1, x = off + wide * (u + (i % n ? (rnd() - 0.5) * 0.24 : 0)), z = back - u * u * 0.9 - (i % 2 ? 0 : 0.4) + (rnd() - 0.5) * 0.4;
+      low.push(V(x, y - 0.12, z - 0.2)); top.push(V(x * 0.98, y + h * (0.84 + rnd() * 0.32), z));
+    }
+    for (let i = 0; i < n; i++) {
+      shade(0.5 + rnd() * 0.3); gb.quad(low[i], low[i + 1], top[i + 1], top[i]);
+      const k0 = V(top[i].x * 0.92, top[i].y + 0.1, back - 2.6), k1 = V(top[i + 1].x * 0.92, top[i + 1].y + 0.1, back - 2.6);
+      shade(0.7 + rnd() * 0.16); gb.quad(top[i], top[i + 1], k1, k0);
+    }
+    for (const e of [0, n]) { const a = V(low[e].x, low[e].y, back - 2.6), c = V(top[e].x * 0.92, top[e].y, back - 2.6); shade(0.55); if (e) gb.quad(low[e], a, c, top[e]); else gb.quad(a, low[e], top[e], c); }
+    y += h * 0.9; back -= 0.6 + rnd() * 0.45;
+  }
+  return gb.build();
+}
+
 /** Jagged rock spike / shard (gorge walls, sun-baked sandstone in inferno, ice in frost). Height ~5. */
 export function spikeGeo(S: BiomeStyle, seed: number, kind: 'rock' | 'obsidian' | 'ice'): THREE.BufferGeometry {
   const rnd = mulberry32(seed);

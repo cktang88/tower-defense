@@ -3,6 +3,7 @@ import { GRID, CELL, MAP_HALF, CHASM_FLOOR, FORTRESS, LAYOUTS, heightAt, type Ma
 const LAYOUT_NAME = (m: MapData) => LAYOUTS[m.layout]?.name;
 import { fbm, smoothstep, lerp, clamp } from '../../sim/rng';
 import { runNow } from '../../perf/scheduler';
+import { breakBanks } from './ledges';
 
 export interface BridgeSpan {
   x: number; z: number;
@@ -21,6 +22,8 @@ export interface Layout {
   roadDist: Float32Array; // metres to the nearest path centreline (clamped 30)
   cavity: Float32Array; // blurred height minus height (>0 in hollows)
   wet: Float32Array; // 1 at the chasm rim
+  /** metres to the nearest building place, on the grid (ledges.ts); none on Low, where the banks stay whole */
+  clear: Float32Array | null;
   bridges: BridgeSpan[]; // rendered spans (near-duplicate sim bridges merged)
   bridgeOwner: number[]; // map.bridges index -> rendered span index
   chasmDepth: (x: number, z: number) => number;
@@ -32,10 +35,11 @@ export interface Layout {
   slopeAt: (x: number, z: number) => number; // |grad h|
 }
 
-export function computeLayout(map: MapData): Layout { return runNow(layoutJob(map)); }
+export function computeLayout(map: MapData, broken = false): Layout { return runNow(layoutJob(map, broken)); }
 
 /** The same in slices. It depends on the map alone, so every biome of a run shares one. */
-export function* layoutJob(map: MapData): Generator<void, Layout> {
+/** `broken`: the banks as ledges of rock */
+export function* layoutJob(map: MapData, broken = false): Generator<void, Layout> {
   const N = GRID + 1;
   const seed = map.seed;
   const chasmHalfWidth = map.chasmHalfWidth;
@@ -121,6 +125,7 @@ export function* layoutJob(map: MapData): Generator<void, Layout> {
       heights[k] = Math.min(heights[k], lerp(heights[k], floor, depth));
     }
   }
+  const clear = broken ? yield* breakBanks(map, heights, roadDist, chasmDepth) : null;
   const hAt = (x: number, z: number) => sampleGrid(heights, x, z);
   const slopeAt = (x: number, z: number) => {
     const e = CELL;
@@ -170,7 +175,7 @@ export function* layoutJob(map: MapData): Generator<void, Layout> {
   const hubs = findHubs(map);
   yield;
   const hubsOk = hubs.filter((h) => chasmDepth(h.x, h.z) < 0.01 && Math.abs(h.z - map.chasmZ(h.x)) > chasmHalfWidth(h.x) + h.r);
-  return { N, heights, roadDist, cavity, wet, bridges, bridgeOwner, chasmDepth, chasmHalfWidth, hAt, roadDistAt, slopeAt, hubs: hubsOk };
+  return { N, heights, clear, roadDist, cavity, wet, bridges, bridgeOwner, chasmDepth, chasmHalfWidth, hAt, roadDistAt, slopeAt, hubs: hubsOk };
 }
 
 /**

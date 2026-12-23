@@ -98,8 +98,8 @@ const SKIRT_HALF = 460;
 
 /** what every biome of one map shares */
 interface Shared { L: Layout; tGeo: THREE.BufferGeometry }
-function* sharedJob(map: MapData): Generator<void, Shared> {
-  const L = yield* layoutJob(map);
+function* sharedJob(map: MapData, broken: boolean): Generator<void, Shared> {
+  const L = yield* layoutJob(map, broken);
   const tGeo = buildTerrainGeometry(L);
   fillRoadMask(tGeo, map);
   return { L, tGeo };
@@ -285,7 +285,7 @@ export function buildEnvironment(engine: Engine, map: MapData): EnvironmentHandl
 export function* environmentJob(engine: Engine, map: MapData, bake = false): Generator<unknown, EnvironmentHandle, any> {
   const group = new THREE.Group();
   group.name = 'environment'; markQuick(group, false); // its mist and pools of light stay where the land is
-  const shared = yield* sharedJob(map);
+  const shared = yield* sharedJob(map, engine.quality !== 'low');
   const make = function* (biome: BiomeId, burst: number): Generator<unknown, Built, any> {
     const files = new Set<string>();
     return { ...(yield* trackSurfaces(buildJob(engine, { ...map, biome }, shared, burst, files), files)), files };

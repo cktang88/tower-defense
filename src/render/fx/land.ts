@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { GRID, MAP_HALF, heightAt, type MapData } from '../../sim/map';
+import { drawnHeights } from '../environment/ledges';
 
 type N = any;
 const { textureLoad, ivec2, float, floor, fract, mix, clamp } = TSL as N;
@@ -11,9 +12,9 @@ const pic = new THREE.DataTexture(new Float32Array(W * W), W, W, THREE.RedFormat
 pic.needsUpdate = true;
 
 export const land: { map: MapData | null } = { map: null };
-export function setLand(map: MapData): void { land.map = map; (pic.image.data as Float32Array).set(map.heights); pic.needsUpdate = true; }
+export function setLand(map: MapData): void { land.map = map; (pic.image.data as Float32Array).set(drawnHeights(map)); pic.needsUpdate = true; }
 
-/** height of the land at x, z (nodes), for a vertex shader; the same surface as heightAt() */
+/** height of the land at x, z (nodes), for a vertex shader; the ground as it is drawn */
 export function landHeight(x: N, z: N): N {
   const at = (v: N): N => clamp(v.add(MAP_HALF).mul(GRID / (MAP_HALF * 2)), 0, GRID - 0.001).toVar();
   const u = at(x), v = at(z), i = floor(u).toInt().toVar(), j = floor(v).toInt().toVar(), a = fract(u), b = fract(v);

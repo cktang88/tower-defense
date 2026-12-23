@@ -8,7 +8,7 @@ import {
   float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
   vertexColor, cameraPosition, varying, cameraViewMatrix, texture, uniform, dot,
 } from 'three/tsl';
-import { canBuild, FORTRESS, GORGE, MAP_HALF, LAYOUTS, roadAt, type MapData, overAt, overEdge } from '../../sim/map';
+import { canBuild, FORTRESS, GORGE, MAP_HALF, CELL, LAYOUTS, roadAt, type MapData, overAt, overEdge } from '../../sim/map';
 import { mulberry32, fbm } from '../../sim/rng';
 import { runNow } from '../../perf/scheduler';
 import type { Layout } from './layout';
@@ -16,7 +16,7 @@ import { fortressDist } from './layout';
 import { Cover, pathToRoad, LITTER, LUSH, STONES, WORN } from './cover';
 import type { BiomeStyle } from './biomes';
 import { sunDirection } from './sky';
-import { SceneryCull, setShape, shapeOf, type Scattered } from './cull';
+import { VEILS, SceneryCull, setShape, shapeOf, type Scattered } from './cull';
 import { ScatterMesh, roomFor, roomy } from '../instances';
 import { foliageMaterial } from './foliage';
 import { propMaterial } from './propMat';
@@ -138,7 +138,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const ISLAND = LAYOUTS[map.layout]?.name === 'The Ring' ? { x: 14, z: -30, R: 6.3 } : null;
   const clearOfRoad = (name: string, geo: THREE.BufferGeometry, list: Inst[]) => {
     if (ISLAND && !/^(grass|tufts|bushes)/.test(name)) list = list.filter((p) => Math.hypot(p.x - ISLAND.x, p.z - ISLAND.z) > ISLAND.R + 4);
-    if (VERGE.test(name)) return list;
+    if (VERGE.test(name) || name === 'firs') return list; // the firs by the roads draw back instead (veilOf)
     geo.computeBoundingBox();
     const b = geo.boundingBox!;
     const rad = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z);
@@ -183,7 +183,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     // what stands here changes the ground round it
     const [, r, kind, much] = GROUND_UNDER.find(([n]) => n.test(name)) ?? [];
     if (r) for (const p of list) cover.stamp(p.x, p.z, r * p.s, kind!, much!, 0.1);
-    if (!/^(grass|tufts)$/.test(name)) {
+    if (!/^(grass|tufts|outcrops-.)$/.test(name)) {
       // where its lowest metre touches the ground, on a grid of 40 cm: small round things and long walls alike
       const P = geo.getAttribute('position'), foot = new Map<string, [number, number]>();
       for (let i = 0; i < P.count; i++) if (P.getY(i) < 0.9) foot.set(`${Math.round(P.getX(i) / 0.4)},${Math.round(P.getZ(i) / 0.4)}`, [P.getX(i), P.getZ(i)]);
@@ -504,6 +504,28 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(90, 9000, treeAccept(8, 'fir', 8.6, 2.95), 1.5));
   }
 
+  // ---------- the tall ones of the battle paintings, in groups on the banks and outside the bends, close to the roads: only where nothing can
+  // be built, and where they hide no road from the usual side. Turned so that one would, it draws back (cull.ts). Dice of their own; Low goes without
+  const veils = new Map<Inst, Float32Array>();
+  if (shadows && S.hour) {
+    const dice = mulberry32(seed * 7 + 1311 + map.layout), tall: Inst[] = [], can: Inst[] = [], STEP = 1.9;
+    let n = 0;
+    for (let gz = -MAP_HALF + 6; gz < MAP_HALF - 6; gz += STEP) for (let gx = -MAP_HALF + 6; gx < MAP_HALF - 6; gx += STEP) {
+      const x = gx + (dice() - 0.5) * 1.3, z = gz + (dice() - 0.5) * 1.3, d = L.roadDistAt(x, z), size = 0.85 + dice() * 0.3, ry = dice() * 6.28, tilt = (dice() - 0.5) * 0.06;
+      if (d < 5 || d > 20 || density(x, z, 0.07, 57) <= 0.42 || !okGround(x, z, 5, 1.8) || canBuild(map, x, z) || !free(x, z, 0.9)) continue;
+      if (++n % 40 === 0) yield;
+      for (const big of [1.95, 1.5, 1.1]) { // the tallest that hides no road from the usual side
+        const s = big * size, p: Inst = { x, z, y: L.hAt(x, z) - 0.25 * s, ry, s, tilt }, v = veilOf(map, L, p, 8.6 * s, 2.5 * s, 16, 21);
+        let front = 0; for (let q = 16; q <= 20; q++) front = Math.max(front, v[q]);
+        if (front < 0.62) { can.push(p); break; }
+      }
+    }
+    // in groups: only where others can stand too, thick in some places and open in others
+    for (const p of can) if (can.reduce((n, q) => n + ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 25 ? 1 : 0), 0) > 3) tall.push(p); // they claim no ground: what is placed after them stays where it was
+    for (const p of tall) { if (veils.size % 30 === 29) yield; veils.set(p, veilOf(map, L, p, 8.6 * p.s, 2.5 * p.s)); }
+    addFamily('firs', G.pineGeo(S, seed + 19, S.id === 'inferno'), S.id === 'inferno' ? matWood : matFoliage, tall);
+  }
+
   // ---------- rocks
   // photoscanned rocks (Poly Haven CC0, tools/env-rocks.mjs): a few shape families, triplanar rock scan,
   // baked AO in the vertex colour. The procedural blob stands in until the GLB arrives.
@@ -539,6 +561,36 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(dx, -sink * sy, dz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sx)));
     return g;
   };
+  // broken rock in the steep banks (ledges.ts), as in the battle paintings, and what fell from it at the foot. Dice of their own; Low goes without
+  if (L.clear) {
+    const dice = mulberry32(seed * 11 + 507 + map.layout), rock: Inst[] = [], clear = L.clear;
+    const open = (x: number, z: number): number => clear[Math.round((z + MAP_HALF) / CELL) * L.N + Math.round((x + MAP_HALF) / CELL)];
+    // the banks along the roads first, the hills behind them after that
+    const spots: [number, number][] = [];
+    for (const p of map.paths) for (let i = 3, n = p.pts.length / 2; i < n - 3; i++) for (const side of [-1, 1]) {
+      const tx = p.pts[i * 2 + 2] - p.pts[i * 2 - 2], tz = p.pts[i * 2 + 3] - p.pts[i * 2 - 1], d = (4.9 + dice() * 5) * side / (Math.hypot(tx, tz) || 1); spots.push([p.pts[i * 2] + tz * d, p.pts[i * 2 + 1] - tx * d]);
+    }
+    for (let i = 0; i < 3500; i++) spots.push([(dice() * 2 - 1) * (MAP_HALF - 7), (dice() * 2 - 1) * (MAP_HALF - 7)]);
+    let i = 0;
+    for (const [x, z] of spots) {
+      if (++i % 300 === 0) yield;
+      if (Math.max(Math.abs(x), Math.abs(z)) > MAP_HALF - 7 || L.slopeAt(x, z) < 0.6) continue;
+      if (nearChasm(x, z, 1) || nearPortal(x, z, 9) || fortressDist(x, z) < FORTRESS.r + 3 || overEdge(map, x, z) < 4) continue;
+      if (open(x, z) < 0.7 || rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (1.3 * (q.s + 0.43)) ** 2)) continue;
+      const gx = L.hAt(x + 1.5, z) - L.hAt(x - 1.5, z), gz = L.hAt(x, z + 1.5) - L.hAt(x, z - 1.5), ry = Math.atan2(-gx, -gz) + (dice() - 0.5) * 0.4, c = Math.cos(ry), d = Math.sin(ry), most = 0.85 + dice() * 0.75;
+      let p: Inst | null = null;
+      for (const s of [most, most * 0.72, most * 0.5]) {
+        // no corner of it on a road or a building place
+        let ok = true; for (const [u, v] of [[-2.4, 0.6], [0, 1.7], [2.4, 0.6], [-1.8, -1.2], [1.8, -1.2]]) { const X = x + (u * c + v * d) * s, Z = z + (v * c - u * d) * s; if (L.roadDistAt(X, Z) < 3.9 || open(X, Z) < 0.7) { ok = false; break; } }
+        if (ok) { p = { x, y: L.hAt(x, z), z, ry, s, sy: Math.min(1.75, Math.max(0.8, Math.hypot(gx, gz) / 3 * 1.05)) * (0.9 + dice() * 0.25), tilt: (dice() - 0.5) * 0.12 }; break; }
+      }
+      if (!p) continue;
+      const { s } = p; if (rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (1.3 * (q.s + s)) ** 2)) continue;
+      if (L.roadDistAt(x, z) < 34 && hidesRoad(map, L, { x: x - Math.sin(ry) * s, y: p.y, z: z - Math.cos(ry) * s }, 0.8 * s, 0.4 * s, false)) continue;
+      rock.push(p);
+    }
+    for (const j of [0, 1]) addFamily(`outcrops-${j}`, G.outcropGeo(seed + 71 + j), matRock, rock.filter((_, i) => i % 2 === j));
+  }
   const BOULDERS = ['boulder', 'slab', 'mossy_1', 'mossy_2', 'mossy_4', 'mossy_5', 'rock07', 'stone'];
   const boulderList = yield* pickN(S.snow > 0 ? 70 : 200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2);
   // none under a high road, through whose paving they would look, and none stuck to a rock face like a snail
@@ -728,7 +780,9 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   const drawCalls = objects.filter((o) => !(o instanceof Lamp)).length;
   const base = lights.map((l) => l.intensity);
-  for (const { mesh } of registry) { cull.add(mesh, { thin: /^(grass|tufts|cobbles)$/.test(mesh.name), far: mesh.name === 'grass' ? G.tuftGeo(seed + 40, true) : undefined, cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : undefined }); yield; }
+  const firsBy = registry.find((q) => q.mesh.name === 'firs')?.list ?? [], veilNow = new Float32Array(firsBy.length * VEILS); firsBy.forEach((p, i) => veilNow.set(veils.get(p)!, i * VEILS));
+  const veilRoads = veilNow.slice();
+  for (const { mesh } of registry) { cull.add(mesh, { veils: mesh.name === 'firs' ? veilNow : undefined, thin: /^(grass|tufts|cobbles)$/.test(mesh.name), far: mesh.name === 'grass' ? G.tuftGeo(seed + 40, true) : undefined, cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : undefined }); yield; }
   const whole = new Map<Scattered, Float32Array>();
   return {
     objects, lights, drawCalls,
@@ -746,8 +800,15 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
         });
         if (changed) cull.touch();
       }
+      // what stands here now is not to be hidden either: the firs round about learn to draw back for it
+      firsBy.forEach((p, i) => {
+        const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d > 30 || d < 0.5) return;
+        const to = Math.atan2(dz, dx), wide = Math.atan2(2.5 * p.s * 0.7 + 1.6, d) + Math.PI / VEILS, need = Math.atan2(p.y + 8.6 * p.s * 0.8 - y - 1, Math.max(1, d - 1));
+        for (let a = 0; a < VEILS; a++) { const off = Math.abs(((a * Math.PI * 2 / VEILS - to) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI); if (off < wide) veilNow[i * VEILS + a] = Math.max(veilNow[i * VEILS + a], need); }
+      });
+      if (firsBy.length) cull.touch();
     },
-    regrow() { for (const [m, a] of whole) cull.matrices(m)!.set(a); whole.clear(); cull.touch(); },
+    regrow() { for (const [m, a] of whole) cull.matrices(m)!.set(a); whole.clear(); veilNow.set(veilRoads); cull.touch(); },
     see(camera) { cull.update(camera); },
     update(_dt, t) {
       lights.forEach((l, i) => {
@@ -779,6 +840,22 @@ export function hidesRoad(map: MapData, L: Layout, p: { x: number; y: number; z:
     }
   } }
   return false;
+}
+
+/**
+ * How steeply one must look down past a tree so that it hides nobody on a road: for each of VEILS ways the look can go (0: along +x, then towards +z),
+ * the angle in radians. The trees that stand close to the roads draw back while the camera looks less steeply past them than that (cull.ts).
+ */
+export function veilOf(map: MapData, L: Layout, p: { x: number; y: number; z: number }, H: number, wide: number, from = 0, to = VEILS): Float32Array {
+  const out = new Float32Array(VEILS); if (L.roadDistAt(p.x, p.z) > 29 && overEdge(map, p.x, p.z) > 29) return out;
+  for (let a = from; a < to; a++) { const c = Math.cos(a * Math.PI * 2 / VEILS), d = Math.sin(a * Math.PI * 2 / VEILS);
+    for (let t = 1; t < 32; t += 1.2) {
+      const x = p.x + c * t, z = p.z + d * t, o = overAt(map, x, z), far = L.roadDistAt(x, z) - 3;
+      for (let k = 1; k <= 4; k++) { const top = p.y + H * k / 4;
+        if (far < wide * (1.02 - k / 4)) out[a] = Math.max(out[a], Math.atan2(top - L.hAt(x, z), t));
+        if (o === o) out[a] = Math.max(out[a], Math.atan2(top - o, t)); }
+    } }
+  return out;
 }
 
 /** does a shape, seen from `eye`, cover any of the circle r round x, z (its ground at y)? Each corner is thrown onto that ground along the line of sight */

@@ -16,10 +16,12 @@ export const setShape = (m: Scattered, g: THREE.BufferGeometry): void => { if (o
 /** beyond this distance to the ground the coarse shapes are used (metres) */
 const FAR = 88;
 const MARGIN = 11;
+/** ways of looking that a veil tells apart */
+export const VEILS = 24;
 /** what stands no higher than this casts no shadow from afar (metres) */
 const LOW = 1.3;
 
-interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean; /** it casts a shadow, and how high it stands (metres, the tallest of them) */ casts: boolean; tall: number; cells?: number; at: Float32Array | null }
+interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean; /** how steeply to look past each piece, for each way of looking (props.ts, veilOf) */ veils?: Float32Array; /** it casts a shadow, and how high it stands (metres, the tallest of them) */ casts: boolean; tall: number; cells?: number; at: Float32Array | null }
 
 /** The same shape with vertices merged on a grid of `cells` steps across: about a quarter of the triangles for a tree. */
 export function coarse(g: THREE.BufferGeometry, cells = 11): THREE.BufferGeometry | null {
@@ -46,11 +48,11 @@ export class SceneryCull {
   /** instances drawn / known (stats) */
   readonly count = { drawn: 0, all: 0 };
 
-  add(mesh: Scattered, o: { thin?: boolean; /** how fine the far shape stays: walls laid in courses crumple at the usual 11 */ cells?: number; /** the shape for afar, if it is not to be made from the near one */ far?: THREE.BufferGeometry } = {}): void {
+  add(mesh: Scattered, o: { thin?: boolean; veils?: Float32Array; /** how fine the far shape stays: walls laid in courses crumple at the usual 11 */ cells?: number; /** the shape for afar, if it is not to be made from the near one */ far?: THREE.BufferGeometry } = {}): void {
     const n = shownOf(mesh);
     this.fam.push({
       mesh, matrix: (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16), colour: tintsOf(mesh) ? (tintsOf(mesh)!.array as Float32Array).slice(0, n * 3) : null,
-      ...this.shapes(shapeOf(mesh), n, o.cells), ...(o.far && { far: o.far }), thin: !!o.thin, casts: mesh.castShadow, tall: this.height(mesh, n), cells: o.cells, at: null,
+      ...this.shapes(shapeOf(mesh), n, o.cells), ...(o.far && { far: o.far }), thin: !!o.thin, veils: o.veils, casts: mesh.castShadow, tall: this.height(mesh, n), cells: o.cells, at: null,
     });
     mesh.frustumCulled = false; // its instances are
   }
@@ -88,6 +90,7 @@ export class SceneryCull {
     // how far the view looks: distance to the ground along the middle of the picture
     const look = this.dir.y < -0.05 ? Math.min(400, p.y / -this.dir.y) : 400, far = look > FAR, thinTo = Math.min(1, (70 / look) ** 1.5);
     this.count.drawn = this.count.all = 0;
+    const level = Math.min(1, Math.max(0, (this.dir.y + 0.6) / 0.08)); // looking along the ground (under 35 degrees) everything stands
     for (const f of this.fam) {
       const g = far && f.far ? f.far : f.near;
       if (shapeOf(f.mesh) !== g) setShape(f.mesh, g);
@@ -101,7 +104,12 @@ export class SceneryCull {
         if (s === 0 || (thinned && (i * 0.618034) % 1 > thinTo)) continue;
         const x = at[i * 4], y = at[i * 4 + 1], z = at[i * 4 + 2], r = f.r * s, R = -(r + off);
         if (P[0] * x + P[1] * y + P[2] * z + P[3] < R - r * w0 || P[4] * x + P[5] * y + P[6] * z + P[7] < R - r * w1 || P[8] * x + P[9] * y + P[10] * z + P[11] < R - r * w2 || P[12] * x + P[13] * y + P[14] * z + P[15] < R - r * w3) continue;
-        const q = k * 16; for (let c = 0; c < 16; c++) out[q + c] = M[o + c];
+        let size = 1;
+        if (f.veils && level < 1) {
+          const dx = x - p.x, dz = z - p.z, a = (Math.atan2(dz, dx) / (Math.PI * 2) + 1) * VEILS, a0 = Math.floor(a), need = Math.max(f.veils[i * VEILS + a0 % VEILS], f.veils[i * VEILS + (a0 + 1) % VEILS]);
+          size = Math.max(level, Math.min(1, (Math.atan2(p.y - y - 8.6 * M[o + 5], Math.hypot(dx, dz)) - need) / 0.06 + 1)); if (size <= 0.02) continue;
+        }
+        const q = k * 16; for (let c = 0; c < 16; c++) out[q + c] = c < 12 ? M[o + c] * size : M[o + c];
         if (co) { co[k * 3] = C![i * 3]; co[k * 3 + 1] = C![i * 3 + 1]; co[k * 3 + 2] = C![i * 3 + 2]; }
         k++;
       }
