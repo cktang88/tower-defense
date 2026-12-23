@@ -5161,7 +5161,9 @@ export class World implements HordeView {
     this.keystoneCarried = false; this.keystonePity = 0; this.leakFrac = 0; this.through = []; this.aimScan = 0;
     if (this.aliveCount === 0) {
       this.host = this.run = this.big = 0; this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
-      for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
+      // nothing of the last fight that a save does not hold: a run gone on with has none of it
+      for (const t of this.towers) { t.joltAt = 0; t.bank = 0; t.wireT = t.cloudT = t.vast = t.vastT = t.stray = t.marks = 0; t.cloud = t.fan = t.fanMid = t.fanWide = t.prey = t.lit = t.flung = undefined; t.over = undefined; t.leadTo = t.lead; }
+      this.stuck.clear(); this.winched.clear(); this.ties.length = this.hauls.length = this.rocks.length = this.craters.length = 0; this.chords.clear(); this.arcTrigReady.clear();
       for (const p of this.projectiles) { p.hit.fill(-1); p.target = -1; if (p.rung) p.rung.length = 0; } // whom a familiar or a mine knew is dead: the new enemies in their places are nobody it has bitten
       this.crowd.reset(); this.boulders.reset(); this.plates.reset(); this.wreckers.reset();
       this.surface.reset(this.strata.on); // not saved: a loaded run starts the wave on the same clean ground

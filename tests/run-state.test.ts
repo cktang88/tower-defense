@@ -7,6 +7,9 @@ const store: Record<string, string> = {};
 const { Game } = await import('../src/game/game');
 const { prog } = await import('../src/game/meta');
 const { saveMeta } = await import('../src/game/run');
+const { PATHS } = await import('../src/sim/paths');
+const { specsForTier } = await import('../src/sim/specs');
+const { ALL_DELIVERIES } = await import('../src/sim/components');
 const { LAYOUTS, canBuild, pathPoint } = await import('../src/sim/map');
 type G = InstanceType<typeof Game>;
 
@@ -317,4 +320,37 @@ test('the dice between two waves go on where they were after closing the page', 
   const g = fresh(5); for (let k = 0; k < 7; k++) g.world.rnd();
   g.autosave(); const back = new Game(); assert.ok(back.loadSave());
   assert.deepEqual([back.world.rnd(), back.world.rnd()], [g.world.rnd(), g.world.rnd()]);
+});
+
+test('with the new paths, no tower begins a wave with something a save does not hold', () => {
+  const was = PATHS.on; PATHS.on = true;
+  try {
+    for (const first of [0, 1, 2]) {
+      const g = fresh(5), D = ALL_DELIVERIES; g.world.gold = 1e7; g.world.lives = g.world.maxLives = 1e6;
+      for (let k = 0, n = 0; k < 4000 && n < D.length; k++) {
+        const t = g.placeTower({ delivery: D[n], element: 'frost', mods: ['multishot', 'return'], when: 'hit', what: 'nova' } as never, ((k * 37) % 120) - 60, ((k * 53) % 120) - 60); if (!t) continue; n++;
+        while (t.level < 9) g.buyLevel(t.id); for (const tier of [0, 1, 2]) { const can = specsForTier(tier, t.recipe.delivery, t.specs); g.chooseSpec(t.id, can[(first + n + tier) % can.length].id); }
+      }
+      at(g, 12); for (let s = 0; s < 45 * 20 && g.run.phase === 'wave'; s++) { g.update(0.05); g.world.events.length = 0; }
+      clear(g); assert.notEqual(g.run.phase, 'wave'); const w = g.world as any;
+      if (g.run.phase === 'draft') g.skipDraft(); g.autosave(); const b = new Game(); assert.ok(b.loadSave());
+      if (b.run.phase === 'draft') { b.skipDraft(); g.skipDraft(); } g.startWave(); b.startWave(); assert.equal(g.run.phase, 'wave');
+      const seen = /^(invested|maxHp|hp|firing|aimTarget|beamTarget|hitT|murkT|blindT|force|ringOn|evolution|wrecked|xp|kills|stats|balls|hush|resonance|specs|cores|recipe)$/; // drawn only, or held by the game layer
+      const tell = (t: object) => Object.fromEntries(Object.entries(t).filter(([q, v]) => !seen.test(q) && v !== undefined && v !== 0));
+      g.world.towers.forEach((t, k) => assert.deepEqual(tell(t), tell(b.world.towers[k]), `${t.recipe.delivery} ${t.specs}`));
+      const v = b.world as any; for (const q of ['rocks', 'craters', 'ties', 'hauls']) assert.deepEqual(w[q], v[q], q); for (const q of ['stuck', 'winched', 'chords', 'arcTrigReady']) assert.equal(w[q].size, v[q].size, q);
+    }
+  } finally { PATHS.on = was; }
+});
+
+test('a tower keeps no new path that would do nothing for its weapon: from an old save or by another weapon', () => {
+  const g = fresh(5); g.world.gold = 1e6; const put = (d: string) => { for (let k = 0; k < 4000; k++) { const t = g.placeTower({ delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' } as never, ((k * 37) % 120) - 60, ((k * 53) % 120) - 60); if (t) return t; } throw new Error('no room'); };
+  for (const [d, ids] of [['boulder', ['sharpshooter', 'ruin']], ['nova', ['widepulse', 'resonantpulse', 'apotheosis']], ['bolt', ['sharpshooter']]] as const) { const t = put(d); t.level = 9; for (const id of ids) g.chooseSpec(t.id, id); assert.deepEqual(t.specs, ids); }
+  const paid = g.world.towers.map((t) => g.invested(t)); g.autosave(); const was = PATHS.on; PATHS.on = true;
+  try {
+    const b = new Game(); assert.ok(b.loadSave()); const T = b.world.towers;
+    assert.deepEqual(T.map((t) => t.specs), [['ruin'], ['widepulse', 'resonantpulse'], ['sharpshooter']]); assert.deepEqual(T.map((t) => b.invested(t)), paid); assert.equal(T[0].level, 9);
+    b.chooseSpec(T[0].id, 'sharpshooter'); assert.deepEqual(T[0].specs, ['ruin']); b.chooseSpec(T[0].id, 'longchute'); assert.deepEqual(T[0].specs, ['longchute', 'ruin'], 'and may choose again');
+    b.world.gold = 1e6; assert.ok(b.reforge(T[2].id, { ...T[2].recipe, delivery: 'boulder' })); assert.deepEqual(T[2].specs ?? [], []);
+  } finally { PATHS.on = was; }
 });
