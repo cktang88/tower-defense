@@ -33,6 +33,7 @@ installGlobals();
 const waves = (process.argv[2] ?? '9,15,19').split(',').map(Number), FRAMES = Number(process.argv[3] ?? 120);
 const TARGET = Number(process.env.ALIVE ?? 10000), HPK = Number(process.env.HP ?? 40), W = 640, H = 360;
 
+let card = true;
 const up = { bytes: 0, calls: 0, pix: 0, tag: '', by: null as Map<string, [number, number]> | null }, pipes = { n: 0, at: '' };
 {
   const q = (globalThis as any).GPUQueue.prototype, wb = q.writeBuffer;
@@ -42,6 +43,8 @@ const up = { bytes: 0, calls: 0, pix: 0, tag: '', by: null as Map<string, [numbe
     return wb.apply(this, arguments);
   };
   const wt = q.writeTexture; q.writeTexture = function (a: unknown, d: any, l: any, size: any) { up.pix += (l.bytesPerRow ?? 0) * (size.height ?? size[1] ?? 1) * (size.depthOrArrayLayers ?? 1); return wt.apply(this, arguments); };
+  // the software card draws on this same processor and its threads would take turns with what is measured: once all is warm it gets nothing to do (GPU=1: it does)
+  const sub = q.submit; q.submit = function (l: unknown) { return card ? sub.call(this, l) : undefined; };
   const D = (globalThis as any).GPUDevice.prototype;
   for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) { const f = D[k]; D[k] = function (d: any) { pipes.n++; if (process.env.PIPES) console.log(`  shader built ${pipes.at}: ${d.label}`); return f.apply(this, arguments); }; }
 }
@@ -92,9 +95,11 @@ for (const wave of waves) {
   const story: number[][] = [];
   let rec = false, sum = 0, mine = 0; const own: number[] = [];
   const cpu = new Map<string, number>(), clock = () => { const c = (process as any).threadCpuUsage(); return (c.user + c.system) / 1000; };
+  const SKIP = new RegExp(process.env.SKIP ?? '^$'); // parts to leave out, to see what they do to the others
   const time = (k: string, f: () => void) => {
+    if (rec && SKIP.test(k)) return;
     const c = clock(), t = performance.now(); f(); const d = performance.now() - t; sum += d;
-    if (rec) { let b = parts.get(k); if (!b) parts.set(k, (b = [])); b.push(d); const u = clock() - c; cpu.set(k, (cpu.get(k) ?? 0) + u); if (k !== 'render submission') mine += u; }
+    if (rec) { let b = parts.get(k); if (!b) parts.set(k, (b = [])); b.push(d); cpu.set(k, (cpu.get(k) ?? 0) + clock() - c); if (k !== 'render submission') mine += d; }
   };
   const s = new Session(); s.connect();
   let t = 0, cam = 0, acc = 0, part = 0;
@@ -111,8 +116,10 @@ for (const wave of waves) {
   const TGT = map.paths[1].pts, dt = 1 / 60;
   const WARM = process.env.STORY ? 90 : 60;
   for (let f = -WARM; f < FRAMES; f++) {
+    if (f === 2 - WARM) card = process.env.GPU === '1';
     if (f === 0) {
       (globalThis as any).gc?.(); await new Promise((r) => setTimeout(r, 20));
+      if (!card) await (renderer.backend as any).device.queue.onSubmittedWorkDone();
       rec = true; up.bytes = up.pix = up.calls = pipes.n = 0; gcs.length = 0;
       if (process.env.PROF) { await s.post('Profiler.enable'); await s.post('Profiler.setSamplingInterval', { interval: 500 }); await s.post('Profiler.start'); }
       if (process.env.ALLOC) await s.post('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true } as any);
@@ -161,6 +168,7 @@ for (const wave of waves) {
     if (rec) { own.push(mine); totals.push(sum); calls.push(renderer.info.render.drawCalls); tris.push(renderer.info.render.triangles); }
     await new Promise((r) => setTimeout(r, 0));
   }
+  card = true;
   if (process.env.PROF) fs.writeFileSync(`${process.env.PROF}-${wave}.cpuprofile`, JSON.stringify((await s.post('Profiler.stop')).profile));
   if (story.length) for (const [name, a, b] of [['zoom jump', 210, 211], ['quiet', 0, 60], ['600 spawned', 60, 75], ['after', 75, 120], ['boss', 120, 135], ['after', 135, 180], ['2,000 die', 180, 195], ['after', 195, 210], ['zoom 30-200-30', 211, 320]] as const) {
     const q = story.filter((x) => x[0] >= a && x[0] < b); if (!q.length) continue;
@@ -174,7 +182,7 @@ for (const wave of waves) {
   const row = (k: string, b: number[]) => console.log(`  ${k.padEnd(22)}${[(k === 'FRAME' ? [...cpu.values()].reduce((x, y) => x + y, 0) : cpu.get(k)!) / n, b.reduce((x, y) => x + y, 0) / n, quant(b, 0.5), quant(b, 0.95), quant(b, 0.99), Math.max(...b)].map((x) => x.toFixed(2).padStart(8)).join('')}`);
   for (const [k, b] of parts) row(k, b);
   row('FRAME', totals);
-  console.log(`  OUR OWN CODE (all but the submission), cpu: mean ${(own.reduce((x, y) => x + y, 0) / n).toFixed(2)}  p50 ${quant(own, 0.5).toFixed(2)}  p95 ${quant(own, 0.95).toFixed(2)} ms${n >= 480 ? `; p50 of each quarter: ${[0, 1, 2, 3].map((q) => quant(own.slice(q * n >> 2, (q + 1) * n >> 2), 0.5).toFixed(1)).join(' ')}` : ''}`);
+  console.log(`  OUR OWN CODE (all but the submission; wall clock, the processor's own ticks only every 4 ms): mean ${(own.reduce((x, y) => x + y, 0) / n).toFixed(2)}  p50 ${quant(own, 0.5).toFixed(2)}  p95 ${quant(own, 0.95).toFixed(2)} ms${n >= 480 ? `; p50 of each quarter: ${[0, 1, 2, 3].map((q) => quant(own.slice(q * n >> 2, (q + 1) * n >> 2), 0.5).toFixed(1)).join(' ')}` : ''}`);
   if (up.by) for (const [k, c] of [...up.by].sort((x, y) => y[1][1] - x[1][1]).slice(0, 26)) console.log(`    ${String(c[0]).padStart(5)} writes ${(c[1] / 1024).toFixed(0).padStart(6)} KiB  ${k}`);
   up.by = null;
   if (process.env.DRAWS) { // what is drawn, and how many triangles, at each zoom

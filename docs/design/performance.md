@@ -41,8 +41,10 @@ while the camera moves. It is one cheap pass and two targets of the picture's si
 Ultra draws up to 4K, the others up to about 1440p.
 
 ## Measuring
-- `node --expose-gc --import tsx tools/perf/frame.mts [9,15,19] [frames]`: the whole frame, part by part, on waves 9, 15 and 19
-  with 27 to 30 towers and a moving camera. Read the *cpu* column on a busy machine. `PIPES=1` names shaders built mid-run,
+- `tools/perf/frame.sh [9,15,19] [frames]`: the whole frame, part by part, on waves 9, 15 and 19 with 27 to 30 towers and a moving
+  camera, bundled like the shipped game. Its last line is our own code without the submission. The build machine's speed drifts by a
+  fifth from run to run: compare two commits only by turns, at least four runs each, and give the range. On a busy machine only the *mean* of the *cpu* column holds: that clock ticks every 4 ms.
+  The software card draws only the first frames (`GPU=1`: all), or its threads take turns with what is measured. `PIPES=1` names shaders built mid-run,
   `DRAWS=1` lists draw calls, `ALLOC=1` lists garbage, `PROF=file` writes a profile for `tools/perf/top.mjs`.
 - `node --import tsx tools/perf/latesim.mts 19 200`: one sim step in the same battle, with a hash of the outcome.
 - `STORY=1 ... frame.mts 19 325`: 600 foes at once, a boss, 2,000 deaths at once and a fast zoom, with the worst frame of each.
@@ -80,6 +82,11 @@ What helped, and what to keep to:
 - **What the eye cannot follow is drawn every other frame**: lamps' pools, ground layers, weather in the air, signs on small foes.
 - `Math.hypot` is slow and makes garbage; effects use `fx/hypot.ts`. The sim keeps its own, because its results must not change by a bit.
 - The interface redraws five times a second (`Game.uiTick`), and only what changed.
+
+**The round after it.** With 4,850 foes on the build machine (467b735 and now by turns, four runs each, middle of the four): our own code 12.0 ms (11.1 to
+13.6) to 10.0 ms (9.2 to 11.2) in a middling frame, 19.8 to 15.2 ms for the slowest twentieth. The goal of 7 ms is not reached.
+Over 1,000 foes a sim step is cut in three (`World.part`) and spread over the frames up to it.
+What is left has no large single item (the largest function takes half a millisecond); half of it is the sim, hence the next point.
 
 ## Next big step for the processor: the sim in a worker, not WebAssembly
 Not built; this is the recommendation. One 1/40 s step with about 9,200 foes costs 10 to 12 ms of processor time on the build
