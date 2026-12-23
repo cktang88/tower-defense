@@ -2,7 +2,7 @@
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID, CATACLYSM_HIT } from './specs';
-import { NO_PATH, PATHS, giantStage, AMBUSH, BARBS, CLOSE, CLOUD, CROSSED, LANCE, LEAP, TIE, WINCH, WIRE, FASTEST, GIANT, HOARD, PIT, RAIN, STORM, SWEEP, TOLLS, VULTURE, WALLS } from './paths';
+import { NO_PATH, PATHS, giantStage, AMBUSH, BARBS, CHOIR, CLOSE, CRAWL, DAISY, FIELD40, PULL, QUAKE, CLOUD, CROSSED, LANCE, LEAP, TIE, WINCH, WIRE, FASTEST, GIANT, HOARD, PIT, RAIN, STORM, SWEEP, TOLLS, VULTURE, WALLS } from './paths';
 import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
@@ -92,7 +92,7 @@ export interface Proj extends Projectile {
   /** ledger only: the Prisms it went through (packed rows) and how much stronger they made it */
   lensBy: number; lensMul: number;
   /** Ricochet Rounds: towers it may still bounce off, the one it flies to (-1: none) and the last one */
-  walls: number; wall: number; lastWall: number;
+  walls: number; wall: number; lastWall: number; /** Minefield: the big enemy this mine leaps at */ hunt?: number; huntS?: number; /** Crawlers: metres it has run */ ran?: number;
   ox: number; oz: number; // origin (tower) for return / orbit
   oy: number; // spawn height (the barrel tip): orbiting shots ease down from it
   hit: Int32Array; // recently hit enemy ids (ring)
@@ -2480,6 +2480,7 @@ export class World implements HordeView {
       if (!s.path.alone) t.grown = 0;
       const n = giantStage(t.grown); s.damage *= 1 + GIANT.harder * n; s.range *= 1 + GIANT.further * n;
     }
+    if (s.path.choir) { const r = s.range ** 2; let n = 0; for (const o of this.towers) if (o.id !== t.id && (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < r) n++; s.rate *= 1 + CHOIR.each * Math.min(CHOIR.most, n); }
     if (s.path.sweep) {
       if (t.link !== undefined && t.link >= 0) s.path = { ...s.path, sweep: false }; // a Prism wants its shots aimed
       else { s.rate *= SWEEP.fast; if (s.path.ring) { s.projectiles -= STORM.barrels - 1; s.own -= STORM.barrels - 1; s.rate *= STORM.barrels; } } // eight barrels, eight fans: they take turns
@@ -2606,7 +2607,9 @@ export class World implements HordeView {
         t.cooldown -= tick;
         if (t.cooldown <= 0) {
           this.nearAt(t.x, t.y + 1.2, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1));
-          if (this.query.length) { t.cooldown = Math.max(t.cooldown, -dt) + 1 / rate; this.shotFired(t, 0); t.shotCounter++; this.cataclysm(t, -1, s.damage); this.nova(t, t.x, t.y + 1.2, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1), s.damage * (s.growing > 1 ? 1.6 : 1), 0); }
+          if (this.query.length) { t.cooldown = Math.max(t.cooldown, -dt) + 1 / rate; this.shotFired(t, 0); t.shotCounter++; this.cataclysm(t, -1, s.damage); const great = s.path.quake && t.shotCounter % s.path.quake === 0; if (great) { this.extra = QUAKE.harder; t.cooldown += QUAKE.silent; }
+            this.nova(t, t.x, t.y + 1.2, t.z, s.aoe * (s.growing > 1 ? 1.4 : 1) * (great ? QUAKE.wide : 1), s.damage * (s.growing > 1 ? 1.6 : 1), 0); this.extra = 1;
+            if (great) this.shake(t, s.aoe * QUAKE.wide); if (s.path.pull && t.shotCounter % s.path.pull === 0) this.dragIn(t, s.aoe); }
         }
         continue;
       }
@@ -2659,10 +2662,11 @@ export class World implements HordeView {
       }
       if (t.recipe.delivery === 'mine') {
         // mines go on the road regardless of targets, but only while enemies are around
-        const lead = this.pickTarget(t, range);
-        if (lead < 0) continue;
+        const lead = this.pickTarget(t, range), most = s.path.field;
+        if (most && this.minesOf(t) >= most) continue;
+        if (lead < 0 && !most) continue;
         // the launcher turns to the drop spot (same spot the switch below seeds); render/aim only
-        t.aimYaw = Math.atan2(this.eX[lead] + this.eVx[lead] * 1.2 - t.x, this.eZ[lead] + this.eVz[lead] * 1.2 - t.z);
+        if (lead >= 0) t.aimYaw = Math.atan2(this.eX[lead] + this.eVx[lead] * 1.2 - t.x, this.eZ[lead] + this.eVz[lead] * 1.2 - t.z);
       } else {
         target = this.pickTarget(t, range);
         if (target < 0) continue;
@@ -2733,18 +2737,22 @@ export class World implements HordeView {
           // drop glyph-mines in the path of the lead enemies (falls back to a random road spot)
           const lead = this.pickTarget(t, range);
           let bx: number, bz: number, by: number;
-          if (lead >= 0) { by = this.eY[lead] + 1; bx = this.eX[lead] + this.eVx[lead] * 1.2; bz = this.eZ[lead] + this.eVz[lead] * 1.2; }
+          if (s.path.field && (t.shotCounter & 1 || lead < 0)) { // Minefield: every other one goes where the road is still bare
+            const sp = this.bareRoad(t, range); if (!sp) break; bx = sp.x; bz = sp.z; by = sp.y + 1;
+          } else if (lead >= 0) { by = this.eY[lead] + 1; bx = this.eX[lead] + this.eVx[lead] * 1.2; bz = this.eZ[lead] + this.eVz[lead] * 1.2; }
           else {
             const sp = this.roadSamples[(this.rnd() * this.roadSamples.length) | 0];
             if ((sp.x - t.x) ** 2 + (sp.z - t.z) ** 2 > range * range) break;
             bx = sp.x; bz = sp.z; by = sp.y + 1;
           }
           const lip = emitterWorld(t, this.tmpE);
+          if (s.path.crawl) { bx = t.x + Math.sin(t.aimYaw) * 2; bz = t.z + Math.cos(t.aimYaw) * 2; by = t.y + 1; }
           for (let m = 0; m < shots; m++) {
             const j = m ? mates[m - 1] : undefined; // Volley: in front of another enemy
-            const x = j !== undefined ? this.eX[j] + this.eVx[j] * 1.2 : bx + (m ? (this.rnd() - 0.5) * 5 : 0), z = j !== undefined ? this.eZ[j] + this.eVz[j] * 1.2 : bz + (m ? (this.rnd() - 0.5) * 5 : 0);
+            const x = j !== undefined && !s.path.crawl ? this.eX[j] + this.eVx[j] * 1.2 : bx + (m ? (this.rnd() - 0.5) * 5 : 0), z = j !== undefined && !s.path.crawl ? this.eZ[j] + this.eVz[j] * 1.2 : bz + (m ? (this.rnd() - 0.5) * 5 : 0);
             const q = this.newProj(t, x, floorAt(this.map, x, z, j !== undefined ? this.eY[j] + 1 : by) + 0.15, z, 0, 0, 0, 0);
-            q.kind = 'mine'; q.life = 30; q.speed0 = 0; if (m) q.damage *= s.beside;
+            q.kind = 'mine'; q.life = s.path.field ? FIELD40.life : 30; q.speed0 = 0; if (m) q.damage *= s.beside;
+            if (s.path.crawl) { const i = this.pickTarget(t, range, 'crowd'); if (i >= 0) { q.hunt = i; q.huntS = this.eSerial[i]; } }
             q.sx = lip.x; q.sy = lip.y; q.sz = lip.z; // render-only: the lob starts at the launcher lip
           }
           break;
@@ -3183,7 +3191,7 @@ export class World implements HordeView {
   /** what a path adds to one hit: distance flown, ailments on the foe, the stream behind the shot */
   private fed(t: Tower, i: number): number {
     const s = t.stats;
-    return (s.path.barbs ? 1 + (BARBS.each * this.harpoonsIn(i)) / s.stack : 1) * (s.path.vulture && (this.litByOther(i, this.led.row(t.id)) || (this.eFrozen[i] > 0 && this.led.iceBy[i] !== this.led.row(t.id))) ? VULTURE.harder : 1) * (s.path.winch && this.winched.has(this.eSerial[i]) ? WINCH.harder : 1) * (s.path.pit && this.eMire[i] > this.time && ENEMY_TYPES[this.eType[i]].mass < 6 ? PIT.harder : 1) * this.extra * (s.far ? 1 + (s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z)) / s.stack : 1) * (s.ail ? 1 + (s.ail * this.afflictions(i)) / s.stack : 1) * (s.streak ? 1 + (s.streak * (t.stream ?? 0)) / s.stack : 1);
+    return (s.path.barbs ? 1 + (BARBS.each * this.harpoonsIn(i)) / s.stack : 1) * (s.path.vulture && (this.litByOther(i, this.led.row(t.id)) || (this.eFrozen[i] > 0 && this.led.iceBy[i] !== this.led.row(t.id))) ? VULTURE.harder : 1) * (s.path.pull ? Math.min(PULL.most, 1 + PULL.close * Math.max(0, 1 - hypot2(this.eX[i] - t.x, this.eZ[i] - t.z) / s.range)) : 1) * (s.path.winch && this.winched.has(this.eSerial[i]) ? WINCH.harder : 1) * (s.path.pit && this.eMire[i] > this.time && ENEMY_TYPES[this.eType[i]].mass < 6 ? PIT.harder : 1) * this.extra * (s.far ? 1 + (s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z)) / s.stack : 1) * (s.ail ? 1 + (s.ail * this.afflictions(i)) / s.stack : 1) * (s.streak ? 1 + (s.streak * (t.stream ?? 0)) / s.stack : 1);
   }
   private shotFired(t: Tower, gen: number, tip?: { x: number; y: number; z: number; dx: number; dy: number; dz: number }) {
     t.firing = 1;
@@ -3525,7 +3533,7 @@ export class World implements HordeView {
     const p = this.projFree.pop() ?? ({ hit: new Int32Array(24) } as Proj);
     p.active = true; p.element = t.recipe.element; p.element2 = t.recipe.element2;
     p.x = p.px = x; p.y = p.py = y; p.z = p.pz = z; p.vx = vx; p.vy = vy; p.vz = vz;
-    p.size = s.size; p.age = 0;
+    p.size = s.size; p.age = 0; p.hunt = undefined; p.ran = 0;
     p.life = s.lobbed ? 6 : (s.range * 1.6) / Math.max(4, s.speed) + 0.4;
     p.kind = t.recipe.delivery === 'cannon' ? 'orb' : 'bolt';
     p.gen = gen; p.towerId = t.id;
@@ -3585,13 +3593,16 @@ export class World implements HordeView {
       }
       // ---- mines sit and wait ----
       if (p.kind === 'mine') {
+        const mp = t.stats.path;
+        if (p.target < 0 && p.hunt !== undefined) { if (this.same(p.hunt, p.huntS!)) this.crawl(p, dt, 0, mp.crawl ? CRAWL.speed : FIELD40.speed, p.hunt); else p.hunt = undefined; }
+        else if (mp.crawl && p.target < 0) this.crawl(p, dt, CRAWL.reach, CRAWL.speed);
         if (p.target >= 0) { // it has clicked: a moment later it goes off, under the one who stepped on it if he is still near
           if ((p.retarget -= dt) > 0) continue;
           const i = p.target, on = this.eAlive[i] === 1 && hypot2(this.eX[i] - p.x, this.eZ[i] - p.z) < 3 && Math.abs(this.eY[i] - p.y) < 3;
-          this.mine = true; p.damage *= MINE.blow; this.impact(p, t, on ? i : -1); this.mine = false; this.killProj(p);
+          this.mine = true; p.damage *= MINE.blow; this.extra = (1 + CRAWL.harder * Math.min(1, (p.ran ?? 0) / 10)) * DAISY.harder ** (p.passed || 0); this.impact(p, t, on ? i : -1); this.extra = 1; this.mine = false; if (mp.daisy) this.setOff(p); this.killProj(p);
         } else if (((p.age * 10) | 0) % 2 === 0) {
           this.nearAt(p.x, p.y, p.z, 1.3);
-          if (this.query.length) { p.target = this.query[0]; p.retarget = MINE.fuse; p.life = Math.max(p.life, p.age + 1); this.events.push({ t: 'click', x: p.x, y: p.y, z: p.z, element: p.element }); }
+          if (this.query.length && (!mp.crawl || p.hunt === undefined || this.query.includes(p.hunt))) { if (mp.field && p.hunt === undefined && ENEMY_TYPES[this.eType[this.query[0]]].mass >= 6) this.leapAt(p, this.query[0]); p.target = this.query[0]; p.retarget = MINE.fuse; p.life = Math.max(p.life, p.age + 1); this.events.push({ t: 'click', x: p.x, y: p.y, z: p.z, element: p.element }); }
         }
         continue;
       }
@@ -3785,6 +3796,38 @@ export class World implements HordeView {
       if (n > most) { most = n; best = last; }
     }
     return best;
+  }
+  /** Crawlers: a mine on the road goes after the nearest enemy; with a Minefield it leaps */
+  private crawl(p: Proj, dt: number, reach: number, speed: number, at = -1) {
+    let i = at;
+    if (i < 0) { let near = reach * reach; this.nearAt(p.x, p.y, p.z, reach); for (const q of this.query) { const d = (this.eX[q] - p.x) ** 2 + (this.eZ[q] - p.z) ** 2; if (d < near && !this.aloft(q)) { near = d; i = q; } } }
+    if (i < 0) return;
+    const dx = this.eX[i] - p.x, dz = this.eZ[i] - p.z, d = hypot2(dx, dz) || 1, go = Math.min(d, speed * dt);
+    p.ran = (p.ran ?? 0) + go; p.x += (dx / d) * go; p.z += (dz / d) * go; p.y = floorAt(this.map, p.x, p.z, p.y + 1) + 0.15; p.vx = (dx / d) * speed; p.vz = (dz / d) * speed;
+  }
+  private minesOf(t: Tower) { let n = 0; for (const p of this.projectiles) if (p.active && p.kind === 'mine' && p.towerId === t.id) n++; return n; }
+  /** Minefield: a piece of road in reach with no mine of its own near it, out of a few looked at */
+  private bareRoad(t: Tower, range: number) {
+    const near = this.roadSamples.filter((p) => (p.x - t.x) ** 2 + (p.z - t.z) ** 2 < range * range); let best: { x: number; y: number; z: number } | null = null, most = -1;
+    for (let k = 0; k < 6 && near.length; k++) {
+      const c = near[(this.rnd() * near.length) | 0], x = c.x + (this.rnd() - 0.5) * 4, z = c.z + (this.rnd() - 0.5) * 4; let d = 1e9;
+      for (const p of this.projectiles) if (p.active && p.kind === 'mine' && p.towerId === t.id) d = Math.min(d, (p.x - x) ** 2 + (p.z - z) ** 2);
+      if (d > most) { most = d; best = { x, y: c.y, z }; }
+    }
+    return best;
+  }
+  /** Minefield: the nearest mines leap at a big enemy one of them has under it */
+  private leapAt(p: Proj, i: number) {
+    const all = this.projectiles.filter((q) => q.active && q !== p && q.kind === 'mine' && q.towerId === p.towerId && q.target < 0 && q.hunt === undefined && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < FIELD40.leap ** 2);
+    all.sort((a, b) => (a.x - p.x) ** 2 + (a.z - p.z) ** 2 - (b.x - p.x) ** 2 - (b.z - p.z) ** 2);
+    for (const q of all.slice(0, FIELD40.pack)) { q.hunt = i; q.huntS = this.eSerial[i]; }
+  }
+  /** Daisy Chain: every mine near this one goes a moment later, and harder */
+  private setOff(p: Proj) {
+    for (const q of this.projectiles) if (q.active && q !== p && q.kind === 'mine' && q.towerId === p.towerId && q.target < 0 && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < DAISY.reach ** 2 && Math.abs(q.y - p.y) < 3) {
+      this.nearAt(q.x, q.y, q.z, 3); q.target = this.query.length ? this.query[0] : 0; q.retarget = DAISY.wait; q.passed = Math.min(DAISY.most, (p.passed || 0) + 1); q.life = Math.max(q.life, q.age + 1);
+      this.events.push({ t: 'click', x: q.x, y: q.y, z: q.z, element: q.element });
+    }
   }
   private dig(x: number, y: number, z: number, radius: number, secs: number, element: ElementId, towerId: number) {
     if (this.craters.length < 40) this.craters.unshift({ x, y, z, radius: radius * PIT.wide, left: secs, tick: 0, dps: 0, element, towerId });
@@ -4278,6 +4321,26 @@ export class World implements HordeView {
     }
   }
 
+  /** Heartquake: small enemies in its circle lie down */
+  private shake(t: Tower, r: number) {
+    this.events.push({ t: 'quake', x: t.x, y: t.y, z: t.z, radius: r, element: t.recipe.element, towerId: t.id });
+    this.nearAt(t.x, t.y + 1.2, t.z, r);
+    for (const i of this.query) {
+      if (ENEMY_TYPES[this.eType[i]].mass >= 6 || this.aloft(i) || this.eAir[i] || this.eDown[i] > 0 || this.eBuried[i] || this.time < this.eSteady[i] || this.eStatue[i] || !this.delay(i, QUAKE.lie)) continue;
+      this.eDown[i] = QUAKE.lie; this.eSteady[i] = this.time + QUAKE.lie + SIEGE.steady; this.led.shove(i, this.led.row(t.id));
+    }
+  }
+  /** Undertow: small enemies in its circle are dragged towards it, less every time (delay) */
+  private dragIn(t: Tower, r: number) {
+    this.nearAt(t.x, t.y + 1.2, t.z, r);
+    const hits = this.takeQuery(), by = this.led.row(t.id);
+    for (const i of hits) {
+      const dx = t.x - this.eX[i], dz = t.z - this.eZ[i], d = hypot2(dx, dz);
+      if (!this.eAlive[i] || d < 3 || ENEMY_TYPES[this.eType[i]].mass >= 6 || this.eAir[i] || this.eBuried[i] || this.eStatue[i]) continue;
+      this.knock(i, dx, dz, PULL.force * Math.min(1, d / r), by);
+    }
+    this.dropQuery();
+  }
   private nova(t: Tower, x: number, y: number, z: number, radius: number, dmg: number, gen: number) {
     // a tower's own pulse (gen 0 at its base) is drawn from the obelisk crystal down to its foot
     const own = gen === 0 && x === t.x && z === t.z;

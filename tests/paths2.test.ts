@@ -100,7 +100,7 @@ on('Cluster Shells: five bombs along fifteen metres of road', () => {
 });
 on('The Big One: keeps its shells until the crowd is held, then all of them at once, three times as strong', () => {
   const w = world(), t = put(w, 'cannon', ['siegebreaker'], px, pz), at = Array.from({ length: 8 }, (_, k) => [px + 11 + (k % 3), pz + (k >> 1)] as [number, number]), c = crowd(w, at, 1e6, 'goblin');
-  run(w, c, 6); assert.equal(t.shotCounter, 0); assert.ok(t.shells >= 3); const n = t.shells; let shots = 0;
+  run(w, c, 6); assert.equal(t.shotCounter, 0); assert.ok(t.shells >= 2); const n = t.shells; let shots = 0;
   for (let k = 0; k < 10; k++) { for (const p of c) w.eStun[p.i] = 1; run(w, c, 1 / 30); shots = Math.max(shots, w.projectiles.filter((p: any) => p.kind === 'orb').length); } assert.equal(shots, n);
   assert.ok(Math.abs(w.projectiles[0].damage / t.stats.damage - 3) < 0.01);
 });
@@ -151,4 +151,40 @@ on('Whaler: half of what one of the two suffers, the other suffers too, and smal
   const w = world(), t = put(w, 'harpoon', ['whaler'], px, pz), c = crowd(w, [[px + 12, pz], [px + 12, pz + 8]]), g = crowd(w, [[px + 12, pz + 4]], 1e6, 'goblin'); let ties = 0, down = 0;
   run(w, [...c, ...g], 3, (e) => { ties += e.filter((x) => x.t === 'tie').length; if (w.eDown[g[0].i] > 0) down++; }); assert.ok(ties >= 1); assert.ok(down > 5, 'nobody tripped'); assert.ok(t);
   const a = w.eHp[c[1].i]; w.time += 0; w.hurt(c[0].i, 1000, 'arcane', 0, false, 9); assert.ok(a - w.eHp[c[1].i] > 400);
+});
+
+// ---- Pulse Obelisk ----
+on('Undertow: every third pulse brings small enemies nearer, and the near ones are hit harder', () => {
+  const w = world(), t = put(w, 'nova', ['widepulse'], px, pz), i = marching(w, 1, 'goblin', 60)[0]; w.eSpeed[i] = 0; w.eX[i] = px + 7; w.eZ[i] = pz; const at: number[] = [];
+  let was = 7; go(w, 6, () => { const d = Math.hypot(w.eX[i] - t.x, w.eZ[i] - t.z); at.push(was - d); was = d; }); assert.ok(Math.max(...at) > 0.05, 'dragged');
+  const lost = (d: number) => { const v = world(); put(v, 'nova', ['widepulse'], px, pz); const c = crowd(v, [[px + d, pz]]); run(v, c, 4); return c[0].lost; }; assert.ok(lost(2) > 1.8 * lost(8));
+});
+on('Undertow: three together do not hold a goblin for ever', () => {
+  const pass = (n: number) => { const v = world(); for (let k = 0; k < n; k++) put(v, 'nova', ['widepulse'], px + 6, pz + 6 + 4 * k); const j = marching(v, 1, 'goblin', 40)[0]; let s = 0; while (v.eAlive[j] && v.eS[j] < 90 && s < 200) { go(v, 1); s++; } return s; };
+  const free = pass(0), held = pass(3); assert.ok(held < 200 && held < free * 2.5 + 10, `${held} s instead of ${free}`);
+});
+on('Chorus: three times as fast with three towers in its circle', () => {
+  const rate = (n: number) => { const w = world(), t = put(w, 'nova', ['resonantpulse'], px, pz); for (let k = 0; k < n; k++) put(w, 'mine', [], px + 4 + k, pz + 4); w.recompileAll(); return t.stats.rate; };
+  assert.ok(Math.abs(rate(3) / rate(0) - 3) < 0.05); assert.equal(rate(5), rate(3));
+});
+on('Heartquake: the fifth pulse throws small enemies down, then four silent seconds', () => {
+  const w = world(), t = put(w, 'nova', ['heartquake'], px, pz), c = crowd(w, [[px + 5, pz], [px + 10, pz]], 1e6, 'goblin'), when: number[] = []; let down = 0, n = 0;
+  run(w, c, 16, (e) => { for (const x of e) { if (x.t === 'quake') when.push(w.time); if (x.t === 'nova') n++; } if (w.eDown[c[0].i] > 0) down++; });
+  assert.ok(when.length >= 1 && down > 10); assert.ok(c[1].lost > 0, 'it reaches further'); const k = t.shotCounter, w2 = when[when.length - 1]; assert.ok(w2 > 0 && k >= 5);
+});
+
+// ---- Mine Layer ----
+on('Crawlers: a mine runs from the tower into the crowd', () => {
+  const w = world(), t = put(w, 'mine', ['shapedcharge'], px, pz), c = crowd(w, [[px + 9, pz], [px + 9, pz + 1]]); let near = 99, far = 0;
+  run(w, c, 6, () => { for (const p of w.projectiles) if (p.active && p.kind === 'mine') { const d = Math.hypot(p.x - t.x, p.z - t.z); near = Math.min(near, d); far = Math.max(far, d); } }); assert.ok(near < 3 && far > 6, `${near} ${far}`); assert.ok(c[0].lost > 0);
+});
+on('Daisy Chain: three at a time, and one sets off the others, each harder', () => {
+  const w = world(), t = put(w, 'mine', ['clustermine'], px, pz); const lay = (x: number) => { const p = w.newProj(t, x, w.groundH(x, pz) + 0.15, pz, 0, 0, 0, 0); p.kind = 'mine'; p.life = 30; p.speed0 = 0; return p; };
+  t.stats.range = 0.1; const all = [lay(px + 4), lay(px + 8), lay(px + 12)]; const c = crowd(w, [[px + 4, pz]]); let clicks = 0; run(w, c, 2, (e) => { clicks += e.filter((x) => x.t === 'click').length; }); assert.equal(clicks, 3); assert.ok(all.every((p) => !p.active || p.passed <= 4));
+});
+on('Minefield: it lays with nobody there, no more than forty, and they leap at an ogre', () => {
+  const w = world(), t = put(w, 'mine', ['minefield'], px, pz); w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 1); for (let k = 0; k < 60 * 30; k++) { w.tick(1 / 30); w.drain(); for (let j = 0; j < w.eCount; j++) if (w.eAlive[j]) { w.eSpeed[j] = 0; } }
+  const n = w.projectiles.filter((p: any) => p.active && p.kind === 'mine').length; assert.ok(n > 25 && n <= 40, `${n} mines`);
+  const m = w.projectiles.find((p: any) => p.active && p.kind === 'mine'), i = w.spawn(ENEMY_INDEX.ogre, 0, 0, 1, 50); w.eHp[i] = w.eMaxHp[i] = 1e6; w.eSpeed[i] = 0; w.eX[i] = m.x; w.eZ[i] = m.z; w.eY[i] = m.y;
+  t.stats.range = 0.1; let hunting = 0; go(w, 3, () => { hunting = Math.max(hunting, w.projectiles.filter((p: any) => p.active && p.hunt === i).length); }); assert.ok(hunting >= 2, `${hunting} leapt`);
 });

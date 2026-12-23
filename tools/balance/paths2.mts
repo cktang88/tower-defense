@@ -17,7 +17,7 @@ function off(s: number, o: number): [number, number] | null { pathPoint(road, s,
 const near = (s: number, o: number): [number, number] => { for (const e of [0, 1, -1, 2, -2, 3, -3]) for (const q of [0, 1, -1, 2, -2, 4, -4, 6, -6, 9, -9]) { const p = off(s + q, o + Math.sign(o) * e) ?? off(s + q, -(o + Math.sign(o) * e)); if (p) return p; } throw new Error(`no place ${o} m from the road`); };
 export function play(d: DeliveryId, specs: string[], on: boolean, sc: Scene, seed = 31, el: ElementId = 'fire', mods: ModId[] = []): number {
   PATHS.on = on;
-  const w = new World(map, seed) as W, [x, z] = near(MID, sc.far ?? 7), r = { delivery: d, element: el, mods, when: 'none', what: 'nova' };
+  const w = new World(map, seed) as W, [x, z] = near(MID, sc.far === 11 && ['nova', 'spring', 'wrecker', 'boulder'].includes(d) ? 7 : sc.far ?? 7), r = { delivery: d, element: el, mods, when: 'none', what: 'nova' };
   const t = w.placeTower(r, x, z) as T; t.level = 9; t.specs = specs; t.maxHp = t.hp = 1e12;
   for (const [k, s, o, path] of sc.mates ?? []) { const [a, b] = near(MID + s, o), u = w.placeTower({ ...r, mods: [], delivery: k }, a, b) as T; u.level = 9; u.specs = path ? [path] : []; u.maxHp = u.hp = 1e12; }
   w.recompileAll(); sc.start?.(w, t);
@@ -58,6 +58,12 @@ export const MADE: Record<string, (d: DeliveryId) => Scene> = {
   thunderhead: () => ({ who: CROWD, walk: true, secs: 60 }),
   barbs: () => ({ who: BIG, mates: [['harpoon', 5, 8], ['harpoon', -6, 8]] }),
   winch: () => ({ who: BIG, walk: true, secs: 60 }),
+  widepulse: () => ({ who: [['goblin', 60]], walk: true, far: 6, gap: 0.35 }),
+  resonantpulse: () => ({ who: CROWD, gap: 0.3, mates: [['mine', 3, 8], ['mine', -3, 8], ['mine', 0, 11], ['mine', 5, 11]] }),
+  heartquake: () => ({ who: CROWD, gap: 0.5 }),
+  shapedcharge: () => ({ who: CROWD, walk: true, far: 11 }),
+  clustermine: () => ({ who: CROWD, gap: 0.35, wide: 3, rest: 10 }),
+  minefield: () => ({ who: [['goblin', 40], ['ogre', 3]], walk: true, rest: 20 }),
   whaler: () => ({ who: [['ogre', 2]], gap: 5 }),
 };
 export const PLACE = { MID, near };

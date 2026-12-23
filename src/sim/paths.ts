@@ -28,6 +28,12 @@ export interface PathRules {
   /** Barbs: harder for every harpoon that sticks in the enemy */ barbs?: boolean;
   /** Winch: metres it drags a big enemy back */ winch?: number;
   /** Whaler: chains two big enemies together */ tie?: boolean;
+  /** Undertow: every how many pulses it drags them in */ pull?: number;
+  /** Chorus: beats faster for every tower in its circle */ choir?: boolean;
+  /** Heartquake: every how many pulses the earth shakes */ quake?: number;
+  /** Crawlers: metres at which a mine starts after somebody */ crawl?: number;
+  /** Daisy Chain: one mine sets off the next */ daisy?: boolean;
+  /** Minefield: mines it lays ahead of need */ field?: number;
   /** The Big One: shells it saves for a crowd that cannot run */ hoard?: number;
 }
 export const NO_PATH: Readonly<PathRules> = Object.freeze({});
@@ -42,7 +48,7 @@ export const GIANT = { alone: 12, step: 12, most: 5, harder: 0.27, further: 0.1 
 /** how often a Lone Giant has grown after so many seconds */
 export const giantStage = (grown = 0) => Math.min(GIANT.most, Math.floor(grown / GIANT.step + 1e-9));
 /** the meteor does what the tower does in `worth` seconds; and every how many shots a small one falls on its own target */
-export const TOLLS = { deaths: 50, worth: 12, radius: 6, shots: 20, by: { bolt: 0.3, cannon: 6, beam: 2, harpoon: 0.8 } as Partial<Record<DeliveryId, number>> } as const;
+export const TOLLS = { deaths: 50, worth: 12, radius: 6, shots: 20, by: { bolt: 0.3, cannon: 6, nova: 4, beam: 2, harpoon: 0.8 } as Partial<Record<DeliveryId, number>> } as const;
 /** half the fan in radians at its widest and its narrowest, seconds for one way across it, how far off the line it still finds somebody */
 export const SWEEP = { half: Math.PI / 3, least: 0.2, time: 1.5, slice: 0.12, fast: 2 } as const;
 /** a round looks for a tower this near to where it struck, and from there for an enemy */
@@ -69,6 +75,17 @@ export const BARBS = { each: 1 / 3, most: 4 } as const;
 export const WINCH = { far: 8, boss: 3, speed: 12, harder: 2 } as const;
 /** how far apart the two may stand, seconds the chain holds, the share the other one suffers, seconds a small one lies that trips over it, how near the chain */
 export const TIE = { reach: 14, secs: 12, share: 0.8, trip: 0.8, near: 1 } as const;
+/** how hard it drags, and how much harder a pulse hits right at the tower than at its rim */
+export const PULL = { every: 3, force: 3.2, close: 4.5, most: 3 } as const;
+export const CHOIR = { each: 0.67, most: 3 } as const;
+/** the great pulse: how much further and harder, seconds they lie, seconds of silence after it */
+export const QUAKE = { every: 5, wide: 1.5, harder: 12, lie: 1.2, silent: 4 } as const;
+/** metres a mine sees, how fast it runs, how much harder at most it hits for running all that way: this, and its own */
+export const CRAWL = { reach: 14, speed: 9, harder: 4 } as const;
+/** metres to the next mine, seconds until it goes, how much harder each is than the one before, and after how many it is at its strongest */
+export const DAISY = { reach: 5, wait: 0.12, harder: 1.5, most: 4, row: 3, share: 0.75 } as const;
+/** mines that lie, seconds they last, how much faster it lays them, metres from which they leap at a big one, how many of them, metres a second */
+export const FIELD40 = { most: 40, life: 120, fast: 2, leap: 12, pack: 10, speed: 16 } as const;
 
 export interface NewPath { name: string; icon?: string; blurb: string; apply: (s: TowerStats) => void; /** weapons it would do nothing for */ not?: DeliveryId[]; /** paths it would work against: a tower with one is not offered it */ against?: string[] }
 const rule = (r: PathRules) => (s: TowerStats) => { s.path = { ...s.path, ...r }; };
@@ -96,5 +113,11 @@ export const NEW_PATHS: Record<string, NewPath> = {
   barbs: { name: 'Barbs', blurb: `Each harpoon stuck in an enemy, from any gun, makes the next hit a third harder, up to ${BARBS.most}.`, apply: rule({ barbs: true }) },
   winch: { name: 'Winch', blurb: `Drags a big enemy ${WINCH.far} m back up the road, a Warlord ${WINCH.boss} m. Each further pull is half as long, but its next hits on that enemy are twice as hard.`, apply: rule({ winch: WINCH.far }) },
   whaler: { name: 'Whaler', blurb: `Chains two big enemies together: four fifths of what one suffers, the other suffers too. Small ones trip over the chain.`, apply: rule({ tie: true }) },
+  widepulse: { name: 'Undertow', icon: '⊚', blurb: 'Every third pulse drags small enemies towards it. The closer they stand, the harder it hits, up to three times as hard.', apply: (s) => { rule({ pull: PULL.every })(s); } },
+  resonantpulse: { name: 'Chorus', blurb: `Beats faster for every other tower inside its circle, three times as fast with ${CHOIR.most}.`, against: ['apotheosis'], apply: rule({ choir: true }) },
+  heartquake: { name: 'Heartquake', blurb: `Every fifth pulse is an earthquake: it reaches half as far again, hits ${QUAKE.harder} times as hard and throws small enemies to the ground. Then the Obelisk is silent for ${QUAKE.silent} seconds.`, apply: rule({ quake: QUAKE.every }) },
+  shapedcharge: { name: 'Crawlers', icon: '⁂', blurb: `Its mines do not wait on the road. They run from the tower into the thickest crowd in reach, and hit harder the farther they ran, up to five times as hard.`, apply: rule({ crawl: CRAWL.reach }) },
+  clustermine: { name: 'Daisy Chain', icon: '⚯', blurb: `Lays ${DAISY.row} mines at a time. One sets off every mine within ${DAISY.reach} m, and each hits half again as hard as the one before.`, apply: (s) => { s.projectiles += DAISY.row - 1; s.damage *= DAISY.share; rule({ daisy: true })(s); } },
+  minefield: { name: 'Minefield', blurb: `Keeps laying while nobody is there, twice as fast, up to ${FIELD40.most} mines on every road in its reach. When a big enemy steps among them, the nearest ${FIELD40.pack} leap at it.`, apply: (s) => { s.rate *= FIELD40.fast; rule({ field: FIELD40.most })(s); } },
   siegebreaker: { name: 'The Big One', blurb: `Saves up to ${HOARD.most} shells until small enemies are held, slowed or stopped. Then it fires them all where most of them stand, each three times as strong. When it has room for no more it fires them anyway, twice as strong.`, apply: rule({ hoard: HOARD.most }) },
 };

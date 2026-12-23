@@ -168,6 +168,7 @@ export type FxEvent =
   | /** Solar Lance: the blow */ { t: 'lance'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId }
   | /** Whaler: a chain between two enemies (slot and serial) */ { t: 'tie'; a: number; sa: number; b: number; sb: number; secs: number; element: ElementId }
   | /** Winch: an enemy dragged back */ { t: 'haul'; towerId: number; i: number; serial: number; secs: number; element: ElementId }
+  | /** Heartquake: the great pulse */ { t: 'quake'; x: number; y: number; z: number; radius: number; element: ElementId; towerId: number }
   | /** Crater: a pit whose edge has to be climbed */ { t: 'pit'; x: number; y: number; z: number; radius: number; stay: number; element: ElementId }
   | { t: 'lob'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId }
   /** hop: 0 = leaves the tower, 1.. = chain jump n between enemies */
