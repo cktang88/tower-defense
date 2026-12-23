@@ -1,5 +1,6 @@
 # How long the page needs to the title and into the first battle, on a machine where nothing else runs (tools/perf/loadtrace.mjs).
-# Say in tools/perf/loadtrace.json which commits to compare, and push it. Each is measured three times.
+# Say in tools/perf/loadtrace.json which commits to compare, and push it. All are measured on the same machine in turn, three times
+# each: two of GitHub's machines can differ by a third.
 name: Load trace
 
 on:
@@ -12,42 +13,30 @@ permissions:
   contents: read
 
 jobs:
-  list:
-    runs-on: ubuntu-latest
-    outputs:
-      refs: ${{ steps.l.outputs.refs }}
-    steps:
-      - uses: actions/checkout@v7
-      - id: l
-        run: node -e "console.log('refs=' + JSON.stringify(JSON.parse(require('fs').readFileSync('tools/perf/loadtrace.json', 'utf8')).refs))" >> "$GITHUB_OUTPUT"
   trace:
-    needs: list
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: 2 # see balance.yml: places stay free for Tests, Play and Deploy
-      matrix:
-        ref: ${{ fromJSON(needs.list.outputs.refs) }}
-    name: trace ${{ matrix.ref }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
-          path: tool
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ matrix.ref }}
-          path: game
-      - uses: actions/setup-node@v6
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: cp tool/tools/perf/loadtrace.mjs game/tools/perf/ && cd game && npm ci --legacy-peer-deps && npm install --no-save --legacy-peer-deps playwright@1.63.0 && npx playwright install --with-deps --only-shell chromium && npx vite build --minify false --outDir ../dist --emptyOutDir
       - run: |
-          (cd game && npx vite preview --outDir ../dist --port 4391 --strictPort > ../preview.log 2>&1) &
-          sleep 6; mkdir -p out
-          for n in 1 2 3; do (cd game && timeout 540 node tools/perf/loadtrace.mjs http://localhost:4391/ --cpu 4 --kbps 20000 --nocard --play --level light --json ../out/$n.json > ../out/$n.txt 2>&1) || true; grep -E "^[0-9]+ s " out/$n.txt || tail -5 out/$n.txt; done
+          cp tools/perf/loadtrace.mjs tools/perf/loadtrace.json /tmp/; mkdir out; port=4391
+          for ref in $(node -p "require('/tmp/loadtrace.json').refs.join(' ')"); do
+            git checkout -qf "$ref"; npm ci --legacy-peer-deps > /dev/null; npx vite build --minify false --outDir "/tmp/dist-$port" --emptyOutDir > /dev/null
+            echo "$ref $port" >> out/refs.txt; port=$((port + 1))
+          done
+          cp /tmp/loadtrace.mjs tools/perf/; npm install --no-save --legacy-peer-deps playwright@1.63.0 > /dev/null; npx playwright install --with-deps --only-shell chromium > /dev/null
+          while read -r ref port; do (npx vite preview --outDir "/tmp/dist-$port" --port "$port" --strictPort > /dev/null 2>&1) & done < out/refs.txt; sleep 8
+          for n in 1 2 3; do while read -r ref port; do
+            timeout 540 node tools/perf/loadtrace.mjs "http://localhost:$port/" --cpu 4 --kbps 20000 --nocard --play --level light > "out/$ref-$n.txt" 2>&1 < /dev/null || true
+            echo "$ref"; grep -E "^  (title|first|noise|land|ground)" "out/$ref-$n.txt" | cut -c1-80 || tail -5 "out/$ref-$n.txt"
+          done < out/refs.txt; done
       - uses: actions/upload-artifact@v7
         with:
-          name: trace-${{ matrix.ref }}
+          name: traces
           path: out
           retention-days: 14
