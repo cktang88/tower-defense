@@ -149,7 +149,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 10, 0, 0, 16], ['skeleton', 4, 0, 0, 16]], pay: 110, hp: 6 },
       { foes: [['goblin', 22, 0, 0, 32], ['skeleton', 8, 0, 0, 32]], pay: 110, hp: 14 },
-      { foes: [['goblin', 34, 0, 0, 50], ['skeleton', 14, 0, 0, 50]], pay: 110, hp: 21 },
+      { foes: [['goblin', 30, 0, 0, 50], ['skeleton', 12, 0, 0, 50]], pay: 110, hp: 22 },
     ],
     hints: [
       { when: 'seen:livewire', text: 'On the cold ones lightning leaps <b>twice as far</b>.' },
@@ -168,8 +168,8 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 90, 0, 0, 3]], pay: 450, hp: 8 },
       { foes: [['goblin', 120, 0, 0, 5]], pay: 120, hp: 10, gives: ['modifier'] },
-      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: RUNES.volley ? 31 : 34 },
-      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: RUNES.volley ? 32 : 35 },
+      { foes: [['goblin', 180, 0, 0, 14]], pay: 120, hp: 34 },
+      { foes: [['goblin', 300, 0, 0, 18]], pay: 120, hp: RUNES.volley ? 37 : 35 },
     ],
     hints: [
       { when: 'seen:anvil', wave: 1, text: 'The barricade gathers them. The orb hits them <b>all at once</b>.' },
@@ -267,7 +267,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { foes: [['goblin', 30, 0, 0, 8], ['skeleton', 20, 1, 0, 8]], pay: 260, hp: 3.4 },
       { foes: [['orc', 20, 1, 0, 8], ['goblin', 50, 0, 0, 8]], pay: 260, hp: 6 },
-      { foes: [['boss', 1, 0, 0, 1, 0, 1.2], ['goblin', 90, 1, 0, 14], ['orc', 40, 0, 4, 12]], pay: 260, hp: 7.7, gives: ['meteorstorm'], mana: 300 },
+      { foes: [['boss', 1, 0, 0, 1, 0, 1.2], ['goblin', 90, 1, 0, 14], ['orc', 40, 0, 4, 12]], pay: 260, hp: 8.4, gives: ['meteorstorm'], mana: 300 },
     ],
     hints: [
       { when: 'ward', text: 'His <b>ward</b> soaks up nearly everything. Meteors break it at once: press <kbd>Z</kbd>, then click him.', at: '[data-act="power"][data-arg="meteorstorm"]' },
