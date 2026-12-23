@@ -91,7 +91,7 @@ export function* noiseJob(): Generator<void, THREE.DataTexture> {
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = 16;
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.NoColorSpace;
   tex.needsUpdate = true; corners.clear();
   cached = tex;

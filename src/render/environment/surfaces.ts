@@ -96,7 +96,7 @@ function load(file: string, srgb: boolean): THREE.Texture {
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
       tex.generateMipmaps = true;
-      tex.anisotropy = 8;
+      tex.anisotropy = 4;
       (tex as any).flipY = false;
       tex.needsUpdate = true;
     })
