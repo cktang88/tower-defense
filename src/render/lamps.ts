@@ -131,7 +131,7 @@ class LampFieldNode extends (THREE.AnalyticLightNode as N) {
     const y: N = saturate(float(1).sub(abs(P.y.sub(t.a)).sub(REACH_Y / 2).div(REACH_Y / 2)));
     builder.context.irradiance.addAssign(t.rgb.mul(L.gain as N).mul(y).mul(n.y.mul(0.35).add(0.65)));
     builder.context.irradiance.addAssign((L.back as N).mul(saturate(dot(n, L.backDir as N))));
-    if (!L.edged || builder.material.transparent || builder.material.userData.noEdge) return;
+    if (!L.edged || builder.material.transparent || builder.material.isMeshBasicNodeMaterial || builder.material.userData.noEdge) return; // nor on what takes no light at all
     // not on what lies flat (ground, floors): that would be a sheen over the whole land in a level view
     const V: N = (cameraPosition as N).sub(P).normalize().toVar(), side: N = saturate(dot(n, L.edgeDir as N).mul(0.8).add(0.3)), against: N = saturate(dot(V, L.edgeDir as N).mul(-0.6).add(0.5));
     const rim: N = saturate(float(1).sub(saturate(dot(n, V)))).pow(3.5).mul(side).mul(against).mul(saturate(float(1.15).sub(n.y.mul(n.y).mul(1.3))));

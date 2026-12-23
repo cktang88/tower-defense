@@ -8,7 +8,7 @@
 //   const tex = makeAnimTexture(type.rows, type.width, halfData);
 //   const sk = animSkin(tex);   // material.positionNode = sk.position (then your instance transform); normalNode = sk.normal
 import * as THREE from 'three/webgpu';
-import { attribute, int, ivec2, vec3, vec4, floor, fract, mix, texture } from 'three/tsl';
+import { Fn, If, mat4, attribute, int, ivec2, vec3, vec4, floor, fract, mix, texture } from 'three/tsl';
 
 type N = any; // TSL node (the shipped typings are too loose to be worth fighting here)
 
@@ -56,12 +56,13 @@ export function animSkin(tex: THREE.Texture, animAttr = 'iAnim', twoClips = true
   };
   const ws = [sW.x, sW.y, sW.z, sW.w];
   const is = [sIdx.x, sIdx.y, sIdx.z, sIdx.w];
-  let r0: N = vec4(0, 0, 0, 0), r1: N = vec4(0, 0, 0, 0), r2: N = vec4(0, 0, 0, 0);
-  for (let k = 0; k < 4; k++) {
-    const [a, b, c] = jointRows(is[k]);
-    r0 = r0.add(a.mul(ws[k])); r1 = r1.add(b.mul(ws[k])); r2 = r2.add(c.mul(ws[k]));
-  }
-  const R0 = r0.toVar(), R1 = r1.toVar(), R2 = r2.toVar();
+  // most vertices hang on one or two bones: the rows of a bone without weight are never read
+  const M: N = (Fn(() => {
+    const r = jointRows(is[0]).map((v) => v.mul(ws[0]).toVar());
+    for (let k = 1; k < 4; k++) If(ws[k].greaterThan(0), () => { jointRows(is[k]).forEach((v, i) => r[i].addAssign(v.mul(ws[k]))); });
+    return mat4(r[0], r[1], r[2], vec4(0, 0, 0, 1));
+  }) as N)().toVar();
+  const R0 = M.element(0), R1 = M.element(1), R2 = M.element(2);
   const p = vec4(attribute('position', 'vec3'), 1); // raw bind-space attribute (not positionLocal: instancing may already be applied)
   const position = vec3(R0.dot(p), R1.dot(p), R2.dot(p));
   const n: N = attribute('normal', 'vec3');
