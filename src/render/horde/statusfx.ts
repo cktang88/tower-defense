@@ -506,8 +506,13 @@ export class StatusFx {
     // a point: `s` across the wings (-1 .. 1), `b` metres behind, `h` metres above the middle of the body
     const wing = (kind: number, s: number, b: number, h: number, seed: number, w: number, hh: number, k: number, dx = 0, dy = 0, dz = 0, prm = 0): void => this.put(kind, x + fz * s * span - fx * b, my + h + Math.abs(s) * beat, z - fx * s * span - fz * b, seed, w, hh, k, dx, dy, dz, prm);
     if (v.eBurn[i] > 0) { // a comet: flames from the wings, smaller the further behind, embers that drop out of them
-      const n = full ? 7 : near ? 5 : 2, hot = Math.min(1.4, 0.85 + v.eBurn[i] * 0.12) * flare, w = Math.max(mn, 0.55 + Hh * 0.22) * hot;
-      for (let f = 0; f < n; f++) { const u = f / n, s = f === 0 ? 0 : (f & 1 ? 1 : -1) * (0.75 - 0.5 * u); wing(SFX.FLAME, s + Math.sin(t * 6 + f * 2) * 0.12 * u, Hh * (0.1 + 1.5 * u), -Hh * 0.2 + 0.12 * f * Math.sin(t * 4 + f), sd(10 + f), w * (1.1 - 0.75 * u), w * 1.7 * (1.1 - 0.7 * u), 1 - 0.3 * u); if (near) wing(SFX.EMBER, s * 0.6, Hh * (0.6 + 1.3 * u), -Hh * 0.5, sd(40 + f), 0.16, 1, 1 - 0.5 * u); }
+      const n = full ? 10 : near ? 7 : 3, hot = Math.min(1.4, 0.85 + v.eBurn[i] * 0.12) * flare, w = Math.max(mn, 0.75 + Hh * 0.38) * hot;
+      for (let f = 0; f < n; f++) { // three streams, from both wings and the back, that run together behind it
+        const u = Math.floor(f / 3) / Math.max(1, n / 3), s = (f % 3 - 1) * (0.62 - 0.42 * u), q = 1.1 - 0.55 * u;
+        wing(SFX.FLAME, s + Math.sin(t * 6 + f * 2) * 0.1 * u, Hh * (0.08 + 1.05 * u + 0.1 * (f % 2)), -Hh * 0.38 + 0.1 * Hh * Math.sin(t * 4 + f) * u, sd(10 + f), w * q, w * 1.6 * q, 1 - 0.25 * u);
+        if (near) wing(SFX.EMBER, s * 0.8, Hh * (0.6 + 1.3 * u), -Hh * 0.5, sd(40 + f), 0.16, 1, 1 - 0.5 * u);
+      }
+      if (near) wing(SFX.VAPOUR, 0, Hh * 1.5, 0, sd(60), Math.max(mn, 0.4 + Hh * 0.15), 0.6, 0.6, -fx * 1.6, 0.3, -fz * 1.6, 2);
     }
     const frozen = v.eFrozen[i] > 0;
     if (frozen || this.rime[i] > 0.08) { // rime along the edges of the wings, ice dust that falls from them; once frozen the lump of ice comes on top (elements/statues.ts)

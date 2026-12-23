@@ -38,13 +38,13 @@ export default async (THREE: typeof T) => {
     eDying: new Float32Array(N), eVuln: new Float32Array(N), ePhase: new Uint8Array(N), eShock: new Float32Array(N), eGrav: new Float32Array(N), eBleedN: new Uint8Array(N), eCurse: new Float32Array(N),
   };
   const statuses = (process.env.STATUS ?? 'none,hit,burn,chill,frozen,shock,poison,gravity,marked,bleed,curse').split(',');
-  let time = 0;
+  let time = 0; const UP = Number(process.env.ALOFT ?? 0); if (UP) v.aloft = () => true; // ALOFT=3 TYPES=imp,imp,imp: flyers
   const frames = statuses.map((st, f) => ({
     t: f,
     before: () => {
       for (let i = 0; i < kinds.length; i++) {
         const t = ENEMY_TYPES.findIndex((d) => d.kind === kinds[i]);
-        v.eAlive[i] = 1; v.eType[i] = t; v.eX[i] = xs[i]; v.eY[i] = 0; v.eZ[i] = 0; v.eYaw[i] = 0.35; v.eScale[i] = 1;
+        v.eAlive[i] = 1; v.eType[i] = t; v.eX[i] = xs[i]; v.eY[i] = UP; v.eZ[i] = 0; v.eYaw[i] = 0.35; v.eScale[i] = 1;
         v.eMaxHp[i] = 100; v.eHp[i] = 70;
         for (const k of ['eFlash', 'eFrozen', 'eChill', 'eBurn', 'ePoison', 'eVuln', 'eShock', 'eGrav', 'eBleedN', 'eCurse']) v[k][i] = 0;
         v.eAffix[i] = 0; v.ePhase[i] = 0;
