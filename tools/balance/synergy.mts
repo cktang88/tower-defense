@@ -128,6 +128,9 @@ const cardName = (c: any): string => (c.kind === 'part' ? (partInfo(c.id)?.name 
 type Spot = { x: number; z: number; /** Wrecking Ball: the line it swings along */ way?: number };
 type Step = { r: Role; what: string; cost: number; go: () => void; then: (now: Copy[]) => Copy[] };
 type Copy = { recipe: Recipe; x: number; z: number; level: number; specs?: string[]; cores?: string[]; targetMode?: TargetMode; link?: number; way?: number };
+/** WIDE=1: the player also tries a rune on a tower it could buy now, and together with one it owns; and it tries runes from wave 2 on.
+ *  Runes that need a partner or another weapon count for nothing otherwise (docs/design/rune-search.md). Use it for every variant of a comparison, or for none */
+const WIDE = process.env.WIDE === '1' || process.env.SATCHEL === '1';
 const RELIC: Record<string, number> = { glasscannon: 1.5, whetstone: 1.3, clockwork: 1.25, overgrowth: 1.4, bloodmoon: 1.1, eye: 1.2, leyline: 1.15, midas: 1.2, conductor: 1.2, heartstone: 1.1, capitalism: 1.15, chainreaction: 1.2 };
 
 export class Planner {
@@ -157,7 +160,7 @@ export class Planner {
   private runes = new Map<Role, ModId[]>(); private tried = '';
   private tryRunes() {
     const g = this.g, all = [...g.run.unlocked].filter((k) => k.startsWith('mod:') && this.has(k)).map((k) => k.slice(4) as ModId), key = `${all.length}/${Math.floor((g.run.wave + 1) / 5)}`;
-    if (key === this.tried || g.run.wave < 3) return; this.tried = key;
+    if (key === this.tried || g.run.wave < (WIDE ? 1 : 3)) return; this.tried = key;
     this.tune(); this.compareSets(); const now = this.asNow();
     for (const r of this.plan.roles) {
       const t = this.towers(r).sort((a, b) => b.damageDealt - a.damageDealt)[0]; if (!t) continue;
@@ -170,6 +173,14 @@ export class Planner {
       if (process.env.WHY) { const b = value(have); console.log(`TRIAL rune ${t.recipe.delivery} - ${can.map((m) => `${m}:${(v.get(m)! - lean(m) + (q.includes(m) ? 0.02 : 0) - b).toFixed(3)}`).join(' ')}`); }
       const slots = Math.max(t.stats.slots, Math.min(8, have.length + 2)), bare = process.env.TELL ? value(have) : 0;
       tell(() => `Runes tried on the level ${t.level} ${gun(t.recipe)} (${r.id}), which has ${runes(have)}: ${[...v].sort((a, b) => b[1] - a[1]).map(([m, x]) => `${runeName(m)} ${pts(x - bare)}`).join(', ')}.`);
+      if (WIDE && slots >= out.length + 2) { // two open slots: a rune that needs a partner shows only with it
+        const top = [...v].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => m);
+        let best: [ModId, ModId] | null = null;
+        const one = put(q, top[0]), after = Math.max(...can.filter((m) => m !== top[0]).map((m) => this.sure(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: put(one, m) } } : c))) + lean(m)));
+        let most = after + lean(top[0]) + 0.01;
+        for (const a of top.slice(1)) for (const b of can) if (a !== b && b !== top[0]) { const x = this.sure(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: put(put(q, a), b) } } : c))) + lean(a) + lean(b); if (x > most) { most = x; best = [a, b]; } }
+        if (best) { for (const m of best) { out.push(m); q = put(q, m); } }
+      }
       while (out.length < slots && v.size) {
         const top = [...v].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([m]) => m), best = out.length === have.length ? top[0] : top.map((m) => [m, value(put(q, m)) + lean(m) - (q.includes(m) ? 0.02 : 0)] as const).sort((a, b) => b[1] - a[1])[0][0];
         out.push(best); q = put(q, best); if (q.filter((x) => x === best).length >= 2) v.delete(best);
@@ -300,7 +311,7 @@ export class Planner {
   private sure(set: Copy[], change?: (w: World) => void) { return (this.arena(set, this.hard, change) + this.arena(set, this.hard, change, 107)) / 2; }
   /** make the slice hard enough that the towers stop about half of it: only then do better ones show.
    *  Bounded: bursting ice and falls take a share of the full health however much there is. Much above the limit only they would count, and no other tower would seem worth buying */
-  private tune() { for (let k = 0; k < 9; k++) { const s = this.arena(this.asNow()); if (s > 0.62) this.hard *= s > 0.85 ? 3 : 1.7; else if (s < 0.35) this.hard /= s < 0.15 ? 3 : 1.7; else break; } this.hard = Math.max(1e-3, Math.min(300, this.hard)); }
+  private tune(set?: Copy[]) { for (let k = 0; k < 9; k++) { const s = this.arena(set ?? this.asNow()); if (s > 0.62) this.hard *= s > 0.85 ? 3 : 1.7; else if (s < 0.35) this.hard /= s < 0.15 ? 3 : 1.7; else break; } this.hard = Math.max(1e-3, Math.min(300, this.hard)); }
 
   /** the wave panel read by someone who knows the game: the coming wave played once, whole, against the towers as they stand */
   look() {
@@ -331,7 +342,42 @@ export class Planner {
       const t = this.towers(r).sort((a, b) => b.damageDealt - a.damageDealt)[0]; if (!t || INERT[x]?.[t.recipe.delivery]) continue;
       const at = this.g.world.towers.indexOf(t); gain = Math.max(gain, this.judge(now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods: x === 'split' ? [...c.recipe.mods, x] : [x, ...c.recipe.mods] } } : c))) - base);
     }
+    if (WIDE) gain = Math.max(gain, this.further(x, now));
     const v = 0.3 * Math.min(1, this.wish(id)) + Math.min(1.3, 10 * gain); this.wanted.set(key, v); return v;
+  }
+  /** what a rune adds on a tower that could be bought now, and beyond what its partner adds alone on the best tower that stands */
+  private further(x: ModId, now: Copy[]): number {
+    const g = this.g, w = g.world, put = (q: ModId[], m: ModId) => (m === 'split' ? [...q, m] : [m, ...q]), all = [...g.run.unlocked].filter((k) => k.startsWith('mod:') && this.has(k)).map((k) => k.slice(4) as ModId);
+    let gain = 0;
+    for (const r of this.plan.roles) {
+      const mine = this.towers(r), fresh = mine.length < r.max ? this.recipe(r, 1) : null;
+      if (mine.length || !fresh || INERT[x]?.[fresh.delivery] || g.towerPrice(fresh) > w.gold * 1.5) continue;
+      const spot = this.spotFor(r, fresh.delivery); if (!spot) continue;
+      const add = (mods: ModId[]): Copy[] => [...now, { recipe: { ...fresh, mods }, x: spot.x, z: spot.z, way: spot.way, level: 3, targetMode: r.target }];
+      gain = Math.max(gain, this.judge(add(put(fresh.mods, x))) - this.judge(add(fresh.mods)));
+    }
+    const t = [...w.towers].filter((q) => !INERT[x]?.[q.recipe.delivery]).sort((a, b) => b.damageDealt - a.damageDealt)[0];
+    if (t) {
+      const at = w.towers.indexOf(t), having = (mods: ModId[]) => now.map((c, k) => (k === at ? { ...c, recipe: { ...c.recipe, mods } } : c));
+      for (const m of all.filter((q) => q !== x && !t.recipe.mods.includes(q) && !INERT[q]?.[t.recipe.delivery]).slice(-3)) { const mods = put(t.recipe.mods, m); gain = Math.max(gain, this.judge(having(put(mods, x))) - this.judge(having(mods)) - 0.005); }
+    }
+    return gain;
+  }
+  /** the first choice of a run: every satchel on the plan's two main weapons, half grown, against the first wave made hard enough to tell them apart */
+  private satchel() {
+    const g = this.g, cards = g.run.draft as { kind: 'satchel'; id: string }[], sites = this.plan.roles.map((r) => ({ r, bare: this.recipe(r, 0) })).filter((q) => q.bare).sort((a, b) => b.r.share - a.r.share).slice(0, 2)
+      .map((q) => ({ ...q, spot: this.spotFor(q.r, q.bare!.delivery) })).filter((q) => q.spot);
+    const set = (mods: ModId[]): Copy[] => sites.map((q) => ({ recipe: { ...q.bare!, mods: mods.filter((m) => !INERT[m]?.[q.bare!.delivery]).sort((a, b) => Number(a === 'split') - Number(b === 'split')) }, x: q.spot!.x, z: q.spot!.z, way: q.spot!.way, level: 5, targetMode: q.r.target }));
+    this.hard = 1; this.tune(set([]));
+    const worth = cards.map((c) => this.judge(set(c.id.split('+') as ModId[]))), best = worth.indexOf(Math.max(...worth)), got = cards[best].id.split('+') as ModId[];
+    for (const r of this.plan.roles) { // which of them goes first into which weapon
+      const q = sites.find((s) => s.r === r), k = q ? sites.indexOf(q) : -1, bare = set([]);
+      const alone = new Map(got.map((m) => [m, k < 0 ? r.mods.includes(m) ? 1 : 0 : this.sure(bare.map((c, i) => (i === k ? { ...c, recipe: { ...c.recipe, mods: INERT[m]?.[c.recipe.delivery] ? [] : [m] } } : c)))]));
+      this.runes.set(r, [...got].sort((a, b) => alone.get(b)! - alone.get(a)!));
+    }
+    this.hard = 1; const say = (id: string) => id.split('+').map((m) => runeName(m as ModId)).join(', ');
+    tell(() => `Takes the satchel with ${say(cards[best].id)}, out of ${cards.map((c, i) => `${say(c.id)} (${worth[i].toFixed(2)})`).join('; ')}. The number is the share of a hard first wave its two main weapons stop with it.`);
+    g.chooseDraft(best);
   }
   private wish(id: string): number { // how much the plan wants a part, 0 when it has no use for it
     const [cat, x] = id.split(':'); let v = 0; const all = this.plan.roles.reduce((n, r) => n + r.share, 0);
@@ -357,6 +403,7 @@ export class Planner {
     return 0;
   }
   draft() {
+    if (this.g.run.draft![0]?.kind === 'satchel') return this.satchel();
     this.look();
     const g = this.g, r = g.run, top = () => Math.max(...r.draft!.map((c) => this.score(c)));
     while (top() < 0.45 && g.canReroll() && g.rerollCost() <= 50 && g.world.gold > g.rerollCost() * 4) { g.reroll(); }

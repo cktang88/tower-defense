@@ -1,3 +1,4 @@
+import { firstRunesHTML } from './first-runes';
 import { reloadTo } from '../build';
 import { drop, takeMove, takePower, takeRoute, takeTower, tidy, holding, type Hand, type Outcome } from '../game/hand';
 import { powerState, type PowerId } from '../game/powers';
@@ -520,6 +521,7 @@ export class UI {
 
   private draftHTML() {
     const g = this.game, r = g.run;
+    if (r.draft![0]?.kind === 'satchel') return firstRunesHTML(r.draft!);
     const cards: RewardCard[] = r.draft!.map((c, i) => {
       const base = { act: 'draft', arg: i };
       if (c.kind === 'part') {

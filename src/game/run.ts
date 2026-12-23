@@ -190,6 +190,7 @@ export const LAW_WAVES: readonly number[] = [8, 15];
 export type DraftCard =
   | { kind: 'part'; id: string; /** a modifier that comes with it (CARDS.second) */ also?: string }
   | { kind: 'relic'; id: string }
+  | { kind: 'satchel'; /** its three runes, 'giant+orbit+split' (satchels.ts) */ id: string }
   | { kind: 'gold'; amount: number }
   | { kind: 'integrity'; amount: number }
   | { kind: 'ability'; amount: number }
