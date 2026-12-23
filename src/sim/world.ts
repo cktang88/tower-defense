@@ -10,6 +10,7 @@ import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './ene
 import { DELIVERIES, RUNES, WANE, FUSE, LITTER, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
 import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, thinned, FAMILIAR, BEAM_LINE, BEAM_KEEP, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM, MINE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
+import { GROUND_ONLY } from './air';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
 import { asFractions, hypot2, hypot3 } from './fmath';
@@ -1421,6 +1422,7 @@ export class World implements HordeView {
     this.near(t.x, t.z, range);
     const q = this.inSight(t);
     let n = q.length;
+    if (GROUND_ONLY.has(t.recipe.delivery)) for (let k = n - 1; k >= 0; k--) if (this.aloft(q[k])) q[k] = q[--n];
     for (let k = 0; k < n; k++) if (q[k] === target) { q[k] = q[--n]; break; }
     while (n > 0 && out.length < want) { const k = (this.rnd() * n) | 0; out.push(q[k]); q[k] = q[--n]; }
     return out;
@@ -2503,7 +2505,7 @@ export class World implements HordeView {
     return t.stats.range * heightReach(t.y, t.recipe?.delivery);
   }
 
-  private pickTarget(t: Tower, range: number, mode: Tower['targetMode'] | 'crowd' = t.targetMode): number {
+  private pickTarget(t: Tower, range: number, mode: Tower['targetMode'] | 'crowd' = t.targetMode, low = GROUND_ONLY.has(t.recipe.delivery)): number {
     if (mode === 'auto') mode = autoAim(t.recipe.delivery, t.stats.rate);
     const tx = t.x, tz = t.z;
     this.near(tx, tz, range);
@@ -2511,6 +2513,7 @@ export class World implements HordeView {
     const smoky = this.surface.smokeCells > 0;
     for (const i of this.query) {
       let score: number;
+      if (low && this.aloft(i)) continue;
       if (this.unseen(i, t)) { if (this.smoked(i, tx, tz)) smoked++; continue; }
       if (smoky && !plain) plain = (this.eX[i] - tx) ** 2 + (this.eZ[i] - tz) ** 2 < VERB.fogSight * VERB.fogSight;
       switch (mode) {
@@ -2997,10 +3000,11 @@ export class World implements HordeView {
       if (next) { q.route = next.id; const np = this.lensPoint(next); this.launchAt(q, np.x, np.y, np.z, speed); continue; }
       q.route = -1;
       let tg = t.stats.stick ? this.pickTarget(L, this.effectiveRange(L), 'strong') : L.lensTarget ?? -1;
-      if (tg < 0 || !this.eAlive[tg]) tg = this.pickTarget(L, this.effectiveRange(L));
+      const low = GROUND_ONLY.has(t.recipe.delivery);
+      if (tg < 0 || !this.eAlive[tg] || (low && this.aloft(tg))) tg = this.pickTarget(L, this.effectiveRange(L), L.targetMode, low);
       if (k > 0 || q.mate) {
         // copies spread over the crowd around the lens's target
-        if (!pool) { this.near(L.x, L.z, this.effectiveRange(L)); pool = this.inSight(L).slice(0, 48); }
+        if (!pool) { this.near(L.x, L.z, this.effectiveRange(L)); pool = this.inSight(L).filter((i) => !low || !this.aloft(i)).slice(0, 48); }
         if (pool.length > 1) tg = pool[(this.rnd() * pool.length) | 0];
       }
       if (tg < 0) { this.launchAt(q, lp.x + (lp.x - t.x), heightAt(this.map, lp.x + (lp.x - t.x), lp.z + (lp.z - t.z)), lp.z + (lp.z - t.z), speed); continue; }
@@ -3324,7 +3328,7 @@ export class World implements HordeView {
     const n = this.query.length;
     if (n < 2) return target;
     const j = this.query[(this.rnd() * n) | 0];
-    return j >= 0 && this.eAlive[j] ? j : target;
+    return j >= 0 && this.eAlive[j] && (this.aloft(target) || !this.aloft(j)) ? j : target; // a gun that fires at walkers does not stray to a flyer
   }
 
   /**
@@ -3601,6 +3605,7 @@ export class World implements HordeView {
       const only = t.stats.stick > 0 && p.gen === 0 && p.hitN === 0 && p.target >= 0 && this.eAlive[p.target] ? p.target : -1; // a bent harpoon flies past everyone but its mark
       for (const i of this.query) {
         if (only >= 0 && i !== only) continue;
+        if (p.kind === 'orb' && this.aloft(i)) continue;
         if (sweeps) {
           const rx = this.eX[i] - qx, rz = this.eZ[i] - qz, a = clamp(rx * ux + rz * uz, -half, half);
           if ((rx - ux * a) ** 2 + (rz - uz * a) ** 2 > rad * rad) continue;
@@ -3875,12 +3880,13 @@ export class World implements HordeView {
   explode(x: number, y: number, z: number, radius: number, dmg: number, element: ElementId, towerId: number, gen: number, knock: number, crit: boolean, keepHits = false): number[] {
     const rest = aside(this.towerById(towerId));
     const slam = this.slam, mine = this.mine; this.slam = 0; this.mine = false;
-    this.events.push(mine ? { t: 'explode', x, y, z, element, radius, mine } : slam > 0 ? { t: 'explode', x, y, z, element, radius, slam, stay: SLAM.stay } : this.siege > 0 ? { t: 'explode', x, y, z, element, radius, siege: this.siege } : { t: 'explode', x, y, z, element, radius });
+    this.events.push(mine ? { t: 'explode', x, y, z, element, radius, mine } : slam > 0 ? { t: 'explode', x, y, z, element, radius, slam, stay: SLAM.stay } : this.siege > 0 ? { t: 'explode', x, y, z, element, radius, siege: this.siege, gen } : { t: 'explode', x, y, z, element, radius, gen });
     const by = this.led.row(towerId);
     this.damageBridges(x, z, radius, gen, by);
     const t = this.towerById(towerId);
     this.paintGround(x, y, z, radius, element, dmg * (t?.stats.beside ?? 1), towerId);
     this.nearAt(x, y, z, radius);
+    if (this.siege > 0) { let n = 0; for (const i of this.query) if (!this.aloft(i)) this.query[n++] = i; this.query.length = n; } // an orb bursts on the ground, under every flyer
     const hits = keepHits ? this.query.slice() : this.takeQuery();
     let walled = 0, wallD = 0, pulled = 0, pullD = 0, puller = 0;
     const wall = this.bulwarks > 0 && this.raiseWall(hits, x, z), one = this.taker(t, hits), pack = this.pack = this.packs(t, hits.length), press = this.press(hits, element);

@@ -73,6 +73,17 @@ test('every delivery, element, target and modifier: the recipe answer matches th
   assert.deepEqual([...seen].sort(), ['no', 'part', 'yes']);
 });
 
+test('a Siege Orb leaves flyers alone: it neither aims at them nor hurts them', () => {
+  const r = R({ delivery: 'cannon', element: 'fire' });
+  assert.equal(recipeAir(r).level, 'no');
+  for (const k of FLY) {
+    const w = field(), t = w.placeTower(r, AT.x, AT.z), f = put(w, k, 0, 7);
+    for (let n = 0; n < 240; n++) { hold(w, f, 0, 7); w.lives = 100; w.tick(1 / 30); w.drain(); }
+    assert.equal(t.shotCounter ?? 0, 0, `fired at a lone ${k}`); assert.ok(!(t.aimTarget! >= 0), `aimed at a lone ${k}`);
+    assert.equal(shoot(r, k, true), 0, `its blast on a walker hurt a ${k} above`);
+  }
+});
+
 test('Halo takes flyers away, and only what its text names gives some back', () => {
   for (const m of ALL_MODS) check(R({ mods: ['orbit', m] }));
   for (const mods of [['explosive'], ['chain'], ['vortex']] as Recipe['mods'][]) {
