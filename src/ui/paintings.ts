@@ -12,6 +12,11 @@ export const PAINTINGS = {
   'battle-wings': { blur: 'UklGRpABAABXRUJQVlA4IIQBAACwDwCdASpgADYAPwVyrlArpyQqM/RMcXAgiWUA0BtPUkThb5uyTknv2kS8wlhk0Q5y2nQKOn6eovxcgClM61mE5MUlCFxhngtzyKgcp2s+uaKDmId7tz/aR4cP1q1pNqqeSgsGeSsEPXRQt2X+Xl/QGyu0pb4myidonehPrd0r0vNxqhJ0AAD4H4Vw4tfeSuiDEG3oidttHOEFsBF3w8/0Asv48trrkg4MU1vlFf99Q2w5jQkbdKae6l7STsOwYfAspAa9yk6/MElULtgmXaoN9cnlshgj7nNcVc0MwrWQarPUb8mLJJeg0QeTNlNcHV1JOxxRHVylRZaLy1DZFf5shDB1zION4oDxn6ffzTNug7kl34RusIjI2LKwIYEa1zl4h0AoQCOqYaOtcTI2/+aYgcc4Cc80Y/+I5NSvrSrpZBFJ5rpf7FaWvtBJOQZT5IJM8I58KHyt7gO8W24qKlOYqOeNAVDEl+vaa04e9yfzVhyUGNEQDYj4+s1YRKjrsMLaAAAA', widths: [1920, 2560], layers: [[0.0, 100.0, 0]] },
   'battle-winter': { blur: 'UklGRpYBAABXRUJQVlA4IIoBAABwDgCdASpgADYAPwlwrVArpqQjNVn4AXAhCWMAyRNNw8n6j3XT2MANEEfZZvr7taFBCvpqdqQIkwE2OB8/5tZ3v6FyM3kGAG/8BHJHRobzasP5Saz2eNytEEzThwGu8sSRRPjd6e5IgKexsDZoxH4Ak2OKV1tQZ9iIei84AP7qeNLMd/fPNKbgg2ry/QxhpTsGPDunOuC1UtszhuorudwanuIyNiv1r25ip4Vl7irVzFXV8/cKcdBWM56kSf0EHIPeBewotv2p3KslFlrg1pBN/1jzrOJFHkEmgTphHZ8Pk5tdWXYTIWRWVc8rwcHx8h2DeSLLiXFDTSSPZO4Cwnwyp2HlX+E0/RGsac0BbvI2RDeG2kBWtWg6yoo5kGQiRKjIOn0SnyZtg57h+mrDQxLLDmjBr/mh3uYWRH6eRlZkundUktnQKiPvWcChOI6O9CrnxqqzL5GaOS/5VFfypERyncsge5KO0EKSoG9bWTcjT0OeJW0f2Kid4MydP5JpYopK+FMRHMC6AAAA', widths: [1920, 2560], layers: [[0.0, 100.0, 0]] },
   map: { widths: [1920, 2560, 3840], layers: [[0.0, 100.0, 0], [0.0, 100.0, 0]] },
-  victory: { widths: [1920, 2560], layers: [[0.0, 100.0, 0]] },
   defeat: { widths: [1920, 2560], layers: [[0.0, 100.0, 0]] },
+  victory: { widths: [1920, 2560], layers: [[0.0, 100.0, 0]] },
+  'home-warrens': { widths: [1920, 2560], layers: [[0.0, 100.0, 0.35], [0.0, 100.0, 0.8], [60.0, 40.0, 1.7]] },
+  'home-tuskhold': { widths: [1920, 2560], layers: [[0.0, 100.0, 0.35], [0.0, 100.0, 0.8], [20.0, 80.0, 1.7]] },
+  'home-barrow': { widths: [1920, 2560], layers: [[0.0, 100.0, 0.35], [10.0, 90.0, 0.8], [60.0, 40.0, 1.7]] },
+  'home-hellgate': { widths: [1920, 2560], layers: [[0.0, 100.0, 0.35], [0.0, 100.0, 0.8], [50.0, 50.0, 1.7]] },
+  'home-anvilwrack': { widths: [1920, 2560], layers: [[0.0, 100.0, 0.35], [0.0, 100.0, 0.8], [80.0, 20.0, 1.7]] },
 } as const;

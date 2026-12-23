@@ -161,5 +161,5 @@ test('the painting behind the portrait is asked for by its file name, not in the
   const { readFileSync, existsSync } = await import('node:fs');
   assert.match(readFileSync('src/main.ts', 'utf8'), /setBackdrop\(homelandFile\(/);
   const { homelandOf } = await import('../src/game/lore'), { ENEMY_TYPES } = await import('../src/sim/enemies');
-  for (const t of ENEMY_TYPES) assert.ok(existsSync(`public/assets/ui/homelands/${homelandOf(t.kind).id}.webp`), t.kind);
+  for (const t of ENEMY_TYPES) assert.ok(existsSync(`public/assets/ui/key/home-${homelandOf(t.kind).id}-small.webp`), t.kind);
 });

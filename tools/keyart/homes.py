@@ -158,7 +158,7 @@ def hellgate():
     for i in range(130): x, y = (-1) ** i * r.uniform(6, 22), r.uniform(8, 90); B.box(x, y, z(x, y) - .4, *r.uniform(.3, 1.7, 3), r.uniform(0, 3), 0, r.uniform(.6, 1))
     obj(B.mesh('ruin', [st, st, st, st, st]))
     N = Nodes('wound'); P = N.n('TexCoord', out=3); s = N.n('SeparateXYZ', {0: P}, out=None); e = N.n('CombineXYZ', {0: N.mul(s.outputs[0], .105), 1: N.mul(s.outputs[2], .078), 2: 0.0}); warp = N.math('SUBTRACT', N.noise(P, .16, 9, .66), .5); rad = N.add(N.n('VectorMath', {0: e}, out=1, operation='LENGTH'), N.mul(warp, .62)); q = N.noise(N.n('VectorMath', {0: P, 1: (.30, .3, .07)}, operation='MULTIPLY'), 1.0, 9, .68); body = N.ramp(rad, 1.0, .82); c = N.mix(N.ramp(rad, .95, .25), (1, .26, .04), (1, .66, .28)); N.t.links.new(N.n('MixShader', {0: body, 1: N.n('BsdfTransparent'), 2: N.n('Emission', {'Color': c, 'Strength': N.mul(N.ramp(q, .30, .68, 1.0, 4.6), N.ramp(rad, 1.0, .55, .7, 1.2))})}), N.out.inputs[0]); obj(grid(2, 2, lambda u, v: ((u - .5) * 40, u * 0, (v - .5) * 64), 'wound', [N.m]), (0, 98, 5)); lamp((0, 86, 7), (1, .55, .22), 90000, 9); lamp((-7, 20, 11), (1, .86, .70), 5200, 3)
-    obj(model('boss-0', glow=2, jaw=.15), (0, 40, z(0, 40) - .1), .08, 11.5)
+    if not os.environ.get('EMPTY'): obj(model('boss-0', glow=2, jaw=.15), (0, 40, z(0, 40) - .1), .08, 11.5)
     for i in range(34): x, y, Z = r.uniform(-20, 20), r.uniform(14, 90), r.uniform(4, 26); obj(model('imp-0', tint=1.0, glow=2), (x, y, max(Z, 5)), r.normal(0, .7), 2.0, tilt=(.2, r.normal(0, .3)))
     a = r.random((26, 2)); y = 12 + 60 * a[:, 0]; x = (a[:, 1] - .5) * 16; [obj(model('imp-0', tint=1.0, glow=2), (p, q, z(p, q) + r.uniform(.4, 2.5)), r.normal(0, .3), 1.8) for p, q in zip(x, y) if abs(p) > 4 or q < 30]
 

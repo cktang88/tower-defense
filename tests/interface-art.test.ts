@@ -8,7 +8,6 @@ const FILLS: [RegExp, string][] = [
   [/^(btn|bar|tile|socket|stone|frame|plaque|card-r|notice|console|trough|banner|rail|rod|gem|orb)[^/]*$/, 'a panel, a bar or a round part that fills its box; the page cuts or stretches it by its frame'],
   [/^(card-back|forge-stage|tex-|scene-|foil|vignette)|^maps\//, 'fills the panel it lies in'],
   [/^key\//, 'the big paintings and their layers, as wide as the screen'],
-  [/^homelands\//, 'layers as wide as the screen'],
   [/^burn-/, 'the burning edge of a card, as wide as the card'],
   [/^cursor/, 'the tip of the arrow is at the corner'],
   [/^foes/, 'shown through a round window (.fp in panels.css)'],

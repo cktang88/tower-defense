@@ -417,8 +417,8 @@ def bake_stones():
     for st in ('', 'hover', 'sel'): runestone('stone' + (f'-{st}' if st else ''), st)
 
 def bake_forge(W=1180, H=220):
-    """The forge's own backdrop, cropped from the painted Anvilwrack (tools/homelands), dark enough for metal to stand on."""
-    im = Image.open(os.path.join(OUT, 'homelands', 'anvilwrack-bg.webp')).convert('RGB'); w, h = im.size
+    """The forge's own backdrop, cropped from the painted Anvilwrack (tools/keyart), dark enough for metal to stand on."""
+    im = Image.open(os.path.join(OUT, 'key', 'home-anvilwrack-0-1920.webp')).convert('RGB'); w, h = im.size
     im = im.crop((0, int(h * 0.3), w, int(h * 0.3 + w * H / W))).resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.2))
     x = np.linspace(-1, 1, W, dtype=np.float32)[None, :]; y = np.linspace(0, 1, H, dtype=np.float32)[:, None]
     rgb = np.asarray(im, np.float32) / 255 * (0.34 + 0.3 * np.exp(-(x / 0.35) ** 2))[..., None]

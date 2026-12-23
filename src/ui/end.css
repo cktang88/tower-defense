@@ -41,6 +41,6 @@
 .en-in > .gm-end { width: 816px; margin: 8px auto 0; text-align: left; } .en-in > .gm-end h3 { display: none; } .en-with { font-size: 16px; color: #e6d8bd; }
 .gm-next b > small { margin-left: 8px; font: 500 15px 'Alegreya Sans'; color: #ecdcb8; }
 .mt-end.lost:not(.more)::before { background: linear-gradient(transparent 20%, #050505a0 38%, #050505 60%); } /* the page stands higher than the painting's dark half when much was won */
-.mt-end.won:not(.more)::before { background: linear-gradient(transparent 12%, #0b0502cc 34%, #0b0502 60%); }
+.mt-end.won:not(.more)::before { background: linear-gradient(transparent 38%, #0b0502b8 53%, #0b0502 66%); }
 .en-details .gm-next b > small { display: none; }
 .mt-end .btn.small { min-height: 38px; } .en-in { padding-bottom: 12px; } .en-go { gap: 6px; margin-top: 12px; }

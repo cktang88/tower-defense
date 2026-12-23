@@ -1,7 +1,9 @@
 // "Go to his village": a full-screen visit to a monster's homeland. Three painted layers of a baked 3D set
-// (tools/homelands) slide against each other with the pointer, embers or snow drift through, and its people wait below.
+// (tools/keyart/homes.py) slide against each other with the pointer, embers or snow drift through, and its people wait below.
 import { foePic } from './art';
 import { ASSET_ROOT } from './assets';
+import { picture, type PaintingName } from './painting';
+import { PAINTINGS } from './paintings';
 import './homeland.css';
 import type { Game } from '../game/game';
 import { ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
@@ -14,11 +16,11 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export const KIND_ICON: Record<EnemyKind, string> = {
   goblin: 'skull', orc: 'armour', skeleton: 'skull', imp: 'e-fire', ogre: 'm-giant', burrower: 'h-warrens', shaman: 'c-shielded', boss: 'crown', wraith: 'e-frost', juggernaut: 'h-anvilwrack',
 };
-const art = (id: string, layer: string) => `url('${ASSET_ROOT}assets/ui/homelands/${id}-${layer}.webp')`;
+const layer = (id: string, i: number) => { const n = `home-${id}` as PaintingName, [top, h, move] = PAINTINGS[n].layers[i]; return `<div class="hl-layer" data-k="${move}" style="top:${top}%;height:${h}%">${picture(n, i)}</div>`; };
 
 /** small flat picture for the Codex and the Lore tab */
 /** the file of the small painting, for a loader; homelandThumb is the same for a style sheet */
-export const homelandFile = (id: string) => `${ASSET_ROOT}assets/ui/homelands/${id}.webp`;
+export const homelandFile = (id: string) => `${ASSET_ROOT}assets/ui/key/home-${id}-small.webp`;
 export const homelandThumb = (id: string) => `url('${homelandFile(id)}')`;
 
 /** what drifts through the air: colour, count, fall (+) or rise (-) and sideways drift in screen heights per second */
@@ -65,9 +67,7 @@ export function showHomeland(id: HomelandId | string, game: Game) {
   const nav = HOMELAND_ORDER.map((h) => `<button class="tog ${h === H.id ? 'on' : ''}" data-hl="go:${h}" title="${esc(HOMELANDS[h].name)}">${icon('h-' + h)}</button>`).join('');
   el.style.setProperty('--hc', H.color);
   el.innerHTML = `<div class="hl-portal"><div class="hl-world">
-        <div class="hl-layer" data-k="0.35" style="background-image:${art(H.art, 'bg')}"></div>
-        <div class="hl-layer" data-k="0.8" style="background-image:${art(H.art, 'mid')}"></div>
-        <div class="hl-layer" data-k="1.7" style="background-image:${art(H.art, 'fg')}"></div>
+        ${[0, 1, 2].map((i) => layer(H.art, i)).join('')}
       </div><canvas class="hl-air"></canvas><div class="hl-shade"></div></div>
     <div class="hl-rim"></div>
     <div class="hl-nav">${nav}</div>
@@ -82,7 +82,7 @@ export function showHomeland(id: HomelandId | string, game: Game) {
   void el.offsetWidth; // replay the arrival on every trip
   el.classList.add('open');
   // the rift opens once the picture is ready, never onto a half-loaded one
-  const page = el.firstElementChild, ready = Promise.all(['bg', 'mid', 'fg'].map((l) => { const i = new Image(); i.src = `${ASSET_ROOT}assets/ui/homelands/${H.art}-${l}.webp`; return i.decode().catch(() => {}); }));
+  const page = el.firstElementChild, ready = Promise.all([...el.querySelectorAll<HTMLImageElement>('.hl-layer img')].map((i) => i.decode().catch(() => {})));
   Promise.race([ready, new Promise((done) => setTimeout(done, 4000))]).then(() => { if (el!.firstElementChild === page) el!.classList.add('here'); });
   cancelAnimationFrame(raf);
   drift(H.id);

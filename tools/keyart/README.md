@@ -30,4 +30,6 @@ Looked at: Diablo II and IV, Warcraft III, Darksiders, Total War: Warhammer, Had
 - **A quiet side for the words.** Kingdom Rush and They Are Billions leave a third of the picture nearly empty and dark; ours is the ridge on the left.
 - **Slow life.** Hades and Diablo move smoke, embers and light and leave the drawing alone.
 
-Colour script: title, dusk, amber behind teal · campaign, first light, gold on green and snow · defeat, night, rain and ash, embers the only warmth · victory, dawn, pale gold over the held gate.
+Colour script: title, dusk, amber behind teal · campaign, first light, gold on green and snow · defeat, night, rain and ash, embers the only warmth · victory, the sun breaks through behind the held castle, pale gold on teal banners · homelands, one light each: lantern green, dusk and braziers, moon blue, bright sandstone and embers, furnace amber.
+
+The homelands (`homes.py`) come in three layers for the page that visits them, and as one small picture that stands behind the monster's portrait. The Hellgate's small one is rendered without the Warlord (`EMPTY=1`), or he would stand behind himself; a new run of the runners overwrites it with him in it.

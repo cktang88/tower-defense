@@ -17,5 +17,5 @@ export function preloadArt(): void {
   one('towers', `${BASE}assets/ui/towers${x}.webp`, PRI.normal); // the build bar's pictures
   if (SATCHELS.on) for (const c of ['satchel-leather', 'satchel-pouch', 'satchel-box', 'rune-stones']) one(c, `${BASE}assets/ui/${c}${x}.webp`, PRI.normal); // the first thing a siege shows
   for (const c of CARDS) one(c, `${BASE}assets/ui/${c}${x}.webp`, PRI.idle);
-  for (const h of HOMES) one(h, `${BASE}assets/ui/homelands/${h}.webp`, PRI.idle + 5);
+  for (const h of HOMES) one(h, `${BASE}assets/ui/key/home-${h}-small.webp`, PRI.idle + 5);
 }
