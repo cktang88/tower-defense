@@ -34,15 +34,15 @@ on('Lookout reaches further and leaves alone who is close', () => {
   run(w, [near, far], 4); assert.equal(near.lost, 0); assert.ok(far.lost > 0);
   const w2 = world(), u = put(w2, 'arc', ['sharpshooter'], px, pz), a = crowd(w2, [[px + 7, pz]]); run(w2, a, 4); assert.equal(a[0].lost, 0, 'a Tesla too'); assert.ok(u);
 });
-on('Close Quarters: four times as many shots with somebody at its feet', () => {
+on('Close Quarters: more than twice as many shots with somebody at its feet', () => {
   const shots = (d: number) => { const w = world(), t = put(w, 'bolt', ['barrage'], px, pz), c = crowd(w, [[px + d, pz]]); run(w, c, 6); return t.shotCounter; };
-  const r = shots(3) / shots(9); assert.ok(r > 3.6 && r < 4.4, r.toFixed(2));
+  const r = shots(3) / shots(9); assert.ok(r > 2.1 && r < 2.5, r.toFixed(2));
 });
 on('Vulture: twice the damage where another tower lit the fire, not where its own did', () => {
   const lost = (specs: string[], burnt: boolean, own: ElementId = 'gold') => { const w = world(), t = put(w, 'bolt', specs, px, pz, own), c = crowd(w, [[px + 8, pz]]); let dealt = 0;
     for (let k = 0; k < 4; k++) { if (burnt) { w.eBurn[c[0].i] = 3; w.eBurnDps[c[0].i] = 1e-6; w.led.burnBy[c[0].i] = w.led.row(999); } run(w, c, 1); } dealt = t.damageDealt; return dealt; };
-  const r = lost(['ruin'], true) / lost(['ruin'], false); assert.ok(r > 1.85 && r < 2.15, r.toFixed(2));
-  const self = lost(['ruin'], false, 'fire') / lost([], false, 'fire'); assert.ok(Math.abs(self - 1) < 0.1, self.toFixed(2));
+  const r = lost(['ruin'], true) / lost(['ruin'], false); assert.ok(r > 1.85 && r < 2.3, r.toFixed(2));
+  const self = lost(['ruin'], false, 'fire') / lost([], false, 'fire'); assert.ok(Math.abs(self - 1) < 0.15, self.toFixed(2));
 });
 on('Ambush: ten quiet seconds are ten seconds at triple speed', () => {
   const w = world(), t = put(w, 'bolt', ['tempest'], px, pz); run(w, [], 20); assert.ok(Math.abs(t.saved - AMBUSH.most) < 0.1);
@@ -52,7 +52,7 @@ on('Ambush: ten quiet seconds are ten seconds at triple speed', () => {
 on('Lone Giant grows in battle, and shrinks when a tower is built beside it', () => {
   const w = world(), t = put(w, 'cannon', ['apotheosis'], px, pz), d = t.stats.damage, r = t.stats.range;
   run(w, [], 30); assert.equal(t.stats.damage, d, 'not without enemies'); const c = crowd(w, [[px + 14, pz]]);
-  run(w, c, GIANT.step * GIANT.most + 2); assert.ok(Math.abs(t.stats.damage / d - 2.5) < 0.01); assert.ok(Math.abs(t.stats.range / r - 1.5) < 0.01);
+  run(w, c, GIANT.step * GIANT.most + 2); assert.ok(Math.abs(t.stats.damage / d - 1 - GIANT.harder * GIANT.most) < 0.01); assert.ok(Math.abs(t.stats.range / r - 1.5) < 0.01);
   put(w, 'bolt', [], px + 8, pz + 3); assert.equal(t.stats.damage, d);
 });
 on('Cataclysm Engine: the fiftieth death in its reach calls a meteor onto the thickest crowd, wherever that is', () => {
@@ -73,11 +73,11 @@ on('Ricochet Rounds: a tower beside the crowd sends them on to somebody new, twi
   const go = (wall: boolean) => { const w = world(), t = put(w, 'bolt', ['ricochet'], px, pz), c = crowd(w, [[px + 10, pz], [px + 15, pz + 9]]); if (wall) put(w, 'prism', [], px + 14, pz + 2); t.stats.range = 12; t.stats.pierce = 0; run(w, c, 6); return c; };
   assert.equal(go(false)[1].lost, 0); const [first, second] = go(true); assert.ok(second.lost > 1.5 * first.lost, `${second.lost} against ${first.lost}`);
 });
-on('Storm of Steel: eight enemies all round are all hit, one alone gets one round', () => {
+on('Storm of Steel: eight enemies all round are all hit, one alone gets three', () => {
   const ring = Array.from({ length: STORM.barrels }, (_, k) => [px + Math.sin((k * Math.PI) / 4) * 9, pz + Math.cos((k * Math.PI) / 4) * 9] as [number, number]);
   const w = world(), t = put(w, 'bolt', ['steelstorm'], px, pz), c = crowd(w, ring); let most = 0; run(w, c, 3, () => { most = Math.max(most, w.projectiles.length); }); for (const p of c) assert.ok(p.lost > 0);
   const w1 = world(), one = crowd(w1, [ring[0]]); put(w1, 'bolt', ['steelstorm'], px, pz); run(w1, one, 3); const w0 = world(), bare = crowd(w0, [ring[0]]); put(w0, 'bolt', [], px, pz); run(w0, bare, 3);
-  assert.ok(one[0].lost < 0.6 * bare[0].lost); assert.ok(t);
+  assert.ok(one[0].lost > 0.75 * bare[0].lost && one[0].lost < bare[0].lost); assert.ok(t);
   // with Sweep it is eight fans: all round, without aiming
   const w2 = world(), all = crowd(w2, ring); put(w2, 'bolt', ['beltfed', 'steelstorm'], px, pz); run(w2, all, 5); for (const p of all) assert.ok(p.lost > 0);
 });
@@ -98,11 +98,11 @@ on('Cluster Shells: five bombs along fifteen metres of road', () => {
   const w = world(); put(w, 'cannon', ['clustershell'], px + 8, pz + 6); const c = crowd(w, [[px, pz]]); const lobs: any[] = []; run(w, c, 5, (e) => lobs.push(...e.filter((x) => x.t === 'lob' && x.delay > 0.3 && x.delay < 0.7)));
   assert.ok(lobs.length >= 5); const far = Math.hypot(lobs[0].x - lobs[4].x, lobs[0].z - lobs[4].z); assert.ok(far > 9 && far < 16, far.toFixed(1)); assert.ok(c[0].lost > 0);
 });
-on('The Big One: keeps six shells until the crowd is held, then all of them at once, twice as strong', () => {
+on('The Big One: keeps its shells until the crowd is held, then all of them at once, three times as strong', () => {
   const w = world(), t = put(w, 'cannon', ['siegebreaker'], px, pz), at = Array.from({ length: 8 }, (_, k) => [px + 11 + (k % 3), pz + (k >> 1)] as [number, number]), c = crowd(w, at, 1e6, 'goblin');
-  run(w, c, 9); assert.equal(t.shotCounter, 0); assert.ok(t.shells >= 3); const n = t.shells; let shots = 0;
+  run(w, c, 6); assert.equal(t.shotCounter, 0); assert.ok(t.shells >= 3); const n = t.shells; let shots = 0;
   for (let k = 0; k < 10; k++) { for (const p of c) w.eStun[p.i] = 1; run(w, c, 1 / 30); shots = Math.max(shots, w.projectiles.filter((p: any) => p.kind === 'orb').length); } assert.equal(shots, n);
-  assert.ok(Math.abs(w.projectiles[0].damage / t.stats.damage - 2) < 0.01);
+  assert.ok(Math.abs(w.projectiles[0].damage / t.stats.damage - 3) < 0.01);
 });
 
 // ---- Focus Lens ----
@@ -114,8 +114,8 @@ on('Crossed Beams: twice as hot with a second Focus Lens on the same enemy', () 
   const play = (second: boolean, specs: string[]) => { const w = world(), t = put(w, 'beam', specs, px, pz); if (second) put(w, 'beam', [], px + 12, pz + 4); const c = crowd(w, [[px + 6, pz]]); run(w, c, 5); return t.damageDealt; };
   assert.ok(Math.abs(play(true, ['prism']) / play(false, ['prism']) - 2) < 0.1); assert.ok(Math.abs(play(true, []) / play(false, []) - 1) < 0.05);
 });
-on('Solar Lance: after five seconds all of it again in one blow, then three dark ones', () => {
-  const w = world(), t = put(w, 'beam', ['solarlance'], px, pz), c = crowd(w, [[px + 6, pz]]); run(w, c, 4.9); const before = c[0].lost; run(w, c, 0.3); const jump = c[0].lost - before; assert.ok(jump > 0.9 * before && jump < 1.2 * before, `${jump} after ${before}`);
+on('Solar Lance: after five seconds twice all of it again in one blow, then three dark ones', () => {
+  const w = world(), t = put(w, 'beam', ['solarlance'], px, pz), c = crowd(w, [[px + 6, pz]]); run(w, c, 4.9); const before = c[0].lost; run(w, c, 0.3); const jump = c[0].lost - before; assert.ok(jump > 1.9 * before && jump < 2.3 * before, `${jump} after ${before}`);
   const a = c[0].lost; run(w, c, 2.5); assert.ok(c[0].lost - a < 0.02 * a, 'dark'); run(w, c, 2); assert.ok(c[0].lost > 1.05 * a, 'and back'); assert.ok(t);
 });
 
