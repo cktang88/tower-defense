@@ -259,8 +259,9 @@ Balance work stopped on 23 December 2026, at the user's wish: the game is in a g
 Next steps: (1) ball 75 with `stout` 0.64, or leave it; (2) give the plate more edges before more damage, then try about 250 with a throw every 5 s; (3) run `quick.mts` and several bot seeds, which neither has had at these numbers;
 (4) the whole-wave table of the new paths (they are on by default since 8670374) again with two seeds. The last one, on e90d9f4, had Cataclysm Engine far out of line; it is older than the retune.
 
-The patch is in a session's scratch folder, which may be cleared: `/tmp/claude-0/s/150645064726/scratchpad/paused-ball-plate.patch` (made on 3951f85). It holds ball 75, `stout`, the plate at 420 (too strong, see above), a test on a real wave,
-and what the table was made with: `SITES`, `EARLY` and `SET` in `tools/balance/crowds.mts`, and falls counted as damage in `tools/balance/lens.mts`. The `crowds.mts` on main puts every weapon in a gun's place and leaves falls out.
+The tables come from `tools/balance/crowds.mts`; its first lines say how to call it: `SITES=4` tries places, `EARLY=1` plays the early waves, `SET=0` one set, `DMG=spring:250:0.2` another damage and rate. Falls count as damage.
+`stout` is not on main: in `blow()` of `src/sim/wrecker.ts` the hit times 0.64 when it strikes a Juggernaut or Warlord, and the same for the slam and the fall in `src/sim/spring.ts` (0.3 was tried with 420).
+With a stronger ball or plate the crowd of dummies in `tests/jobs.test.ts` misleads, as they all die at one blow: compare in a real wave (wave 5, same places, `play()` of `tools/balance/lens.mts`).
 
 ## Mind the Gap at 120: where the check stopped (23 December 2026)
 All balance work was paused by the user at 06:05 UTC. Nothing was decided, and no goal number or rule was changed. One siege each, Danger 0:

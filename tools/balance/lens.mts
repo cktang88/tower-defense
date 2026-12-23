@@ -31,7 +31,7 @@ const GROUP: Build[] = [SETS.orb, B('arc', 'lightning', ['multishot', 'chain', '
 const heavy = (w: any, i: number) => ENEMY_TYPES[w.eType[i]].mass >= 6 || (w.eAffix[i] & AFFIX.champion) !== 0;
 
 /** where the measured tower stands: `near` 5 to 5.5 m from the middle of the road, as close as one can build, `alone` 13 m from every other tower, `far` 11 m from the road and more */
-export interface Stand { place?: 'near' | 'alone' | 'far'; /** a second tower beside it */ mate?: Build; /** the others without paths, so that only the measured one changes */ plain?: boolean }
+export interface Stand { place?: 'near' | 'alone' | 'far'; /** a second tower beside it */ mate?: Build; /** the others without paths, so that only the measured one changes */ plain?: boolean; /** just here, and turned this way */ at?: { x: number; z: number; way?: number } }
 export function play(name: string | Build, wave: number, layout: number, seed: number, group = 1, how: Stand = {}) {
   const g = new Game(); g.toast = () => {}; g.newRun(seed, { layout, startWave: wave } as object);
   const w = g.world as any, b = typeof name === 'string' ? SETS[name] : name, m = g.map; w.lives = w.maxLives = 1e9; w.gold = 0;
@@ -40,11 +40,12 @@ export function play(name: string | Build, wave: number, layout: number, seed: n
   for (let x = -80; x <= 80; x += how.place === 'near' ? 1 : 4) for (let z = -80; z <= 80; z += how.place === 'near' ? 1 : 4) if (g.canPlace(x, z)) { const c = cover(x, z, 15); if (c.near >= 0 && c.n) spots.push({ x, z, n: c.n, near: c.near }); }
   spots.sort((p, q) => q.n - p.n || p.x - q.x || p.z - q.z);
   const put = (o: Build, least = 6, most = 99, gap = 3.5) => { const at = spots.find((s) => s.near >= least && s.near <= most && g.canPlace(s.x, s.z) && w.towers.every((t: any) => Math.hypot(t.x - s.x, t.z - s.z) > gap)); if (!at) throw new Error('no place'); const t = w.placeTower(o.r, at.x, at.z); t.level = o.level; t.specs = o.specs; w.recompile(t); return t; };
-  const t = put(b, how.place === 'near' ? 0 : how.place === 'far' ? 11 : 6, how.place === 'near' ? 5.5 : 99); if (how.mate) put(how.mate);
+  const own0 = how.at && w.placeTower(b.r, how.at.x, how.at.z); if (own0) { own0.level = b.level; own0.specs = b.specs; if (how.at!.way !== undefined) own0.way = how.at!.way; w.recompile(own0); }
+  const t = own0 || put(b, how.place === 'near' ? 0 : how.place === 'far' ? 11 : 6, how.place === 'near' ? 5.5 : 99); if (how.mate) put(how.mate);
   const lone = (s: { x: number; z: number }) => how.place !== 'alone' || Math.hypot(t.x - s.x, t.z - s.z) > 13; for (let i = spots.length - 1; i >= 0; i--) if (!lone(spots[i])) spots.splice(i, 1);
   for (let k = 0; k < group; k++) GROUP.forEach((o) => put(how.plain ? { ...o, specs: [] } : o)); // the one measured has the best place
   g.startWave();
-  const out = { total: 0, heavy: 0, boss: 0, asked: 0, all: 0, allHeavy: 0, allBoss: 0, heavyHp: 0 }, kinds: Record<string, number> = {};
+  const out = { fell: 0, total: 0, heavy: 0, boss: 0, asked: 0, all: 0, allHeavy: 0, allBoss: 0, heavyHp: 0 }, kinds: Record<string, number> = {};
   const L = { full: 0, heat: 0, after: 0, ward: 0, ice: 0, hv: 0, sec: 0 }, T = { on: 0, idle: 0, small: 0, heavyNear: 0, ramp: 0, full: 0, turn: 0, holds: [] as number[], wasted: 0, ward: 0, switches: 0, dead: 0 }, own = { main: false };
   const hurt = w.hurt.bind(w);
   w.hurt = (i: number, amount: number, el: string, id: number, ...rest: unknown[]) => {
@@ -55,6 +56,12 @@ export function play(name: string | Build, wave: number, layout: number, seed: n
     out.all += got; if (hv) out.allHeavy += got; if (kind === 'boss' || kind === 'juggernaut') out.allBoss += got;
     if (id === t.id) { out.total += got; if (hv) out.heavy += got; if (kind === 'boss' || kind === 'juggernaut') out.boss += got; kinds[kind] = (kinds[kind] ?? 0) + got; if (got >= hp) T.wasted += Math.max(0, amount - hp); if (sh > 0) T.ward += Math.min(sh, amount); }
     return got;
+  };
+  // whoever is thrown into the gorge has lost all he had left
+  const kill = w.kill.bind(w), mine = w.led.row(t.id);
+  w.kill = (i: number, el: string, id: number, x: number, fell?: boolean, by?: number, ...rest: unknown[]) => {
+    if (fell === true && w.eAlive[i] && w.eHp[i] > 0) { const got = w.eHp[i], hv = heavy(w, i); out.all += got; if (hv) out.allHeavy += got; if (by === mine) { out.total += got; out.fell += got; if (hv) out.heavy += got; } }
+    return kill(i, el, id, x, fell, by, ...rest);
   };
   const cap = b.r.delivery === 'beam' ? beamRampCap(t.stats.accel) : 1, k = t.stats.growing > 1 ? 1.5 : 1;
   let held = -1, ser = -1, since = 0; const dt = 1 / 30;
