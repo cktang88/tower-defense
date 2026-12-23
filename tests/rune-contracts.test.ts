@@ -3,7 +3,7 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem() {}, removeItem() {} };
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_ELEMENTS, ALL_MODS, RUNES, type DeliveryId, type ElementId, type ModId } from '../src/sim/components';
+import { ALL_ELEMENTS, ALL_MODS, MODS, RUNES, type DeliveryId, type ElementId, type ModId } from '../src/sim/components';
 import { compileRecipe } from '../src/sim/recipe';
 import { generateMap, pathPoint } from '../src/sim/map';
 import { World } from '../src/sim/world';
@@ -25,9 +25,14 @@ test('nothing can be chosen whose promise is not written down', () => {
 
 const gained = (m: ModId, d: DeliveryId, e: ElementId, foe: Foe) => gain(m, d, e, 5, false, foe, false, 3, new Map(), new Map()).x;
 
-test('Catalyst never makes poison weaker, not even on what lives long', { skip: RUNES.catalyst && 'on trial it needs a second ailment' }, () => {
+test('Catalyst never makes poison weaker, not even on what lives long', () => {
   for (const d of ['bolt', 'cannon'] as const) for (const foe of ['juggernaut', 'ogres', 'swarm'] as const) { const x = gained('catalyst', d, 'poison', foe); assert.ok(x > 1.03, `${d} against ${foe}: x${x.toFixed(2)}`); }
   for (const foe of ['boss', 'juggernaut'] as const) { const x = gained('catalyst', 'beam', 'poison', foe); assert.ok(x > 1.03, `beam against ${foe}: x${x.toFixed(2)}`); } // the limit on a weapon for one enemy once ate the whole burst
+});
+
+test('Catalyst does nothing to an enemy with one ailment, and its card says so', { skip: !RUNES.catalyst }, () => {
+  assert.match(MODS.catalyst.blurb, /With only one it does nothing/);
+  for (const [d, e] of [['bolt', 'fire'], ['cannon', 'poison'], ['arc', 'fire']] as const) { const x = gain('catalyst', d, e, 5, false, 'juggernaut', false, 2, new Map(), new Map(), false).x; assert.ok(Math.abs(x - 1) < 1e-9, `${d} ${e}: x${x.toFixed(2)}`); }
 });
 
 test('a Gatling keeps running through two enemies, whatever its rounds do besides; only a Longshot stops in the first', () => {

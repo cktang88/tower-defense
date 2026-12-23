@@ -7,7 +7,7 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage.clear ??= () => { for (const k of Object.keys(store)) delete store[k]; };
 const { Game } = await import('../src/game/game');
 const F = await import('../src/game/fitting');
-const { MODS } = await import('../src/sim/components');
+const { MODS, RUNES } = await import('../src/sim/components');
 const { compileRecipe, recipeCost } = await import('../src/sim/recipe');
 const { SPECS, SIGNATURE_SPECS, pendingSpecTier } = await import('../src/sim/specs');
 const { CORES } = await import('../src/sim/cores');
@@ -66,7 +66,8 @@ test('trying a rune on changes nothing, and the promised damage is what you get'
 
 test('a rune that makes the tower weaker is known to', () => {
   const { g, t } = withTower(); g.run.unlocked.add('mod:resonator');
-  assert.ok(F.fitRune(g, t, 'mod:resonator').dps < 0.99);
+  const own = F.fitRune(g, t, 'mod:resonator').dps; // under the new rules the Crystal costs its own tower nothing
+  assert.ok(RUNES.resonance ? Math.abs(own - 1) < 0.01 : own < 0.99, `x${own}`);
 });
 
 test('a full tower is not marked: the player says which modifier goes', () => {

@@ -1,6 +1,6 @@
 // What every rune promises on its card, and against whom. A new rune has to be written in here (tests/rune-contracts.test.ts fails without it),
 // and tools/balance/contracts.mts measures each one against the enemies named here and against all the others.
-import type { DeliveryId, ElementId, ModId } from '../src/sim/components';
+import { RUNES, type DeliveryId, type ElementId, type ModId } from '../src/sim/components';
 
 /** the enemies of the test road (tools/balance/contracts.mts FOES) */
 export type Foe = 'swarm' | 'brutes' | 'ogres' | 'juggernaut' | 'flyers' | 'undead' | 'shaman' | 'burrower' | 'champions' | 'boss' | 'lone' | 'wall';
@@ -13,6 +13,8 @@ export interface Contract {
   gain: Gain;
   /** elements it is measured with, when the card needs one */
   elements?: ElementId[];
+  /** a tower of this element is measured with that second one, because the card asks for both */
+  second?: Partial<Record<ElementId, ElementId>>;
   /** weapons on which the card means other enemies */
   on?: Partial<Record<DeliveryId, Foe[]>>;
 }
@@ -47,5 +49,6 @@ export const CONTRACTS: Record<ModId, Contract> = {
   spinup:     { promise: 'A stream that winds up while it fires, and chips armour away.', against: ['juggernaut', 'boss', 'swarm'], gain: 'own' },
   serrated:   { promise: 'Wounds that bleed: for enemies that live long.', against: TOUGH, gain: 'own' },
   hex:        { promise: 'A curse that makes one enemy take more from every tower.', against: TOUGH, gain: 'group' },
-  catalyst:   { promise: 'All the burning, poison and bleeding still to come lands at once.', against: TOUGH, gain: 'own', elements: ['fire', 'poison'] },
+  // one ailment alone would pay any tower of fire or poison; two have to be brought together (RUNES.catalyst)
+  catalyst:   { promise: RUNES.catalyst ? 'On an enemy with two of burn, poison and bleed, all of it still to come lands at once.' : 'All the burning, poison and bleeding still to come lands at once.', against: TOUGH, gain: 'own', elements: ['fire', 'poison'], ...(RUNES.catalyst ? { second: { fire: 'poison', poison: 'fire' } } : {}) },
 };

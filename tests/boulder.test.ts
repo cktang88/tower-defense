@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { World } from '../src/sim/world';
 import { generateMap, canBuild, pathPoint, heightAt, FORTRESS, CHASM_FLOOR, LEVEL_GAP, type MapData } from '../src/sim/map';
 import { ENEMY_INDEX, type EnemyKind } from '../src/sim/enemies';
-import { ALL_ELEMENTS, ALL_MODS, ALL_WHAT, ALL_WHEN, type Recipe } from '../src/sim/components';
+import { ALL_ELEMENTS, ALL_MODS, RUNES, ALL_WHAT, ALL_WHEN, type Recipe } from '../src/sim/components';
 import { INERT } from '../src/sim/inert';
 import { Quaternion, Vector3 } from 'three/webgpu';
 import { litWays } from '../src/render/routes/reach';
@@ -182,10 +182,10 @@ test('every element does its own thing to the road or the enemies', () => {
   }
 });
 /** all the damage it does in half a minute to a mixed company: marching and mortal, or a wall of enemies that stands for ever */
-function worth(r: Recipe, wall: boolean | 'behind' | 'wide' = false) {
+function worth(r: Recipe, wall: boolean | 'behind' | 'wide' | 'lone' = false) {
   let all = 0;
   if (wall) {
-    const { w, t, c } = cradle(r), ids = wall === 'wide' ? line(w, c, 'goblin', 46, 8, 1, 1e6, 1.3).concat(line(w, c, 'orc', 14, 54, 1, 1e6, 1.3)) : wall === 'behind' ? [...line(w, c, 'ogre', 1, 14, 2, 1e6), ...line(w, c, 'goblin', 30, 17, 0.7, 1e6, 1.3)] : [...line(w, c, 'goblin', 30, 8, 0.6, 1e6, 1.3), ...line(w, c, 'orc', 14, 12, 1, 1e6, 1.3), ...line(w, c, 'ogre', 1, 34, 2, 1e6)], home = ids.map((i) => [w.eX[i], w.eY[i], w.eZ[i], w.eS[i]]);
+    const { w, t, c } = cradle(r), ids = wall === 'lone' ? line(w, c, 'juggernaut', 1, 14, 2, 1e6) : wall === 'wide' ? line(w, c, 'goblin', 46, 8, 1, 1e6, 1.3).concat(line(w, c, 'orc', 14, 54, 1, 1e6, 1.3)) : wall === 'behind' ? [...line(w, c, 'ogre', 1, 14, 2, 1e6), ...line(w, c, 'goblin', 30, 17, 0.7, 1e6, 1.3)] : [...line(w, c, 'goblin', 30, 8, 0.6, 1e6, 1.3), ...line(w, c, 'orc', 14, 12, 1, 1e6, 1.3), ...line(w, c, 'ogre', 1, 34, 2, 1e6)], home = ids.map((i) => [w.eX[i], w.eY[i], w.eZ[i], w.eS[i]]);
     for (let k = 0; k < 36 * 60; k++) {
       if (k % 60 === 0) ids.forEach((i, j) => { [w.eX[i], w.eY[i], w.eZ[i], w.eS[i]] = home[j]; w.eAir[i] = 0; w.eVx[i] = w.eVy[i] = w.eVz[i] = 0; w.eSpeed[i] = 0; });
       w.tick(1 / 60);
@@ -215,6 +215,10 @@ test('every rune that is not marked as useless here makes a difference', () => {
     // ground that burns adds nothing to one who burns already: Lingering is for the others
     if (m === 'lingering') { const v = worth(R({ element: 'poison', mods: [m] }), true) / worth(R({ element: 'poison' }), true); if (process.env.SHOW) console.log('poison', v.toFixed(2)); if (v > 1.04) continue; }
     if (m === 'shatter') { const ice = worth(R({ element: 'frost', mods: [m] })) / worth(R({ element: 'frost' })); if (process.env.SHOW) console.log('on ice', ice.toFixed(2)); if (ice > 1.04) continue; }
+    // Longshot's full blow is for one big enemy, and what it sets alight burns weaker: the blow itself is what counts
+    if (m === 'longshot' && RUNES.longshot) { const v = worth(R({ element: 'arcane', mods: [m] }), 'lone') / worth(R({ element: 'arcane' }), 'lone'); if (process.env.SHOW) console.log('against one', v.toFixed(2)); if (v > 1.04) continue; }
+    // a Catalyst wants two ailments on one enemy: with a single one it does nothing, and its card says so
+    if (m === 'catalyst' && RUNES.catalyst) { const two = { element: 'poison', element2: 'fire' } as const, v = worth(R({ ...two, mods: [m] }), true) / worth(R(two), true); if (process.env.SHOW) console.log('two ailments', v.toFixed(2)); if (v > 1.04) continue; }
     if (process.env.SHOW) console.log(m.padEnd(12), a.toFixed(2), b.toFixed(2), d.toFixed(2));
     if (v < 1.04) weak.push(`${m} ${v.toFixed(2)}`);
   }

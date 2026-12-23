@@ -333,11 +333,13 @@ export class Boulders {
     let push = -ROLL.hollow * st.u - 1.2 * st.uv - ((P.tz * tx - P.tx * tz) / 4) * st.v * st.v * st.dir;
     if (st.homing) {
       let far = 1e9, want = 0; // the next one it has not met, whichever side it walks on
-      let big = 1e9;
-      for (const i of w.nearAt(st.x + tx * st.dir * ROLL.see * 0.5, st.y, st.z + tz * st.dir * ROLL.see * 0.5, ROLL.see * 0.6)) if (!w.aloft(i) && this.mark[i] !== st.mark && !w.eBuried[i] && ENEMY_TYPES[w.eType[i]].mass >= 6) {
+      let big = 1e9, round = 0, crowd = false; // it goes round a big one for the crowd behind it; a big one alone is what it rolls at
+      for (const i of w.nearAt(st.x + tx * st.dir * ROLL.see * 0.5, st.y, st.z + tz * st.dir * ROLL.see * 0.5, ROLL.see * 0.6)) if (!w.aloft(i) && this.mark[i] !== st.mark && !w.eBuried[i]) {
         const at = (w.eX[i] - P.x) * -P.tz + (w.eZ[i] - P.z) * P.tx, on = ((w.eX[i] - st.x) * tx + (w.eZ[i] - st.z) * tz) * st.dir;
-        if (on > -1 && on < big) { big = on; want = at > 0 ? -ROLL.wide : ROLL.wide; } // round it
+        if (on <= -1) continue;
+        if (ENEMY_TYPES[w.eType[i]].mass < 6) crowd = true; else if (on < big) { big = on; round = at > 0 ? -ROLL.wide : ROLL.wide; want = Math.max(-2.4, Math.min(2.4, at)); }
       }
+      if (big < 1e8 && crowd) want = round;
       if (big > 1e8) for (const i of w.nearAt(P.x, st.y, P.z, 4)) {
         if (w.aloft(i) || this.mark[i] === st.mark || w.eBuried[i]) continue;
         const dx = w.eX[i] - st.x, dz = w.eZ[i] - st.z, on = (dx * tx + dz * tz) * st.dir;

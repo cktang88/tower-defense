@@ -16,7 +16,7 @@ import { SPEC_BY_ID } from '../../src/sim/specs';
 import { CORE_BY_ID } from '../../src/sim/cores';
 import { RELIC_BY_ID } from '../../src/game/run';
 
-export interface Build { d: DeliveryId; e: ElementId; mods: ModId[]; level: number; specs?: string[]; cores?: string[]; when?: Recipe['when']; what?: Recipe['what'] }
+export interface Build { d: DeliveryId; e: ElementId; /** its second element */ e2?: ElementId; mods: ModId[]; level: number; specs?: string[]; cores?: string[]; when?: Recipe['when']; what?: Recipe['what'] }
 /** who walks past: kind, how many, metres between them */
 export const FOES: Record<Foe, { groups: [EnemyKind, number, number][]; affix?: number; gear?: boolean; wall?: boolean }> = {
   swarm: { groups: [['goblin', 50, 0.5]] }, brutes: { groups: [['orc', 14, 1.4]] }, ogres: { groups: [['ogre', 3, 5]] }, juggernaut: { groups: [['juggernaut', 1, 0]] },
@@ -60,7 +60,7 @@ export function fight(b: Build, foe: Foe, hpMul: number, seed: number, near = fa
   const w = new World(map, seed) as any, F = FOES[foe], at = SPOTS[0];
   w.gold = 0; w.lives = 1e6; w.strata.on = false; prep?.(w);
   const put = (r: Recipe, x: number, z: number, lv: number) => { const t = w.placeTower(r, x, z); t.level = lv; t.hp = t.maxHp = 1e12; return t; };
-  const t = put({ delivery: b.d, element: b.e, mods: b.mods, when: b.when ?? 'none', what: b.what ?? 'nova' }, at.x, at.z, b.level);
+  const t = put({ delivery: b.d, element: b.e, ...(b.e2 ? { element2: b.e2 } : {}), mods: b.mods, when: b.when ?? 'none', what: b.what ?? 'nova' }, at.x, at.z, b.level);
   if (foe === 'boss') t.targetMode = 'strong'; // his goblins would draw the fire; a player aims at him
   t.specs = b.specs; t.cores = b.cores;
   if (near) for (const [k, d] of (['bolt', 'cannon', 'arc'] as const).entries()) put({ delivery: d, element: 'arcane', mods: [], when: 'none', what: 'nova' }, BESIDE[k].x, BESIDE[k].z, b.level);
@@ -107,8 +107,10 @@ export interface Row { m: ModId; d: DeliveryId; e: ElementId; level: number; com
 
 /** what works through kills is tried on enemies that do die */
 const DIES = (m: ModId, d: DeliveryId) => m === 'shatter' || (m === 'duplicate' && d === 'summon');
-export function gain(m: ModId, d: DeliveryId, e: ElementId, level: number, company: boolean, foe: Foe, near: boolean, seeds: number, hard: Map<string, number>, base: Map<string, Result[]>): Row {
-  const rest = company ? COMPANY(d, m) : [], b: Build = { d, e, mods: rest, level }, dies = DIES(m, d), key = [d, e, level, rest, foe, near, dies].join();
+export function gain(m: ModId, d: DeliveryId, e: ElementId, level: number, company: boolean, foe: Foe, near: boolean, seeds: number, hard: Map<string, number>, base: Map<string, Result[]>, second = true): Row {
+  // a Focus Lens and a Sky Anchor do not lay their second element: they wound instead
+  const pair = second ? CONTRACTS[m].second?.[e] : undefined, wounds = pair && (d === 'beam' || d === 'meteor'), e2 = wounds ? undefined : pair;
+  const rest: ModId[] = [...(company ? COMPANY(d, m) : []), ...(wounds ? ['serrated' as const] : [])], b: Build = { d, e, e2, mods: rest, level }, dies = DIES(m, d), key = [d, e, e2, level, rest, foe, near, dies].join();
   if (!hard.has(key)) hard.set(key, toughness(b, foe, near, dies));
   const hp = hard.get(key)!;
   if (!base.has(key)) base.set(key, Array.from({ length: seeds }, (_, k) => fight(b, foe, hp, 11 + k, near)));
