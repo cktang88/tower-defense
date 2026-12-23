@@ -61,7 +61,7 @@ const FLOCK = 4;
 export function airGap(g: Game, plan: WavePlan): string {
   const w = g.world, guns = w.towers.filter((t) => t.recipe.delivery !== 'prism'), fly = plan.lanes.reduce((s, l) => s + l.fliers, 0);
   if (!guns.length || !fly) return '';
-  if (groundOnly(g)) return airWarn(`${fly.toLocaleString('en')} of them fly. <b>None of your towers can hit flyers.</b>`);
+  if (groundOnly(g)) return airWarn(`${fly === 1 ? 'One of them flies' : `${fly.toLocaleString('en')} of them fly`}. <b>None of your towers can hit flyers.</b>`);
   const free = unmet(g, plan);
   return free.n ? airWarn(`${free.n.toLocaleString('en')} flyers come from the ${free.from}. <b>No tower of yours reaches them there.</b>`) : '';
 }

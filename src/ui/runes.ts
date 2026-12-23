@@ -23,10 +23,13 @@ export const runeState = { slot: null as Slot | null, satchel: false, undo: null
 
 /** where a part would go in this tower; null when the player has to say which one gives way */
 export const slotFor = (g: Game, t: Tower, key: string): Slot | null => { const c = key.split(':')[0]; return c === 'mod' ? (t.recipe.mods.length < slotsOf(t, g) ? `mod:${t.recipe.mods.length}` : null) : c === 'core' || c === 'element' || c === 'when' || c === 'what' ? c : null; };
+/** the won rune a full tower could swap in: its panel then shows the slots, and asks which rune gives way */
+export const swapsIn = (g: Game, t: Tower): string | null => (g.fresh?.startsWith('mod:') && fitRune(g, t, g.fresh).why.startsWith('Its rune slots') ? g.fresh : null);
 /** for main.ts: a click on a tower with a won rune in the hand opens its panel with the rune picked. It never pays by itself */
 export function offerFresh(g: Game, t: Tower): void {
   const key = g.fresh; if (!key) return;
   const why = fitRune(g, t, key).why, slot = slotFor(g, t, key);
+  if (swapsIn(g, t)) return; // the panel asks
   if (why || !slot) g.toast(why || 'Choose the rune to swap', 'bad'); else runeState.offer = { id: t.id, slot, key };
 }
 /** the panel is about to be drawn: another tower closes the list, a carried rune opens it */
@@ -67,7 +70,8 @@ export function socketRowHTML(g: Game, t: Tower): string {
   const mods = Array.from({ length: n }, (_, i) => r.mods[i] ? so(`mod:${i}`, partTile('mod', r.mods[i]), `${MODS[r.mods[i]].name}: ${MODS[r.mods[i]].blurb} Click to swap it or take it out.`, true) : so(`mod:${i}`, '+', 'Empty: choose a rune', false)).join('');
   const cores = Array.from({ length: CORE_SLOTS }, (_, i) => { const id = t.cores?.[i]; return id ? `<span class="so full" data-tip="ks:${id}">${runeTile(`core:${id}`)}</span>` : so('core', '+', 'Empty Keystone slot', false).replace(' on"', i === (t.cores?.length ?? 0) ? ' on"' : '"'); }).join('');
   const bonus = r.when === 'none' ? so('what', '+', 'Empty: add a trigger and its bonus effect', false) : so('when', partTile('when', r.when), 'Trigger: when the bonus happens. Click to change.', true) + so('what', partTile('what', r.what), 'Bonus effect: what happens. Click to change.', true);
-  return `<div class="tp-socks ${n > 1 ? 'two' : ''} ${n > 5 ? 'many' : ''}"><div><small>Element</small><span>${so('element', partTile('element', r.element), `${ELEMENTS[r.element].name}. Click to change.`, true)}</span></div>
+  const swap = open ? null : swapsIn(g, t);
+  return `${swap ? `<p class="tp-swap">Click the rune that makes room for <b>${esc(runeName(swap))}</b>.</p>` : ''}<div class="tp-socks ${swap ? 'swap' : ''} ${n > 1 ? 'two' : ''} ${n > 5 ? 'many' : ''}"><div><small>Element</small><span>${so('element', partTile('element', r.element), `${ELEMENTS[r.element].name}. Click to change.`, true)}</span></div>
     ${n ? `<div><small>Runes ${r.mods.length} of ${n}</small><span>${mods}</span></div>` : ''}${prism || !met(g, 'bonus') && r.when === 'none' ? '' : `<div><small>Bonus</small><span>${bonus}</span></div>`}${met(g, 'keystones') ? `<div><small>Keystones</small><span>${cores}</span></div>` : ''}</div>`;
 }
 

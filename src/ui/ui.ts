@@ -11,7 +11,7 @@ import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
 import { goalPlaqueHTML, goalState } from './goals';
-import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, settleSlot, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
+import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, settleSlot, satchelCount, satchelHTML, socketRowHTML, swapsIn, trayHTML } from './runes';
 import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct, metaState, spendTab } from './meta';
 import { goHTML, wavePanelHTML } from './wave';
 import './coach.css';
@@ -265,9 +265,11 @@ export class UI {
     this.last[id] = html;
     // keyboard: whatever can be clicked can be reached with Tab, and a redraw keeps the focus where it was
     const el = this.els[id], was = document.activeElement as HTMLElement | null, at = was && el.contains(was) && was.matches(':focus-visible') ? was.dataset : null;
+    const were = new Set([...el.querySelectorAll<HTMLElement>('[data-keep]')].map((n) => n.dataset.keep));
     const kept = [...el.querySelectorAll<HTMLElement>('[data-keep]')].map((n) => [n.dataset.keep!, n.scrollTop] as const).filter(([, y]) => y > 0);
     el.innerHTML = html;
     for (const [k, y] of kept) { const n = el.querySelector<HTMLElement>(`[data-keep="${CSS.escape(k)}"]`); if (n) n.scrollTop = y; } // a list that jumps to its top puts another row under the pointer
+    for (const n of el.querySelectorAll<HTMLElement>('[data-keep]')) { const sel = were.has(n.dataset.keep) ? null : n.querySelector<HTMLElement>('.pk.sel'); if (sel) n.scrollTop += sel.getBoundingClientRect().bottom - n.getBoundingClientRect().bottom > 0 ? sel.offsetTop - n.offsetTop - 8 : 0; } // a list that opens with a rune picked shows it
     el.querySelectorAll<HTMLElement>('[data-act]:not(button):not([data-act=""])').forEach((n) => { n.tabIndex = 0; n.setAttribute('role', 'button'); });
     if (at?.act) el.querySelector<HTMLElement>(`[data-act="${at.act}"]${at.arg ? `[data-arg="${CSS.escape(at.arg)}"]` : ''}`)?.focus();
   }
@@ -365,14 +367,14 @@ export class UI {
         const need = w.xpNeeded(t.level);
         const prism = t.recipe.delivery === 'prism', reach = w.effectiveRange(t), short = (e: ElementId) => ELEMENTS[e].name;
         // where each waiting path would take a bar: a tick in the path's own colour
-        const tier = specTier(g, t), paths = tier < 0 || this.more || runeState.slot ? [] : specsForTier(tier, t.recipe.delivery, t.specs).map((sp) => w.withPath(t, sp.id));
+        const tier = specTier(g, t), paths = tier < 0 || this.more || runeState.slot || swapsIn(g, t) ? [] : specsForTier(tier, t.recipe.delivery, t.specs).map((sp) => w.withPath(t, sp.id));
         const bar = (label: string, colour: string, of: (x: typeof s) => number, frac: (v: number) => number, value: string) => {
           const at = (v: number) => Math.max(0.02, Math.min(1, frac(v))).toFixed(3), v0 = of(s);
           return `<span>${label}</span><i data-now="${v0}" style="--v:${at(v0)};--bc:${colour}">${paths.map((c, k) => Math.abs(of(c) / v0 - 1) > 0.005 ? `<u class="p${k}" style="--v:${at(of(c))}"></u>` : '').join('')}</i><b>${value}</b>`;
         };
         const act = (id: string, ico: string, name: string, foot: string, tip: string, on = false, off = false) => `<button class="tp-act ${on ? 'on' : ''} ${off ? 'disabled' : ''}" data-act="${id}" title="${esc(tip)}">${icon(ico)}<b>${esc(name)}</b><small>${foot}</small></button>`;
         const heat = s.spinup && (t.vent ?? 0) > 0 ? 100 : Math.max(t.heat, s.spinup ? t.spinHeat ?? 0 : 0), coin = (n: number) => `<i class="coin"></i>${n}`, pay = (n: number) => (w.gold < n ? `<span class="cant">${icon('lock')}${coin(n)}</span>` : coin(n));
-        const more = this.more && !runeState.slot, choose = tier >= 0 && !more && !runeState.slot;
+        const more = this.more && !runeState.slot, choose = tier >= 0 && !more && !runeState.slot && !swapsIn(g, t); // a rune in hand comes first: the slots must be there to click
         const xp = `<i class="tp-xp" style="--v:${t.level >= 10 ? 1 : Math.min(1, t.xp / need).toFixed(2)}"><span>${t.level >= 10 ? 'Top level' : 'Next level'}</span></i>`;
         const bad = (ico: string, text: string) => `<div class="tp-warn">${icon(ico)} ${text}</div>`;
         const drawn = this.last.towerpanel, mute = silence(t);

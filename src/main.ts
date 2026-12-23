@@ -797,7 +797,7 @@ export class App {
       else if (b) { html = placeLabel(this.game, G.x, G.z); ok = false; }
     } else if (merge) html = merge;
     else if (this.aimed && this.onField) { html = aimLabel(this.game, this.aimed); ok = this.aimed.ok; }
-    if (!html && !holding(st) && this.onField && this.hover !== null && st.screen === 'game' && this.ui.fits) { const t = w.towerById(this.hover); if (t) html = hoverFit(this.game, t); }
+    if (!html && !holding(st) && this.onField && this.hover !== null && this.hover !== st.selected /* its panel says it, and may lie under this note */ && st.screen === 'game' && this.ui.fits) { const t = w.towerById(this.hover); if (t) html = hoverFit(this.game, t); }
     // what is in hand follows the cursor everywhere, so it is never a surprise that a click places something
     const full = this.groundValid && this.onField, tag = st.screen === 'game' && !merge && (full || !this.ui.tipOpen) ? handTag(this.game, st, (i) => this.ui.towerName(i), full) : '';
     if (merge) aim = true;

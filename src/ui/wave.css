@@ -57,3 +57,10 @@
   .unlock { width: 430px; }
 }
 .wp-lost { margin: 0; font-size: 17px; line-height: 1.25; color: #7c1408; } .wp-lost b { font-weight: 800; }
+/* a low window: many kinds and a warning, so the faces take one row, or the sheet climbs under the corner buttons */
+@container ui (max-height: 760px) {
+  .wp:has(.foe:nth-child(6)):has(> .gearwarn) .foes-list { grid-template-columns: repeat(9, 1fr); }
+  .wp:has(.foe:nth-child(6)):has(> .gearwarn) .foe .fp { width: 31px; height: 31px; }
+  .wp:has(.foe:nth-child(6)):has(> .gearwarn) .foe small { display: none; }
+  .wp:has(.foe:nth-child(6)):has(> .gearwarn) .foe b { font-size: 15px; }
+}

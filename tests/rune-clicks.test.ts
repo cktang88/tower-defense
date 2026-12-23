@@ -35,6 +35,13 @@ test('a click on a tower with a won rune opens its panel with the rune picked, a
   R.settleSlot(true, null); assert.equal(R.runeState.slot, null); assert.equal(g.fresh, 'mod:chain', 'still in the hand');
 });
 
+test('a full tower asks in its panel which rune makes room, and the slot opens with the won one picked', () => {
+  const { g, t } = withTower(['pierce']); while (R.slotFor(g, t, 'mod:chain')) t.recipe.mods.push('split');
+  g.fresh = 'mod:chain'; assert.equal(R.swapsIn(g, t), 'mod:chain'); R.offerFresh(g, t); R.settleSlot(true, t.id);
+  assert.equal(R.runeState.slot, null); assert.match(R.socketRowHTML(g, t), /Click the rune that makes room for <b>Conductor/);
+  R.runeAct(g, 'slot', 'mod:0', t.id); assert.equal(R.runeState.pick, 'mod:chain'); assert.doesNotMatch(R.socketRowHTML(g, t), /makes room/); assert.equal(g.world.gold, 1000);
+});
+
 test('the Forge: a second click takes a rune out, +1 puts in another, filling the last slot does not change the step, Undo goes back', () => {
   const { g, t } = withTower([]); const f = F.openForge(g, { kind: 'tower', id: t.id }); f.walk = true; f.tab = 'mod'; f.reach = 9;
   F.forgeAct(g, f, 'pick', 'mod:chain'); assert.deepEqual(f.recipe.mods, ['chain']);
