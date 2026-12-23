@@ -1282,68 +1282,6 @@ def bake_foes(cell=176):
     save('foes', rgb, al, q=78)
     CSS.append(f'--foes: {css_url("foes")};')
 
-def layer(path, w, box=None):
-    im = Image.open(path).convert('RGBA')
-    if box: im = im.crop(box)
-    return im.convert('RGBa').resize((w, round(im.height * w / im.width)), Image.LANCZOS).convert('RGBA')
-
-def bake_keyart(W=1600, H=900):
-    """Title, defeat and victory pictures, put together from the game's own renders: the painted homelands, the foes' close-ups
-    (SIZE=720 foes.mts -> FOES_BIG) and the towers (SIZE=640 towers.mts -> TOWERS_BIG)."""
-    F = os.environ.get('FOES_BIG', '/tmp/foesL'); T = os.environ.get('TOWERS_BIG', '/tmp/towersL'); home = os.path.join(OUT, 'homelands')
-    y, x = np.mgrid[0:H, 0:W].astype(np.float32); Z = lambda im: np.asarray(im, np.float32) / 255
-    def bg(name, mid=True):
-        b = Z(Image.open(os.path.join(home, f'{name}-bg.webp')).convert('RGB').resize((W, H), Image.LANCZOS))
-        if mid: m = Z(Image.open(os.path.join(home, f'{name}-mid.webp')).convert('RGBA').resize((W, H), Image.LANCZOS)); b = lerp(b, m[..., :3], m[..., 3:])
-        return b
-    def put(c, im, cx, base, light=1.0, tint=None, rim='#ffb060', grey=0.0, fade=0.02):
-        s = Z(im); a = s[..., 3].copy(); hh, ww = a.shape; ex = np.arange(ww, dtype=np.float32); ey = np.arange(hh, dtype=np.float32)
-        a *= (np.clip(np.minimum(ex, ww - 1 - ex) / (ww * 0.1), 0, 1) ** 1.5)[None, :] * (np.clip((hh - 1 - ey) / (hh * fade), 0, 1) ** 1.3)[:, None]  # a close-up melts away at the edge of its frame
-        rgb = np.clip(s[..., :3], 0, 1) ** 0.85; g = rgb.mean(-1, keepdims=True); rgb = lerp(np.clip(g + (rgb - g) * 1.3, 0, 1), g, grey) * light
-        if tint: rgb = rgb * hexc(tint)
-        r = np.clip(a - np.roll(np.roll(a, 3, 0), -3, 1), 0, 1); rgb = rgb + hexc(rim) * (blur(r, 1) * 0.9)[..., None]
-        h, w = a.shape; x0, y0 = int(cx - w / 2), int(base - h); X0, Y0 = max(0, x0), max(0, y0); X1, Y1 = min(W, x0 + w), min(H, y0 + h)
-        if X1 <= X0 or Y1 <= Y0: return c
-        q = (slice(Y0 - y0, Y1 - y0), slice(X0 - x0, X1 - x0)); d = (slice(Y0, Y1), slice(X0, X1)); c[d] = c[d] * (1 - np.clip(blur(a, 7)[q] * 1.1, 0, 1) * 0.5)[..., None]; c[d] = lerp(c[d], np.clip(rgb[q], 0, 1), a[q][..., None]); return c
-    glow = lambda c, cx, cy, r, col, k=1.0: c + hexc(col) * (np.exp(-(((x - cx) / r) ** 2 + ((y - cy) / r) ** 2)) * k)[..., None]
-    def bolt(c, p, q, col, w=3.0, jag=0, seed=0):
-        rng = np.random.default_rng(seed); n = 9 if jag else 1; pts = [np.array(p, float) + (np.array(q, float) - np.array(p, float)) * k / n + (rng.normal(0, jag, 2) if 0 < k < n else 0) for k in range(n + 1)]
-        d = np.full((H, W), 1e9, np.float32)
-        for a, b in zip(pts, pts[1:]):
-            v = b - a; t = np.clip(((x - a[0]) * v[0] + (y - a[1]) * v[1]) / max(1e-6, v @ v), 0, 1); d = np.minimum(d, np.hypot(x - a[0] - t * v[0], y - a[1] - t * v[1]))
-        return c + hexc(col) * (np.exp(-(d / (w * 5)) ** 2) * 0.55)[..., None] + (np.exp(-(d / w) ** 2))[..., None] * 0.95
-    def sparks(c, n, col, seed, up=1.0):
-        rng = np.random.default_rng(seed)
-        for _ in range(n): c = glow(c, rng.uniform(0, W), H * (1 - rng.random() ** up), rng.uniform(1.5, 4.5), col, rng.uniform(0.4, 1.0))
-        return c
-    foe = lambda k, w: layer(os.path.join(F, f'{k}.png'), w); tow = lambda k, w: layer(os.path.join(T, f'{k}.png'), w)
-    # title: the campaign map's own valley in daylight, the towers on the ridge and the horde at the front. The left third stays dark for the menu
-    v = Image.open(os.path.join(OUT, 'campaign@2x.webp')).convert('RGB'); k = v.width / 1280
-    c = Z(v.crop(tuple(int(q * k) for q in (430, 150, 1070, 510))).resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.5)))
-    c = c * lerp(hexc('#dfe9ff'), hexc('#fff2d0'), np.clip(y / H, 0, 1)[..., None]) * 0.85
-    c = glow(c, 1180, 60, 520, '#ffe6a8', 0.14)  # low sun behind the towers
-    for k, w, cx, base in (('arc-lightning', 420, 830, 580), ('cannon-fire', 440, 1120, 540), ('prism-frost', 430, 1420, 590)): c = put(c, tow(k, w), cx, base, 1.25, rim='#fff0c8', fade=0.3)
-    c = bolt(c, (838, 210), (1010, 630), '#5f80ff', 3.2, 16, 3); c = bolt(c, (838, 210), (740, 660), '#5f80ff', 2.4, 14, 5); c = bolt(c, (1424, 270), (1230, 620), '#3fc0ff', 4); c = glow(c, 1190, 350, 60, '#ff9a2e', 0.8); c = glow(c, 1010, 650, 110, '#8aa0ff', 0.6)
-    for k, w, cx, base, l in (('imp', 440, 640, 940, .95), ('wraith', 480, 1500, 960, .95), ('skeleton', 470, 830, 950, 1), ('orc', 600, 1400, 1010, 1.05), ('boss', 860, 1110, 1000, 1.15), ('goblin', 480, 880, 1040, 1.15)): c = put(c, foe(k, w), cx, base, l, rim='#ffe2a0')
-    c = c * (1 - 0.9 * np.clip(1 - (x - 330) / 400, 0, 1))[..., None] * (1 - np.clip((y - 800) / 100, 0, 1) * 0.5)[..., None]
-    save('art-title', np.clip(c, 0, 1), q=74)
-    if 'title' in os.environ.get('ART', ''): return
-    # defeat: cold ash, the Warlord over dead towers
-    c = bg('hellgate', False); g = c.mean(-1, keepdims=True); c = lerp(g, c, 0.12) * hexc('#a8bdd6') * 0.95
-    for k, w, cx, base in (('cannon-frost', 380, 330, 560), ('arc-frost', 360, 1290, 540)): c = put(c, tow(k, w).rotate(9 if cx < 800 else -12, Image.BICUBIC), cx, base, 0.8, '#9fb2c6', '#8fa4bc', 0.85, 0.3)
-    c = put(c, foe('boss', 1040), 800, 700, 1.15, '#c8d2e0', '#ff5a2a', 0.4); c = sparks(c, 90, '#aebccb', 8, 0.8)
-    c = c * (1 - np.clip((y - 330) / 330, 0, 1) * 0.93)[..., None]
-    save('art-defeat', np.clip(c, 0, 1), q=74)
-    # victory: the Heart ablaze
-    c = bg('anvilwrack', False) * hexc('#ffd48a') * 0.75; ang = np.arctan2(y - 270, x - 800); ray = np.clip(np.sin(ang * 14) * 0.5 + 0.5, 0, 1) ** 2 * np.exp(-np.hypot(x - 800, y - 270) / 620)
-    c = c + hexc('#ffc24a') * (ray * 0.8)[..., None]; c = glow(c, 800, 270, 330, '#ffb52e', 0.9)
-    for k, w, cx, base in (('cannon-gold', 400, 330, 600), ('arc-gold', 370, 540, 570), ('prism-gold', 380, 1270, 600), ('meteor-gold', 370, 1060, 570)): c = put(c, tow(k, w), cx, base, 1.2, '#fff0cc', '#fff0b0', fade=0.3)
-    orb = 300; liq = Z(Image.open(os.path.join(OUT, 'orb-liq-heart@2x.webp')).convert('RGBA').resize((orb, orb))); gl = Z(Image.open(os.path.join(OUT, 'orb-glass@2x.webp')).convert('RGBA').resize((orb, orb))); ho = Z(Image.open(os.path.join(OUT, 'orb-housing@2x.webp')).convert('RGBA').resize((414, 414)))
-    for im, k in ((liq, 1.5), (gl, 1), (ho, 1.15)): h = im.shape[0]; d = (slice(270 - h // 2, 270 - h // 2 + h), slice(800 - h // 2, 800 - h // 2 + h)); c[d] = lerp(c[d], np.clip(im[..., :3] * k, 0, 1), im[..., 3:])
-    c = sparks(c, 80, '#ffe08a', 12); c = c * (1 - np.clip((y - 330) / 330, 0, 1) * 0.93)[..., None]
-    save('art-victory', np.clip(c, 0, 1), q=74)
-    CSS.append(' '.join(f'--art-{k}: {css_url(f"art-{k}")};' for k in ('title', 'defeat', 'victory')))
-
 def bake_medals(S=360, R0=90):
     """Goal medallions (src/ui/goals.css): the ring round a picture in the metal of its level, with more to it each time:
     0 iron, 1 bronze, 2 silver with laurels, 3 gold with laurels and a stone, 4 amethyst steel with wings, 5 the legendary one. Art hole: radius R0 of S."""
@@ -1438,11 +1376,11 @@ def bake_levers():
 STEPS = {'tiles': bake_tiles, 'frames': bake_frames, 'buttons': bake_buttons, 'stones': bake_stones, 'forge': bake_forge, 'plaques': bake_plaques, 'bars': bake_bars,
          'divider': bake_divider, 'sockets': bake_sockets, 'tileframes': bake_tileframes, 'orbs': bake_orbs, 'banner': bake_banner, 'console': bake_console,
          'gems': bake_gems, 'medals': bake_medals, 'smoke': bake_smoke, 'maps': bake_maps, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons,
-         'cards': bake_cards, 'faces': bake_faces, 'scenes': card_scenes, 'portraits': bake_portraits, 'foes': bake_foes, 'keyart': bake_keyart, 'levers': bake_levers}
+         'cards': bake_cards, 'faces': bake_faces, 'scenes': card_scenes, 'portraits': bake_portraits, 'foes': bake_foes, 'levers': bake_levers}
 
 if __name__ == '__main__':
     for k, f in STEPS.items():
-        if k not in ONLY if ONLY else k in ('faces', 'scenes', 'portraits', 'foes', 'maps', 'keyart'): continue  # the first two are part of 'cards'; the rest need towers.mts, foes.mts or maps.mts first
+        if k not in ONLY if ONLY else k in ('faces', 'scenes', 'portraits', 'foes', 'maps'): continue  # the first two are part of 'cards'; the rest need towers.mts, foes.mts or maps.mts first
         print('bake', k); f()
     # merge into skin.css: an entry is keyed by its first custom property, so partial bakes keep the rest
     path = os.path.join(ROOT, 'src', 'ui', 'skin.css')

@@ -7,12 +7,12 @@ import { prog } from '../game/meta';
 import { type LevelDef, LEVELS, LEVEL_BY_ID, NEXT, SIEGE_AFTER, bell, levelOpen, nextLevel, wonWith } from '../game/levels';
 import { STEPS, everything, met, type StepId } from '../game/stages';
 import { towerPic } from './art';
-import { ASSET_ROOT } from './assets';
+import { mistMask, painting } from './painting';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-/** where the places lie on the picture, in percent (tools/homelands/scenes.mts, CAMPAIGN_STOPS) */
-export const PINS: Record<string, [number, number]> = { light: [11.9, 71.5], wings: [23.2, 47.2], shelf: [33.8, 64.1], hand: [43.7, 41.8], siege: [54.8, 62], tide: [60.6, 45], lean: [71, 46.5], winter: [63.4, 30.6], fronts: [79, 36.5], drop: [88, 48.8], warlord: [90, 34] };
+/** where the places lie on the picture, in percent (tools/keyart/land.py, STOPS) */
+export const PINS: Record<string, [number, number]> = { light: [10.3, 73.7], wings: [21.2, 57.0], shelf: [32.3, 62.6], hand: [43.0, 48.8], siege: [54.8, 60.3], tide: [63.2, 52.3], lean: [72.8, 48.7], winter: [64.5, 32.4], fronts: [79.1, 36.1], drop: [86.6, 53.3], warlord: [90.1, 33.6] };
 export const SIEGE_ID = 'siege';
 export const campaign: { at: string; /** the question before everything opens */ sure: boolean } = { at: '', sure: false };
 
@@ -54,8 +54,8 @@ export function campaignHTML(g: Game): string {
   const all = everything(m) ? '' : campaign.sure
     ? `<div class="cp-all ask"><span>Open every tool and the Long Siege at once?</span><button class="btn small primary" data-act="open-all">Yes, open everything</button><button class="btn small" data-act="open-ask">No</button></div>`
     : `<div class="cp-all"><span>Played this before?</span><button class="btn small" data-act="open-ask">Unlock everything</button></div>`;
-  return `<div class="cp" data-screen style="--land:url('${ASSET_ROOT}assets/ui/campaign@2x.webp')"><i class="cp-land"></i>
-    <h1>The Road to the Foundry<small>${roadSoFar(m)}</small></h1>${STOPS.map((id) => pin(id)).join('')}
+  return `<div class="cp" data-screen><div class="cp-box" style="--mist:url(${mistMask(STOPS.map((id) => [...PINS[id], stopOpen(m, id)]))})">${painting('map', 50, (i) => (i ? '<i class="pt-shade"></i><i class="pt-mist"></i>' : ''))}<i class="cp-land"></i>${STOPS.map((id) => pin(id)).join('')}</div>
+    <h1>The Road to the Foundry<small>${roadSoFar(m)}</small></h1>
     <div class="cp-card panel parch">${card}</div>${all}
     <button class="btn small close" data-act="screen" data-arg="menu" title="Back to the title (Esc)" aria-label="Back to the title">${icon('close')}</button></div>`;
 }

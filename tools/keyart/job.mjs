@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const include = [], pictures = [];
 for (const j of JSON.parse(readFileSync(new URL('./job.json', import.meta.url), 'utf8')).jobs) {
   const { script, scenes, prefix, w, samples, q = 1, nx = 1, ny = 1, runners = 1 } = j;
-  for (const scene of scenes) pictures.push({ scene, prefix, w, nx, ny, what: script === 'battles' ? `battle-${scene}` : scene });
+  for (const scene of scenes) pictures.push({ scene, prefix, w, nx, ny, what: `${{ battles: 'battle-', homes: 'home-' }[script] ?? ''}${scene}` });
   for (const scene of scenes) for (let k = 0; k < runners; k++) {
     // every n-th tile, so sky and crowd are shared out evenly
     const tiles = Array.from({ length: nx * ny }, (_, i) => i).filter((i) => i % runners === k).join(',');

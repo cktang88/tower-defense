@@ -69,7 +69,6 @@
   --stone-hover: image-set(url("/assets/ui/stone-hover.webp") 1x, url("/assets/ui/stone-hover@2x.webp") 2x); --stone-slice: 28.571% 13.333%;
   --stone-sel: image-set(url("/assets/ui/stone-sel.webp") 1x, url("/assets/ui/stone-sel@2x.webp") 2x); --stone-slice: 28.571% 13.333%;
   --forge-stage: image-set(url("/assets/ui/forge-stage.webp") 1x, url("/assets/ui/forge-stage@2x.webp") 2x);
-  --art-defeat: url("/assets/ui/art-defeat@2x.webp"); --art-victory: url("/assets/ui/art-victory@2x.webp");
   --medal-0: image-set(url("/assets/ui/medal-0.webp") 1x, url("/assets/ui/medal-0@2x.webp") 2x); --medal-1: image-set(url("/assets/ui/medal-1.webp") 1x, url("/assets/ui/medal-1@2x.webp") 2x); --medal-2: image-set(url("/assets/ui/medal-2.webp") 1x, url("/assets/ui/medal-2@2x.webp") 2x); --medal-3: image-set(url("/assets/ui/medal-3.webp") 1x, url("/assets/ui/medal-3@2x.webp") 2x); --medal-4: image-set(url("/assets/ui/medal-4.webp") 1x, url("/assets/ui/medal-4@2x.webp") 2x); --medal-5: image-set(url("/assets/ui/medal-5.webp") 1x, url("/assets/ui/medal-5@2x.webp") 2x);
   --knob: image-set(url("/assets/ui/knob.webp") 1x, url("/assets/ui/knob@2x.webp") 2x);
   --lever-on: image-set(url("/assets/ui/lever-on.webp") 1x, url("/assets/ui/lever-on@2x.webp") 2x); --lever-off: image-set(url("/assets/ui/lever-off.webp") 1x, url("/assets/ui/lever-off@2x.webp") 2x);

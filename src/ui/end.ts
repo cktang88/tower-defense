@@ -1,5 +1,6 @@
 // The end of a run. First page: what happened, four numbers, the best tower, what was won, one orange button. Everything
 // else waits behind Details. Pure strings; ui.ts puts it up, reward.ts counts the numbers up (data-recap, data-count).
+import { painting } from './painting';
 import type { Game } from '../game/game';
 import { TOTAL_WAVES } from '../sim/waves';
 import { LADDER } from '../game/danger';
@@ -110,7 +111,7 @@ export function endHTML(g: Game, details: boolean): string {
   const up = win && !r.daily && dangerOpen(g.meta) > r.danger;
   const step = win ? null : tryNext(g);
   const main = step ? `<button class="btn primary" data-act="level-go" data-arg="${step.id}" autofocus>Play ${esc(step.name)}</button>` : win ? (up ? `<button class="btn primary" data-act="nextdanger">Next: Danger ${r.danger + 1}</button>` : '<button class="btn primary" data-act="newrun">New run</button>') : '<button class="btn primary" data-act="retry">Try again</button>';
-  return `<div class="mt-end ${win ? 'won' : 'lost'} ${details ? 'more' : ''}" data-screen data-recap="${r.seed}-${r.wave}-${r.phase}"><div class="en-in">
+  return `<div class="mt-end ${win ? 'won' : 'lost'} ${details ? 'more' : ''}" data-screen data-recap="${r.seed}-${r.wave}-${r.phase}">${painting(win ? 'victory' : 'defeat')}<div class="en-in">
     <h1 class="end-title ${win ? '' : 'fall'}">${win ? 'Cataclysm averted' : 'The Foundry falls'}</h1>
     ${details ? detailsHTML(g, rows) : `<p class="en-say">${say}</p>${foes}${hint ? `<p class="en-nudge">${hint}</p>` : ''}${r.recap?.opened ? `<p class="en-danger">${icon('ascension')} <b>Danger ${r.recap.opened} is open.</b> ${esc(LADDER[r.recap.opened - 1].blurb)}</p>` : ''}
     <div class="en-nums">${num(`${r.wave}${win ? '' : `<em> of ${TOTAL_WAVES}</em>`}`, win ? 'waves held' : 'wave reached', undefined, record(r.wave, was?.wave))}${num(s.kills.toLocaleString('en'), 'enemies killed', s.kills, record(s.kills, was?.kills))}${step ? num(r.essence.toLocaleString('en'), 'Essence, to spend in the Foundry', r.essence) : num(big(s.damage), 'damage dealt') + num(r.essence.toLocaleString('en'), 'Essence earned', r.essence, buy)}</div>

@@ -25,7 +25,7 @@
 .pt-shade { position: absolute; left: 0; top: 0; width: 200%; height: 100%; background: url("/assets/ui/key/mist.webp") 0 0 / 50% 100% repeat-x; filter: brightness(0); opacity: .34; animation: pt-drift 160s linear infinite; will-change: transform; }
 .pt-map .pt-mist { top: 8%; height: 80%; opacity: .16; animation-duration: 105s; } @media (prefers-reduced-motion: reduce) { .pt-shade { animation: none; } }
 /* the ends of a run: the words stand on the lower half, so the picture sits a little higher */
-.mt-end { isolation: isolate; } .mt-end .pt { z-index: -1; } .mt-end .pt-in { top: 43%; } .mt-end.won .pt-in { top: 45%; }
+.mt-end { isolation: isolate; } .mt-end .pt { z-index: -1; } .mt-end .pt-in { top: 43%; } .mt-end.won .pt-in { top: 30%; }
 /* a phone held upright: the picture above, the menu on the dark below it */
 @media (max-aspect-ratio: 1/1) {
   .pt-title .pt-in { top: 0; width: 196vw; transform: translate(calc(var(--at) * -1), 0); }
