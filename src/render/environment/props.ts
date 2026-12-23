@@ -133,7 +133,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   // The Ring: the walled island (hill centre mirrors LAYOUTS 'The Ring' lift in sim/map.ts) stays clear of scatter
   const ISLAND = LAYOUTS[map.layout]?.name === 'The Ring' ? { x: 14, z: -30, R: 6.3 } : null;
   const clearOfRoad = (name: string, geo: THREE.BufferGeometry, list: Inst[]) => {
-    if (ISLAND && !/^(grass|tufts)/.test(name)) list = list.filter((p) => Math.hypot(p.x - ISLAND.x, p.z - ISLAND.z) > ISLAND.R + 4);
+    if (ISLAND && !/^(grass|tufts|bushes)/.test(name)) list = list.filter((p) => Math.hypot(p.x - ISLAND.x, p.z - ISLAND.z) > ISLAND.R + 4);
     if (VERGE.test(name)) return list;
     geo.computeBoundingBox();
     const b = geo.boundingBox!;
@@ -292,14 +292,14 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       return { x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r };
     };
     const facing = (x: number, z: number) => Math.atan2(L.hAt(x - 1, z) - L.hAt(x + 1, z), L.hAt(x, z - 1) - L.hAt(x, z + 1));
-    for (const [down, n, size] of [[3.4, 3, 0.75], [7, 5, 1], [11, 6, 1.1]]) for (let k = 0; k < n; k++) {
+    for (const [down, n, size] of [[3.4, 2, 0.75], [7.5, 3, 1.05], [11, 3, 1]]) for (let k = 0; k < n; k++) {
       if (r2() < 0.16) continue;
       const p = out(((k + 0.7 * r2() + down * 0.13) / n) * Math.PI * 2, tip - down - (r2() - 0.5) * 1.6);
       const ry = facing(p.x, p.z) + (r2() - 0.5) * 0.35, s = size * (0.8 + r2() * 0.45), sy = 0.85 + r2() * 0.5;
       if ([-3, 0, 3].some((t) => canBuild(map, p.x + Math.cos(ry) * t * s, p.z - Math.sin(ry) * t * s))) continue; // only where no tower can stand
       ledges.push({ x: p.x, z: p.z, y: L.hAt(p.x, p.z), ry, s, sy, wide: 4.5 * s, pad: 1.2 * s - 1 });
     }
-    for (let k = 0; k < 90; k++) {
+    for (let k = 0; k < 55; k++) {
       const p = out((Math.floor(r2() * 7) + r2() * 0.5) / 7 * Math.PI * 2, tip - 9.5 - r2() * 5);
       scree.push({ x: p.x, z: p.z, y: L.hAt(p.x, p.z), ry: r2() * 6.28, s: 0.16 + r2() * r2() * 0.5, sy: 0.8 });
     }
@@ -443,6 +443,14 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     if (down) p.y += 0.3 * p.s; // it lies on its trunk, not in the ground
     return hidesRoad(map, L, p, (down ? 1.6 : tall) * p.s, (down ? tall : wide) * p.s, false) ? null : p;
   };
+  // scrub that hangs on in patches where a slope is too steep for trees, most of it in sight of the roads: no flank is bare from top to foot
+  const scrub = (x: number, z: number): Inst | null => {
+    const steep = L.slopeAt(x, z), hill = ISLAND ? Math.hypot(x - ISLAND.x, z - ISLAND.z) : 99;
+    if (steep < 0.5 || steep > 1.9 || Math.abs(hill - (ISLAND?.R ?? 0)) < 1.3 || rnd() > (L.roadDistAt(x, z) < 20 ? 0.9 : 0.12) || density(x, z, 0.11, 77) < (hill < 13 ? 0.42 : 0.56) || !okGround(x, z, 4.4, 1.9)) return null;
+    const p = at(x, z, 0.62 + rnd() * 0.45, { sy: 0.75 });
+    p.y -= 0.3 * steep * p.s; // its lower side touches the slope too
+    return hidesRoad(map, L, p, 1.1 * p.s, 1.3 * p.s, false) ? null : p;
+  };
   // the warm patch of the paintings: a few yellow oaks by themselves in the middle of the board, where no road runs and nothing can be built
   const grove = function* (): Generator<void, Inst[]> {
     const out: Inst[] = [], want = 3 + (seed % 3), [cx, cz] = place.grove;
@@ -464,7 +472,8 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     yield;
     addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 9000, edgeAccept(8, 5, 1.9, 0.6), 1.7));
     yield;
-    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, yield* pickN(160, 12000, edgeAccept(6.5, 1.5, 1.3), 0.8));
+    const low = yield* pickN(160, 12000, edgeAccept(6.5, 1.5, 1.3), 0.8);
+    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, [...low, ...yield* pickN(120, 16000, scrub, 0.6)]);
   } else if (S.id === 'frost') {
     // conifers and snowy dead trees only (no broadleaf canopies in the frost biome)
     yield;

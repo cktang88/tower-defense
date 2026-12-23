@@ -108,7 +108,7 @@ export function bushGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const la = hex(S.id === 'barrows' ? 0x3a5222 : S.leafA), lb = hex(S.id === 'barrows' ? 0x6a6a2a : S.leafB);
   for (let k = 0; k < 2; k++) { const a = k * 2.1 + rnd(); gb.puff(V(Math.cos(a) * 0.55, 0.3 + rnd() * 0.3, Math.sin(a) * 0.55), 0.65 + rnd() * 0.25, 11, mixRGB(la, lb, rnd()), rnd, mid, 1.5); }
   // a fern beside it: fronds that rise from one root and arch over
-  const root = V(Math.cos(5.2) * 0.95, -0.05, Math.sin(5.2) * 0.95), fern = S.id === 'barrows' ? hex(0x5a6e2c) : lb;
+  const root = V(Math.cos(5.2) * 0.95, -0.05, Math.sin(5.2) * 0.95), fern = S.id === 'barrows' ? hex(0x47591f) : lb;
   for (let k = 0; k < 9; k++) {
     const a = k * 0.698 + rnd() * 0.3, l = 0.95 + rnd() * 0.35, rise = 0.5 + rnd() * 0.3, c = scaleRGB(fern, 0.85 + rnd() * 0.3), out = V(Math.cos(a), 0, Math.sin(a));
     const u = out.clone().multiplyScalar(l).setY(l * rise), v = V(-out.z, 0, out.x).multiplyScalar(l * 0.5), up = V(-out.x * rise, 1, -out.z * rise).normalize();
