@@ -139,10 +139,10 @@ export function boulderGeo(S: BiomeStyle, seed: number, cluster = false): THREE.
  * in the middle and runs into it at both ends, so nothing hangs in the air. Its corners carry light and dark alone: the colour comes from the scan.
  */
 export function outcropGeo(seed: number): THREE.BufferGeometry {
-  const rnd = mulberry32(seed), gb = new GeoBuilder(), shade = (k: number): void => { gb.color = [k, k * 0.95, k * 0.88]; }, BEDS = 6, n = 6;
+  const rnd = mulberry32(seed), gb = new GeoBuilder(), shade = (k: number): void => { gb.color = [k, k * 0.95, k * 0.88]; }, BEDS = 6, n = 6, UP = V(0, 1, 0), RIM = V(0, 0.45, 0.9).normalize();
   let y = -2.1;
   for (let b = 0; b < BEDS; b++) {
-    const h = (b % 3 === 1 ? 1.05 : 0.38) * (0.75 + rnd() * 0.6), mid = 1 - Math.abs(b - (BEDS - 1) / 2) / BEDS, wide = (1.3 + 1.6 * mid) * (0.6 + rnd() * 0.6), off = (rnd() - 0.5) * 2.4, out = 0.15 + 0.85 * mid * rnd() + (b % 3 === 1 ? 0.25 : 0), low: THREE.Vector3[] = [], top: THREE.Vector3[] = [];
+    const h = (b % 3 === 1 ? 1.05 : 0.38) * (0.75 + rnd() * 0.6), mid = 1 - Math.abs(b - (BEDS - 1) / 2) / BEDS, wide = (1.3 + 1.6 * mid) * (0.6 + rnd() * 0.6), off = (rnd() - 0.5) * 2.4, out = 0.15 + 0.85 * mid * rnd() + (b % 3 === 1 ? 0.25 : 0), low: THREE.Vector3[] = [], top: THREE.Vector3[] = [], rim = Array.from({ length: n + 1 }, () => 0.14 + rnd() * 0.3);
     // the broken front from left to right, corner by corner; its ends lie under the ground
     for (let i = 0; i <= n; i++) {
       const end = i % n === 0, u = i / n * 2 - 1, x = off + wide * (u + (end ? 0 : (rnd() - 0.5) * 0.3)), z = end ? -0.75 : out * (1 - u * u * 0.6) + (rnd() - 0.5) * 0.5, up = end ? h * 0.8 : h * (0.8 + rnd() * 0.4);
@@ -150,7 +150,9 @@ export function outcropGeo(seed: number): THREE.BufferGeometry {
     }
     for (let i = 0; i < n; i++) {
       shade(0.36 + rnd() * 0.26); gb.quad(low[i], low[i + 1], top[i + 1], top[i]);
-      const back = -y - h - 0.7; shade(0.54 + rnd() * 0.16); gb.quad(top[i], top[i + 1], V(top[i + 1].x, y + h * 1.02, back), V(top[i].x, y + h * 1.02, back));
+      // the step: a slanted rim that stays bare, and behind it a cushion of moss or snow
+      const back = -y - h - 0.7, a = top[i], c = top[i + 1], in0 = V(a.x * 0.97, a.y + 0.1, a.z - rim[i]), in1 = V(c.x * 0.97, c.y + 0.1, c.z - rim[i + 1]);
+      shade(0.54 + rnd() * 0.16); gb.tri(a, c, in1, RIM, RIM, UP); gb.tri(a, in1, in0, RIM, UP, UP); gb.quad(in0, in1, V(c.x, y + h * 1.02 + 0.06, back), V(a.x, y + h * 1.02 + 0.06, back));
     }
     shade(0.45); const k = -y - h - 0.7, a = top[0], c = top[n]; gb.quad(V(c.x, y - 0.6, k), V(a.x, y - 0.6, k), V(a.x, y + h * 1.02, k), V(c.x, y + h * 1.02, k)); // its back, where it stands over a crest
     y += h * 0.95;

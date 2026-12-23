@@ -531,7 +531,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   // baked AO in the vertex colour. The procedural blob stands in until the GLB arrives.
   const rockTint = S.id === 'inferno' ? 0xbc906e : S.id === 'frost' ? 0x7a808a : 0x8a8474;
   const matRock = propMaterial(S, {
-    instanced: true, rough: S.id === 'inferno' ? 0.7 : 0.88, coverage: 1.1,
+    instanced: true, rough: S.id === 'inferno' ? 0.7 : 0.88, coverage: 1.1, drifts: true,
     scan: { id: 'Rock023', size: 2.6, tint: rockTint, contrast: S.id === 'inferno' ? 0.7 : 0.9 },
   });
   mats.push(matRock);
@@ -573,7 +573,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     }
     // the walls of the gorge, from its rim downwards
     for (let x = -MAP_HALF + 8; x < MAP_HALF - 8; x += 1.1) for (const side of [-1, 1]) spots.push([x + dice(), map.chasmZ(x) + side * (L.chasmHalfWidth(x) - 1.3 + dice() * 4.4)]);
-    for (let i = 0; i < 1500; i++) spots.push([(dice() * 2 - 1) * (MAP_HALF - 7), (dice() * 2 - 1) * (MAP_HALF - 7)]);
+    for (let z = 8 - MAP_HALF; z < MAP_HALF - 8; z += 2.7) for (let x = 8 - MAP_HALF; x < MAP_HALF - 8; x += 2.7) spots.push([x + dice() * 2, z + dice() * 2]);
     let i = 0;
     for (const [x, z] of spots) {
       if (++i % 300 === 0) yield;
@@ -581,13 +581,16 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       if (nearPortal(x, z, 9) || fortressDist(x, z) < FORTRESS.r + 3 || overEdge(map, x, z) < 4) continue;
       if (open(x, z) < 0.4 || rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (1.05 * (q.s + 0.4)) ** 2)) continue;
       let p: Inst | null = null; const deep = L.chasmDepth(x, z) > 0.3, most = (deep ? 1.1 : 0.85) + dice(), turn = (dice() - 0.5) * 0.3, slant = (dice() - 0.5) * 0.12;
-      for (const s of [most, most * 0.7, most * 0.48, most * 0.32]) {
+      for (const s of [most, most * 0.72, most * 0.5, ...(deep || L.slopeAt(x, z) > 1.2 ? [most * 0.36] : [])]) {
         const e = (deep ? 0.8 : 1.7) * s, h = L.hAt(x, z), gx = (L.hAt(x + e, z) - L.hAt(x - e, z)) / (2 * e), gz = (L.hAt(x, z + e) - L.hAt(x, z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g < 0.55) continue;
         const ry = Math.atan2(-gx, -gz) + turn, c = Math.cos(ry), d = Math.sin(ry), lean = Math.hypot(1, g), tall = Math.min(deep ? 3 : 1.4, Math.max(1, g)), run = 2.05 * s * tall * Math.hypot(1, tall) / (tall * lean); // steep: drawn out upwards, so that its steps stay level
         // no corner of it on a road or a building place, and the ground under it as even as the piece is: none sticks out into the air
-        let ok = true; for (const [u, v] of [[-2.3 * s, 0], [2.3 * s, 0], [0, run], [0, -run], [-1.4 * s, run * 0.7], [1.4 * s, run * 0.7]]) { const X = x + u * c + v * d, Z = z + v * c - u * d, off = (L.hAt(X, Z) - (h - v * g)) * 1.41 / lean; if (L.roadDistAt(X, Z) < 3.9 || open(X, Z) < 0.3 || off < (v < 0 ? -1.1 : -0.55) * s || off > (deep ? 1.5 : 1) * s) { ok = false; break; } }
-        if (ok && L.roadDistAt(x, z) < 34 && hidesRoad(map, L, { x: x - d * s, y: h, z: z - c * s }, 1.7 * s, 1.6 * s, false)) ok = false; // then a smaller one may do
-        if (ok) { p = { x, y: h, z, ry, s, sy: tall * (0.9 + dice() * 0.2), lies: true, tilt: Math.atan(g) - Math.atan(tall) + slant }; break; }
+        let ok = true, sink = 0; for (const [u, v] of [[-2.3 * s, 0], [2.3 * s, 0], [0, run], [0, -run], [-1.4 * s, run * 0.7], [1.4 * s, run * 0.7]]) { const X = x + u * c + v * d, Z = z + v * c - u * d, off = (L.hAt(X, Z) - (h - v * g)) * 1.41 / lean; if (L.roadDistAt(X, Z) < 3.9 || open(X, Z) < 0.3 || off < (v < 0 ? -3 : -1.4) * s || off > (deep ? 1.5 : 1) * s) { ok = false; break; } if (v >= 0) sink = Math.max(sink, (-off - 0.45 * s) * lean / 1.41); } // on a round hill it lies deeper, so that its ends are covered
+        // one that would hide a road goes deeper into the hill, so that it looks out by half; if that is still too much, a smaller one may do
+        if (ok && L.roadDistAt(x, z) < 34 && hidesRoad(map, L, { x: x - d * s, y: h - sink, z: z - c * s }, 1.7 * s, 1.6 * s, false)) {
+          const deeper = Math.max(sink, 0.6 * s * lean / 1.41); if (hidesRoad(map, L, { x: x - d * s * 0.5, y: h, z: z - c * s * 0.5 }, 0.45 * s, 0.6 * s, false)) ok = false; else sink = deeper;
+        }
+        if (ok) { p = { x, y: h - sink, z, ry, s, sy: tall * (0.9 + dice() * 0.2), lies: true, tilt: Math.atan(g) - Math.atan(tall) + slant }; break; }
       }
       if (!p) continue;
       const { s } = p; if (rock.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < ((deep ? 0.85 : 1.05) * (q.s + s)) ** 2)) continue;

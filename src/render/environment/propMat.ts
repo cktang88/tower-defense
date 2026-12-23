@@ -14,6 +14,7 @@ import { surf, triplanar, MEAN, type SetId } from './surfaces';
 export interface PropMatOpts {
   sway?: number; // metres of wind bend at sway weight 1
   coverage?: number; // multiplier for moss/snow/ash on top faces
+  drifts?: boolean; // snow as it lies on the ground: bluer where it is thin, uneven, with a broken edge
   grain?: number; // stone grain/bump strength
   rough?: number;
   side?: THREE.Side;
@@ -46,7 +47,8 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
   const up: N = ss(0.35, 0.85, n.y.add(g1.sub(0.5).mul(0.6)));
   const cov = o.coverage ?? 1;
   if (S.snow > 0 || S.peakSnow > 0.9) {
-    c = mix(c, col(S.snowColor), up.mul(Math.min(1, S.snow * 1.1) * cov));
+    const thick: N = o.drifts ? ss(0.5, 0.95, n.y.add(g1.sub(0.5).mul(0.7)).add(g2.sub(0.5).mul(0.5))) : up;
+    c = mix(c, o.drifts ? col(S.snowColor).mul(mix(vec3(0.6, 0.72, 0.9), vec3(0.88, 0.92, 0.97), thick.mul(g2.mul(0.7).add(0.45)).min(1))) : col(S.snowColor), thick.mul(Math.min(1, S.snow * 1.1) * cov));
   } else if (S.ash > 0) {
     c = mix(c, col(S.ashColor).mul(0.8), up.mul(S.ash * 0.6 * cov));
   } else {
