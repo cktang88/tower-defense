@@ -143,7 +143,7 @@ Measured on WebGL2 with software drawing. At normal speed (47 minutes, before th
 - What lies on the ground stays in the picture while the player chooses a card after a wave, because time stands still then. That is not growth.
 
 ## The thick of it in the real page (December 2026)
-`thick.mjs --foes 3000`, about 5,450 foes on the build machine, old and new by turns, four runs each, mean. A frame there holds about two sim steps, because the machine only manages 25 to 35 frames a second.
+An earlier form of `thick.mjs`, about 5,450 foes on the build machine, old and new by turns, four runs each, mean. A frame there holds about two sim steps, because the machine only manages 25 to 35 frames a second.
 
 | ms a frame | before | after |
 |---|---|---|
@@ -159,6 +159,36 @@ Measured on WebGL2 with software drawing. At normal speed (47 minutes, before th
 - The damage numbers read the size of the page in every frame, which makes the browser lay it out first.
 - The interface is not worth more work: with the panel shut it costs the same.
 
+## The script's side of a frame, today against yesterday (23 December 2026)
+`node tools/perf/thick.mjs "<url>?webgl=1&seed=3&quality=high"` keeps 1,000, 2,500 and 4,600 foes of wave 16 alive before 28 towers, one sim step
+a frame, with nothing drawn (`--short 1` one line each, `--prof f` a profile, `--alloc 1` garbage, `--whole 1` a real wave and its slow frames).
+Unminified builds by turns, four runs each, mean ms a frame. Runs of one build lie up to 60% apart, so differences under 2 ms prove little.
+
+| foes | 22 Dec (4277cd0) | 23 Dec, morning (8202fe4) | after this round (5c06359) |
+|---|---|---|---|
+| 1,000 | 15.5 | 13.8 | 13.7 |
+| 2,500 | 17.4 | 18.0 | 16.5 |
+| 4,600 | 21.0 | 23.2 | 19.7 |
+| 4,600: sim | 4.7 | 7.4 | 6.4 |
+| 4,600: three's own work | 8.9 | 8.0 | 6.5 |
+
+- The sim got dearer with c525114 (roads run straight over bridges): 6.4 to 8.2 ms a step in Node, best of six. Its code only shapes the map, so the
+  battle differs: the profile grows where black holes and burning ground hurt whoever stands in them.
+- three went through about 100 values before every draw, 12,000 a frame. `render/lessupdates.ts` looks at what belongs to the pass, a light, a
+  texture or the material once per shader and pass. The picture is the same to the last bit.
+- Garbage at 4,600 foes: 2,060 to 1,800 KiB a frame, the horde's drawing 498 to 200. Collecting it costs 0.1 to 0.2 ms a frame, so the rest (the sim,
+  about 600) is left: mostly numbers handed from one function to another.
+- Tried and dropped: one loop per row of the grid in `near()`. No faster.
+
+### Hitches in a whole wave
+Wave 16 to the card after it. Let the calm before the wave finish first: a tool that starts at once sees shaders being built that a player never waits for.
+
+| | before | after |
+|---|---|---|
+| wave start: where the ground bends, worked out in one go | 105 ms | 36 ms |
+| a boss's war cry: two beams nobody had made ahead | 85 ms | under 30 ms |
+| the report after the wave: drawn twice, laid out on the spot | 64 to 76 ms | 48 ms |
+| in the calm after it: a boss's shape and shadow shader for the next wave | 80 to 105 ms | the same |
 ## The new light against the day before, on GitHub (December 2026)
 `.github/workflows/framecost.yml` compares the commits named in `tools/perf/framecost.json` by turns on one quiet machine: processor time of
 the software card, middle value, spread at most 4%. It ranks two versions; it says nothing about milliseconds on a real card. Here
