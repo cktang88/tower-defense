@@ -212,9 +212,9 @@ def mesh4(name, v, f, mats, idx):
 
 
 _pine = {}
-def pine(seed, dead=False, needle=(.016, .024, .018), snow=0.0, tiers=17, full=1.0):
+def pine(seed, dead=False, needle=(.016, .024, .018), snow=0.0, tiers=17, full=1.0, fine=False):
     """a fir, one unit high: every bough a drooping spray of needles, thinner and wilder than a cone"""
-    k = (seed, dead, needle, snow, tiers, full)
+    k = (seed, dead, needle, snow, tiers, full, fine)
     if k in _pine: return _pine[k]
     r = np.random.default_rng(seed); v, f, mi, n = [], [], [], 0; lean = r.normal(0, .02, 2)
     for a in range(6):
@@ -227,6 +227,14 @@ def pine(seed, dead=False, needle=(.016, .024, .018), snow=0.0, tiers=17, full=1
             P = [np.array([ca * l * u + h * lean[0], sa * l * u + h * lean[1], h + .05 * l * u - (.42 - .3 * h) * l * u * u * 1.5 + .16 * l * u ** 3]) for u in np.linspace(0, 1, segs)]
             if dead:
                 for p, q in zip(P, P[1:]): v += [p + (0, 0, .0016), p - (0, 0, .0016), q - (0, 0, .001), q + (0, 0, .001)]; f.append((n, n + 1, n + 2, n + 3)); mi.append(0); n += 4
+                continue
+            if fine and not dead: # close by: twigs off the bough, needles all round every twig
+                for u in np.linspace(.06, 1, 15):
+                    j = min(segs - 2, int(u * (segs - 1))); g_ = u * (segs - 1) - j; s0 = P[j] * (1 - g_) + P[j + 1] * g_; out = (P[j + 1] - P[j]) / np.linalg.norm(P[j + 1] - P[j])
+                    for side in (-1, 1):
+                        w = l * (.40 * full * (1 - u) ** .8 + .07) * r.uniform(.6, 1.2); d = np.array([-sa * side, ca * side, -.30]) * .75 + out * .75 + r.normal(0, .10, 3); d /= np.linalg.norm(d); c = 13; t_ = np.linspace(.04, 1, c)[:, None]; B_ = s0 + d * t_ * w + np.array([0, 0, -.22 * w]) * t_ * t_
+                        e = r.normal(0, 1, (c, 3)); e -= (e @ d)[:, None] * d; e /= np.linalg.norm(e, axis=1)[:, None]; e[:, 2] = e[:, 2] * .55 - .12; tip = B_ + (d * .75 + e * .62) * .0125 * r.uniform(.7, 1.3, (c, 1)); wd = np.cross(d, e); wd = wd / (np.linalg.norm(wd, axis=1)[:, None] + 1e-6) * .0019
+                        v += [x for a_, b_, c_ in zip(B_ - wd, B_ + wd, tip) for x in (a_, b_, c_)]; f += [(n + 3 * i_, n + 3 * i_ + 1, n + 3 * i_ + 2, n + 3 * i_ + 2) for i_ in range(c)]; mi += [1] * c; n += 3 * c
                 continue
             for j, (p, q) in enumerate(zip(P, P[1:])):
                 for side in (-1, 1): # needles hang to both sides, in two teeth per joint

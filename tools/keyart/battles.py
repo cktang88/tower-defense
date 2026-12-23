@@ -58,7 +58,7 @@ def make(which, W, H):
     n = int(2600 * max(Q, .4)); y = 34 * (640 / 34) ** r.random(n); x = (r.random(n) * 2 - 1) * .62 * y; o = off_line(x, y, road)
     for q in more: o = np.minimum(o, off_line(x, y, q))
     ok = (o > 11 + y * .03) & (np.hypot(x - FX, y - FY) > 112 * FS) & (fbm(x * .02, y * .02, 0, 4, 15) > (.52 if which != 'lean' else .60)) & ((np.abs(x / y) > .16) | (y > 150)) & ~(drop & ((np.abs(x - rift(y)) < 20) | (y < 40))) & ~((which == 'fronts') & (y < 72)) & ~((which == 'lean') & (y < 60) & (x < 0))
-    for q in np.where(ok)[0]: obj(pine(int(r.integers(6)), r.random() < (.5 if which == 'lean' else .10), snow=.9 * snow, tiers=38, full=1.3), (x[q], y[q], z(x[q], y[q]) - .3), r.uniform(0, 6.28), r.uniform(6, 14))
+    for q in np.where(ok)[0]: obj(pine(int(r.integers(6)) if y[q] > 75 else q % 3, r.random() < (.5 if which == 'lean' else .10), snow=.9 * snow, tiers=38 if y[q] > 75 else 30, full=1.3, fine=y[q] < 75), (x[q], y[q], z(x[q], y[q]) - .3), r.uniform(0, 6.28), r.uniform(6, 14))
     if not snow: litter(h, r)
 
     put = lambda name, x, y, yaw=0.0, k=1.0, dz=0.0, **kw: obj(model(name, kit=(5 if r.random() < .06 else int(r.integers(4))) if name[:3] == 'gob' else None, **{'tint': 1.2, 'sat': .74, 'dirt': 0 if name[:2] in ('sk', 'im', 'ju') else .7, **kw}), (x, y, z(x, y) - .05 + dz), yaw, TALL[name.split('-')[0]] * k * r.uniform(.95, 1.06))
@@ -74,14 +74,14 @@ def make(which, W, H):
             a, b, _ = q.location; size = 3.2 * q.scale[0] / 10
             if b < Y + 5 and abs(a / b - X / Y) < w / Y + size / b: bpy.data.objects.remove(q)
     def torchlit(x, y, seed): # a goblin's torch: a real flame on a stick, held up
-        Z = z(x, y); obj(torch(), (x + .42, y - .25, Z + .55), 0, .62); setattr(obj(flame(seed, wind=-1), (x + .42, y - .25, Z + 1.34), seed, .55), 'visible_shadow', False); lamp((x + .42, y - .5, Z + 1.7), (1, .42, .13), 16, .1)
+        Z = z(x, y); obj(torch(lit=False), (x + .42, y - .25, Z + .55), 0, .62); setattr(obj(flame(seed, wind=-1), (x + .42, y - .25, Z + 1.34), seed, .55), 'visible_shadow', False); lamp((x + .42, y - .5, Z + 1.7), (1, .42, .13), 16, .1)
     def ice_at(p, k): # what the title's ray does: spears of clear ice, splinters flying off, cold rolling away
         frost.spears((p[0], p[1] + .3, p[2]), h, r, 60, .85 * k, .62 * k); frost.splinters((p[0], p[1] + .2, p[2] + 2.0 * k), r, None); lamp((p[0], p[1] - 1.2, p[2] + 2.4 * k), frost.ICE, 170 * k * k, .4); s.render.use_motion_blur = True; s.render.motion_blur_shutter = .9
     def tower(kind, f, y, k=1.0, yaw=0.0, dz=0.0, glow=6): X, Y = at(f, y); Z = z(X, Y) + dz; B = Build(); B.prism(0, 0, -5, 3.9 * k, 3.1 * k, 5.05, 9, 0, .2); clear(X, Y, 4.6 * k); obj(B.mesh('foot', [masonry_mat('foot', (.075, .072, .070), .8, .4)]), (X, Y, Z)); obj(model('tower-' + kind, glow=glow, sat=.8), (X, Y, Z), yaw, k); return np.array([X, Y, Z]), k
     def tip(t, kind): v = np.array(max((q.co for q in model('tower-' + kind, glow=6).vertices), key=lambda c: c.z)); return t[0] + v * t[1]
     def standards(spots): [[obj(g, (*at(f, y), z(*at(f, y)) - .2), .3 - .2 * i, k, tilt=(.04, .06 * (-1) ** i)) for g in banner(40 + i)] for i, (f, y, k) in enumerate(spots)]
     def torches(spots):
-        for i, (f, y) in enumerate(spots): x, y = at(f, y); Z = z(x, y); obj(torch(), (x, y, Z), 0, 2.3); setattr(obj(flame(i * 3, wind=-1), (x, y, Z + 2.55), i * 2.0, 1.25), 'visible_shadow', False); lamp((x, y - .2, Z + 3.0), (1, .42, .13), 150, .2)
+        for i, (f, y) in enumerate(spots): x, y = at(f, y); Z = z(x, y); obj(torch(lit=False), (x, y, Z), 0, 2.3); setattr(obj(flame(i * 3, wind=-1), (x, y, Z + 2.55), i * 2.0, 1.25), 'visible_shadow', False); lamp((x, y - .2, Z + 3.0), (1, .42, .13), 150, .2)
     def shots(a, b, n, color=(1, .62, .22), k=26): # tracer rounds, each a streak
         a, b = np.asarray(a, float), np.asarray(b, float); d = b - a; m = emit_mat('tracer', color, k)
         for i in range(n): u = (i + r.random() * .5) / n; p = a + d * u + r.normal(0, .10, 3); B = Build(); B.prism(0, 0, 0, .035, .012, 1.5, 6, 0); q = frost.ghost(obj(B.mesh('tracer', [m]), tuple(p))); q.rotation_euler = frost.aim(a, b)
@@ -106,7 +106,8 @@ def make(which, W, H):
         for i in range(26): u = (i / 25 - .5) * 11; e = Build(); e.prism(0, 0, 0, .13, .11, 2.6, 7, 0); e.prism(0, 0, 2.6, .11, .0, .5, 7, 0); q = obj(e.mesh('stake', [w.m]), (X + u, Y + r.normal(0, .25), z(X + u, Y) - .4), r.uniform(0, 6)); q.rotation_euler = (-.75 + r.normal(0, .12), r.normal(0, .14), 0)
         B.box(0, -.35, .55, 11.5, .26, .26, .02, 0); B.box(0, -.75, .15, 11.5, .26, .26, -.02, 0); obj(B.mesh('beams', [w.m]), (X, Y, z(X, Y))); tower('cannon', .38, 30, 1.35, 2.4); tower('cannon', -.42, 46, 1.35, .6); burst(-.13, 44, 4.2, 2); put('skeleton-4', X - 3.2, Y + 1.2, .2); put('skeleton-4', X + 2.6, Y + 1.4, -.2); torches([(-.27, 20), (.24, 19)])
     if which == 'hand':
-        x, y = at(-.30, 46); props.place(props.mine(), (x, y, z(x, y) - .3), .5, 1.35); lamp((x + 1.0, y - .5, z(x, y) + 2.2), (1, .42, .13), 500, .5); torches([(-.19, 42), (-.40, 38)]); kinds = ['orc-0', 'orc-17', 'orc-19', 'goblin-12', 'orc-2']; spots = [at(-.21, 40), at(-.10, 19), at(.13, 17), at(.03, 34), at(-.12, 60)]
+        x, y = at(-.30, 46); props.place(props.mine(), (x, y, z(x, y) - .3), .5, 1.35); lamp((x + 1.0, y - .5, z(x, y) + 2.2), (1, .42, .13), 500, .5); torches([(-.19, 42), (-.40, 38)]); X, Y = at(.03, 66); clear(X, Y, 6); obj(props.pit_head(), (X, Y, z(X, Y) - .3), .35, 1.35); lamp((X - 1.5, Y - 4, z(X, Y) + 3), (1, .42, .13), 900, .6)
+        u = np.linspace(0, 1, 60); a, b = np.array([x + 1.4, y - 5.0]), np.array(at(-.30, 13)); L = np.stack([a[0] + (b[0] - a[0]) * u - 1.6 * np.sin(u * math.pi), a[1] + (b[1] - a[1]) * u], 1); obj(props.rails(L, z)); q = L[46]; d = L[47] - L[45]; obj(props.cart(), (q[0], q[1], z(*q) + .16), math.atan2(-d[0], d[1]) + math.pi, 1.0); kinds = ['orc-0', 'orc-17', 'orc-19', 'goblin-12', 'orc-2']; spots = [at(-.21, 40), at(-.10, 19), at(.13, 17), at(.03, 34), at(-.12, 60)]
         for (x, y), q in zip(spots[1:], kinds[1:]): put(q, x, y, r.normal(0, .3))
         a = at(.40, 40); clear(*a, 4); I = (*spots[1], z(*spots[1]) + 1.4); c = frost.frost_tower((*a, z(*a) + .5), I, .72); I = np.array(I); d = (I - c) / np.linalg.norm(I - c); frost.ray(c + d * .7, I, .22, .38); frost.freeze('orc-17', (*spots[1], z(*spots[1])), .3, 2.8, 2); s.frame_set(1); ice_at((I[0], I[1], z(I[0], I[1])), .62)
         t = tower('arc', .27, 58, 1.35); lightning([tuple(tip(t, 'arc')), *[(X, Y - .8, z(X, Y) + 2.4) for X, Y in (spots[3], spots[1], spots[2])]], .06, 20, 4); [lamp((X, Y - 1.4, z(X, Y) + 2.8), (.5, .55, 1), 420, .4) for X, Y in spots[1:4]]
@@ -130,7 +131,7 @@ def make(which, W, H):
     if which == 'fronts': # from the hill: three streams of torches run together
         for q, l in enumerate((road, *more)):
             march([('orc', 'goblin'), ('skeleton', 'goblin'), ('goblin', 'orc')][q], 210, 60, 330, 4.0, l)
-            for i in range(34): y = 58 * (380 / 58) ** ((i + r.random()) / 34); p = l[np.argmin(np.abs(l[:, 1] - y))]; x = p[0] + r.normal(0, 3.2); Z = z(x, p[1]); obj(torch(), (x, p[1], Z), 0, 1.5); setattr(obj(flame(i % 7, wind=-1), (x, p[1], Z + 1.75), i * 2.0, 1.1 + p[1] * .004), 'visible_shadow', False); lamp((x, p[1] - .2, Z + 2.6), (1, .42, .13), 150 + p[1] * 1.5, .3)
+            for i in range(34): y = 58 * (380 / 58) ** ((i + r.random()) / 34); p = l[np.argmin(np.abs(l[:, 1] - y))]; x = p[0] + r.normal(0, 3.2); Z = z(x, p[1]); obj(torch(lit=False), (x, p[1], Z), 0, 1.5); setattr(obj(flame(i % 7, wind=-1), (x, p[1], Z + 1.75), i * 2.0, 1.1 + p[1] * .004), 'visible_shadow', False); lamp((x, p[1] - .2, Z + 2.6), (1, .42, .13), 150 + p[1] * 1.5, .3)
         t = tower('prism', .30, 62, 1.9, glow=1.4); p = tip(t, 'prism'); e = tower('arc', -.32, 62, 1.8); X, Y = more[1][np.argmin(np.abs(more[1][:, 1] - 92))][:2]; lightning([tuple(tip(e, 'arc')), tuple(p), (X, Y, z(X, Y) + 2)], .045, 20, 5, 4); lamp(tuple(p + (0, -2, 0)), (.55, .5, 1), 2600, .6); lamp((X, Y - 2, z(X, Y) + 4), (.55, .55, 1), 2600, .6); tower('cannon', -.17, 92, 1.6, .8); burst(-.30, 104, 4.4, 3)
     if which == 'drop': # from the tower over the gorge: the harpoon drags them off the bridge
         c0 = float(rift(46.)); st = masonry_mat('bridge', (.105, .098, .090), .9, .3); deck = z(c0 + 19, 46) + .15; B = Build(); X0, X1 = c0 - 17.5, c0 + 17.5; n = 44

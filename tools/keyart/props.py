@@ -65,3 +65,44 @@ def mine():
     for s in (-1, 1): B.box(s * .55, -5.2, 0, .07, 9.0, .12, 0, 2)
     C = [(-.75, 0), (.75, 0)]; [B.box(2.7 + x, -4.2, .1, .12, 1.7, .9, .3, 0) for x, _ in C]; B.box(2.7, -4.2, .1, 1.5, 1.7, .1, .3, 0); [B.box(2.7 + x, -4.2 + y, -.1, .1, .5, .5, .3, 2) for x in (-.6, .6) for y in (-.5, .5)]
     out.append(obj(B.mesh('mine', [W_.m, hole, iron]))); return out
+
+
+def pit_head():
+    """the winding tower over a shaft: four raking legs, two spoked wheels, the rope into the ground, a plank house beside it"""
+    r = np.random.default_rng(12); W_ = Nodes('prop'); P = W_.n('TexCoord', out=3); g = W_.noise(W_.n('VectorMath', {0: P, 1: (5, 5, .9)}, operation='MULTIPLY'), 2, 7, .65); W_.bsdf(W_.mix(g, (.018, .013, .009), (.115, .080, .050)), .9, bump=g, bump_k=1, dist=.05); iron = Nodes('rail').bsdf((.07, .055, .045), .5, .8); lit = emit_mat('pane', (1, .5, .16), 11); B = Build()
+    def beam(a, b, w, m=0): a, b = np.array(a, float), np.array(b, float); d = (b - a) / np.linalg.norm(b - a); s = np.cross(d, (0, 1, .01)); s /= np.linalg.norm(s); t = np.cross(d, s); s, t = s * w / 2, t * w / 2; B.put([a - s - t, a + s - t, a + s + t, a - s + t, b - s - t, b + s - t, b + s + t, b - s + t], [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], m)
+    top = 9.4; legs = [((-3.4, -2.2), (-1.0, -1.0)), ((3.0, -2.2), (1.0, -1.0)), ((-3.4, 2.2), (-1.0, 1.0)), ((3.0, 2.2), (1.0, 1.0))]; at = lambda q, h: np.array([*(np.array(q[0]) + (np.array(q[1]) - q[0]) * h / top), h])
+    for q in legs: beam(at(q, 0), at(q, top), .42)
+    for h0, h1 in ((0.4, 3.2), (3.2, 6.2), (6.2, 9.0)):
+        for a, b in ((0, 1), (1, 3), (3, 2), (2, 0)): beam(at(legs[a], h1), at(legs[b], h1), .26); beam(at(legs[a], h0), at(legs[b], h1), .18)
+    beam((6.8, 0, 0), (.6, 0, top - .3), .40); B.box(0, 0, top, 3.4, 3.0, .28, 0, 0)
+    for y in (-.6, .6):
+        ring = [np.array([math.cos(t) * 1.55, y, top + 1.9 + math.sin(t) * 1.55]) for t in np.linspace(0, 6.2832, 25)]
+        for a, b in zip(ring, ring[1:]): beam(a, b, .17, 1)
+        for i in range(8): beam((0, y, top + 1.9), ring[i * 3], .08, 1)
+        for x in (-1.1, 1.1): beam((x, y + .25, top + .2), (0, y + .25, top + 2.0), .22)
+        beam((-1.5, y, top + 1.9), (-1.5, y, 0), .05, 1); beam((1.0, y, top + 3.0), (8.6, y, 1.4), .05, 1)
+    for i in range(16): x = 7.2 + i * .30; B.box(x, -1.8, -.4, .28, .10, 3.6 + r.normal(0, .05), r.normal(0, .02), 0); B.box(x, 1.8, -.4, .28, .10, 3.6, 0, 0); B.box(x, -1.0, 3.7, .30, 2.4, .10, r.normal(0, .03), 0); B.box(x, 1.0, 3.7, .30, 2.4, .10, 0, 0)
+    B.box(8.7, -1.90, 1.3, .8, .06, .9, 0, 2); B.box(10.6, -1.90, 1.3, .8, .06, .9, 0, 2); B.box(0, 0, -.2, 5.0, 3.8, .5, 0, 0)
+    return B.mesh('pithead', [W_.m, iron, lit])
+
+
+def rails(L, z):
+    """mine track along the points: sleepers askew, two rails"""
+    r = np.random.default_rng(13); wood = Nodes('sleeper').bsdf((.045, .032, .021), .95); iron = Nodes('track').bsdf((.16, .12, .095), .38, .85); B = Build(); s = np.r_[0, np.cumsum(np.hypot(*np.diff(L, axis=0).T))]; n = int(s[-1] / .55)
+    at = lambda t: np.array([np.interp(t, s, L[:, 0]), np.interp(t, s, L[:, 1])]); yaw = lambda t: math.atan2(*(at(t + .2) - at(t - .2))[::-1]) - math.pi / 2
+    for i in range(n): t = (i + .5) * .55; x, y = at(t); B.box(x, y, z(x, y) - .06, 1.5, .24, .16, yaw(t) + r.normal(0, .05), 0)
+    for i in range(n * 2):
+        t = (i + .5) * .275; x, y = at(t); a = yaw(t)
+        for e in (-.45, .45): B.box(x + math.cos(a) * e, y + math.sin(a) * e, z(x, y) + .09, .07, .30, .12, a, 1)
+    return B.mesh('track', [wood, iron])
+
+
+def cart():
+    """a tub of ore on four wheels"""
+    r = np.random.default_rng(14); wood = Nodes('tub').bsdf((.060, .042, .027), .9); iron = Nodes('band').bsdf((.06, .05, .045), .45, .8); ore = Nodes('ore').bsdf((.10, .13, .16), .4, .3); B = Build()
+    for x in (-.55, .55): B.box(x, 0, .42, .09, 1.7, .85, 0, 0); [B.box(x * 1.08, y, .40, .05, .09, .92, 0, 1) for y in (-.7, 0, .7)]
+    for y in (-.85, .85): B.box(0, y, .42, 1.15, .09, .85, 0, 0)
+    B.box(0, 0, .36, 1.2, 1.7, .1, 0, 1); [B.box(x, y, .02, .10, .40, .40, 0, 1) for x in (-.46, .46) for y in (-.5, .5)]
+    for i in range(34): B.box(r.uniform(-.42, .42), r.uniform(-.7, .7), 1.0 + r.uniform(0, .32), *r.uniform(.16, .34, 3), r.uniform(0, 3), 2)
+    return B.mesh('cart', [wood, iron, ore])

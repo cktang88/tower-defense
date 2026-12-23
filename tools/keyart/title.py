@@ -17,9 +17,12 @@ def off_line(x, y, L):
     return o
 
 
-def torch(coll_mats=[]):
+def torch(coll_mats=[], lit=True):
     if not coll_mats: coll_mats += [Nodes('wood').bsdf((.02, .013, .008)), emit_mat('flame', (1, .36, .07), 16)]
-    B = Build(); B.prism(0, 0, 0, .025, .035, 1.0, 5, 0); B.prism(0, 0, .96, .05, .12, .16, 6, 1); B.prism(0, 0, 1.12, .12, .1, .16, 6, 1); B.prism(.02, 0, 1.28, .1, .005, .34, 6, 1); return B.mesh('torch', coll_mats)
+    B = Build(); B.prism(0, 0, 0, .025, .035, 1.0, 5, 0)
+    if lit: B.prism(0, 0, .96, .05, .12, .16, 6, 1); B.prism(0, 0, 1.12, .12, .1, .16, 6, 1); B.prism(.02, 0, 1.28, .1, .005, .34, 6, 1)
+    else: B.prism(0, 0, .94, .045, .075, .20, 9, 0) # a bound head; the flame is an object of its own
+    return B.mesh('torch', coll_mats)
 
 
 def flame(seed, coll=[], wind=0.0):

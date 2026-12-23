@@ -7,14 +7,14 @@ MIST = (5, 900)
 def make(which, W, H):
     s = reset(); r = np.random.default_rng(3); win = which == 'victory'; c, k = SKY[which]; bg = s.world.node_tree.nodes['Background'].inputs; bg[0].default_value = (*c, 1); bg[1].default_value = k
     camera((0, 0, 0), (0, 100, 0), 46, W, H, shift=(0, -.03 * H / W)); V = math.tan(math.radians(23)) # the horizon a good third down: the lower half belongs to the words
-    if win: sun((.42, 1, .17), (1, .60, .30), 8, 1.0); sun((-1, -.6, .8), (.5, .66, .85), .8, 15)
-    else: sun((-.8, -.3, .8), (.35, .5, .7), .22, 15)
-    FX, FY, FZ, FS = (-62, 600, 2, .82) if win else (8, 330, -2, .92)
+    if win: sun((.42, 1, .17), (1, .60, .30), 6, 1.0); sun((-1, -.6, .8), (.5, .66, .85), .8, 15)
+    else: sun((-.8, -.3, .8), (.40, .58, .80), .75, 15); sun((.7, .8, .35), (.45, .62, .85), 1.6, 6) # storm light on the edges
+    FX, FY, FZ, FS = (-62, 600, 2, .82) if win else (-86, 340, -2, .92)
     def h(x, y):
         f = -4.6 + 1.7 * (fbm(x * .07, y * .07, 0, 6, 3) - .5) + .30 * (fbm(x * .8, y * .8, 0, 5, 4) - .5) + 9 * ridged(x * .012, y * .012, 0, 6, 8) * ss(60, 180, y) * ss(20, 90, np.abs(x - FX * y / FY)); d = np.hypot((x - FX) / 1.25, y - FY); f = f + (FZ - .4 - f) * ss(110 * FS, 78 * FS, d)
         if not win: f = f + 3.4 * ss(9, 1.5, np.hypot(x * .8, y - 31)) * (.75 + .5 * ridged(x * .25, y * .25, 0, 5, 9)) # the heap he stands on
         return f + ss(.38, .75, np.abs(x / y)) * ss(60, 260, y) * (60 if win else 40) * ridged(x * .006, y * .006, 3, 7, 12)
-    z = lambda x, y: float(h(np.array(float(x)), np.array(float(y)))); gu = lambda n: max(60, int(n * Q)); N = Nodes('mud'); P = N.n('NewGeometry', out=0); wet, fine = N.noise(P, .30, 5), N.noise(P, 3, 9, .66); g1 = N.n('SeparateColor', {0: N.image('Ground103_n.png', False, N.scale(P, .25), True)}, out=2); a = .55 if not win else .30
+    z = lambda x, y: float(h(np.array(float(x)), np.array(float(y)))); gu = lambda n: max(60, int(n * Q)); N = Nodes('mud'); P = N.n('NewGeometry', out=0); wet, fine = N.noise(P, .30, 5), N.noise(P, 3, 9, .66); g1 = N.n('SeparateColor', {0: N.image('Ground103_n.png', False, N.scale(P, .25), True)}, out=2); a = .55 if not win else .62
     mud = N.bsdf(N.mix(fine, (.012, .010, .009), (.05, .039, .03)), N.ramp(wet, .45, .58, a * .5, .9), bump=N.mul(N.add(N.mul(fine, .8), g1), N.ramp(wet, .43, .57, .10, 1.0)), bump_k=1, dist=.25, spec=.5)
     obj(grid(gu(1700), gu(1500), lambda u, v: (lambda y: ((u - .5) * 2 * .75 * y, y, h((u - .5) * 2 * .75 * y, y)))(6 * (900 / 6) ** v), 'land', [mud]))
     fortress.RUIN[0] = 0.0 if win else .62; obj(fortress.foundry(win=14 if win else 3, fire=20), (FX, FY, FZ), .06, FS); fortress.RUIN[0] = 0.0
@@ -22,8 +22,8 @@ def make(which, W, H):
     n = int(1500 * max(Q, .4)); y = 70 * (600 / 70) ** r.random(n); x = (r.random(n) * 2 - 1) * .55 * y; ok = (np.hypot(x - FX, y - FY) > 105 * FS) & (fbm(x * .02, y * .02, 0, 4, 15) > .47) & (np.abs(x / y) > .10)
     for q in np.where(ok)[0]: dead = not win or r.random() < .2; obj(pine(int(r.integers(6)), dead), (x[q], y[q], z(x[q], y[q]) - .3), r.uniform(0, 6.28), r.uniform(6, 13))
     if win:
-        L = obj(model('boss-7', tint=.7, glow=.12, sat=.8), (0, 0, 0), 0, 34); L.rotation_euler = (0, 0, 1.45); L.location = (-15, 62, z(0, 62) - .8 - 34 * float(np.percentile([v.co.z for v in L.data.vertices], 14)))
-        teal = (.012, .085, .095); [obj(g, (x, y, z_), .3 - .2 * i, k, tilt=(.03, .05 - .05 * i)) for i, (x, y, z_, k) in enumerate(((-9.5, 40, z(-9.5, 40), 1.5), (1.5, 58, z(1.5, 58) + 4.2, 1.5), (15.5, 46, z(15.5, 46), 1.4), (-17, 74, z(-17, 74), 1.6), (24, 90, z(24, 90), 1.6))) for g in banner(20 + i, color=teal)]
+        L = obj(model('boss-7', tint=.9, glow=.6, sat=.9), (0, 0, 0), 0, 30); L.rotation_euler = (0, 0, .70); c_ = np.mean([v.co for v in L.data.vertices], 0) * 30; a_ = .70; L.location = (3 - c_[0] * math.cos(a_) + c_[1] * math.sin(a_), 58 - c_[0] * math.sin(a_) - c_[1] * math.cos(a_), z(3, 58) - .8 - 30 * float(np.percentile([v.co.z for v in L.data.vertices], 22)))
+        teal = (.012, .085, .095); [obj(g, (x, y, z_), .3 - .2 * i, k, tilt=(.03, .05 - .05 * i)) for i, (x, y, z_, k) in enumerate(((-9.5, 40, z(-9.5, 40), 1.5), (-3.5, 74, z(-3.5, 74), 1.7), (15.5, 46, z(15.5, 46), 1.4), (-17, 74, z(-17, 74), 1.6), (24, 90, z(24, 90), 1.6))) for g in banner(20 + i, color=teal)]
         for i in range(70): y = r.uniform(18, 95); x = r.uniform(-.44, .44) * y; q = ('orc-8', 'goblin-6', 'skeleton-5')[i % 3]; obj(model(q, tint=.7, sat=.7, glow=.2), (x, y, z(x, y) - .05), r.uniform(0, 6.28), {'o': 2.6, 'g': 1.7, 's': 2.4}[q[0]])
     else:
         obj(model('boss-2', glow=2.0, jaw=.12), (0, 31, z(0, 31) - .3), .12, 7.6)
