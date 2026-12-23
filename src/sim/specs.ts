@@ -103,4 +103,6 @@ export function pendingSpecTier(level: number, specs: string[] | undefined): num
   return n >= 0 && level >= SPEC_LEVELS[n] ? n : -1;
 }
 /** can a tower with this weapon use this path? */
-export const specFits = (id: string, delivery: DeliveryId) => { const s = SPEC_BY_ID[id]; return !!s && (s.delivery ? s.delivery === delivery : delivery !== 'prism'); };
+export const specFits = (id: string, delivery: DeliveryId) => { const s = SPEC_BY_ID[id]; return !!s && (s.delivery ? s.delivery === delivery : delivery !== 'prism') && !(PATHS.on && NEW_PATHS[id]?.not?.includes(delivery)); };
+/** the paths of a tower that suit this weapon and do not work against one before them */
+export const specsThatFit = (ids: readonly string[], delivery: DeliveryId) => ids.reduce<string[]>((kept, id) => (specFits(id, delivery) && !(PATHS.on && NEW_PATHS[id]?.against?.some((q) => kept.includes(q))) ? [...kept, id] : kept), []);

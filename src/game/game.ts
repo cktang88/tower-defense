@@ -1,5 +1,5 @@
 // Game controller: owns the World and the run, exposes actions for the UI and input.
-import { SPEC_BY_ID, pendingSpecTier, specFits } from '../sim/specs';
+import { SPEC_BY_ID, pendingSpecTier, specFits, specsThatFit } from '../sim/specs';
 import { mergeTowers } from './absorb';
 import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe } from '../sim/cores';
 import { Blend, StepClock, STEP } from './clock';
@@ -889,8 +889,8 @@ export class Game {
 
   /** the paths and Keystones a tower can still use with this recipe; `back` go to the satchel */
   keeps(t: Tower, r: Recipe): { specs?: string[]; cores?: string[]; back: string[]; gone: string[] } {
-    const fits = (id: string) => CORE_BY_ID[id]?.fits?.(r) !== false, stays = (id: string) => specFits(id, r.delivery);
-    return { specs: t.specs?.filter(stays), cores: t.cores?.filter(fits), back: (t.cores ?? []).filter((id) => !fits(id)), gone: (t.specs ?? []).filter((id) => !stays(id)) };
+    const fits = (id: string) => CORE_BY_ID[id]?.fits?.(r) !== false, kept = specsThatFit(t.specs ?? [], r.delivery);
+    return { specs: t.specs && kept, cores: t.cores?.filter(fits), back: (t.cores ?? []).filter((id) => !fits(id)), gone: (t.specs ?? []).filter((id) => !kept.includes(id)) };
   }
   /** after a tower's recipe changed: what no longer fits comes out, and a lost path may be chosen again */
   private refit(t: Tower) {
@@ -899,7 +899,7 @@ export class Game {
     t.specs = k.specs; t.cores = k.cores;
     this.returnCores(k.back);
     if (k.back.length) this.toast(`${k.back.map((id) => CORE_BY_ID[id].name).join(' and ')} no longer fits and is back with your runes`, 'info', 1);
-    if (k.gone.length) this.toast(`${k.gone.map((id) => SPEC_BY_ID[id]?.name ?? id).join(' and ')} belonged to the old weapon. Choose a new path`, 'info', 1);
+    if (k.gone.length) this.toast(`${k.gone.map((id) => SPEC_BY_ID[id]?.name ?? id).join(' and ')} ${k.gone.length > 1 ? 'do' : 'does'} not suit this tower. Choose a new path`, 'info', 1);
   }
 
   invested(t: Tower) { return (t as Tower & { invested?: number }).invested ?? recipeCost(t.recipe); }
