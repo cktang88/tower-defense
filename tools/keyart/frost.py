@@ -94,7 +94,7 @@ def freeze(name, at, yaw, tall, seed=0):
     k = .006 + .022 * fbm(co[:, 0] * 9 + seed, co[:, 1] * 9, co[:, 2] * 9, 4, 3); co = co + no * k[:, None]; co[:, 2] -= .06 * ss(.55, .75, noise(co[:, 0] * 30, co[:, 1] * 30, 0, 2)) * (no[:, 2] < -.2); m.vertices.foreach_set('co', co.ravel()); m.materials.clear(); m.materials.append(casing_mat()); m.update(); ghost(obj(m, at, yaw, tall)); return o
 
 
-def spears(at, h, r, n=64, size=1.0):
+def spears(at, h, r, n=64, size=1.0, big=1.0):
     """ice shoots out of the ground, away from where the ray struck"""
     m = ice_mat('spear', .75, .10, .05, (.10, .42, .74)); B = Build()
     for i in range(n):
@@ -102,7 +102,7 @@ def spears(at, h, r, n=64, size=1.0):
         c = np.array([(math.cos(k / n6 * 6.283 + t), math.sin(k / n6 * 6.283 + t), 0) for k in range(n6)]); base = np.array([x, y, z]); tip = base + u * H; V_ = [*(base + c * w), *(base + u * H * .72 + c * w * .72 * r.uniform(.75, 1.1, (n6, 1))), tip + r.normal(0, w * .3, 3)]; B.put(V_, [(k, (k + 1) % n6, n6 + (k + 1) % n6, n6 + k) for k in range(n6)] + [(n6 + k, n6 + (k + 1) % n6, 2 * n6) for k in range(n6)], 0)
     obj(B.mesh('spears', [m]))
     for dx, dy, H, w, lx, ly in ((-1.2, 1.5, 4.6, .34, -.34, .1), (1.3, 1.7, 5.2, .38, .30, .12), (.2, 2.3, 4.0, .30, .05, .2), (2.6, 1.0, 3.3, .27, .52, .0), (-2.5, .9, 3.5, .28, -.50, .0), (-.4, 1.2, 3.0, .24, -.12, -.1), (3.4, 2.0, 2.4, .20, .7, .1), (-3.3, 1.9, 2.5, .2, -.66, .1)): # the great spears, taller than an ogre
-        x, y = at[0] + dx, at[1] + dy; spear(m, (x, y, float(h(np.array(x), np.array(y))) - .3), (lx, ly, 1), H, w, r)
+        dx, dy, H, w = dx * big, dy * big, H * big, w * big; x, y = at[0] + dx, at[1] + dy; spear(m, (x, y, float(h(np.array(x), np.array(y))) - .3), (lx, ly, 1), H, w, r)
 
 
 def spear(m, base, way, H, w, r):

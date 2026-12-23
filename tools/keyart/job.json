@@ -1,7 +1,7 @@
 {
-  "run": 3,
+  "run": 4,
   "jobs": [
-    { "script": "battles", "scenes": ["light", "wings", "shelf", "hand", "tide", "lean", "winter", "fronts", "drop", "warlord"], "prefix": "W", "w": 960, "samples": 24, "q": 0.5 },
+    { "script": "battles", "scenes": ["wings", "hand", "tide", "lean", "drop", "warlord", "fronts", "winter"], "prefix": "W", "w": 960, "samples": 24, "q": 0.5 },
     { "script": "map", "scenes": ["map"], "prefix": "M", "w": 960, "samples": 16, "q": 0.5 }
   ]
 }

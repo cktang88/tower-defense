@@ -14,19 +14,24 @@ SKY = {
     'drop': ('#e5b88a', '#5e8798', '#ffd9a0', '#ffe0b6', '#7f949f', '#98abb0', '#ffd2a0', .50, 1.4, 1.5),
     'warlord': ('#d8844a', '#3f5663', '#ffab5c', '#ffaa6c', '#4c565d', '#74797a', '#f2934f', .66, 1.0, 1.7),
 }
+# where the horizon lies: the lens is shifted, so towers stay upright. + looks up, - looks down
+RISE = {'wings': .30, 'drop': -.34, 'fronts': -.26, 'tide': .13}
+EYE = {'wings': 1.8, 'drop': 9.0, 'fronts': 17.0, 'tide': 1.35} # metres above the ground, else 3.3
 SUN = {'light': (.55, 1, .16), 'wings': (-.5, 1, .30), 'shelf': (-.6, 1, .10), 'hand': (.7, .9, .35), 'tide': (-.35, 1, .22), 'lean': (.45, 1, .12), 'winter': (-.5, 1, .18), 'fronts': (-.8, 1, .55), 'drop': (.35, 1, .20), 'warlord': (.05, 1, .10)}
 
 
 def paint(prefix, which, W, H, tiles=None):
     lo, hi, disc, lit, dim, cool, warm, cover, thick, expo = (lin(q) if isinstance(q, str) else q for q in SKY[which]); sd = sorted(SKY).index(which) + 3
-    V = View(W, H, 46, .05 * H / W); r = 4 if W > 1000 else 2; c, m = load(prefix, which, tiles); D = 4 + 896 * m; X, Y, Z = V.rays(2 if W > 2000 else 1); f = f'{prefix}-{which}-clouds-{W}.npz'; S = np.array(SUN[which], float); S /= np.linalg.norm(S)
+    up = RISE.get(which, .05); low = 3.3 - EYE.get(which, 3.3); V = View(W, H, 46, up * H / W); r = 4 if W > 1000 else 2; c, m = load(prefix, which, tiles); D = 4 + 896 * m; X, Y, Z = V.rays(2 if W > 2000 else 1); f = f'{prefix}-{which}-clouds-{W}.npz'; S = np.array(SUN[which], float); S /= np.linalg.norm(S)
     if not os.path.exists(f): np.savez(f, *march(X, Y, Z, S, seed=sd, cover=cover, steps=90 if W > 1000 else 50))
     q = np.load(f); L, A, F = (blur(q[n], 1.1) if W > 1000 else q[n] for n in ('arr_0', 'arr_1', 'arr_2')); d = np.hypot(X - S[0], (Z - S[2]) * 1.4)[..., None]; near, wide, high = np.exp(-d * 13), np.exp(-d * 3.4), ss(0, .36, Z)[..., None]; A = A[..., None]; fade = np.exp(-F / 18)[..., None]
     sky = resize((lo * (1 - high) * .85 + hi * high * .8 + disc * (wide * .6 + near * 1.6)) * (1 - A * fade) + (L[..., None] * lit * (wide * 1.3 + .22) + dim * .46) * A * fade, W, H)
     def col(x, z, dd): g = np.exp(-np.hypot(x - S[0], z - S[2]) * 2.6)[..., None]; return (cool * (1 - g) + warm * g) * (.72 + .5 * g)
     def bank(floor, top, k, sc, seed): return lambda x, y, z, i: k * thick * ((1 - ss(floor, top, z + (fbm(x / sc + i * 1.7, z / sc * 2.2 + y / sc * .3, i + seed, 5, seed) - .5) * (top - floor) * 1.5)) * (.22 + .78 * ss(.3, .7, fbm(x / sc * .6 + 5, z / sc + i, i, 5, seed + 3))) + .035)
-    P = air(V, c, D, np.geomspace(860, 90, 10), bank(-10, 40, .0040, 70, sd), col, r); P = air(V, P, D, np.geomspace(70, 14, 5), bank(-5, .8, .010, 10, sd + 2), col, r); out = over(P, np.concatenate([sky, np.ones((H, W, 1), np.float32)], -1))[..., :3]
-    cx, cy = .5 + S[0] / S[1] / V.t / 2, .5 - (S[2] / S[1] / V.t - .10 * H / W) * W / H / 2; lum = out @ np.array([.3, .6, .1], np.float32); out = out + shafts(np.clip(lum - .5, 0, 2.5), cx, cy, k=r)[..., None] * warm * .34
+    P = air(V, c, D, np.geomspace(860, 90, 10), bank(-10 + low, 40 + low, .0040, 70, sd), col, r); P = air(V, P, D, np.geomspace(70, 14, 5), bank(-5 + low, .8 + low, .010, 10, sd + 2), col, r)
+    if which == 'drop': P = air(V, P, D, np.geomspace(170, 34, 8), bank(-58, -17, .016, 24, sd + 5), col, r) # the gorge breathes
+    out = over(P, np.concatenate([sky, np.ones((H, W, 1), np.float32)], -1))[..., :3]
+    cx, cy = .5 + S[0] / S[1] / V.t / 2, .5 - (S[2] / S[1] / V.t - 2 * up * H / W) * W / H / 2; lum = out @ np.array([.3, .6, .1], np.float32); out = out + shafts(np.clip(lum - .5, 0, 2.5), cx, cy, k=r)[..., None] * warm * .34
     out = out + glow(out, W, 1.1, ((.004, .5), (.014, .32), (.05, .18))); g = np.random.default_rng(sd); x, y = np.meshgrid((np.arange(W) + .5) / W, (np.arange(H) + .5) / H)
     if which == 'winter':
         for _ in range(1500): i, j, s = int(g.random() * W), int(g.random() * H), (.5 + 2.4 * g.random() ** 4) * W / 1920; b = np.s_[max(0, int(j - s * 3)):min(H, int(j + s * 3) + 1), max(0, int(i - s * 3)):min(W, int(i + s * 3) + 1)]; yy, xx = np.mgrid[b[0], b[1]]; out[b] = out[b] + np.exp(-((xx - i) ** 2 + (yy - j - (xx - i) * .4) ** 2) / (s * s))[..., None] * .8 * lin('#e8eef4')

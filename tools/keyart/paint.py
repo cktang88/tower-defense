@@ -113,3 +113,28 @@ def save(path, layers, sizes, q=(56, 70)):
         im = to8(a[..., :3] if i == 0 else a, i)
         for w in sizes:
             o = im if w == im.width else im.resize((w, round(w * im.height / im.width)), Image.LANCZOS); o.save(f'{path}-{i}-{w}.avif', quality=q[0], speed=4)
+
+
+def bolt(W, H, a, b, seed=1, arms=5, width=2.6):
+    """a stroke of lightning drawn on the picture from a to b (shares of it): one bright line that only ever goes on, thin short arms, light in the air round it"""
+    from PIL import ImageDraw
+    r = np.random.default_rng(seed); u = W / 1920; a, b = np.array(a) * (W, H), np.array(b) * (W, H)
+    def path(a, b, n, rough):
+        q = np.zeros(2)
+        for k in range(n): m = (q[1:] + q[:-1]) / 2 + r.normal(0, rough * .60 ** k, len(q) - 1); o = np.empty(len(q) * 2 - 1); o[::2], o[1::2] = q, m; q = o
+        d = b - a; return a + d * np.linspace(0, 1, len(q))[:, None] + np.array([-d[1], d[0]]) * q[:, None]
+    lay = [Image.new('L', (W * 2, H * 2)) for _ in range(2)]
+    def draw(q, w0, w1, im, v):
+        g = ImageDraw.Draw(im); w = np.linspace(w0, w1, len(q)) * u * 2
+        for i in range(len(q) - 1): x0, y0, x1, y1 = *(q[i] * 2), *(q[i + 1] * 2); g.line((x0, y0, x1, y1), fill=int(v), width=max(1, round(w[i]))); e = w[i] / 2; g.ellipse((x1 - e, y1 - e, x1 + e, y1 + e), fill=int(v))
+    main = path(a, b, 6, .075); draw(main, width, width * .8, lay[0], 255); d = b - a; L = np.hypot(*d); n = np.array([-d[1], d[0]]) / L
+    drawn = main
+    for i in range(arms):
+        for _ in range(200): # an arm that comes back to another line would close a loop: another try
+            p = main[int((.12 + .70 * (i + r.uniform(.2, .8)) / arms) * len(main))]; q = path(p, p + (d / L * r.uniform(.8, 1.1) + n * (-1) ** i * r.uniform(.6, 1.1)) * L * r.uniform(.11, .24), 5, .07); gap = np.hypot(*(q[:, None] - drawn[None]).transpose(2, 0, 1)).min(1)
+            if (gap[4:] > .02 * L).all() and (gap[10:] > .05 * L).all(): break
+        else: continue
+        drawn = np.concatenate([drawn, q]); draw(q, width * .42, .4, lay[1], 150)
+    m, s = (np.asarray(i.resize((W, H), Image.BOX), np.float32) / 255 for i in lay); m = m + s * .7
+    k = 4 if W > 1000 else 2; h = lambda x, sg: resize(blur(down(x, k), sg * W / k), W, H)
+    return m[..., None] * np.array([5.2, 5.4, 7.0], np.float32) + h(m, .0022)[..., None] * np.array([1.5, 1.7, 3.6], np.float32) + h(m, .010)[..., None] * np.array([1.1, 1.3, 3.0], np.float32) + h(m, .035)[..., None] * np.array([.8, .9, 2.0], np.float32)

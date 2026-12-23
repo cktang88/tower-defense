@@ -73,14 +73,14 @@ def pieces(p, f):
 LIFT = (75, -48) # degrees, see model()
 
 
-def model(name, bare=False, **kw):
+def model(name, bare=False, kit=None, **kw):
     """a game model as a mesh, one unit high (monsters) or in metres (towers, kit)"""
-    key = (name, bare, tuple(sorted(kw.items())))
+    key = (name, bare, kit, tuple(sorted(kw.items())))
     if key in _cache: return _cache[key]
     d, a = _raw(name); p = yup(a['position'])
     if 'uv' in a: # a monster: shown parts only (variant 1 = the plain look), one unit high
         f = a['index']; v = a.get('variant')
-        if v is not None: v = v[:, 0]; f = f[(v[f] < 1.5).all(1) | (v[f] >= 10).all(1)]
+        if v is not None: v = v[:, 0]; on = (v < 1.5) | ((v >= 10) if kit is None else (v >= 10) & ((np.maximum(v.astype(int) - 10, 0) >> kit) & 1 > 0)); f = f[on[f].all(1)] # kit: which of its outfits it wears
         if bare and name[:3] == 'orc': # without his round shield, and the one with the raised axe without his cleaver
             g = pieces(p, a['index']); n = np.bincount(g, minlength=len(p)); out = (v == 18) & ((n[g] > 500) | (name == 'orc-17')); f = f[~out[f].any(1)]
         p = p / d['height']; nor = np.asarray(yup(a['normal']))

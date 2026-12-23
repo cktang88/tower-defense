@@ -38,6 +38,7 @@ def paint(prefix, W, H, tiles=None):
     keep = air(V, keep, D['keep'], np.geomspace(1300, 640, 6), bank(-46, 34, .0080, 150, 7), fogcol(.95), r); keep = air(V, keep, D['keep'], np.geomspace(470, 400, 3), bank(-44, 6, .012, 90, 8), fogcol(.95), r) + hot
     p1 = over(keep, p0)
     f = L['field'][0]; hot = np.concatenate([glow(f, W, 1.1), np.zeros((H, W, 1), np.float32)], -1); f = air(V, f, D['field'], np.geomspace(380, 170, 5), bank(-40, 14, .0170, 70, 9), fogcol(.85), r) + hot; p2 = over(f, p1)
+    p2[..., :3] += bolt(W, H, (.95417, .4906), (.8995, .7362), 4)
     n = L['near'][0]; hot = np.concatenate([glow(n, W, 1.0, ((.006, .5), (.02, .3), (.07, .2))), np.zeros((H, W, 1), np.float32)], -1); n = air(V, n, D['near'], np.geomspace(115, 18, 6), bank(-8, -2.2, .008, 9, 10), fogcol(.55), r) + hot; p3 = over(n, p2)
     # the menu's side stays dark and quiet, the corners fall off
     x, y = np.meshgrid((np.arange(W) + .5) / W, (np.arange(H) + .5) / H); shade = (1 - .50 * ss(.44, .02, x)) * (1 - .35 * ss(.55, .95, np.hypot((x - .56) * 1.05, y - .5)))

@@ -138,9 +138,9 @@ def make(layer, W, H, comp='A'):
         for x, y, t, yaw, sc in ((38, 470, 'cannon', .3, 2.2), (164, 470, 'arc', 0, 2.6)): obj(model('tower-' + t, tint=.5, glow=1.2 if t == 'arc' else 9), (x, y, float(h(np.array(x), np.array(y))) - 1), yaw, sc)
     if only('keep', 'near'):
         tip = np.array(max((v.co for v in model('tower-arc', tint=.5, glow=9).vertices), key=lambda c: c.z)); tip = np.array([164, 470, float(h(np.array(164), np.array(470))) - 1]) + tip * 2.6 # the stroke leaves the very top of the lightning tower
-        prey = np.array([36.6, 120, -5.7]); top = prey + (-.1, -1.0, 3.9) # he stands behind the ranks: they hide his feet
-        if near: # the stroke stands before the haze; all else in this layer is nearer and covers it
-            obj(model('orc-19', tint=.75, sat=.65, glow=3, dirt=.8), tuple(prey), 2.5, 4.3); lightning([tuple(tip), tuple(top)], .075, 20, 5, 4); print('stroke from', px(tip, W, H), 'to', px(top, W, H), flush=True)
+        prey = np.array([36.6, 120, -7.9]); top = prey + (-.1, -1.0, 3.9) # he stands behind the ranks: they hide his feet
+        if near: # paint_title.py draws the stroke itself: its shape on the picture counts, not in space
+            obj(model('orc-19', tint=.75, sat=.65, glow=3, dirt=.8), tuple(prey), 2.5, 4.3); print('stroke from', px(tip, W, H), 'to', px(top, W, H), flush=True)
             lamp(tuple(top + (-.8, -1.6, .7)), (.50, .54, 1), 420, .4); lamp(tuple(top + (.9, 1.0, .5)), (.50, .54, 1), 500, .4)
         else: lamp((146, 440, float(h(np.array(146.), np.array(440.))) + 12), (.50, .54, 1), 6500, 1) # its light on the slope
     if only('keep'):
@@ -154,7 +154,8 @@ def make(layer, W, H, comp='A'):
         for q, (n, dx, dz, s, turn) in enumerate((('orc-21', -15, 19, 9.0, .9), ('goblin-13', -2, 28, 7.0, -1.4), ('orc-22', 12, 22, 9.0, 2.2), ('goblin-14', 24, 13, 7.0, .4), ('skeleton-4', -24, 8, 8.0, 1.7))): o = obj(model(n, tint=.10, sat=.4, glow=0), (E[0] + dx, E[1] - 11, E[2] + dz), 0, s); o.rotation_euler = (turn * .5, turn, turn * 1.3) # a few it throws, dark before the fire
         lamp((E[0], E[1] + 1, E[2] + 10), (1, .45, .12), 26000, 3)
         dirt = Nodes('dirt').bsdf((.02, .015, .012))
-        for q in range(46): a, e_, d = r.uniform(0, 6.28), r.uniform(.2, 1.45), r.uniform(9, 26); B = Build(); B.box(0, 0, 0, 1, .6, .7); obj(B.mesh('clod', [dirt]), tuple(E + np.array([math.cos(a) * math.cos(e_), -.6, math.sin(e_)]) * d), a, r.uniform(.25, .9))
+        clod = [grid(12, 8, lambda u, v, k=k: (lambda x, y, z: (lambda R: (x * R * 1.5, y * R, z * R * .8))(.55 + 1.0 * noise(x * 1.6 + k * 4, y * 1.6, z * 1.6, 3)))(np.cos(u * 6.2832) * np.sin(v * 3.1416), np.sin(u * 6.2832) * np.sin(v * 3.1416), np.cos(v * 3.1416)), 'clod', [dirt]) for k in range(5)]
+        for q in range(46): a, e_, d = r.uniform(0, 6.28), r.uniform(.2, 1.45), r.uniform(9, 26); s_ = r.uniform(.12, .5); obj(clod[q % 5], tuple(E + np.array([math.cos(a) * math.cos(e_), -.6, math.sin(e_)]) * d), a, s_, tilt=(r.uniform(0, 3), r.uniform(0, 3)))
     if only('keep', 'field'): # firs, many of them dead, on every slope that holds them
         n = int(5200 * max(Q, .3)); a, b = (400, 1100) if layer == 'keep' else (185, 398); y = a * (b / a) ** r.random(n); x = (r.random(n) * 2 - 1) * .58 * y; z = h(x, y); d = 2.0; sl = np.hypot(h(x + d, y) - z, h(x, y + d) - z) / d
         ok = (off_line(x, y, path) > 26) & (sl < 1.15) & (fbm(x * .012, y * .012, 0, 4, 15) > .44 + .16 * ss(20, 90, z)) & (np.hypot(x - KX, y - KY) > 92) & (np.hypot(x - 61, y - 232) > 30)
