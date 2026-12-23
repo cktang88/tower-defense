@@ -121,3 +121,20 @@ Nine towers at the end: three Siege Orbs, four Tesla Coils, two Harpoons, one Sm
 - The end was one wave: 1,777 wraiths in wave 17. Fourteen got through and took 28 lives.
 - Fixed: that no tower reaches one side's flyers stood only behind the wave panel's arrow. It is said in the open part now, and lives lost to flyers are named as such.
 - Three pictures taken in battle (waves 15 and 17, all nine towers standing): no grey dust over the road or the enemies. The frost Orb leaves one small pale puff.
+
+## Flyers, from the sim (23 December 2026)
+
+Plans of 150 seeds on every map, a returning player, no Danger or Greed. Flyers, median (9 in 10 plans have at most), all sides together:
+
+| Wave | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Three Roads | 5 (6) | 10 (11) | 24 (27) | 9 (10) | 1 (3) | 5 (47) | 35 (36) | 66 (79) |
+| Crossing, Coil | 5 (6) | 10 (12) | 37 (39) | 9 (10) | 1 (3) | 2 (79) | 35 (36) | 62 (67) |
+| the other five | 5 (6) | 10 (12) | 1 (2) | 9 (10) | 1 to 2 (3) | 1 (3) | 35 (36) | 62 to 66 (67 to 79) |
+
+- Lives lost to flyers with two to five towers placed for the road alone (72 battles a wave, no spells, no shopping): over 15 in wave 7 in every battle with Siege Orbs only and in 13 of 48
+  with mixed weapons; in wave 8 in all 24 and in 24 of 48. In waves 3 and 6 only on the Three Roads, the Crossing and the Coil, nearly always with Orbs only.
+- The same gold with the newest tower placed for the flyers: mixed weapons never lose more than 15 in waves 3, 6 and 7. So the counts stay, and the panel now names a swarm of 15 or more
+  that no tower meets one wave earlier ("Wave 7 brings about 35 flyers from the west and the east"). Before, nothing was said ahead of the wave itself.
+- Not solved by that: wave 8 still costs more than 15 in 20 of 48 battles with mixed weapons, and Orbs only need two new towers by wave 7.
+- A late wave with one theme on every road (Rime Host, Black Wings) puts 3,200 to 3,600 of about 4,500 lives in the air in wave 17; any other wave 17 puts 130 to 230 there.

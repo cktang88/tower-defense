@@ -72,3 +72,14 @@ test('flyers that no tower reaches are named in the open part of the wave panel,
   g.world.through = [{ type: ENEMY_INDEX.imp, path: -1, n: 10, lives: 10 }, { type: ENEMY_INDEX.orc, path: 0, n: 1, lives: 2 }];
   assert.match(lostLine(g), /12 lives<\/b>, mostly to <b>flyers/);
 });
+test('a swarm of flyers that no tower meets is announced one wave earlier', async () => {
+  const { airSoon } = await import('../src/ui/wave');
+  const g = new Game(); g.newRun(127278, { layout: 2 }); g.world.gold = 1e5;
+  g.run.wave = 5; // wave 6 is next, and 7 always brings a flock from both sides
+  assert.equal(airSoon(g), '', 'nothing built yet');
+  const T = (delivery: 'cannon' | 'arc', x: number, z: number) => assert.ok(g.world.placeTower({ delivery, element: delivery === 'arc' ? 'lightning' : 'fire', mods: [], when: 'none', what: 'nova' }, x, z));
+  T('cannon', 6, -39); assert.match(airSoon(g), /Wave 7 brings about \d+ flyers from the (west and the east|east and the west)\. <b>None of your towers can hit flyers/);
+  T('arc', -17, -52.5); assert.doesNotMatch(airSoon(g), /west/);
+  T('arc', 16, -46); assert.equal(airSoon(g), '', 'both sides are met');
+  g.world.towers.length = 1; g.run.phase = 'wave'; assert.equal(airSoon(g), '', 'not in battle');
+});

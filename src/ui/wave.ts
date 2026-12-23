@@ -9,7 +9,7 @@ import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
 import { roadName } from '../sim/map';
 import { partKey } from '../game/run';
 import { flyerRoads, recipeAir } from '../sim/air';
-import { LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll, answersTo, type WavePlan } from '../sim/waves';
+import { TOTAL_WAVES, LANE_THEMES, laneResists, menaceMul, menaceCards, menaceReroll, answersTo, type WavePlan } from '../sim/waves';
 import { TRAITS, ELEMENT_WORD } from '../sim/surface';
 import { flyerLines } from './air';
 import { foePic } from './art';
@@ -61,11 +61,26 @@ const FLOCK = 4;
 export function airGap(g: Game, plan: WavePlan): string {
   const w = g.world, guns = w.towers.filter((t) => t.recipe.delivery !== 'prism'), fly = plan.lanes.reduce((s, l) => s + l.fliers, 0);
   if (!guns.length || !fly) return '';
-  if (guns.every((t) => recipeAir(t.recipe, t.stats).level === 'no')) return `<div class="gearwarn">${icon('air-no')}<span>${fly.toLocaleString('en')} of them fly. <b>None of your towers can hit flyers.</b></span></div>`;
-  const free = flyerRoads(g.map, plan, w.towers, (t) => w.effectiveRange(t)).filter((q) => !q.near && q.flyers >= FLOCK && g.map.paths[q.path]).sort((a, b) => b.flyers - a.flyers);
-  if (!free.length) return '';
-  const n = free.reduce((s, q) => s + q.flyers, 0), from = free.map((q) => roadName(g.map.paths[q.path]).toLowerCase()).join(' and the ');
-  return `<div class="gearwarn">${icon('air-no')}<span>${n.toLocaleString('en')} flyers come from the ${from}. <b>No tower of yours reaches them there.</b></span></div>`;
+  if (groundOnly(g)) return airWarn(`${fly.toLocaleString('en')} of them fly. <b>None of your towers can hit flyers.</b>`);
+  const free = unmet(g, plan);
+  return free.n ? airWarn(`${free.n.toLocaleString('en')} flyers come from the ${free.from}. <b>No tower of yours reaches them there.</b>`) : '';
+}
+const airWarn = (text: string) => `<div class="gearwarn">${icon('air-no')}<span>${text}</span></div>`;
+const groundOnly = (g: Game) => g.world.towers.every((t) => t.recipe.delivery === 'prism' || recipeAir(t.recipe, t.stats).level === 'no');
+/** flyers of a wave whose way no tower reaches, and where they come from */
+function unmet(g: Game, plan: WavePlan): { n: number; from: string } {
+  const free = flyerRoads(g.map, plan, g.world.towers, (t) => g.world.effectiveRange(t)).filter((q) => !q.near && q.flyers >= FLOCK && g.map.paths[q.path]).sort((a, b) => b.flyers - a.flyers);
+  return { n: free.reduce((s, q) => s + q.flyers, 0), from: free.map((q) => roadName(g.map.paths[q.path]).toLowerCase()).join(' and the ') };
+}
+/** so many flyers that nothing meets are worth a word one wave earlier, while there is gold to come for a tower */
+const SWARM = 15;
+const later = new WeakMap<object, { wave: number; plan: WavePlan }>(); // the panel is drawn often, a plan is not free
+export function airSoon(g: Game): string {
+  const r = g.run, n = g.nextWaveNumber + 1;
+  if (r.level || r.phase !== 'build' || (n > TOTAL_WAVES && !r.endless) || !g.world.towers.some((t) => t.recipe.delivery !== 'prism')) return '';
+  let q = later.get(r); if (q?.wave !== n) later.set(r, q = { wave: n, plan: g.planFor(n, r.seed) });
+  const free = unmet(g, q.plan);
+  return free.n < SWARM ? '' : airWarn(`Wave ${n} brings about ${free.n.toLocaleString('en')} flyers from the ${free.from}. <b>${groundOnly(g) ? 'None of your towers can hit flyers' : 'No tower of yours reaches them there yet'}.</b>`);
 }
 /** the one thing worth saying aloud before this wave */
 export function waveWarning(g: Game, plan: WavePlan): string {
@@ -115,7 +130,7 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
   const menace = r.menace > 0 ? `<div class="menace" data-tip="kw:menace">${icon('skull')}<span><b>Menace ${r.menace}</b>: ${menaceMul(r.menace).toFixed(1)}× ogres and champions. Pays ${r.menace} Essence${menaceCards(r.menace) ? ', a 4th reward card' : ''}${menaceReroll(r.menace) ? ', a free reroll' : ''}.</span></div>` : '';
   const greed = !open(g, 'greed') ? '' : `<div class="greed"><span data-tip="kw:greed">Greed</span><span class="step"><button class="btn small" data-act="greed" data-arg="-1" data-tip="bar:less" aria-label="Less greed">−</button><b>${r.greed}</b><button class="btn small" data-act="greed" data-arg="1" data-tip="bar:more" aria-label="More greed">+</button></span><small>${r.greed ? `+${r.greed * 25}% enemies<br>+${r.greed * 50}% gold` : 'More enemies, more gold'}</small></div>`;
   const stone = r.keystoneOffer ? `<button class="wp-stone" data-act="stone" data-tip="bar:stone">${icon('core')} <span>Keystone: <b>choose one</b></span></button>` : '';
-  const air = airGap(g, plan);
+  const air = airGap(g, plan) || airSoon(g);
   return { live, html: `
     <div class="wp ${s.more ? 'open' : ''}">
     <div class="wp-head"><h3>Next: Wave ${g.nextWaveNumber}${plan.label.startsWith('Wave') || r.level ? '' : `: ${esc(plan.label)}`}</h3></div>
