@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 type N = any;
-const { Fn, If, Discard, uniform, positionWorld, screenCoordinate, floor, fract, vec4 } = TSL as N;
+const { Fn, If, Discard, uniform, positionWorld, screenCoordinate, floor, fract, vec4, bool } = TSL as N;
 
 /** share of the road in the picture that must be hidden before it goes clear, and under which it comes back */
 export const HIDES = { from: 0.08, to: 0.04 } as const;
@@ -24,6 +24,7 @@ export class SeeThrough {
   /** leaves pixels out of this material while clear */
   cut(m: THREE.Material): void {
     const mat = m as N, base: N = mat.colorNode, u = this.u;
+    mat.maskShadowNode ??= mat.maskNode ?? bool(true); // the shadow stays whole (shadowcut.ts); leaves keep their shape in it
     mat.colorNode = Fn(() => {
       If(u.w.greaterThan(0), () => {
         const d: N = positionWorld.xz.sub(u.xy), c: N = floor(screenCoordinate.xy), k: N = fract(c.x.mod(4).mul(0.25).add(c.y.mod(4).mul(0.0625)).add(c.y.mod(2).mul(0.125)));
