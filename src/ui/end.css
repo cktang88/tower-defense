@@ -2,7 +2,7 @@
 .modal:has(> .mt-end) { background: none; overflow: hidden; } .modal:has(> .mt-end)::before { content: none; }
 .mt-end { position: absolute; inset: 0; display: grid; justify-items: center; align-items: end; color: var(--txt); background: #050505; animation: en-in 0.9s ease-out; }
 .mt-end.won { background: #0b0502; } @keyframes en-in { from { opacity: 0; } }
-.mt-end::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 33%, #050505a0 46%, #050505 66%); } .mt-end.won::before { background: linear-gradient(transparent 46%, #0b0502b0 55%, #0b0502 68%); }
+.mt-end::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 33%, #050505a0 46%, #050505 66%); } .mt-end.won::before { background: linear-gradient(transparent 44%, #0b050280 53%, #0b0502 70%); }
 .mt-end.seen { animation: none; } /* Details and back again: the same screen, not a new one */
 .mt-end.more::before { background: #070605e8; }
 .en-in { position: relative; zoom: var(--mz, 1); width: 1180px; padding-bottom: 20px; text-align: center; }
