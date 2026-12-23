@@ -11,7 +11,7 @@ export default async (THREE: typeof T) => {
   g.document ??= {}; const ce = g.document.createElement?.bind(g.document);
   g.document.createElement = (tag: string) => (tag === 'canvas' || !ce ? el2d() : ce(tag)); g.document.body ??= el2d(); g.getComputedStyle ??= () => ({ position: 'relative' });
   engine.renderer = { ...engine.renderer, domElement: { parentElement: el2d() } };
-  const { World } = await import('../../src/sim/world.ts'), { canBuild, pathPoint, heightAt } = await import('../../src/sim/map.ts'), { ENEMY_INDEX, ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
+  const { World } = await import('../../src/sim/world.ts'), { canBuild, pathPoint, heightAt, floorAt } = await import('../../src/sim/map.ts'), { ENEMY_INDEX, ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
   const { TowerRenderer } = await import('../../src/render/structures/towers.ts'), { HordeRenderer } = await import('../../src/render/horde/index.ts'), { loadHordeAssetsNode } = await import('../horde/assets-node.mts'), { FxRenderer } = await import('../../src/render/fx/index.ts');
   const w: any = new World(map, 3), P = { x: 0, z: 0, tx: 0, tz: 0 }, path = map.paths[0], N = Number(process.env.CROWD ?? 60), D = Number(process.env.DIST ?? 62);
   let S = 0, gun: any = null; // a straight piece of road with room for the gun beside it
@@ -32,14 +32,14 @@ export default async (THREE: typeof T) => {
   camera.fov = 38; camera.aspect = 16 / 9; camera.near = 0.5; camera.far = 900; camera.position.set(tx, ty + Math.sin(0.98) * D, tz + Math.cos(0.98) * D); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   engine.camera = camera; env.clearArea(tx, tz + 5, 17); // no tree may stand in front of the shot
   const a = await loadHordeAssetsNode(), horde: any = new HordeRenderer(engine, { assets: false }); horde.useAssets(a.models, a.anim); horde.setBiome(process.env.LR_BIOME ?? 'barrows');
-  const guns = new TowerRenderer(engine), fx: any = new FxRenderer(engine); fx.groundAt = (x: number, z: number) => heightAt(map, x, z);
+  const guns = new TowerRenderer(engine), fx: any = new FxRenderer(engine); fx.groundAt = (x: number, z: number) => floorAt(map, x, z);
   fx.foeAt = (i: number, serial: number, o: any) => { if (!w.eAlive[i] || (serial >= 0 && w.eSerial[i] !== serial)) return false; o.x = w.eX[i]; o.y = w.hitY(i); o.z = w.eZ[i]; o.r = ENEMY_TYPES[w.eType[i]].radius * w.eScale[i] * 0.7; return true; };
   (await import('../../src/render/fx/land.ts')).setLand(map); fx.flip.use(await (await import('../fxbake/pictures.mts')).flipPictures(THREE));
   if (!base.scene.children.includes(fx.group)) base.scene.add(fx.group);
   let t = 10, age = 0, high = 0;
   const step = () => { w.tick(1 / 40); w.lives = 99; const e = w.drain().events; t += 1 / 40; horde.update(w, 1 / 40, t); guns.sync(w.towers, 1 / 40, t); fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: e, numbers: [], dt: 1 / 40, time: t, alive: w.aliveCount, bosses: [], towers: w.towers, stones: w.boulders.stones, platesOf: (o: any) => w.plates.platesOf(o), cranes: { world: w, back: 0 } }); return e; };
-  // SPECS=steelstorm,...: its paths, the new ones with PATHS2=1  LEVEL=9  MATE=bolt,harpoon: other towers on this side of the road, APART=11 metres at least  CLOSE=1: as near to the road as there is room  TOUGH=1e6: health of the rest  GROWN=60: seconds a Lone Giant has grown  LINK=1: the mates fire through it (GUN=prism)
-  (await import('../../src/sim/paths.ts')).PATHS.on = !!process.env.PATHS2;
+  // SPECS=steelstorm,...: its paths, the old ones with PATHS2=0  LEVEL=9  MATE=bolt,harpoon: other towers on this side of the road, APART=11 metres at least  CLOSE=1: as near to the road as there is room  TOUGH=1e6: health of the rest  GROWN=60: seconds a Lone Giant has grown  LINK=1: the mates fire through it (GUN=prism)
+  (await import('../../src/sim/paths.ts')).PATHS.on = process.env.PATHS2 !== '0';
   if (process.env.LEVEL) gun.level = Number(process.env.LEVEL);
   if (process.env.SPECS) gun.specs = process.env.SPECS.split(',');
   gun.grown = Number(process.env.GROWN ?? 0);
@@ -52,6 +52,7 @@ export default async (THREE: typeof T) => {
   }
   w.recompileAll();
   gun.cooldown = 1.2;
+  if (process.env.AOE) gun.stats.aoe = Number(process.env.AOE); // the reach of an Obelisk, metres
   if (process.env.HOLD) for (let i = 0; i < w.eCount; i++) w.eSpeed[i] = 0; // they stay where they are
   // NEAR=7,8: metres from the road the gun may stand, best first
   // START=slide: when the boulders of a Landslide come back near the gun
@@ -65,6 +66,7 @@ export default async (THREE: typeof T) => {
   return { scene: base.scene, camera, frames: (process.env.T ?? '0.05,1.1,1.75,2.1,2.5,3.2').split(',').map(Number).map((at) => ({ t: at, before: () => {
     for (; age < at - 1e-6; age += 1 / 40) { if (step().some((e: any) => e.t === 'explode')) console.log(`burst at ${age.toFixed(2)} s`); for (let i = 0; i < w.eCount; i++) if (w.eAir[i]) high = Math.max(high, w.eY[i] - heightAt(map, w.eX[i], w.eZ[i])); }
     env.update(0.016, t);
+    if (process.env.SHOW) console.log('slabs', fx.paths3.slabs.map((s: any) => [s.x, s.y, s.z, s.at - t].map((v) => +v.toFixed(1)).join(' ')).join(' | '), 'gun', gun.x, gun.y, gun.z);
     let air = 0, dead = 0, down = 0; for (let i = 0; i < w.eCount; i++) { if (w.eAir[i]) w.eAlive[i] ? air++ : dead++; if (w.eAlive[i] && w.eDown[i] > 0) down++; }
     console.log(`${at} s: ${air} alive and ${dead} dead in the air, ${down} lying, highest so far ${high.toFixed(1)} m`);
   } })) };

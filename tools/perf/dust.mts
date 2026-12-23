@@ -22,8 +22,8 @@ for (let d = 0; d < 60; d += 2) for (const sg of [1, -1]) for (const o of [[7, 0
   const kind = Object.keys(left).sort((q, r) => left[r] - left[q])[0], [x, z] = at(half + d * sg); if (left[kind] <= 0 || !canBuild(map, x + o[0], z + o[1]) || w.towers.some((t: any) => Math.hypot(t.x - x - o[0], t.z - z - o[1]) < 4.3)) continue;
   const t = w.placeTower({ delivery: kind, element: EL[w.towers.length % EL.length], mods: kind === 'boulder' ? [] : MODS, when: 'none', what: 'nova' }, x + o[0], z + o[1]); if (t) { t.level = 8; left[kind]--; }
 }
-if (process.env.KIT) { // KIT=bolt:steelstorm,cannon:heavyshot: these instead, each with that path at level 9 (PATHS2=1 for the new ones)
-  (await import('../../src/sim/paths.ts')).PATHS.on = !!process.env.PATHS2;
+if (process.env.KIT) { // KIT=bolt:steelstorm,cannon:heavyshot: these instead, each with that path at level 9 (PATHS2=0: the old ones)
+  (await import('../../src/sim/paths.ts')).PATHS.on = process.env.PATHS2 !== '0';
   const kit = process.env.KIT.split(','); let n = 0; for (const t of [...w.towers]) { const [d, spec] = kit[n++ % kit.length].split(':'); Object.assign(t.recipe, { delivery: d, mods: [] }); t.level = 9; t.specs = spec ? [spec] : []; if (spec === 'apotheosis') t.grown = 59; }
 }
 w.recompileAll(); w.lives = w.maxLives = 1e9; w.lastStandUsed = true; w.diff.hp = 6; launchWave(w, planWave(9, 3)); w.spawnQueue.length = 0;

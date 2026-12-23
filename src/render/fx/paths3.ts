@@ -10,9 +10,10 @@ import { ELEMENTS_IN } from '../../sim/world';
 import { QUAKE } from '../../sim/paths';
 import { GeoBuilder, T, box, chamferBox, cone, cyl, octa, sphere, torus } from '../structures/geo';
 import { partMaterial } from './spring';
+import type { PathFx } from './paths2';
 
 const stone = { c: 0x8f8375, r: 0.95, j: 0.3 }, dark = { c: 0x5d544b, r: 0.95, j: 0.25 }, glow = { c: 0x2a2622, r: 0.6, e: 1, ec: 0xffffff, j: 0 };
-const wood = { c: 0x8a5a34, r: 0.85, j: 0.15 }, iron = { c: 0x4d4d53, r: 0.6, m: 0.25, j: 0.06 };
+const wood = { c: 0x8a5a34, r: 0.85, j: 0.15 }, red = { c: 0xc2321c, r: 0.8, j: 0.1 }, iron = { c: 0x4d4d53, r: 0.6, m: 0.25, j: 0.06 };
 const build = (seed: number, f: (b: GeoBuilder) => void) => { const b = new GeoBuilder(seed); b.aoBase = -100; f(b); return b.build(); };
 
 /** a stake with a pennant that points along x, its foot at the origin */
@@ -27,7 +28,7 @@ export const slabGeo = () => build(92, (b) => {
 });
 /** a keg on its side along z, middle at the origin, with a burning fuse */
 export const kegGeo = () => build(93, (b) => {
-  b.add(cyl(0.3, 0.24, 0.42, 10), T(0, 0, 0.21, Math.PI / 2), wood); b.add(cyl(0.24, 0.3, 0.42, 10), T(0, 0, -0.21, Math.PI / 2), wood);
+  b.add(cyl(0.3, 0.24, 0.42, 10), T(0, 0, 0.21, Math.PI / 2), red); b.add(cyl(0.24, 0.3, 0.42, 10), T(0, 0, -0.21, Math.PI / 2), red);
   for (const z of [-0.27, 0.27]) b.add(torus(0.285, 0.035, 4, 12), T(0, 0, z), iron);
   b.add(cyl(0.025, 0.025, 0.3, 4), T(0, 0.38, 0, 0.3), iron); b.add(octa(0.11), T(0, 0.56, 0.06), glow);
 });
@@ -65,13 +66,14 @@ export class PathParts {
     this.part[k].setMatrixAt(i, this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz, 'YXZ')), this.s.set(sx, sy, sz)));
     this.c.setHex(typeof el === 'number' ? el : ELEMENTS[el].color); this.tint[k].setXYZW(i, this.c.r, this.c.g, this.c.b, bright);
   }
-  private slab(s: Slab) { if (this.slabs.length >= 150) this.slabs.shift(); this.slabs.push(s); }
+  private slab(s: Slab) { if (this.slabs.length >= 180) this.slabs.shift(); this.slabs.push(s); }
 
   /** `land(x, z, y)`: the ground there, near that height, or null where there is none */
-  on(e: FxEvent, time: number, land: (x: number, z: number, y: number) => number | null, tower: (id: number) => Tower | undefined) {
-    if (e.t === 'quake' && 'towerId' in e) { // Heartquake: three rings of rock, one after the other, out to its reach
-      for (let ring = 0; ring < 3; ring++) { const r = e.radius * [0.42, 0.68, 0.94][ring], n = [9, 14, 19][ring];
-        for (let k = 0; k < n; k++) { const a = ((k + ring * 0.5) / n) * 6.283, x = e.x + Math.sin(a) * r, z = e.z + Math.cos(a) * r, y = land(x, z, e.y); if (y !== null) this.slab({ x, y, z, yaw: a, size: 1.7 + 0.55 * ring + 0.7 * ((k * 7) % 5) / 5, at: time + 0.07 + ring * 0.14, stay: 0.95, el: e.element }); } }
+  on(e: FxEvent, time: number, land: (x: number, z: number, y: number, by?: number) => number | null, tower: (id: number) => Tower | undefined) {
+    if (e.t === 'quake' && 'towerId' in e) { // Heartquake: rock breaks out of all level ground in reach, high or low, from the tower outwards
+      for (let k = 9; k < 130; k++) { const f = Math.sqrt(k / 130), r = e.radius * f, a = k * 2.4, x = e.x + Math.sin(a) * r, z = e.z + Math.cos(a) * r, y = land(x, z, e.y, 15); if (y === null) continue;
+        const near = (q: number, w: number) => Math.abs((land(x + q, z + w, e.y, 15) ?? 99) - y) < 0.9;
+        if (near(1, 0) && near(-1, 0) && near(0, 1) && near(0, -1)) this.slab({ x, y, z, yaw: a, size: 2 + 0.7 * f + 0.8 * ((k * 7) % 5) / 5, at: time + 0.05 + 0.36 * f, stay: 0.95, el: e.element }); }
     } else if (e.t === 'rock') { this.rocks.push({ x: e.x, y: e.y, z: e.z, at: time, stay: e.stay, r: e.radius, el: e.element }); if (this.rocks.length > 12) this.rocks.shift(); }
     else if (e.t === 'meteorWarn' && !e.toll && e.towerId !== undefined) { // Extinction: every strike on the same place breaks a wider crown out of the ground
       const t = tower(e.towerId); if (!t?.stats.path.again || e.radius < 1) return; const n = t.anvil?.n ?? 1, many = 5 + 3 * n, r = e.radius * (0.5 + 0.12 * n);
@@ -79,7 +81,7 @@ export class PathParts {
     }
   }
 
-  frame(o: { projectiles: readonly Projectile[]; towers?: readonly Tower[]; stones?: readonly Stone[] }, time: number, ground: (x: number, z: number) => number) {
+  frame(o: { projectiles: readonly Projectile[]; towers?: readonly Tower[]; stones?: readonly Stone[] }, time: number, ground: (x: number, z: number) => number, spark?: (x: number, y: number, z: number, size: number) => void, lump?: PathFx['lump']) {
     for (const k of Object.keys(MOST) as Part[]) this.n[k] = 0;
     const by = new Map<number, Tower>(); let shots = false;
     for (const t of o.towers ?? []) {
@@ -98,19 +100,19 @@ export class PathParts {
       if (!p.active) continue;
       if (p.kind === 'mine') { if (by.get(p.towerId)?.stats.path.field && (p as { hunt?: number }).hunt === undefined && p.vy === 0) this.put('flag', p.x + 0.45, p.y - 0.25, p.z, 0.06, 0.25 * Math.sin(time * 3 + p.x), 0.05, 1, 1, 1, 0xff3a18, 1.1); }
       else if (p.kind === 'familiar') { if (!by.get(p.towerId)?.stats.path.keg) continue;
-        const S = Math.max(0.9, p.size * 2.4), yaw = Math.atan2(p.vx, p.vz); this.put('keg', p.x, ground(p.x, p.z) + 1.3 * S, p.z, 0, yaw, 0, S * 2, S * 2, S * 1.9, 0xffa030, 3 + 1.6 * Math.sin(time * 31 + p.x)); }
+        const S = Math.max(0.9, p.size * 2.4), yaw = Math.atan2(p.vx, p.vz); this.put('keg', p.x, ground(p.x, p.z) + 1.3 * S, p.z, 0, yaw, 0, S * 2, S * 2, S * 1.9, 0xffa030, 3 + 1.6 * Math.sin(time * 31 + p.x)); spark?.(p.x, ground(p.x, p.z) + 2.4 * S, p.z, S * (1.5 + 0.5 * Math.sin(time * 31 + p.x))); }
       else if (p.all) { const L = ELEMENTS_IN(p.all), v = Math.hypot(p.vx, p.vy, p.vz) || 1, ux = p.vx / v, uz = p.vz / v, yaw = Math.atan2(p.vx, p.vz), pitch = -Math.asin(p.vy / v), r = 0.55 + p.size * 0.5;
         for (let k = 0; k < L.length; k++) { const a = p.age * 13 + (k / L.length) * 6.283, c = Math.cos(a) * r, s = Math.sin(a) * r; this.put('splinter', p.x + uz * c, p.y + s, p.z - ux * c, pitch, yaw, 0, 0.55, 0.55, 1.25, L[k], 1.6); } }
     }
-    for (const s of o.stones ?? []) if (s.slide && s.state === 1 && s.wait <= 0) for (let k = 0; k < 7; k++) { // the slope comes along: rubble that tumbles before and beside each boulder
-      const h = (n: number) => { const f = Math.sin(n * 91.7 + s.id * 37.3 + k * 17.1) * 4375.5; return f - Math.floor(f); }, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), a = (h(1) - 0.35) * s.r * 3.4, b = (h(2) - 0.5) * s.r * 3.4, r = 0.28 + 0.4 * h(3), hop = Math.abs(Math.sin(time * (3 + 3 * h(4)) + k)) * 0.8;
-      const x = s.x + fx * a + fz * b, z = s.z + fz * a - fx * b; this.put('rock', x, s.y - s.r + r * 0.8 + hop, z, s.went / r / 2, s.yaw, h(5) * 6, r, r, r, s.element, 0.9);
+    for (const s of o.stones ?? []) if (s.slide && s.state === 1 && s.wait <= 0) for (let k = 0; k < 9; k++) { // the slope comes along: rubble that tumbles before each boulder, never off the edge of a bridge
+      const h = (n: number) => { const f = Math.sin(n * 91.7 + s.id * 37.3 + k * 17.1) * 4375.5; return f - Math.floor(f); }, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), a = (0.9 + 2.2 * h(1)) * s.r, b = (h(2) - 0.5) * s.r * 2.8, r = 0.55 + 0.6 * h(3), hop = Math.abs(Math.sin(time * (3 + 3 * h(4)) + k)) * 1.3;
+      const x = s.x + fx * a + fz * b, z = s.z + fz * a - fx * b; if (Math.abs(ground(x, z) - s.y + s.r) < 1.6) lump?.(x, s.y - s.r + r * 0.8 + hop, z, r, r, r, s.yaw + h(5) * 6, 0.27, 0.22, 0.17, s.went / r / 2);
     }
     for (const r of this.rocks) { // Standing Stone: taller than whoever stands before it, sinking when its time is up
       const age = time - r.at, up = age < 0 ? 0 : standing(age + 0.13, r.stay); if (up > 0) this.put('rock', r.x, r.y + (up - 1) * 3.6 + 1.35, r.z, 0.2, r.x, 0.15, r.r * 0.95, 2.6, r.r * 0.8, r.el, 1.5 * Math.min(1, (r.stay + 0.6 - age) * 0.7));
     }
     this.rocks = this.rocks.filter((r) => time >= r.at - 0.1 && time - r.at < r.stay + 0.8);
-    for (const s of this.slabs) { const up = standing(time - s.at, s.stay); if (up > 0) this.put('slab', s.x, s.y - s.size * (1 - up), s.z, 0, s.yaw, 0, s.size, s.size * (0.4 + 0.75 * up), s.size, s.el, 1.8 * Math.exp(-Math.max(0, time - s.at) * 1.1) + 0.2); }
+    for (const s of this.slabs) { const up = standing(time - s.at, s.stay); if (up > 0) this.put('slab', s.x, s.y - s.size * (1 - up), s.z, 0.28, s.yaw, 0.5 * Math.sin(s.x * 7 + s.z * 3), s.size * (0.75 + 0.35 * Math.sin(s.z * 5)), s.size * (0.4 + 0.75 * up), s.size, s.el, 2.6 * Math.exp(-Math.max(0, time - s.at) * 1.1) + 0.2); }
     this.slabs = this.slabs.filter((s) => time > s.at - 4 && time - s.at < s.stay + 0.8);
     for (const k of Object.keys(MOST) as Part[]) { const o = this.part[k], n = this.n[k]; o.count = n; o.visible = n > 0; if (n) { o.instanceMatrix.needsUpdate = true; this.tint[k].needsUpdate = true; } }
   }

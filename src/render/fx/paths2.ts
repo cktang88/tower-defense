@@ -77,9 +77,9 @@ export class PathFx {
     }
   }
   /** a rough lump of stone, earth or iron, one unit of scale = 1 m of radius; colours are linear */
-  lump(x: number, y: number, z: number, sx: number, sy: number, sz: number, turn: number, r: number, g: number, b: number) {
+  lump(x: number, y: number, z: number, sx: number, sy: number, sz: number, turn: number, r: number, g: number, b: number, roll = 0) {
     if (this.nLump >= MOST_LUMPS) return;
-    this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, turn, 0)), this.s.set(sx, sy, sz)); this.lumps.setMatrixAt(this.nLump, this.m); this.lumps.setColorAt(this.nLump++, this.c.setRGB(r, g, b));
+    this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(roll, turn, 0, 'YXZ')), this.s.set(sx, sy, sz)); this.lumps.setMatrixAt(this.nLump, this.m); this.lumps.setColorAt(this.nLump++, this.c.setRGB(r, g, b));
   }
   /** an iron chain from a to b that hangs `sag` metres in the middle; `on` 0..1: how much of it is out yet */
   chain(a: At, b: At, sag = 0, on = 1, size = 1.35) {

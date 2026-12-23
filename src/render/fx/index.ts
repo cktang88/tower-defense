@@ -304,7 +304,9 @@ export class FxRenderer {
   paved: ((x: number, z: number) => number) | null = null;
   private bare = (x: number, z: number): number => 1 - 0.65 * (this.paved?.(x, z) ?? 0);
   private byId = (id: number) => this.towerById(id);
-  private landAt = (x: number, z: number, y: number): number | null => { const g = (this.gy ?? FLAT)(x, z); return Math.abs(g - y) < 3 ? g : null; };
+  private lump: PathFx['lump'] = (...a) => this.paths.lump(...a);
+  private fuse = (x: number, y: number, z: number, size: number) => this.sprites.add(x, y, z, size, 1, 0.72, 0.3, 1.5, SPR.STAR, 4);
+  private landAt = (x: number, z: number, y: number, by = 3): number | null => { const g = (this.gy ?? FLAT)(x, z); return Math.abs(g - y) < by ? g : null; };
   private towersNow: Tower[] | undefined;
   private towerById(id: number): Tower | undefined {
     if (this.towersNow) { for (const t of this.towersNow) if (t.id === id) return t; return undefined; }
@@ -358,7 +360,6 @@ export class FxRenderer {
     this.towersNow = input.towers;
     this.fields.power ??= (id) => { const t = this.towerById(id); return t ? Math.min(1, (t.level - 1) * 0.05 + (t.recipe.mods?.length ?? 0) * 0.14) : 0; };
     for (let i = 0; i < input.events.length; i++) { this.event(input.events[i]); this.paths3.on(input.events[i], time, this.landAt, this.byId); }
-    this.paths3.frame(input, time, this.gy ?? FLAT);
     for (let i = 0; i < input.numbers.length; i++) {
       const n = input.numbers[i];
       this.numbers.spawn(n.x, n.y, n.z, n.amount, n.crit, n.element, false, !!n.dull, !!n.own);
@@ -390,6 +391,7 @@ export class FxRenderer {
     this.routes.budget = this.m;
     this.routes.frame(input.towers, time, dt);
     this.paths.begin();
+    this.paths3.frame(input, time, this.gy ?? FLAT, this.fuse, this.lump);
     if (input.towers) this.paths.frame(input.towers, input.cranes?.world, dt);
     this.paths.end();
     this.updateTimed(dt);
@@ -895,7 +897,7 @@ export class FxRenderer {
         this.light(e.x, e.y + 3, e.z, red, 400, 15, 4);
         return;
       }
-      case 'quake': return this.quake(e.x, e.y, e.z, e.radius);
+      case 'quake': return this.quake(e.x, e.y, e.z, e.radius, 'towerId' in e);
       case 'gold': return this.gold(e.x, e.y, e.z, e.amount);
       case 'absorb': return this.absorbed(e.x, e.y, e.z, e.x1, e.y1, e.z1, e.element);
       case 'levelup': {
@@ -1495,12 +1497,12 @@ export class FxRenderer {
   }
 
   /** earth slam: crack decal, dust ring, rock chunks. No additive light at all. */
-  private quake(x: number, y: number, z: number, radius: number) {
+  private quake(x: number, y: number, z: number, radius: number, slabs = false) { // `slabs`: a Heartquake throws rock, not dust
     const R = Math.max(2, radius);
-    this.decal(true, x, y + 0.05, z, R * 1.05, [0.035, 0.028, 0.022], 1, 2.2, DDARK.CRACK, true);
-    this.decal(true, x, y + 0.04, z, R * 0.45, C1, 0.7, 2.4, DDARK.SCORCH);
+    if (!slabs) this.decal(true, x, y + 0.05, z, R * 1.05, [0.035, 0.028, 0.022], 1, 2.2, DDARK.CRACK, true);
+    if (!slabs) this.decal(true, x, y + 0.04, z, R * 0.45, C1, 0.7, 2.4, DDARK.SCORCH);
     // low dust wall: smoke puffs riding outward to the radius
-    const n = this.dust(x, y, z, R * 0.8, DUST, 0.8, 0.9) ? 0 : Math.round((22 + R * 2.5) * Math.max(0.5, this.m));
+    const n = slabs || this.dust(x, y, z, R * 0.8, DUST, 0.8, 0.9) ? 0 : Math.round((22 + R * 2.5) * Math.max(0.5, this.m));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.283 + rnd() * 0.25, life = 1.3 + rnd() * 0.6;
       const k = 2.2, sp = R * (0.85 + rnd() * 0.25) * k / (1 - Math.exp(-k * life));
@@ -1508,7 +1510,7 @@ export class FxRenderer {
       this.alpha.emit(x + Math.cos(a) * 0.8, y + 0.3 + rnd() * 0.4, z + Math.sin(a) * 0.8, Math.cos(a) * sp, 0.4 + rnd() * 0.6, Math.sin(a) * sp,
         life, 0.9 + R * 0.06, 1.8 + R * 0.12, -0.25, k, C[0], C[1], C[2], 0.6, ALPHA.SMOKE);
     }
-    this.smoke(x, y + 0.4, z, 5, R * 0.25, SOIL, 0.4, 1.2, 1.1);
+    if (!slabs) this.smoke(x, y + 0.4, z, 5, R * 0.25, SOIL, 0.4, 1.2, 1.1);
     // flying rocks
     this.burst(this.alpha, x, y + 0.4, z, 12 + R * 2, R * 0.8, R * 2.2, 1.6, 0.9, 1.5, 0.35, 0.25, 24, 0.3, C9, 1, ALPHA.CHUNK, 0, y);
     this.burst(this.alpha, x, y + 0.3, z, 10 + R, R * 0.5, R * 1.5, 0.8, 0.6, 1.0, 0.18, 0.12, 22, 0.5, DIRT, 1, ALPHA.CHUNK, 0, y);
