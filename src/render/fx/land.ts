@@ -11,8 +11,8 @@ const W = GRID + 1;
 const pic = new THREE.DataTexture(new Float32Array(W * W), W, W, THREE.RedFormat, THREE.FloatType);
 pic.needsUpdate = true;
 
-/** 1 where the drawn ground lies flat enough for something to lie on it, 0 on a bank or a cliff: 8 bits, read smoothly */
-const flat = new Uint8Array(W * W).fill(255), flatPic = new THREE.DataTexture(flat, W, W, THREE.RedFormat);
+/** 1 where the drawn ground lies flat enough for something to lie on it, 0 on a bank or a cliff; then 1 where a bridge runs over it: 8 bits each, read smoothly */
+const flat = new Uint8Array(W * W * 2).fill(255), flatPic = new THREE.DataTexture(flat, W, W, THREE.RGFormat);
 flatPic.magFilter = flatPic.minFilter = THREE.LinearFilter; flatPic.needsUpdate = true;
 /** slopes (rise over run) at which ground effects begin to fade and are gone; the steepest road has 0.45 */
 export const BANK = [0.55, 0.85];
@@ -24,20 +24,21 @@ export function setLand(map: MapData): void { land.map = map; const H = drawnHei
   const run = (MAP_HALF * 2) / GRID;
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { // the steepest of the four edges that meet here, so it is gone before the edge, not beyond it; a road and a bridge hold it to their border
     const k = j * W + i, h = H[k], s = Math.max(i ? Math.abs(h - H[k - 1]) : 0, i < GRID ? Math.abs(h - H[k + 1]) : 0, j ? Math.abs(h - H[k - W]) : 0, j < GRID ? Math.abs(h - H[k + W]) : 0) / run;
-    const x = i * run - MAP_HALF, z = j * run - MAP_HALF;
-    flat[k] = roadAt(map, x, z) > 0.4 || floorAt(map, x, z) > heightAt(map, x, z) + 0.05 ? 255 : 255 * Math.max(0, Math.min(1, (BANK[1] - s) / (BANK[1] - BANK[0])));
+    const x = i * run - MAP_HALF, z = j * run - MAP_HALF, floor = floorAt(map, x, z), road = roadAt(map, x, z) > 0.4 || floor > heightAt(map, x, z) + 0.05; flat[k * 2 + 1] = road && floor > h + 0.6 ? 255 : 0; // the drawn land has the gorge under a bridge
+    flat[k * 2] = road ? 255 : 255 * Math.max(0, Math.min(1, (BANK[1] - s) / (BANK[1] - BANK[0])));
   }
   flatPic.needsUpdate = true;
 }
 /** the same as landFlat(), for the processor: 1 lies flat .. 0 */
 export function flatAt(x: number, z: number): number {
-  const u = Math.max(0, Math.min(GRID, ((x + MAP_HALF) * GRID) / (MAP_HALF * 2))), v = Math.max(0, Math.min(GRID, ((z + MAP_HALF) * GRID) / (MAP_HALF * 2))), i = Math.min(GRID - 1, Math.floor(u)), j = Math.min(GRID - 1, Math.floor(v)), a = u - i, b = v - j, k = j * W + i;
-  return ((flat[k] * (1 - a) + flat[k + 1] * a) * (1 - b) + (flat[k + W] * (1 - a) + flat[k + W + 1] * a) * b) / 255;
+  const u = Math.max(0, Math.min(GRID, ((x + MAP_HALF) * GRID) / (MAP_HALF * 2))), v = Math.max(0, Math.min(GRID, ((z + MAP_HALF) * GRID) / (MAP_HALF * 2))), i = Math.min(GRID - 1, Math.floor(u)), j = Math.min(GRID - 1, Math.floor(v)), a = u - i, b = v - j, k = (j * W + i) * 2;
+  return ((flat[k] * (1 - a) + flat[k + 2] * a) * (1 - b) + (flat[k + W * 2] * (1 - a) + flat[k + W * 2 + 2] * a) * b) / 255;
 }
 /** ... and how much of a field whose middle lies `far` metres off and `up` metres lower or higher reaches there */
 export const levelWith = (up: number, far: number): number => Math.max(0, Math.min(1, (DROP + SOFT + RAMP * far - Math.abs(up)) / SOFT));
 /** 1 flat ground .. 0 a bank; nodes, for any stage */
-export const landFlat = (x: N, z: N): N => texture(flatPic, vec2(x, z).add(MAP_HALF).mul(GRID / (MAP_HALF * 2)).add(0.5).div(W)).level(float(0)).x;
+const flatTap = (x: N, z: N): N => texture(flatPic, vec2(x, z).add(MAP_HALF).mul(GRID / (MAP_HALF * 2)).add(0.5).div(W)).level(float(0));
+export const landFlat = (x: N, z: N): N => flatTap(x, z).x;
 export const levelNode = (up: N, far: N): N => clamp(float(DROP + SOFT).add(far.mul(RAMP)).sub(abs(up)).div(SOFT), 0, 1);
 
 /** height of the land at x, z (nodes), for a vertex shader; the ground as it is drawn */
@@ -47,6 +48,9 @@ export function landHeight(x: N, z: N): N {
   const h = (p: number, q: number): N => textureLoad(pic, ivec2(i.add(p), j.add(q))).x;
   return mix(mix(h(0, 0), h(1, 0), a), mix(h(0, 1), h(1, 1), a), b);
 }
+
+/** 1 where a line in the air at `at` has flat ground or a bridge right under it, 0 over a gorge or a bank; for a fragment */
+export const landUnder = (at: N): N => { const f = flatTap(at.x, at.z).toVar(); return f.x.mul(f.y.max(levelNode(landHeight(at.x, at.z).sub(at.y), float(2)))); };
 
 /** how a piece at x, y, z lies: [how far up or down it may follow the land, height of the land at its middle]. 0 stays level */
 export function follows(x: number, y: number, z: number, radius: number, T: Float32Array, o: number): void {

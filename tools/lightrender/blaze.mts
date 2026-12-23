@@ -1,5 +1,5 @@
 // Two hard cases for effects on the real battlefield, drawn by the real engine: ground effects beside a bank, and a road full of burning foes.
-//   node --import tsx tools/lightrender/blaze.mts <out-prefix> [ground,crowd] [views=62,25,low]     LR_TARGET=x,z LR_SEED=3 LR_LAYOUT=0 W=960 H=540 FOES=140 STATUS=eBurn
+//   node --import tsx tools/lightrender/blaze.mts <out-prefix> [ground,crowd,pits] [views=62,25,low]     LR_TARGET=x,z LR_SEED=3 LR_LAYOUT=0 W=960 H=540 FOES=140 STATUS=eBurn
 // ground: seven elements' fields and burning, icy and sick cells along the given place. crowd: many foes on fire; says how much of the picture is
 // white and how much of the foes' own drawing is left (the spread of brightness where they stand, against the same foes unharmed).
 import { installGlobals, fakeCanvas } from './env.mts';
@@ -68,6 +68,16 @@ if (what.includes('crowd')) {
     const box = [0.3, 0.7], detail = (o: Uint8Array): number => { let s = 0, c = 0; for (let j = Math.floor(H * box[0]); j < H * box[1]; j++) for (let i = Math.floor(W * box[0]); i < W * box[1]; i++) { const q = (j * W + i) * 4; s += Math.abs(lum(o, q) - lum(o, q + 4)) + Math.abs(lum(o, q) - lum(o, q + W * 4)); c++; } return s / c; };
     const white = (o: Uint8Array, at = 0.9): number => { let c = 0, m = 0; for (let j = Math.floor(H * box[0]); j < H * box[1]; j++) for (let i = Math.floor(W * box[0]); i < W * box[1]; i++) { if (lum(o, (j * W + i) * 4) > at) c++; m++; } return (100 * c) / m; };
     console.log(`${v.padEnd(4)} ${w.aliveCount} foes. Middle of the picture above 0.9: ${white(seen[0]).toFixed(1)}% calm, ${white(seen[1]).toFixed(1)}% ${signs}; above 0.75: ${white(seen[0], 0.75).toFixed(1)}%, ${white(seen[1], 0.75).toFixed(1)}%. Detail ${(detail(seen[0]) * 100).toFixed(2)}, ${(detail(seen[1]) * 100).toFixed(2)}`);
+  }
+}
+if (what.includes('pits')) { // the clods round two fresh pits, and the rings of a shaman, a champion and a warded crowd on a bridge
+  const q = { x: 0, z: 0, tx: 0, tz: 0 }, deck: number[] = []; for (let s = 6; s < path.length - 6; s++) { pathPoint(path, s, q); if (y(q.x, q.z) > heightAt(map, q.x, q.z) + 3) deck.push(s); }
+  const mid = deck[Math.floor(deck.length / 2)] ?? path.length / 2; pathPoint(path, mid, P);
+  for (let i = 0; i < 24; i++) w.spawn(ENEMY_TYPES.findIndex((e) => e.kind === (i % 8 ? 'skeleton' : 'shaman')), 0, 0, 1e3, mid - 16 + i * 1.1); w.eAffix[3] = w.eAffix[20] = 1; w.tick(1 / 40); w.drain();
+  for (const v of views.split(',')) {
+    look(v, P.x, P.z, P.tx, P.tz); await shot(P.x, P.z); for (let k = 0; k < 20; k++) step(1 / 30);
+    events = [2, 11].map((d) => { pathPoint(path, mid + d, q); return { t: 'pit', x: q.x, y: y(q.x, q.z), z: q.z, radius: 3.6, stay: 5, element: 'fire' }; }); step(1 / 30); events = [];
+    for (const secs of [0.4, 1.8]) { for (let k = 0; k < secs * 30; k++) step(1 / 30); save(`pits-${v}-${secs}`, await shot(P.x, P.z)); } for (let k = 0; k < 160; k++) step(1 / 30);
   }
 }
 process.exit(0);

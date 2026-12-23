@@ -153,6 +153,8 @@ export class FxRenderer {
   private paths3 = new PathParts();
   /** Refraction Circuits: route light-lines, refraction rays and the route preview (fx/routes.ts) */
   readonly routes = new RouteFx();
+  /** the tower that is selected and the one under the pointer: only these show how far they reach */
+  looked: readonly (number | null)[] = [];
   /** what the new tower paths look like (fx/paths2.ts) */
   private paths = new PathFx(this as unknown as PathHost);
   private flashes: TFlash[] = []; private fCur = 0;

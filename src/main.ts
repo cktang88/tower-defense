@@ -787,7 +787,7 @@ export class App {
   private updateRouting() {
     const st = this.ui.state, w = this.game.world, R = this.fx.routes, tip = this.routeTip;
     if (!tip.id) { tip.id = 'routetip'; tip.className = 'hidden'; this.ui.root.appendChild(tip); }
-    R.selected = st.selected;
+    R.selected = st.selected; this.fx.looked = [st.selected, this.hover];
     R.preview = null;
     let html = '', ok = true, aim = false;
     const merge = this.updateAbsorb();

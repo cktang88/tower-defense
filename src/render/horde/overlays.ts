@@ -3,11 +3,12 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, positionGeometry, normalGeometry, normalLocal, Fn, vec2, vec3, vec4, float, sin, mix, smoothstep, clamp, max, length, uv,
-  pow, dot, normalize, saturate, atan, normalView, positionView, mx_noise_float, floor, cameraViewMatrix, cameraProjectionMatrix, cameraPosition, round, step, abs, fract,
+  pow, dot, normalize, saturate, atan, normalView, positionView, mx_noise_float, floor, cameraViewMatrix, cameraProjectionMatrix, cameraPosition, round, step, abs, fract, positionWorld, If,
 } from 'three/tsl';
 import { ModelBuilder, box, ellip, lathe, shard, xf } from './geo';
 import { hordeTime, rotY } from './material';
 import { PAD } from '../fx/tslutil';
+import { landUnder } from '../fx/land';
 import { LEAN, LEAN_ROW } from './lean';
 
 type N = any;
@@ -144,9 +145,11 @@ export function blobMaterial(): THREE.MeshBasicNodeMaterial {
   ringC = ringC.add(vec3(2.0, 0.05, 0.12).mul(is(6))).add(vec3(1.2, 2.2, 0.8).mul(haste));
   const hd = d.sub(0.86).div(0.11);
   const halo = step(0.5, kind).mul(float(1).sub(ward)).mul(float(1).div(hd.mul(hd).add(1))).mul(float(1).sub(smoothstep(0.9, 1.0, d))).mul(0.5); // dark backing: ring reads on snow too
-  const a = max(max(shadow, halo), ringA);
-  const c = mix(vec3(0.02, 0.015, 0.02), ringC, saturate(ringA.div(a.add(1e-4))));
-  m.colorNode = vec4(c as N, a);
+  m.colorNode = Fn(() => {
+    const on = float(1).toVar(); If(kind.greaterThan(0.5), () => { on.assign(landUnder(positionWorld)); }); // a ring lies on the ground: none of it on the wall of a gorge
+    const r = ringA.mul(on).toVar(), a = max(max(shadow, halo.mul(on)), r).toVar();
+    return vec4(mix(vec3(0.02, 0.015, 0.02), ringC, saturate(r.div(a.add(1e-4)))) as N, a);
+  })();
   return m;
 }
 

@@ -6,11 +6,11 @@ import { PathFx } from '../src/render/fx/paths2';
 const setup = () => {
   const n: Record<string, number> = {}, count = (k: string) => (...a: any[]) => { n[k] = (n[k] ?? 0) + 1; for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${k} gets ${a}`); return true; };
   const pool = (k: string) => ({ emit: count(k), add: count(k), strip: count(k) });
-  const h: any = { time: 1, gy: () => 0, add: pool('add'), alpha: pool('alpha'), sprites: pool('sprites'), ribbons: { strip: count('ribbons') }, glowDecals: pool('glow'), darkDecals: pool('dark'), share: () => 1,
+  const h: any = { time: 1, looked: [1], gy: () => 0, add: pool('add'), alpha: pool('alpha'), sprites: pool('sprites'), ribbons: { strip: count('ribbons') }, glowDecals: pool('glow'), darkDecals: pool('dark'), share: () => 1,
     flash: count('flash'), decal: count('decal'), light: count('light'), burst: count('burst'), cone: count('cone'), spears: { foeAt: (i: number, _s: number, o: any) => { o.x = i * 6; o.y = 1; o.z = 5; o.r = 1; return i < 9; } } };
   const fx: any = new PathFx(h);
   const run = (towers: any[], secs = 0.05, w?: any) => { for (let t = 0; t < secs; t += 0.05) { h.time += 0.05; fx.begin(); fx.frame(towers, w, 0.05); fx.end(); } };
-  return { n, fx, run };
+  return { n, fx, run, h };
 };
 const tower = (d: string, path: object, more: object = {}) => ({ id: 1, x: 0, y: 0, z: 0, level: 9, muzzleY: 4, aimYaw: 0, aimPitch: 0, firing: 1, disabled: 0, beamTarget: 1, aimTarget: 1, recipe: { delivery: d, element: 'fire', mods: [] }, stats: { path, range: 20, rate: 1 }, ...more });
 
@@ -32,4 +32,7 @@ test('chains and pits come, go again, and are never more than their meshes hold'
 test('the blow of the lance is over in half a second', () => {
   const { fx, n, run } = setup(); fx.lance({ x0: 0, y0: 9, z0: 0, x1: 9, y1: 1, z1: 0, element: 'fire' }); run([]); assert.ok(n.ribbons >= 2);
   run([], 0.7); const was = n.ribbons; run([]); assert.equal(n.ribbons, was);
+});
+test('the reach of a Sweep shows only on the tower somebody looks at', () => {
+  const t = tower('bolt', { sweep: true }, { fan: 1 }), { n, run, h } = setup(); h.looked = [null, 7]; run([t], 1); assert.deepEqual(n, {}, 'nothing in battle'); h.looked = [null, 1]; run([t]); assert.ok(n.ribbons > 0, 'its fan under the pointer');
 });
