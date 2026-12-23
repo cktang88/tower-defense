@@ -4,6 +4,7 @@
 // (c) 2026 mohamedachrefelouafi).
 import { hypot } from './hypot';
 import { crowd } from '../horde/crowd';
+import { seen, tall } from './view';
 import type { RibbonPool } from './ribbons';
 import { RIB } from './ribbons';
 import type { SpritePool } from './sprites';
@@ -15,6 +16,8 @@ import type { RGB } from './palette';
 const MAXP = 33; // main path points (2^5 + 1)
 const MAXB = 4; // branches per arc
 const BP = 9; // branch points
+/** how thin a branch is at each of its points, for one of BP points and for a short one of half as many joints */
+const TAPER = [BP, (BP + 1) / 2].map((n) => Float32Array.from({ length: n }, (_, k) => 1 - (k / (n - 1)) * 0.85));
 
 interface Arc {
   active: boolean;
@@ -23,7 +26,7 @@ interface Arc {
   age: number; life: number; regen: number; gain: number;
   main: Float32Array; nMain: number;
   br: Float32Array[]; nBr: number[]; brCount: number;
-  wMain: Float32Array; wBr: Float32Array;
+  wMain: Float32Array;
 }
 
 export class LightningSystem {
@@ -37,12 +40,10 @@ export class LightningSystem {
     for (let i = 0; i < capacity; i++) {
       const br: Float32Array[] = []; const nBr: number[] = [];
       for (let b = 0; b < MAXB; b++) { br.push(new Float32Array(BP * 3)); nBr.push(0); }
-      const wBr = new Float32Array(BP);
-      for (let k = 0; k < BP; k++) wBr[k] = 1 - k / (BP - 1) * 0.85;
       this.arcs.push({
         active: false, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, col: [1, 1, 1], edge: [1, 1, 1], width: 1,
         age: 0, life: 0, regen: 0, gain: 1, main: new Float32Array(MAXP * 3), nMain: 0, br, nBr, brCount: 0,
-        wMain: new Float32Array(MAXP), wBr,
+        wMain: new Float32Array(MAXP),
       });
     }
   }
@@ -71,7 +72,9 @@ export class LightningSystem {
   private build(a: Arc) {
     const dx = a.x1 - a.x0, dy = a.y1 - a.y0, dz = a.z1 - a.z0;
     const len = hypot(dx, dy, dz) || 1;
-    const segs = len > 10 ? 32 : len > 4 ? 16 : 8;
+    // no more joints than can be seen: from high up one to about nine pixels of a 1080 line picture
+    const px1 = tall((a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2, (a.z0 + a.z1) / 2, 1), len1 = len * px1;
+    const segs = len > 10 && len1 > 190 ? 32 : len > 4 && len1 > 90 ? 16 : 8;
     const n = segs + 1;
     const P = a.main;
     // perpendicular basis
@@ -110,14 +113,14 @@ export class LightningSystem {
       const s1 = (Math.random() - 0.5) * 1.6, s2 = (Math.random() - 0.5) * 1.6;
       let ux = dx / len + px * s1 + qx * s2, uy = dy / len + py * s1 + qy * s2 - 0.2, uz = dz / len + pz * s1 + qz * s2;
       const ul = hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
-      const sl = bl / (BP - 1);
-      for (let k = 0; k < BP; k++) {
+      const nb = bl * px1 > 48 ? BP : TAPER[1].length, sl = bl / (nb - 1);
+      for (let k = 0; k < nb; k++) {
         B[k * 3] = bx; B[k * 3 + 1] = by; B[k * 3 + 2] = bz;
         bx += ux * sl + (Math.random() - 0.5) * sl * 0.9;
         by += uy * sl + (Math.random() - 0.5) * sl * 0.9;
         bz += uz * sl + (Math.random() - 0.5) * sl * 0.9;
       }
-      a.nBr[b] = BP;
+      a.nBr[b] = nb;
     }
     a.gain = 0.6 + Math.random() * 0.7;
   }
@@ -127,6 +130,8 @@ export class LightningSystem {
       if (!a.active) continue;
       a.age += dt;
       if (a.age >= a.life) { a.active = false; continue; }
+      const half = Math.sqrt((a.x1 - a.x0) ** 2 + (a.y1 - a.y0) ** 2 + (a.z1 - a.z0) ** 2) * 0.6;
+      if (seen((a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2, (a.z0 + a.z1) / 2, half) === 0) continue;
       a.regen -= dt;
       if (a.regen <= 0) { this.build(a); a.regen = 0.045 + Math.random() * 0.03; }
       const f = a.age / a.life;
@@ -140,8 +145,7 @@ export class LightningSystem {
       this.ribbons.strip(S, k, a.width * this.widthMul * 2.2, e[0], e[1], e[2], I * 0.55, RIB.BOLT);
       this.ribbons.strip(a.main, a.nMain, a.width * this.widthMul * 0.9, c[0], c[1], c[2], I, RIB.BOLT, a.wMain);
       for (let b = 0; b < a.brCount; b++) {
-        this.ribbons.strip(a.br[b], a.nBr[b], a.width * this.widthMul * 0.9, e[0], e[1], e[2], I * 0.6, RIB.BOLT, a.wBr);
-        this.ribbons.strip(a.br[b], a.nBr[b], a.width * this.widthMul * 0.45, c[0], c[1], c[2], I * 0.8, RIB.BOLT, a.wBr);
+        if (this.ribbons.strip(a.br[b], a.nBr[b], a.width * this.widthMul * 0.9, e[0], e[1], e[2], I * 0.6, RIB.BOLT, TAPER[a.nBr[b] === BP ? 0 : 1])) this.ribbons.again(a.nBr[b], 0.5, c[0], c[1], c[2], I * 0.8);
       }
       // thin arcs end in a point, only a thick one in a glare; it sits a little up, or the ground would cut it straight across
       const g = a.width * this.widthMul, s1 = g * (a.width > 0.8 ? 3 : 1.5), s0 = g * (a.width > 0.8 ? 2.5 : 1.2);

@@ -100,16 +100,16 @@ export class RibbonPool {
    * width * (widths ? widths[i] : 1).
    */
   strip(pts: Float32Array, n: number, width: number, r: number, g: number, b0: number, intensity: number, style: number,
-    widths?: Float32Array) {
-    if (n < 2 || this.nv + n * 2 > this.maxVerts || n > this.run.length) return;
-    const P = this.pos, U = this.ru, C = this.rc, I = this.idx;
+    widths?: Float32Array): boolean {
+    if (n < 2 || this.nv + n * 2 > this.maxVerts || n > this.run.length) return false;
+    const P = this.pos, U = this.ru, C = this.rc;
     const cx = this.cam.x, cy = this.cam.y, cz = this.cam.z;
     const D = this.run; let total = 0; D[0] = 0;
     for (let i = 1, k = 3; i < n; i++, k += 3) {
       const dx = pts[k] - pts[k - 3], dy = pts[k + 1] - pts[k - 2], dz = pts[k + 2] - pts[k - 1];
       total += Math.sqrt(dx * dx + dy * dy + dz * dz); D[i] = total;
     }
-    if (total < 1e-4) return;
+    if (total < 1e-4) return false;
     const base = this.nv, half = 0.5 * width; let ox = 0, oy = 0, oz = 0, q = base * 3, w = base * 4;
     for (let i = 0, k = 0; i < n; i++, k += 3) {
       const px = pts[k], py = pts[k + 1], pz = pts[k + 2], a = i > 0 ? k - 3 : k, b = i < n - 1 ? k + 3 : k;
@@ -125,6 +125,25 @@ export class RibbonPool {
       C[w] = r; C[w + 1] = g; C[w + 2] = b0; C[w + 3] = intensity; C[w + 4] = r; C[w + 5] = g; C[w + 6] = b0; C[w + 7] = intensity; w += 8;
     }
     this.nv += n * 2;
+    this.join(base, n);
+    return true;
+  }
+  /** the strip of `n` points just drawn once more, `share` as wide and in another colour: nothing is worked out twice */
+  again(n: number, share: number, r: number, g: number, b: number, intensity: number) {
+    const base = this.nv, from = base - n * 2;
+    if (n < 2 || from < 0 || base + n * 2 > this.maxVerts) return;
+    const P = this.pos, U = this.ru, C = this.rc, s = 0.5 + 0.5 * share, o = 0.5 - 0.5 * share;
+    for (let i = 0, k = from * 3, q = base * 3; i < n; i++, k += 6, q += 6) for (let c = 0; c < 3; c++) {
+      const l = P[k + c], h = P[k + 3 + c];
+      P[q + c] = l * s + h * o; P[q + 3 + c] = l * o + h * s;
+    }
+    U.copyWithin(base * 4, from * 4, base * 4);
+    for (let w = base * 4, end = w + n * 8; w < end; w += 4) { C[w] = r; C[w + 1] = g; C[w + 2] = b; C[w + 3] = intensity; }
+    this.nv += n * 2;
+    this.join(base, n);
+  }
+  private join(base: number, n: number) {
+    const I = this.idx;
     for (let i = 0; i < n - 1; i++) {
       const a = base + i * 2;
       const k = this.ni;
