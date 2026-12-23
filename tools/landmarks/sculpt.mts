@@ -28,72 +28,66 @@ const crack = (x: number, y: number, z: number, s: number, w: number, seed: numb
 
 interface Form { lo: P; hi: P; step: number; tris: number; f(x: number, y: number, z: number): number; m(x: number, y: number, z: number): number }
 
-/** A king of stone, 43 m from his feet to the tip of his crown (y = 0 at the feet, +z in front), one arm gone, his hand on his sword */
+/** A king of stone, 43 m from his feet to the tip of his crown (y = 0 at the feet, +z in front), one arm gone, his hand on his sword.
+ *  Cut in few large planes with deep shade between them, and looking up: he has to read as a king from high above and far away */
 const king = (): Form => {
-  const BIG = 1.32, tilt = 0.42, ct = cos(tilt), st = sin(tilt);
-  const headSpace = (x: number, y: number, z: number): P => { const X = x / BIG, Y = (y - 32.2) / BIG, Z = (z - 0.4) / BIG; return [X * cos(0.1) - Z * sin(0.1), Y * ct + Z * st * -1, (Z * ct + Y * st) * cos(0.1) + X * sin(0.1)]; };
-  const parts = (x: number, y: number, z: number): [number, number] => {
-    const ax = abs(x), a = atan2(x, z);
-    let d = 1e9, mat = 0;
-    // robe: a column that spreads to the ground, hung in deep folds
-    { const t = clamp(y / 21.5), rx = mixn(5.7, 3.35, t ** 0.8), rz = mixn(4.5, 2.35, t ** 0.8), deep = mixn(0.75, 0.16, t), w = a * 7 + 0.7 * noise(a * 1.4, y * 0.09, 3) * 2.2 + sin(y * 0.16 + a * 2) * 0.5;
-      const r = hypot(x / rx, z / rz), e = (r - 1) * min(rx, rz) * 0.92 + deep * fold(w) + 0.25 * deep * fold(w * 2.3 + 1);
-      d = smax(e, y - 22, 1.2); }
-    // cloak behind and at the sides, open in front
-    { const t = clamp(y / 30.5), rx = mixn(7.0, 4.6, t), rz = mixn(5.4, 2.9, t), w = a * 5 + noise(a * 1.2, y * 0.07, 9) * 1.8, r = hypot(x / rx, (z + 0.9) / rz), out = (r - 1) * min(rx, rz) * 0.92 + mixn(0.95, 0.2, t) * fold(w);
-      const front = (z - mixn(1.6, 0.6, t)) * 0.9 + 0.35 * sin(y * 0.33 + (x > 0 ? 1 : 0)); // where it opens
-      d = min(d, smax(smax(out, front, 0.7), y - 31, 1)); }
-    // chest, belly, belt with a buckle, a mantle hem hanging over the belt
-    d = smin(d, ell(x, y - 26.6, z + 0.1, 3.9, 5.4, 2.65) + 0.1 * fold(x * 1.7 + 0.8) * sm(27, 23, y), 0.9);
-    d = min(d, torus(x / 1.42, y - 21.9 + abs(x) * -0.03, z, 2.52, 0.42) * 0.95); d = min(d, box(x, y - 21.8, z - 2.72, 0.8, 0.75, 0.3, 0.12));
-    // shoulders: three plates over each other, fur collar
-    for (let k = 0; k < 3; k++) { const e = ell(ax - 4.05 - k * 0.42, y - 30.2 + k * 0.95, z, 1.75 - k * 0.1, 1.25, 2.0 - k * 0.1); d = min(d, max(e, -(y - 29.3 + k * 0.95))); }
-    { const h = hypot(x / 1.35, z - 0.1); d = smin(d, hypot(h - 2.0, (y - 30.6 - 0.3 * cos(a)) * 0.9) - 0.95 - 0.16 * sin(a * 17 + sin(y * 5)) , 0.35); }
-    // his right arm (our left): sleeve, forearm, hand on the hilt; the other broken off above the elbow
-    d = smin(d, chain(x, y, z, [[-4.7, 29.4, 0], [-5.5, 24.6, 1.5], [-3.6, 23.4, 3.7]], [1.35, 1.25, 1.5]) + 0.13 * fold(y * 2 + x), 0.5);
-    d = min(d, chain(x, y, z, [[-3.8, 23.4, 3.6], [-1.0, 24.1, 4.75]], [0.85, 0.65]));
-    { const stump = cap(x, y, z, [4.7, 29.4, 0], [5.7, 25.6, 1.0], 1.3, 1.2) + 0.12 * fold(y * 2), cut = -(y - 27.1 - 0.5 * noise(x * 1.7, 5, z * 1.7) - (x - 5) * 0.45); d = min(d, smax(stump, cut, 0.12)); }
-    for (let k = 0; k < 4; k++) d = min(d, chain(x, y, z, [[-1.1, 24.65 - k * 0.48, 4.6], [-0.2, 24.75 - k * 0.48, 5.55], [0.75, 24.6 - k * 0.48, 4.95]], [0.34, 0.32, 0.26], 0.15)); // fingers round the grip
-    // what is left of the other hand, still on the pommel
-    d = min(d, smin(ell(x - 0.2, y - 26.0, z - 4.75, 0.95, 0.5, 0.85), cap(x, y, z, [0.6, 26.0, 4.7], [1.5, 26.1, 4.2], 0.5, 0.42), 0.3));
-    // his sword before him, point down
-    { const w = mixn(0.75, 1.15, clamp(y / 20)), zz = z - 4.85, bl = max(abs(x) * 0.42 + abs(zz) - w * 0.5, abs(x) - w, y - 21.6, 0.5 - y) * 0.88; d = min(d, max(bl, -(hypot(x, abs(zz) - 0.62) - 0.24)));
-      d = min(d, box(x, y - 21.9 + x * x * 0.02, zz, 2.7, 0.38, 0.42, 0.14)); for (const s of [-1, 1]) d = min(d, ell(x - s * 2.8, y - 21.75, zz, 0.55, 0.55, 0.55)); d = min(d, cap(x, y, z, [0, 22, 4.85], [0, 25.6, 4.85], 0.42)); }
+  const BIG = 1.5, tilt = 0.6, ct = cos(tilt), st = sin(tilt);
+  const headSpace = (x: number, y: number, z: number): P => { const X = x / BIG, Y = (y - 32.6) / BIG, Z = (z - 0.2) / BIG; return [X * cos(0.1) - Z * sin(0.1), Y * ct - Z * st, (Z * ct + Y * st) * cos(0.1) + X * sin(0.1)]; };
+  /** a slab: centre, half sizes, turned about z by `rz` and about x by `rx` */
+  const slab = (x: number, y: number, z: number, c: P, h: P, rz = 0, rx = 0, r = 0.12) => { const X = x - c[0], Y = y - c[1], Z = z - c[2], a = X * cos(rz) + Y * sin(rz), b = Y * cos(rz) - X * sin(rz); return box(a, b * cos(rx) + Z * sin(rx), Z * cos(rx) - b * sin(rx), h[0], h[1], h[2], r); };
+  const parts = (x: number, y: number, z: number): number => {
+    const ax = abs(x), a = atan2(x, z), left = x < 0 ? 1 : 0;
+    let d = 1e9;
+    // robe: a column with a few deep folds, spreading to the ground
+    { const t = clamp(y / 21.5), rx = mixn(5.6, 3.3, t ** 0.8), rz = mixn(4.4, 2.3, t ** 0.8), deep = mixn(1.15, 0.45, t), w = a * 5 + 0.7 + noise(a * 1.1, y * 0.06, 3) * 0.9;
+      d = max((hypot(x / rx, z / rz) - 1) * min(rx, rz) * 0.92 + deep * fold(w), y - 22); }
+    // cloak: hangs from the shoulders behind him and stands off at both sides
+    { const t = clamp(y / 30), rx = mixn(8.2, 6.4, t), rz = mixn(5.6, 3.2, t), out = (hypot(x / rx, (z + 1.2) / rz) - 1) * min(rx, rz) * 0.92 + mixn(1.1, 0.4, t) * fold(a * 4 + noise(a, y * 0.05, 9));
+      d = min(d, max(out, z - mixn(0.6, -0.5, t) - 0.3 * sin(y * 0.3 + left), y - 30.4)); }
+    // chest in two planes that meet in a ridge, belt, buckle, a tabard's edge below
+    d = min(d, max(ax * 0.5 + z * 0.86 - 2.75, ax - 3.7, -z - 2.2, y - 31, 21 - y, (y - 27) * 0.25 + z - 3.05));
+    d = min(d, box(x, y - 21.9, z, 3.75, 0.62, 2.75, 0.25)); d = min(d, box(x, y - 21.9, z - 2.9, 0.95, 0.95, 0.3, 0.1));
+    // shoulders, far wider than the crown: a great plate each side, sloping outwards, a second one under it with a gap of shade
+    for (const s of [-1, 1]) { const X = x * s; d = min(d, slab(X, y, z, [5.5, 30.3, 0.1], [2.55, 0.62, 2.7], -0.32, 0, 0.18)); d = min(d, slab(X, y, z, [7.75, 29.6, 0.1], [0.32, 0.95, 2.9], -0.32, 0, 0.1)); d = min(d, slab(X, y, z, [5.5, 30.85, 0.1], [2.4, 0.34, 0.36], -0.32, 0, 0.1)); d = min(d, slab(X, y, z, [6.6, 28.7, 0.2], [1.75, 0.5, 2.25], -0.5, 0, 0.15)); d = min(d, slab(X, y, z, [3.4, 31.4, -0.2], [0.42, 0.95, 2.5], 0.18, 0, 0.1)); }
+    d = min(d, slab(x, y, z, [0, 30.4, -0.3], [4.2, 0.9, 2.1])); // what they rest on
+    // his right arm (our left), clear of the body: upper arm, forearm with a cuff, a fist on the grip
+    d = min(d, cap(x, y, z, [-6.7, 28.6, 0.2], [-7.4, 24.0, 2.0], 1.35, 1.2)); d = min(d, cap(x, y, z, [-7.4, 24.0, 2.0], [-1.9, 24.7, 6.2], 1.25, 0.85)); { const t = [-3.6, 24.5, 4.9] as const, q = hypot(x - t[0], (y - t[1]) * 1.0, z - t[2]); d = min(d, max(q - 1.55, abs((x - t[0]) * 0.95 + (z - t[2]) * 0.22 + (y - t[1]) * 0.12) - 0.55)); }
+    d = min(d, box(x + 0.35, y - 24.75, z - 6.45, 1.15, 1.0, 1.0, 0.3)); for (let k = 0; k < 3; k++) d = max(d, -box(x + 0.35, y - 24.27 - k * 0.48, z - 7.5, 1.3, 0.07, 0.3, 0.02)); // the fingers
+    // the other broken off above the elbow, the break rough and slanting
+    d = min(d, max(cap(x, y, z, [6.7, 28.6, 0.2], [7.3, 24.6, 1.4], 1.4, 1.3), 26.4 + 0.6 * noise(x * 1.5, 5, z * 1.5) + (x - 6.7) * 0.5 - y));
+    // the sword before him, point down: broad, with a ridge, clear of the robe
+    { const zz = z - 6.35, w = mixn(1.0, 1.55, clamp(y / 20)); d = min(d, max(ax * 0.45 + abs(zz) - w * 0.52, ax - w, y - 21.6, 0.2 - y) * 0.9);
+      d = min(d, slab(ax, y, zz, [1.9, 21.9, 0], [2.2, 0.55, 0.62], 0.1, 0, 0.1)); d = min(d, box(ax - 4.0, y - 22.1, zz, 0.5, 0.85, 0.75, 0.12)); d = min(d, cap(x, y, zz, [0, 22, 0], [0, 26.6, 0], 0.5)); d = min(d, max(ax * 0.7 + abs(y - 27.2) * 0.7, abs(zz) * 0.7 + abs(y - 27.2) * 0.7) - 0.85); }
     // neck, head
-    d = smin(d, cap(x, y, z, [0, 29.5, 0], [0, 32.5, 0.4], 1.35, 1.3), 0.5);
+    d = min(d, cap(x, y, z, [0, 30, 0], [0, 33, 0.3], 1.9, 1.7));
     const [hx, hy, hz] = headSpace(x, y, z), hax = abs(hx);
-    let h = ell(hx, hy - 1.9, hz, 1.95, 2.55, 2.1); h = smin(h, ell(hx, hy - 0.6, hz - 0.55, 1.45, 1.4, 1.5), 0.6);
-    h = smax(h, -ell(hax - 0.72, hy - 1.95, hz - 2.25, 0.52, 0.36, 0.55), 0.18); // eye hollows
-    h = smin(h, ell(hax - 0.7, hy - 1.9, hz - 1.58, 0.36, 0.24, 0.34), 0.08); // lids
-    h = smin(h, chain(hax, hy, hz, [[0.1, 2.42, 2.02], [0.85, 2.62, 1.9], [1.5, 2.3, 1.35]], [0.24, 0.3, 0.16]), 0.2); // brows
-    h = smin(h, chain(hx, hy, hz, [[0, 2.35, 1.95], [0, 1.6, 2.35], [0, 1.25, 2.6]], [0.22, 0.27, 0.38]), 0.16); h = smin(h, ell(hax - 0.3, hy - 1.2, hz - 2.22, 0.24, 0.2, 0.26), 0.1); // nose
-    h = smin(h, ell(hax - 1.02, hy - 1.3, hz - 1.5, 0.5, 0.42, 0.45), 0.3); // cheeks
-    { const strand = (q: number, e = 0.13) => e * sin(q); // moustache, beard to the chest in locks, hair to the shoulders
-      const mo = chain(hax, hy, hz, [[0.1, 0.92, 2.42], [0.75, 0.6, 2.25], [1.25, -0.25, 1.9]], [0.26, 0.32, 0.14]) + strand(hax * 7 + hy * 9, 0.05); h = smin(h, mo, 0.1);
-      const by = clamp((0.6 - hy) / 6.2), bw = mixn(1.75, 0.7, by ** 1.2), bz = mixn(1.25, 1.75, by), wave = sin(hy * 1.5) * 0.16 * by;
-      const be = max(ell(hx - wave, 0, hz - bz, bw, 9, mixn(1.15, 0.8, by)), hy - 0.75, -5.7 - 0.25 * sin(hx * 6) - hy) + strand(hx * 6.5 + sin(hy * 1.3 + hx) * 1.6 + hy * 0.7, 0.15) * sm(0.6, -0.4, hy); h = smin(h, be, 0.14);
-      const ha = chain(hax, hy, hz, [[1.75, 2.6, 0.1], [2.15, 0.6, 0.1], [2.3, -1.6, 0.5]], [0.62, 0.72, 0.5]) + strand(hz * 6 + hy * 1.2, 0.12); h = smin(h, ha, 0.16);
-      h = smin(h, ell(hx, hy - 0.9, hz + 0.9, 2.15, 3.1, 1.75) + strand(atan2(hx, hz) * 12, 0.1), 0.2); }
-    // crown: a band with rims, a stone in front, eight points of which two are broken
-    { const ty = hy - 3.35 - hz * 0.05, R = hypot(hx / 1.0, hz * 0.95), ca = atan2(hx, hz), k = Math.round(ca / (PI / 4)), da = ca - k * (PI / 4), broken = k === 2 || k === -1;
-      let c = max(abs(R - 2.12) - 0.2, abs(ty) - 0.55); c = min(c, hypot(R - 2.18, abs(ty) - 0.5) - 0.17);
-      const top = broken ? 0.75 + 0.3 * sin(da * 20) : 2.5, w = 0.62 * clamp(1 - (ty - 0.4) / 2.4); c = min(c, max(abs(R - 2.12 - ty * 0.05) - 0.17, (abs(da * 2.12) - w) * 0.8, ty - top, -ty)); if (!broken) c = min(c, hypot(da * 2.12, ty - 2.35, R - 2.2) - 0.24);
-      c = min(c, box(hx, ty - 0.05, hz - 2.3, 0.34, 0.42, 0.2, 0.1)); h = min(h, c * 0.9); }
-    d = smin(d, h * BIG, 0.25);
-    return [d, mat];
+    let h = max(ell(hx, hy - 1.7, hz, 1.95, 2.6, 2.0), hax * 0.62 + hz * 0.78 - 1.95); // the face in two planes
+    h = max(h, -slab(hax, hy, hz, [0.82, 1.82, 2.1], [0.6, 0.36, 0.75], -0.12, 0, 0.1)); // deep eye hollows
+    h = min(h, slab(hax, hy, hz, [0.85, 2.42, 1.45], [0.95, 0.27, 0.72], -0.16, 0.12, 0.08)); // one hard brow
+    h = min(h, max(hax * 0.8 + (hz - 2.5 + (hy - 0.95) * 0.32) * 0.6, 0.85 - hy, hy - 2.6, 1.2 - hz) - 0.02); // nose: a wedge
+    h = min(h, slab(hax, hy, hz, [1.12, 1.12, 1.25], [0.42, 0.34, 0.55], 0.35, 0, 0.12)); // cheek bones
+    h = min(h, slab(hax, hy, hz, [0.72, 0.42, 1.95], [0.85, 0.3, 0.42], -0.5, 0, 0.12)); // moustache
+    { const by = clamp((0.5 - hy) / 4.6), w = mixn(1.75, 0.45, by), front = mixn(1.9, 2.5, by); // beard: one wedge, cut by four deep grooves
+      const g = 0.34 * max(0, 1 - abs(((hx / max(w, 0.3)) * 2.2 + 10.5 + 0.12 * sin(hy * 2)) % 1 - 0.5) * 5); h = min(h, max(hax - w, hz + hax * 0.45 - front + g, 0.5 - hz, hy - 0.45, -4.3 - hy + hax * 0.8) * 0.85); }
+    h = min(h, max(slab(hax, hy, hz, [2.05, 0.3, 0.0], [0.42, 2.5, 0.95], 0.07, 0, 0.15), -(abs(hz + 0.1) - 0.1) * 0.5 - 0.03 + 0 * hy - (hax > 2.3 ? 0 : 9))); // hair, a straight fall beside the face
+    // helmet with a crown round it: a band standing off the brow, five strong points of which one is broken
+    { const ty = hy - 3.0 - hz * 0.02, R = hypot(hx, hz * 0.97), ca = atan2(hx, hz), k = Math.round(ca / (PI * 2 / 7)), da = ca - k * (PI * 2 / 7), top = k === 2 ? 0.95 : k === 0 ? 3.3 : 2.5;
+      let c = max(R - 2.0, -ty, hy - 3.6); c = min(c, ell(hx, hy - 3.4, hz, 1.95, 1.35, 1.95)); c = min(c, max(abs(R - 2.3) - 0.26, abs(ty) - 0.6)); c = min(c, max(abs(R - 2.5) - 0.24, abs(ty + 0.42) - 0.16));
+      c = min(c, max(abs(R - 2.3 - ty * 0.07) - 0.24, abs(da * 2.3) * 0.94 + (ty - top) * 0.33, ty - top + (k === 2 ? 0.4 * sin(da * 14) : 0), -ty)); c = min(c, max(hax * 0.8 + abs(ty) * 0.6, abs(hz - 2.5) + hax * 0.4) - 0.42); h = min(h, c * 0.9); }
+    return min(d, h * BIG);
   };
   return {
-    lo: [-9, -0.5, -7.5], hi: [9, 43.5, 9], step: 0.17, tris: 11000,
+    lo: [-9.8, -0.5, -8], hi: [9.8, 45, 9.6], step: 0.17, tris: 11000,
     f(x, y, z) {
-      if (hypot(x / 9.5, (z - 0.4) / 8.6) > 1.05) return 1;
-      let [d] = parts(x, y, z); if (d > 0.9) return d;
+      if (hypot(x / 10.4, z / 9.6) > 1.08) return 1;
+      let d = parts(x, y, z); if (d > 0.9) return d;
       const low = sm(26, 2, y);
-      d += (y > 31 ? 0.02 : 0.05) * fbm(x * 1.6, y * 1.6, z * 1.6) + 0.22 * low * fbm(x * 0.7, y * 0.7, z * 0.7); // weather, worst below
-      if (y < 29) d = max(d, crack(x, y, z, 0.16, 0.012 + 0.012 * low, 4.7) * 0.6); // long cracks
-      const chip = noise(x * 0.55 + 9, y * 0.55, z * 0.55); d = max(d, (chip - 0.66) * 1.1 - 0.05 + d * 0.2 - 0.0 > 0 ? d + min(0.35, (chip - 0.6) * 1.6) : d); // pieces that fell off
+      d += (y > 30 ? 0.015 : 0.035) * fbm(x * 1.6, y * 1.6, z * 1.6) + 0.18 * low * fbm(x * 0.7, y * 0.7, z * 0.7); // weather, worst below
+      if (y < 20) d = max(d, crack(x, y, z, 0.16, 0.012 + 0.012 * low, 4.7) * 0.6); // long cracks
+      const chip = noise(x * 0.55 + 9, y * 0.55, z * 0.55); if (y < 22 && chip > 0.62) d += min(0.4, (chip - 0.62) * 1.8); // pieces that fell off
       return d * 0.85;
     },
-    m(x, y, z) { const [hx, hy, hz] = headSpace(x, y, z); return ell(abs(hx) - 0.72, hy - 1.95, hz - 2.0, 0.42, 0.2, 0.5) < 0 && hypot(abs(hx) - 0.7, hy - 1.9) > 0.3 ? 1 : 0; },
+    m(x, y, z) { const [hx, hy, hz] = headSpace(x, y, z), q = abs(hx); return hy > 1.5 && hy < 2.14 && q > 0.3 && q < 1.4 && hz > 0.9 && hz < 1.75 ? 1 : 0; },
   };
 };
 
@@ -115,7 +109,7 @@ const sword = (): Form => {
     d = max(d, (x - 5.6 - 0.5 * noise(3, y * 1.6, z * 1.6)) * 0.8);
     d = smin(d, max(abs(x) * 0.8 + abs(y - 25.2) * 0.62 - 1.6, abs(z) - 1.25), 0.2); // the shield in the middle
     for (const q of [26.55, 34.2]) d = min(d, torus(x, y - q, z, 0.9, 0.24)); // rings round the grip
-    const px = x, py = y - 36.2; let p = max(hypot(px, py) - 1.95, abs(z) - 0.72); p = min(p, hypot(hypot(px, py) - 1.75, abs(z) - 0.62) - 0.26); p = max(p, -(hypot(px, py, abs(z) - 1.35) - 0.95)); p = min(p, hypot(px, py, z * 0.8) - 0.75); // a wheel with a boss
+    const px = x, py = y - 36.2; let p = max(hypot(px, py) - 1.95, abs(z) - 0.72); p = min(p, hypot(hypot(px, py) - 1.75, abs(z) - 0.62) - 0.26); p = max(p, -(hypot(px, py, abs(z) - 1.35) - 0.95)); { const q = abs(z) - 0.45, k = atan2(py, px), f = abs(((k / (PI / 3)) % 1 + 1) % 1 - 0.5); p = min(p, max(hypot(px, py) * (1 - 0.1 * f) - 1.15, hypot(px, py) * 0.62 + q * 0.78 - 1.08)); for (let c = 0; c < 4; c++) { const e = c * PI / 2 + PI / 4; p = min(p, cap(px, py, abs(z), [cos(e) * 1.7, sin(e) * 1.7, 0.7], [cos(e) * 0.72, sin(e) * 0.72, 1.45], 0.3, 0.13)); } } // a wheel; in it a cut stone held by four claws
     return min(d, p) + 0.03 * fbm(x * 2.4, y * 2.4, z * 2.4);
   };
   const leather = (x: number, y: number, z: number): number => { const a = atan2(z, x), t = (y * 1.35 + a / (2 * PI)) % 1; const bulge = 0.13 * sqrt(max(0, 1 - (2 * abs(t - 0.5)) ** 3)); return max(hypot(x, z * 1.12) - 0.78 - bulge - 0.1 * sin((y - 26.5) / 7.6 * PI) + (noise(x * 0.8, y * 0.5, z * 0.8) > 0.42 ? 0.16 : 0), abs(y - 30.4) - 3.9) * 0.85; };

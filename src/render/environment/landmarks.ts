@@ -71,7 +71,7 @@ function drum(gb: GeoBuilder, K: Look, M: THREE.Matrix4, x: number, z: number, r
   gb.color = scaleRGB(K.stone, 0.3); for (let k = 0; k < n; k++) gb.tri(V3(0, h - 5.5, 0), at(k + 1, ri, h - 5.5), at(k, ri, h - 5.5)); // rubble floor inside
   kind(gb, 0);
   for (let k = 0; k < n; k++) if (top(k) >= h - 0.01) { const a = ((k + 0.5) / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); gb.color = scaleRGB(K.stone, 0.8 + K.rnd() * 0.2); put(gb, B, c * (r + 0.16), h - 0.35, s * (r + 0.16), 0, -a, 0); gb.box(0.32, 0.32, r * 0.23, 0.08, 0.02, K.rnd); if (!roof && k % 2) { gb.color = scaleRGB(K.stone, 0.95 + K.rnd() * 0.2); put(gb, B, c * (r - 0.1), h + 0.45, s * (r - 0.1), 0, -a, 0); gb.box(0.36, 0.55, r * 0.21, 0.07, 0.05, K.rnd); } }
-  for (const a of [0.9, 2.2]) { gb.color = [0.02, 0.018, 0.016]; put(gb, B, Math.cos(a) * r, h - 3.4, Math.sin(a) * r, 0, -a, 0); gb.box(0.06, 0.65, 0.14, 0.02, 0); } // arrow slits
+  for (const a of [0.9, 2.2]) { if (top(Math.floor((a / (Math.PI * 2)) * n)) < h - 2.6) continue; gb.color = [0.02, 0.018, 0.016]; put(gb, B, Math.cos(a) * r, h - 3.4, Math.sin(a) * r, 0, -a, 0); gb.box(0.06, 0.65, 0.14, 0.02, 0); } // arrow slits
   if (roof) spire(gb, K, B, r + 0.45, h + 0.05, roof, n, 0.3 + K.rnd() * 0.25);
 }
 /** slates in rings over rafters, some of it fallen in */
@@ -94,7 +94,7 @@ function banner(gb: GeoBuilder, K: Look, M: THREE.Matrix4, x: number, y: number,
   gb.setMatrix(M); const n = 5; for (let k = 0; k < n; k++) for (let r = 0; r < 4; r++) { const X = (q: number) => x + (q / n - 0.5) * w, Y = (q: number, e: number) => y - h * (q / 4) * (q === 4 ? 0.8 + pick(e, x) * 0.3 : 1), Z = (q: number, e: number) => z + 0.14 * Math.sin(e * 1.9 + q * 0.6) * (q / 4); const gold = (k === 2 && (r === 1 || r === 2)) || r === 0; gb.color = scaleRGB(gold ? mixRGB(K.cloth, [0.75, 0.5, 0.18], 0.7) : K.cloth, 0.8 + 0.3 * pick(k, r)); const a = V3(X(k), Y(r, k), Z(r, k)), b = V3(X(k + 1), Y(r, k + 1), Z(r, k + 1)), c = V3(X(k + 1), Y(r + 1, k + 1), Z(r + 1, k + 1)), d = V3(X(k), Y(r + 1, k), Z(r + 1, k)); face(gb, a, b, c, d, 0, 0, 1); }
   gb.color = K.wood; beam(gb, M, [x - w * 0.62, y + 0.05, z], [x + w * 0.62, y + 0.05, z], 0.08, 0.08, 0);
 }
-const rubble = (gb: GeoBuilder, K: Look, at: (x: number, z: number) => number, x: number, z: number, r: number, n: number) => { for (let k = 0; k < n; k++) { const a = K.rnd() * 6.28, q = Math.sqrt(K.rnd()) * r, s = 0.25 + K.rnd() ** 2 * 0.65, X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q; gb.color = scaleRGB(K.stone, 0.75 + K.rnd() * 0.35); gb.setMatrix(trs(X, at(X, Z) + s * 0.35, Z, K.rnd(), K.rnd() * 6, K.rnd() * 0.8)); gb.box(s, s * 0.7, s * 0.8, 0.08, 0.06, K.rnd); } };
+const rubble = (gb: GeoBuilder, K: Look, at: (x: number, z: number) => number, x: number, z: number, r: number, n: number, big = 1) => { for (let k = 0; k < n; k++) { const a = K.rnd() * 6.28, q = Math.sqrt(K.rnd()) * r, s = (0.25 + K.rnd() ** 2 * 0.65) * big, X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q; gb.color = scaleRGB(K.stone, 0.75 + K.rnd() * 0.35); gb.setMatrix(trs(X, at(X, Z) + s * 0.35, Z, K.rnd(), K.rnd() * 6, K.rnd() * 0.8)); gb.box(s, s * 0.7, s * 0.8, 0.08, 0.06, K.rnd); } };
 
 /** a town wall along the ground: whole here, down to its last courses there, towers of different heights where it turns */
 function wallRun(gb: GeoBuilder, K: Look, L: Layout, w: [number, number][], h: number, map: MapData): void {
@@ -147,13 +147,18 @@ const SHAPES: Record<Landmark['kind'], (gb: GeoBuilder, K: Look, M: THREE.Matrix
     gb.color = K.wood; beam(gb, M, [0, 8.6, 0], [0, 8.9, 3.6], 0.26); for (const [x, z] of [[2.3, 4.4], [3.0, 3.6], [2.7, 4.2]]) { gb.color = mixRGB(K.wood, [0.7, 0.6, 0.42], 0.6); put(gb, M, x, z === 4.2 ? 1.0 : 0.35, z, 0, x, 0); gb.box(0.45, 0.35, 0.35, 0.15, 0.04, K.rnd); }
   },
   /** a dragon that fell into the gorge: spine from west to east, ribs above the rim, the skull on its side */
+  /** bones that have lain here for ages: yellowed, two ribs broken and one gone, moss where rain stands, rust running down from the chains that once held it */
   skeleton(gb, K, M) {
+    const old = mixRGB(K.bone, hex(0x94702f), 0.6), moss = K.S.id === 'inferno' ? hex(0x7a5a3a) : K.S.id === 'frost' ? hex(0xc4d0da) : hex(0x4a5a28), rust = hex(0x6b3a1c);
     const spine = (t: number): V => [-21 + 38 * t, 3.4 + Math.sin(t * Math.PI) * 5.2 - (t < 0.2 ? (0.2 - t) * 34 : 0), Math.sin(t * 5) * 2.2];
-    const bone = (pts: V[], r: number[], seg = 6) => { gb.color = scaleRGB(K.bone, 0.85 + K.rnd() * 0.22); gb.setMatrix(M); gb.tube(pts.map(v3), r, seg); };
+    const bone = (pts: V[], r: number[], seg = 6) => { gb.color = scaleRGB(mixRGB(K.bone, old, K.rnd()), 0.68 + K.rnd() * 0.34); gb.setMatrix(M); gb.tube(pts.map(v3), r, seg); };
     for (let k = 0; k < 30; k++) { const p = spine(k / 29), q = spine(Math.min(1, (k + 0.75) / 29)), s = 0.45 + Math.sin((k / 29) * Math.PI) * 0.55; bone([p, q], [s, s * 0.85], 7); beam(gb, M, p, [p[0] - 0.7, p[1] + s * 2.3, p[2]], 0.16 * s + 0.08, 0.34 * s); }
     for (let k = 0; k < 11; k++) {
       const t = 0.24 + k * 0.05, p = spine(t), R = 3.6 + Math.sin((k / 10) * Math.PI) * 3.4;
-      for (const s of [-1, 1]) { if (k === 7 && s < 0) continue; const cut = k === 3 && s > 0 ? 4 : 7; bone(Array.from({ length: cut }, (_, i): V => { const a = (i / 6) * 2.5; return [p[0] + Math.sin(a) * 1.3, p[1] - (1 - Math.cos(a)) * R * 0.8 + 0.3, p[2] + s * Math.sin(a) * R]; }), Array.from({ length: cut }, (_, i) => 0.44 - i * 0.045)); }
+      for (const s of [-1, 1]) { if (k === 7 && s < 0) continue; const cut = k === 3 && s > 0 ? 4 : k === 8 && s > 0 ? 5 : k === 5 && s < 0 ? 3 : 7, stained = s > 0 && (k === 4 || k === 9), at = (i: number): V => { const a = (i / 6) * 2.5; return [p[0] + Math.sin(a) * 1.3, p[1] - (1 - Math.cos(a)) * R * 0.8 + 0.3, p[2] + s * Math.sin(a) * R]; };
+        const tone = 0.7 + K.rnd() * 0.32; for (let i = 0; i + 1 < cut; i++) { const a = at(i), b = at(i + 1), r = 0.46 - i * 0.045, last = i + 2 === cut && cut < 7, c = mixRGB(mixRGB(K.bone, old, 0.45 + i * 0.1), i === 0 ? moss : rust, i === 0 ? 0.65 : stained && i < 5 ? 0.75 - i * 0.12 : 0); gb.color = scaleRGB(c, tone * (0.96 + pick(i, k + s) * 0.08)); gb.setMatrix(M); gb.tube([v3(a).lerp(v3(b), -0.09), v3(a).lerp(v3(b), 0.5), v3(a).lerp(v3(b), last ? 1 : 1.04)], [r, r - 0.022, last ? 0.07 : r - 0.045], 6); if (pick(k * 3, i + s) < 0.4) { gb.color = scaleRGB(old, 0.16); const m = v3(a).lerp(v3(b), 0.62); beam(gb, M, [m.x - 0.05, m.y + r * 0.7, m.z + s * r * 0.75], [m.x + 0.12, m.y - r * 0.75, m.z + s * r * 0.8], 0.05, 0.07, 0); } } // a crack across it
+        if (stained) for (let q = 0; q < 9; q++) { const e = at(1); gb.color = scaleRGB(mixRGB(K.iron, rust, 0.6), 0.8 + K.rnd() * 0.4); put(gb, M, e[0] + 0.1, e[1] + 0.2 - q * 0.62, e[2] + 0.55, 0, q % 2 ? 1.57 : 0, 0); for (const v of [-1, 1]) { gb.setMatrix(M.clone().multiply(trs(e[0] + 0.1 + (q % 2 ? 0 : v * 0.17), e[1] + 0.2 - q * 0.62, e[2] + 0.55 + (q % 2 ? v * 0.17 : 0)))); gb.box(0.06, 0.4, 0.06, 0, 0); } }
+      }
     }
   },
   /** the sword is carved (tools/landmarks); this is what people have built round it: scaffolds, a stair, torches, a chain, a nest */
@@ -204,6 +209,24 @@ function sailsGeo(K: Look): THREE.BufferGeometry {
   return gb.identity().build();
 }
 
+/** the watchtower on the crag of The Descent: half of it fallen in, a door with a stair and a torch to measure it by, ivy on the shady side */
+function watchTower(gb: GeoBuilder, K: Look, L: Layout, x: number, z: number): void {
+  const y = L.hAt(x, z) - 0.1, M = trs(x, y, z), R = 2.75, H = 9.5, DOOR = 1.75, sill = 1.5, on = (a: number, r: number, up: number): V => [Math.cos(a) * r, up, Math.sin(a) * r];
+  drum(gb, K, M, 0, 0, R, -4, H, 1.15, 0, 1.0);
+  const D = M.clone().multiply(trs(...on(DOOR, R, sill), 0, Math.PI / 2 - DOOR, 0)); // the door, looking out
+  gb.color = [0.02, 0.018, 0.016]; put(gb, D, 0, 0.95, 0.02); gb.box(0.55, 0.98, 0.1, 0.02, 0);
+  gb.color = scaleRGB(K.wood, 0.75); put(gb, D, -0.72, 0.9, 0.42, 0, -1.1, 0.06); gb.box(0.5, 0.9, 0.05, 0.02, 0.02, K.rnd); // off its hinge
+  for (let k = 0; k <= 6; k++) { const q = (k / 6) * Math.PI; gb.color = scaleRGB(K.stone, 0.95 + K.rnd() * 0.3); put(gb, D, Math.cos(q) * 0.75, 1.75 + Math.sin(q) * 0.5, 0.1, 0, 0, q); gb.box(0.2, 0.19, 0.18, 0.04, 0.02, K.rnd); }
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { gb.color = scaleRGB(K.stone, 0.9 + K.rnd() * 0.25); put(gb, D, s * 0.74, 0.22 + k * 0.42, 0.1); gb.box(k % 2 ? 0.2 : 0.27, 0.2, 0.17, 0.04, 0.02, K.rnd); }
+  torch(gb, K, D, 1.35, 1.7, 0.2, 0.9);
+  for (let k = 0; k < 12; k++) { const a = DOOR + 0.05 + k * 0.17, up = sill - 0.12 - k * 0.27; gb.color = scaleRGB(K.stone, 0.9 + K.rnd() * 0.28); put(gb, M, ...on(a, R + 0.75, up - 0.5), 0, -a, 0); gb.box(0.7, 0.55, 0.36, 0.05, 0.03, K.rnd); } // steps round the foot
+  // floor beams that still stick out where the wall is gone
+  gb.color = scaleRGB(K.wood, 0.6); for (let k = 0; k < 4; k++) beam(gb, M, [-1.6 + k * 0.2, 4.4, -1.5 + k * 0.95], [1.6 + pick(k, 3) * 1.6, 4.3 - pick(k, 5) * 0.9, -1.5 + k * 0.95], 0.11, 0.14, 0);
+  const ivy = K.S.id === 'inferno' ? hex(0x6e5a34) : K.S.id === 'frost' ? hex(0x46564e) : hex(0x35481f); // three stems that climb and spread
+  for (let s = 0; s < 3; s++) for (let k = 0; k < 90; k++) { const t = pick(k, s * 7 + 1), a = 2.35 + s * 0.42 + (pick(k, s + 40) - 0.5) * (0.25 + t * 0.55), up = -0.6 + t * (6.2 - s * 1.4), q = 0.15 + pick(s, k) * 0.17; gb.color = scaleRGB(ivy, 0.6 + pick(k + 9, s) * 0.8); put(gb, M, ...on(a, R + 0.1 + (up < 1 ? 0.45 * (1 - up / 1) : 0) + pick(k, 77) * 0.12, up), 0.5, Math.PI / 2 - a + (pick(k, 5) - 0.5), pick(k, 6) * 6); gb.box(q, q * 0.75, 0.03, 0, 0); }
+  rubble(gb, K, (a, b) => L.hAt(a, b), x + 4.2, z + 0.8, 2.8, 34, 0.62); rubble(gb, K, () => y + H - 6.6, x + 0.5, z, 1.5, 12, 0.6);
+}
+
 /** the walls of the quarry: benches cut into every slope that is too steep to build on. The ground's own contours, taken in steps, with straight faces between */
 function quarryFaces(gb: GeoBuilder, K: Look, L: Layout, map: MapData): void {
   const pale: RGB = K.S.id === 'inferno' ? hex(0xa98a66) : K.S.id === 'frost' ? hex(0x8f959c) : hex(0x9a927e), H = 2.3, D = 1.6, X0 = -60, Z0 = -20, NX = 76, NZ = 72, low = (map.chasm.water ?? 0) - 1.2;
@@ -251,6 +274,7 @@ export function* landmarksJob(map: MapData, L: Layout, S: BiomeStyle): Generator
   }
   for (const w of map.walls) { wallRun(gb, K, L, w, 4.2, map); yield; }
   if (LAYOUTS[map.layout]?.name === 'The Quarry') { quarryFaces(gb, K, L, map); yield; }
+  if (LAYOUTS[map.layout]?.name === 'The Descent') { watchTower(gb, K, L, -5.2, 45.5); yield; }
   let leaf: THREE.Material | null = null;
   if (K.leaves.vertexCount) { leaf = foliageMaterial(S, 0.5, false); const g = K.leaves.build(), m = new THREE.Mesh(g, leaf); m.name = 'landmark-leaves'; m.castShadow = m.receiveShadow = true; geos.push(g); objects.push(m); }
   const far = new FarShapes(0.3);
