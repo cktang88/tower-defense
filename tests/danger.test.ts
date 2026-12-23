@@ -28,7 +28,13 @@ test('every step adds one hardship, keeps those before it and pays more', () => 
     assert.notDeepEqual(D.hardRules(D.hardshipsAt(n)), D.hardRules(D.hardshipsAt(n - 1)), D.LADDER[n - 1].name);
     assert.ok(D.dangerEssence(n) > D.dangerEssence(n - 1));
   }
+  assert.ok(D.LADDER.every((x, i) => !i || !(x.does.hp && D.LADDER[i - 1].does.hp)), 'never more health twice in a row');
+  assert.ok(D.LADDER.every((x) => (x.does.hp ?? 1) <= 1.3 && (x.does.count ?? 1) <= 1.3), 'no step is a cliff');
   const g = new Game(); g.newRun(5); assert.deepEqual([g.run.danger, g.run.hard, g.world.diff.speed, g.world.diff.leak, g.world.diff.adapt], [0, [], 1, 1, 1], 'Danger 0 is the normal game');
+  // the two rules that work through the Game itself: prices of levels, and no lives back
+  g.world.gold = 9999; const at = { level: 3 } as any, cost = g.levelCost(at); g.run.hard = ['dear']; assert.ok(Math.abs(g.levelCost(at) / cost - 1.2) < 0.02);
+  const after = (hard: string[]) => { g.newRun(5, { hard }); g.startWave(); const pay = g.world.waveGoldMul; g.world.lives = 50; (g as any).finishWave(true); return [g.world.lives, pay]; };
+  const [mended, pay] = after([]), [open] = after(['wound']), [, less] = after(['miser']); assert.deepEqual([mended, open], [52, 50]); assert.ok(Math.abs(less / pay - 0.8) < 1e-6);
   g.newRun(5, { danger: 99 }); assert.equal(g.run.danger, 16);
   g.newRun(5, { danger: 3, daily: '2026-01-01' }); assert.equal(meta.dangerPick(g.meta), 0);
 });
@@ -56,9 +62,8 @@ test('holding the first act at Danger 1 wins the Spring Plate; both goals double
   meta.prog(m).openings = 1; assert.ok(G.openGift(m, 'part:delivery:spring')); assert.ok(meta.partKnown(m, 'delivery:spring'));
 });
 
-test('an old save: each Ascension becomes the step with the same hardships', () => {
+test('an old save: each Ascension becomes its step', () => {
   assert.deepEqual([...Array(11).keys()].map(D.stepOfAscension), [0, 1, 2, 3, 4, 5, 7, 8, 11, 13, 16]);
-  for (let tier = 1; tier <= 10; tier++) for (const id of D.oldHardships(tier)) assert.ok(D.hardshipsAt(D.stepOfAscension(tier)).includes(id), `tier ${tier}: ${id}`);
   for (let tier = 1; tier <= 10; tier++) {
     old({ ascension: tier, asc: tier, won: tier - 1 });
     const m = loadMeta(), p = meta.prog(m);

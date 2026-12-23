@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { LADDER } from '../../src/game/danger';
 const bot = process.argv[2] || 'naive', seeds = (process.argv[3] || '1,2,3').split(','), only = process.argv[4]?.split(',');
 const PUSH = process.env.PUSH || '1.5', WAVES = process.env.WAVES || '10', JOBS = Number(process.env.JOBS || 4);
-const sets = [...new Set(['', 'blood', 'wrath', 'blood,wrath', ...(only ?? LADDER.map((x) => x.id).filter((x) => x !== 'cataclysm'))])];
+const sets = [...new Set(['', 'blood', 'wrath', 'blood,wrath', ...(only ?? LADDER.map((x) => x.id))])];
 type Row = { lost: number; gold: number; secs: number };
 const play = (hard: string, seed: string) => new Promise<Row>((done) => {
   const p = spawn('node', ['--import', 'tsx', 'tools/balance/bot.mts', seed, bot], { env: { ...process.env, HARD: hard, LIVES: '1000', HP: PUSH, WAVES } });

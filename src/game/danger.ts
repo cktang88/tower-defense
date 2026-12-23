@@ -4,29 +4,29 @@
 
 /** what a hardship changes. Factors multiply, numbers add up */
 export interface Hard {
-  hp?: number; count?: number; speed?: number; leak?: number; startGold?: number; adapt?: number;
+  hp?: number; count?: number; speed?: number; leak?: number; startGold?: number; /** what kills pay */ pay?: number; /** what a tower's next level costs */ levels?: number; adapt?: number;
   lives?: number; cards?: number; bounty?: number; choices?: number;
-  noSmelter?: true; noReroll?: true; noInterest?: true;
+  noSmelter?: true; noReroll?: true; noInterest?: true; noMend?: true;
 }
 export interface Hardship { id: string; name: string; ico: string; blurb: string; does: Hard; /** in full from wave 1, not growing until wave 9 */ atOnce?: true }
 
 export const LADDER: Hardship[] = [
-  { id: 'blood', name: 'Thickened Blood', ico: 'heart', blurb: 'Enemies have 30% more health.', does: { hp: 1.3 } },
-  { id: 'ranks', name: 'Swollen Ranks', ico: 'greed', blurb: 'Waves are 15% larger.', does: { count: 1.15 } },
-  { id: 'coffers', name: 'Empty Coffers', ico: 'gold', blurb: 'Start with 20% less gold.', does: { startGold: 0.8 } },
-  { id: 'toll', name: 'Brittle Heart', ico: 'warning', blurb: 'Enemies that get through cost 50% more lives.', does: { leak: 1.5 } },
-  { id: 'quick', name: 'Quickened Horde', ico: 'speed', blurb: 'Enemies move 10% faster.', does: { speed: 1.1 } },
-  { id: 'fate', name: 'Fixed Fate', ico: 'reroll', blurb: 'Reward cards cannot be rerolled.', does: { noReroll: true } },
-  { id: 'learning', name: 'Learning Horde', ico: 'armour', blurb: 'The horde learns your elements twice as fast.', does: { adapt: 2 } },
-  { id: 'meagre', name: 'Meagre Rewards', ico: 'treasure', blurb: 'One fewer reward card after each wave.', does: { cards: -1 } },
+  { id: 'thick', name: 'Thickened Blood', ico: 'heart', blurb: 'Enemies have 20% more health.', does: { hp: 1.2 } },
+  { id: 'swell', name: 'Swollen Ranks', ico: 'greed', blurb: 'Waves are 25% larger.', does: { count: 1.25 } },
+  { id: 'purse', name: 'Empty Coffers', ico: 'gold', blurb: 'Start with half the gold.', does: { startGold: 0.5 } },
+  { id: 'price', name: 'Brittle Heart', ico: 'warning', blurb: 'Enemies that get through cost 40% more lives.', does: { leak: 1.4 } },
+  { id: 'iron', name: 'Iron Hides', ico: 'armour', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
+  { id: 'miser', name: 'Poor Pickings', ico: 'treasure', blurb: 'Kills pay 20% less gold.', does: { pay: 0.8 } },
+  { id: 'haste', name: 'Quickened Horde', ico: 'speed', blurb: 'Enemies move 15% faster.', does: { speed: 1.15 } },
+  { id: 'meagre', name: 'Meagre Rewards', ico: 'reroll', blurb: 'One fewer reward card after each wave.', does: { cards: -1 } },
+  { id: 'anger', name: 'Warlord’s Wrath', ico: 'crown', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
   { id: 'cold', name: 'Cold Furnace', ico: 'smelter', blurb: 'Smelters cannot be built.', does: { noSmelter: true } },
-  { id: 'tithe', name: 'Champion’s Tithe', ico: 'skull', blurb: '2 extra champions every wave (so more Keystones, too).', does: { bounty: 2 } },
-  { id: 'wrath', name: 'Warlord’s Wrath', ico: 'crown', blurb: 'Enemies have a further +60% health.', does: { hp: 1.6 } },
-  { id: 'dim', name: 'Dim Keystones', ico: 'core', blurb: 'Keystone finds offer one choice fewer.', does: { choices: -1 } },
-  { id: 'interest', name: 'No Interest', ico: 'lock', blurb: 'The treasury pays no interest.', does: { noInterest: true } },
+  { id: 'wound', name: 'Open Wounds', ico: 'skull', blurb: 'You get no lives back after a wave.', does: { noMend: true } },
+  { id: 'dear', name: 'Dear Iron', ico: 'level', blurb: 'Tower levels cost 20% more gold.', does: { levels: 1.2 } },
+  { id: 'stone', name: 'Hearts of Stone', ico: 'road-bones', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
   { id: 'brittle', name: 'Cracked Heart', ico: 'r-heartstone', blurb: 'The Heart starts with 25 fewer lives.', does: { lives: -25 } },
-  { id: 'flood', name: 'Endless March', ico: 'swords', blurb: 'Waves are a further 40% larger, and enemies move a further 10% faster.', does: { count: 1.4, speed: 1.1 } },
-  { id: 'cataclysm', name: 'The Cataclysm', ico: 's-cataclysm', blurb: 'Enemies have a further +60% health.', does: { hp: 1.6 } },
+  { id: 'march2', name: 'Endless March', ico: 'swords', blurb: 'Waves are a further 25% larger.', does: { count: 1.25 } },
+  { id: 'end', name: 'The Cataclysm', ico: 's-cataclysm', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
 ];
 export const MAX_DANGER = LADDER.length;
 /** Essence on top for each step */
@@ -36,24 +36,37 @@ export const clampDanger = (n: number, max = MAX_DANGER) => Math.max(0, Math.min
 /** the hardships of a run at Danger n */
 export const hardshipsAt = (n: number): string[] => LADDER.slice(0, clampDanger(n)).map((x) => x.id);
 
-/** Pacts that said the same as an Ascension tier: only a run begun before the ladder still has them */
-const OLD_PACTS: Hardship[] = [
+/** hardships that left the ladder or changed their numbers: a run that began with one keeps it as it was */
+const OLD: Hardship[] = [
+  { id: 'toll', name: 'Brittle Heart', ico: 'warning', blurb: 'Enemies that get through cost 50% more lives.', does: { leak: 1.5 } },
+  { id: 'fate', name: 'Fixed Fate', ico: 'reroll', blurb: 'Reward cards cannot be rerolled.', does: { noReroll: true } },
+  { id: 'dim', name: 'Dim Keystones', ico: 'core', blurb: 'Keystone finds offer one choice fewer.', does: { choices: -1 } },
+  { id: 'blood', name: 'Thickened Blood', ico: 'heart', blurb: 'Enemies have 30% more health.', does: { hp: 1.3 } },
+  { id: 'ranks', name: 'Swollen Ranks', ico: 'greed', blurb: 'Waves are 15% larger.', does: { count: 1.15 } },
+  { id: 'coffers', name: 'Empty Coffers', ico: 'gold', blurb: 'Start with 20% less gold.', does: { startGold: 0.8 } },
+  { id: 'quick', name: 'Quickened Horde', ico: 'speed', blurb: 'Enemies move 10% faster.', does: { speed: 1.1 } },
+  { id: 'learning', name: 'Learning Horde', ico: 'armour', blurb: 'The horde learns your elements twice as fast.', does: { adapt: 2 } },
+  { id: 'tithe', name: 'Champion’s Tithe', ico: 'skull', blurb: '2 extra champions every wave (so more Keystones, too).', does: { bounty: 2 } },
+  { id: 'wrath', name: 'Warlord’s Wrath', ico: 'crown', blurb: 'Enemies have a further +60% health.', does: { hp: 1.6 } },
+  { id: 'interest', name: 'No Interest', ico: 'lock', blurb: 'The treasury pays no interest.', does: { noInterest: true } },
+  { id: 'flood', name: 'Endless March', ico: 'swords', blurb: 'Waves are a further 40% larger, and enemies move a further 10% faster.', does: { count: 1.4, speed: 1.1 } },
+  { id: 'cataclysm', name: 'The Cataclysm', ico: 's-cataclysm', blurb: 'Enemies have a further +60% health.', does: { hp: 1.6 } },
   { id: 'hide', name: 'Iron Hides', ico: 'shield', blurb: 'Enemies have 20% more health.', does: { hp: 1.2 }, atOnce: true },
   { id: 'march', name: 'Forced March', ico: 'speed', blurb: 'Enemies move 10% faster.', does: { speed: 1.1 }, atOnce: true },
   { id: 'lean', name: 'Lean Rewards', ico: 'treasure', blurb: 'One fewer reward card after each wave.', does: { cards: -1 } },
 ];
-const BY_ID: Record<string, Hardship> = Object.fromEntries([...LADDER, ...OLD_PACTS].map((x) => [x.id, x]));
+const BY_ID: Record<string, Hardship> = Object.fromEntries([...LADDER, ...OLD].map((x) => [x.id, x]));
 
 /** all of them together. `ramp` 0 to 1: how far the horde's own strength has grown; the other rules hold from the start */
 export function hardRules(ids: readonly string[], ramp = 1) {
-  const o = { hp: 1, count: 1, speed: 1, leak: 1, startGold: 1, adapt: 1, lives: 0, cards: 0, bounty: 0, choices: 0, noSmelter: false, noReroll: false, noInterest: false };
+  const o = { hp: 1, count: 1, speed: 1, leak: 1, startGold: 1, pay: 1, levels: 1, adapt: 1, lives: 0, cards: 0, bounty: 0, choices: 0, noSmelter: false, noReroll: false, noInterest: false, noMend: false };
   const grow = { hp: 1, count: 1, speed: 1, leak: 1 };
   for (const id of ids) {
     const h = BY_ID[id], d = h?.does; if (!d) continue;
     for (const k of ['hp', 'count', 'speed', 'leak'] as const) (h.atOnce ? o : grow)[k] *= d[k] ?? 1;
-    o.startGold *= d.startGold ?? 1; o.adapt *= d.adapt ?? 1;
+    o.startGold *= d.startGold ?? 1; o.pay *= d.pay ?? 1; o.levels *= d.levels ?? 1; o.adapt *= d.adapt ?? 1;
     for (const k of ['lives', 'cards', 'bounty', 'choices'] as const) o[k] += d[k] ?? 0;
-    o.noSmelter ||= !!d.noSmelter; o.noReroll ||= !!d.noReroll; o.noInterest ||= !!d.noInterest;
+    o.noSmelter ||= !!d.noSmelter; o.noReroll ||= !!d.noReroll; o.noInterest ||= !!d.noInterest; o.noMend ||= !!d.noMend;
   }
   for (const k of ['hp', 'count', 'speed', 'leak'] as const) o[k] *= 1 + (grow[k] - 1) * ramp;
   return o;
@@ -65,8 +78,9 @@ const ASCENSION: string[][] = [['blood'], ['ranks'], ['coffers'], ['toll'], ['qu
 /** the points each Pact had */
 const PACT_POINTS: Record<string, number> = { hide: 1, march: 1, brittle: 1, cold: 1, fate: 1, lean: 2, tithe: 2, dim: 2 };
 const tierOf = (tier: number | undefined) => Math.max(0, Math.min(ASCENSION.length, Math.floor(tier ?? 0) || 0));
-/** the step that has everything this Ascension tier had */
-export const stepOfAscension = (tier?: number): number => { const t = tierOf(tier); return t ? LADDER.findIndex((x) => x.id === ASCENSION[t - 1].at(-1)) + 1 : 0; };
+/** the step an Ascension tier became. A table, so that a change to the ladder moves nobody's progress */
+const STEP_OF_TIER = [0, 1, 2, 3, 4, 5, 7, 8, 11, 13, 16];
+export const stepOfAscension = (tier?: number): number => STEP_OF_TIER[tierOf(tier)];
 /** Danger 0 to 11 as Pacts counted it. The marks of its goal were 1, 3, 5, 8, 11 and are 1, 2, 4, 8, 16: mark goes to mark, and what lies between stays between */
 const STEP_OF_POINTS = [0, 1, 1, 2, 3, 4, 5, 6, 8, 9, 12, 16];
 export const stepOfPoints = (n?: number): number => STEP_OF_POINTS[Math.max(0, Math.min(11, Math.floor(n ?? 0) || 0))];

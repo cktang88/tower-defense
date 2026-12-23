@@ -105,9 +105,9 @@ function offers(g: Game) {
   g.world.gold = 5000;
   const spot = [...Array(4000).keys()].map((k) => [(k % 80) - 40, Math.floor(k / 80) * 2 - 50]).find(([x, z]) => g.canPlace(x, z))!;
   o.smelter = g.placeSmelter(spot[0], spot[1]);
-  g.run.wave = 9; g.startWave(); o.hp = g.world.diff.hp; o.speed = g.world.diff.speed;
+  g.run.wave = 9; g.startWave(); o.hp = g.world.diff.hp; o.speed = g.world.diff.speed; o.pay = g.world.waveGoldMul; o.levels = g.levelCost({ level: 3 } as Parameters<typeof g.levelCost>[0]);
   const end = (wave: number) => { g.run.wave = wave; g.run.phase = 'wave'; g.world.spawnQueue.length = 0; for (let i = 0; i < g.world.eCount; i++) g.world.eAlive[i] = 0; (g.world as any).aliveCount = 0; (g as any).finish?.(); for (let k = 0; k < 200 && g.run.phase === 'wave'; k++) g.update(1 / 40); };
-  const purse = g.world.gold; end(3); o.interest = g.world.gold - purse; o.cards = g.run.draft?.length; g.run.rerolls = 2; o.price = g.rerollCost();
+  g.world.lives = 40; const purse = g.world.gold; end(3); o.mended = g.world.lives; o.interest = g.world.gold - purse; o.cards = g.run.draft?.length; g.run.rerolls = 2; o.price = g.rerollCost();
   const gold = g.world.gold; g.skipDraft(); o.scrap = g.world.gold - gold;
   end(7); o.roads = g.run.draft?.length; g.run.draft = null; g.run.phase = 'build';
   g.run.keystoneFinds = 1; g.run.keystoneOffer = null; (g as any).offerKeystone(); o.choices = g.run.keystoneOffer?.length;
@@ -117,7 +117,7 @@ test('every hardship and every Keepsake changes the run', () => {
   const plain = offers(run({}));
   for (const [k, v] of Object.entries(plain)) assert.ok(v !== undefined && !Number.isNaN(v), `${k} was not measured`);
   const changed = (o: Parameters<typeof run>[0]) => { const now = offers(run(o)); return Object.keys(plain).filter((k) => now[k] !== plain[k]); };
-  const want: Record<string, string> = { blood: 'hp', ranks: 'bodies', coffers: 'gold', toll: 'leak', quick: 'speed', fate: 'reroll', learning: 'adapt', meagre: 'cards', cold: 'smelter', tithe: 'elites', wrath: 'hp', dim: 'choices', interest: 'interest', brittle: 'lives', flood: 'bodies', cataclysm: 'hp', locket: 'finds', die: 'price', scale: 'scrap', map: 'roads', notes: 'runes', crucible: 'choices' };
+  const want: Record<string, string> = { thick: 'hp', swell: 'bodies', purse: 'gold', price: 'leak', iron: 'hp', miser: 'pay', haste: 'speed', meagre: 'cards', anger: 'hp', cold: 'smelter', wound: 'mended', dear: 'levels', stone: 'hp', brittle: 'lives', march2: 'bodies', end: 'hp', locket: 'finds', die: 'price', scale: 'scrap', map: 'roads', notes: 'runes', crucible: 'choices' };
   for (const p of LADDER) assert.ok(changed({ hard: [p.id] }).includes(want[p.id]), `${p.name} should change ${want[p.id]}, not ${changed({ hard: [p.id] })}`);
   for (const k of KEEPSAKES) assert.ok(changed({ keepsakes: [k.id] }).includes(want[k.id]), `${k.name} should change ${want[k.id]}, not ${changed({ keepsakes: [k.id] })}`);
 });

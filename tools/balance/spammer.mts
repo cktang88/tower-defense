@@ -95,6 +95,7 @@ export class Spammer {
       if (c.kind === 'event') return c.id === 'tithe' ? 1.15 : 0.5;
       return 1;
     };
+    if (process.env.THRIFTY) while (Math.max(...r.draft!.map(score)) < 1.12 && g.canReroll() && g.rerollCost() <= 50 && g.world.gold > g.rerollCost() * 4) g.reroll();
     let best = 0;
     r.draft!.forEach((c, i) => { if (score(c) > score(r.draft![best])) best = i; });
     g.chooseDraft(best);
@@ -118,6 +119,8 @@ export class Spammer {
   /** spend the gold; `spotsFor` lists the places that cover most road with that weapon, best first */
   build(spotsFor: (d: DeliveryId) => Spot[]) {
     this.tough(); const g = this.g, w = g.world;
+    // THRIFTY=1: up to two smelters in the first waves, on ground far from the roads, and rerolls of a poor hand: so that a rule against them is felt
+    if (process.env.THRIFTY) for (let x = -88; x <= 88; x += 4) for (let z = -88; z <= 88; z += 4) if (g.run.wave >= 1 && g.run.wave <= 6 && w.smelters.length < Math.min(2, g.run.wave) && w.towers.length >= 2 && w.gold >= g.smelterCost() + 60 && g.canPlace(x, z) && g.map.paths.every((q) => { for (let k = 0; k < q.pts.length; k += 8) if ((q.pts[k] - x) ** 2 + (q.pts[k + 1] - z) ** 2 < 144) return false; return true; })) if (!g.placeSmelter(x, z)) break;
     const price = (r: Recipe) => ('towerPrice' in g ? g.towerPrice(r) : recipeCost(r)); // older trees have no copy price
     for (const [id, n] of Object.entries(g.run.cores)) for (let c = 0; c < (n as number); c++) {
       const fit = w.towers.filter((t) => (t.cores?.length ?? 0) < CORE_SLOTS && (!CORE_BY_ID[id].fits || CORE_BY_ID[id].fits!(t.recipe)));

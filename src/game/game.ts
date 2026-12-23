@@ -341,6 +341,7 @@ export class Game {
     launchWave(this.world, plan);
     this.world.strata.beginWave(n, this.world.spawnQueue);
     if (r.road === 'ember') this.world.waveGoldMul *= 1.4;
+    this.world.waveGoldMul *= runRules(r).pay;
     r.bounty = 0;
     r.plan = plan;
     r.phase = 'wave';
@@ -514,7 +515,7 @@ export class Game {
     this.world.strata.endWave();
     r.greed = r.sworn = 0;
     this.world.relics.greed = 0;
-    this.world.lives = Math.min(this.world.maxLives, this.world.lives + MEND);
+    if (!runRules(r).noMend) this.world.lives = Math.min(this.world.maxLives, this.world.lives + MEND);
     for (const b of this.world.barricades) { b.maxHp = Math.max(b.maxHp, this.barricadeHp()); b.hp = b.maxHp; } // mended between waves
     this.world.mendBridges();
     this.world.repairTowers();
@@ -843,7 +844,7 @@ export class Game {
     this.emit();
   }
 
-  levelCost(t: Tower) { return Math.round(36 * Math.pow(t.level, 1.3) * (this.run.road === 'forge' ? 0.65 : 1)); }
+  levelCost(t: Tower) { return Math.round(36 * Math.pow(t.level, 1.3) * (this.run.road === 'forge' ? 0.65 : 1) * runRules(this.run).levels); }
   buyLevel(id: number) {
     const t = this.world.towerById(id);
     if (!t || t.level >= 10) return;
