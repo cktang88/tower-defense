@@ -116,7 +116,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
     offer() { if (g.run.keystoneOffer) g.chooseKeystone(rnd() < 0.1 ? -1 : Math.floor(rnd() * 3)); },
     early() { g.callEarly(); },
     wave() { if (g.run.phase === 'build' && rnd() < 0.6) g.startWave(); },
-    time() { for (let k = 0, n = 5 + Math.floor(rnd() * 60); k < n; k++) g.update(0.05); },
+    time() { for (let k = 0, n = 5 + Math.floor(rnd() * 60); k < n; k++) { g.update(0.05); g.world.events.length = 0; } },
   };
   if (late && !from) { g.world.gold += 9000; for (let k = 0; k < 14; k++) { acts.plan(); acts.build(); acts.level(); acts.path(); acts.fit(); acts.keystone(); } }
   const names = Object.keys(acts), close = mulberry32(seed * 7919);
@@ -128,7 +128,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
     if (g.run.phase === 'draft' && rnd() < 0.5) act = 'cards';
     const had = stones(g), wave = g.run.wave, bad: string[] = [];
     try { acts[act](); } catch (e) { errors.push(`step ${s} ${act}: ${(e as Error).stack}`); break; }
-    const w = g.world, now = stones(g);
+    const w = g.world, now = stones(g); w.events.length = 0; // the game reads and empties them with every frame
     if (!(w.gold >= 0)) bad.push(`gold ${w.gold}`);
     if (!(g.run.mana >= 0 && g.run.mana <= 300)) bad.push(`mana ${g.run.mana}`);
     broken(g.run, 'run', bad); broken(w.stats, 'stats', bad); for (const t of w.towers) broken(t, `tower ${t.id}`, bad);
@@ -157,7 +157,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
       g = b;
     }
   }
-  for (let n = 0; g.run.phase === 'wave' && n < 20 * 900; n++) g.update(0.05); // whatever was done, the wave ends
+  for (let n = 0; g.run.phase === 'wave' && n < 20 * 900; n++) { g.update(0.05); g.world.events.length = 0; } // whatever was done, the wave ends
   if (g.run.phase === 'wave') errors.push(`wave ${g.run.wave} never ends: ${g.world.aliveCount} alive, ${g.world.spawnQueue.length} to come`);
   return { errors, sign: sign(g), wave: g.run.wave, phase: g.run.phase };
 }

@@ -1,21 +1,21 @@
 {
- "note": "The same as before with new seeds, after the Prism that lost its strength and the plates that were laid late.",
+ "note": "Random play in the harder siege with new seeds, after the boulder that sent everybody back to the start and the lightning pools.",
  "runs": [
-  "tools/fuzz/player.mts 9 260 700 1 0",
-  "tools/fuzz/player.mts 9 260 710 1 1",
-  "tools/fuzz/player.mts 9 260 720 1 2",
-  "tools/fuzz/player.mts 9 260 730 1 3",
-  "tools/fuzz/player.mts 9 260 740 1 4",
-  "tools/fuzz/player.mts 9 260 750 1 5",
-  "tools/fuzz/player.mts 9 260 760 1 6",
-  "tools/fuzz/player.mts 9 260 770 1 7",
-  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 0 5 6 101",
-  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 1 5 6 111",
-  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 2 5 6 121",
-  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 3 5 6 131",
-  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 4 5 6 141",
-  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 5 5 6 151",
-  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 6 5 6 161",
-  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 7 5 6 171"
+  "tools/fuzz/player.mts 8 260 800 1 0",
+  "tools/fuzz/player.mts 8 260 810 1 1",
+  "tools/fuzz/player.mts 8 260 820 1 2",
+  "tools/fuzz/player.mts 8 260 830 1 3",
+  "tools/fuzz/player.mts 8 260 840 1 4",
+  "tools/fuzz/player.mts 8 260 850 1 5",
+  "tools/fuzz/player.mts 8 260 860 1 6",
+  "tools/fuzz/player.mts 8 260 870 1 7",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 0 4 6 201",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 1 4 6 211",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 2 4 6 221",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 3 4 6 231",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 4 4 6 241",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 5 4 6 251",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 6 4 6 261",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 7 4 6 271"
  ]
 }
