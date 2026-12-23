@@ -187,7 +187,7 @@ const PAVED: Partial<Record<BiomeStyle['id'], { cobble: number; road: number; ro
 
 /** under a low sun that rakes along the road its stones are darker still: foes are seen from their shaded side then */
 function paved(S: BiomeStyle): Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'> {
-  const p = PAVED[S.id] ?? S, k = !S.hour ? 1 : S.id === 'barrows' ? 0.55 : 0.5, dim = (c: number): number => { if (k === 1) return c; const q = new THREE.Color(c).multiplyScalar(k), l = (q.r + q.g + q.b) / 3; return q.lerp(S.lava ? new THREE.Color(l * 0.78, l, l * 1.3) : S.snow > 0 ? new THREE.Color(l * 0.98, l, l * 1.02) : new THREE.Color(l * 0.94, l, l * 1.05), 0.8).getHex(); }; // earth and grey stone: warm light on brown stones made a red road
+  const p = PAVED[S.id] ?? S, k = !S.hour ? 1 : S.id === 'barrows' ? 0.55 : S.id === 'frost' ? 0.42 : 0.5, dim = (c: number): number => { if (k === 1) return c; const q = new THREE.Color(c).multiplyScalar(k), l = (q.r + q.g + q.b) / 3; return q.lerp(S.lava ? new THREE.Color(l * 0.78, l, l * 1.3) : S.snow > 0 ? new THREE.Color(l * 0.98, l, l * 1.02) : new THREE.Color(l * 0.94, l, l * 1.05), 0.8).getHex(); }; // earth and grey stone: warm light on brown stones made a red road
   return { cobble: dim(p.cobble), road: dim(p.road), roadDark: dim(p.roadDark), roadEdge: dim(p.roadEdge ?? p.cobble) };
 }
 
