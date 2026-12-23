@@ -188,3 +188,33 @@ on('Minefield: it lays with nobody there, no more than forty, and they leap at a
   const m = w.projectiles.find((p: any) => p.active && p.kind === 'mine'), i = w.spawn(ENEMY_INDEX.ogre, 0, 0, 1, 50); w.eHp[i] = w.eMaxHp[i] = 1e6; w.eSpeed[i] = 0; w.eX[i] = m.x; w.eZ[i] = m.z; w.eY[i] = m.y;
   t.stats.range = 0.1; let hunting = 0; go(w, 3, () => { hunting = Math.max(hunting, w.projectiles.filter((p: any) => p.active && p.hunt === i).length); }); assert.ok(hunting >= 2, `${hunting} leapt`);
 });
+
+// ---- Familiar Kiln ----
+const pets = (w: W) => w.projectiles.filter((p: any) => p.active && p.kind === 'familiar');
+on('Guard Post: familiars keep to the road beside the Kiln and hold small enemies up, not for ever', () => {
+  const w = world(), t = put(w, 'summon', ['pack'], px + 6, pz + 6), post = w.postOf(t), c = crowd(w, [[px + 16, pz + 6]]); run(w, c, 12); assert.ok(pets(w).length >= 2); for (const p of pets(w)) if (p.age > 4) assert.ok(Math.hypot(p.x - post.x, p.z - post.z) < 9);
+  const pass = (n: number) => { const v = world(); for (let k = 0; k < n; k++) put(v, 'summon', ['pack'], px + 6, pz + 6 + 4 * k); const j = marching(v, 1, 'goblin', 40)[0]; let s = 0; while (v.eAlive[j] && v.eS[j] < 90 && s < 200) { go(v, 1); s++; } return s; };
+  const free = pass(0), held = pass(3); assert.ok(held > free + 1 && held < free * 2.5 + 10, `${held} s instead of ${free}`);
+});
+on('Carrion: every third of the dead near the Kiln rises, whoever killed it', () => {
+  const w = world(), t = put(w, 'summon', ['brood'], px, pz); t.stats.range = 14; t.stats.rate = 1e-6; t.cooldown = 1e6; const i = marching(w, 9, 'goblin', 60, 0.3); w.tick(1 / 30); for (const j of i) w.hurt(j, 1e9, 'gold', 0, false, 9); assert.equal(pets(w).length, 3);
+});
+on('Powder Kegs: one goes up, and those beside it too', () => {
+  const w = world(), t = put(w, 'summon', ['alpha'], px, pz); t.stats.rate = 1e-6; t.cooldown = 1e6; const c = crowd(w, [[px + 9, pz]]); const make = (x: number) => { const p = w.newProj(t, x, w.groundH(x, pz) + 0.6, pz, 0, 0, 0, 0); p.kind = 'familiar'; p.life = 9; p.pierce = 13; p.homing = 0; w.familiarCount++; return p; };
+  make(px + 7).life = 0.01; make(px + 8); make(px + 9.5); let n = 0; run(w, c, 1, (e) => { n += e.filter((x) => x.t === 'explode').length; }); assert.ok(n >= 3, `${n}`); assert.equal(pets(w).length, 0);
+});
+
+// ---- Sky Anchor ----
+on('Starfall: six in a row along thirty metres', () => {
+  const w = world(); put(w, 'meteor', ['starfall'], px, pz); const c = crowd(w, [[px + 14, pz]]), m: any[] = []; run(w, c, 3, (e) => m.push(...e.filter((x) => x.t === 'meteorWarn'))); assert.ok(m.length >= 6); const far = Math.hypot(m[0].x - m[5].x, m[0].z - m[5].z); assert.ok(far > 15 && far < 31, far.toFixed(1));
+});
+on('Standing Stone: small enemies stop before the rock, for no longer than it stands; three of them never close the road', () => {
+  const w = world(), t = put(w, 'meteor', ['crater'], px, pz); t.stats.range = 0.1; const p = w.map.paths[0]; const [x, z] = [p.pts[2 * 60], p.pts[2 * 60 + 1]]; w.setRock(t, x, z, w.groundH(x, z)); w.setRock(t, x, z, w.groundH(x, z)); assert.equal(w.rocks.length, 1);
+  const at = p.cum[60], i = marching(w, 1, 'goblin', at - 5)[0]; go(w, 4.5); assert.ok(w.eS[i] < at + 0.5 && w.eS[i] > at - 4, `${w.eS[i] - at}`); go(w, 5); assert.ok(w.eS[i] > at + 2, `${w.eS[i] - at}`);
+  const pass = (n: number) => { const v = world(); for (let k = 0; k < n; k++) put(v, 'meteor', ['crater'], px + 6, pz + 6 + 4 * k); const j = marching(v, 1, 'goblin', 40)[0]; let s = 0; while (v.eAlive[j] && v.eS[j] < 90 && s < 200) { go(v, 1); s++; } return s; };
+  assert.ok(pass(3) < pass(0) * 2.5 + 10);
+});
+on('Extinction Event: the same place, stronger every time, four times at most', () => {
+  const w = world(), t = put(w, 'meteor', ['extinction'], px, pz), c = crowd(w, [[px + 14, pz], [px + 15, pz], [px + 14, pz + 1], [px + 15, pz + 1]]), m: any[] = []; run(w, c, 24, (e) => m.push(...e.filter((x) => x.t === 'meteorWarn')));
+  assert.equal(t.anvil.n, 4); assert.ok(m.every((q) => Math.hypot(q.x - m[0].x, q.z - m[0].z) < 0.01)); assert.ok(m[3].radius > 1.3 * m[0].radius);
+});

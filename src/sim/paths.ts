@@ -34,6 +34,12 @@ export interface PathRules {
   /** Crawlers: metres at which a mine starts after somebody */ crawl?: number;
   /** Daisy Chain: one mine sets off the next */ daisy?: boolean;
   /** Minefield: mines it lays ahead of need */ field?: number;
+  /** Guard Post: familiars hold the road beside the Kiln */ guard?: boolean;
+  /** Carrion: every how many deaths near it a familiar rises */ carrion?: number;
+  /** Powder Kegs: familiars burst */ keg?: boolean;
+  /** Starfall: small meteors in a row */ row?: number;
+  /** Standing Stone: seconds the meteor stays as a rock */ rock?: number;
+  /** Extinction Event: strikes the same place again, up to so many times as strong */ again?: number;
   /** The Big One: shells it saves for a crowd that cannot run */ hoard?: number;
 }
 export const NO_PATH: Readonly<PathRules> = Object.freeze({});
@@ -86,6 +92,17 @@ export const CRAWL = { reach: 14, speed: 9, harder: 4 } as const;
 export const DAISY = { reach: 5, wait: 0.12, harder: 1.5, most: 4, row: 3, share: 0.75 } as const;
 /** mines that lie, seconds they last, how much faster it lays them, metres from which they leap at a big one, how many of them, metres a second */
 export const FIELD40 = { most: 40, life: 120, fast: 2, leap: 12, pack: 10, speed: 16 } as const;
+/** metres round its post a familiar goes for somebody, seconds a small enemy stands to fight it, how long it lives and how much harder it bites there */
+export const GUARD = { reach: 8, hold: 1, life: 26, harder: 3.5 } as const;
+export const CARRION = { deaths: 3, reach: 14, life: 14, harder: 2 } as const;
+/** a burst: metres, bites' worth and so much more for every bite it had left; metres to the next one, seconds until that goes */
+export const KEG = { radius: 3, worth: 26, left: 1, next: 3, wait: 0.12 } as const;
+/** metres of road they fall on, how wide and how hard each is against the whole one, seconds between two */
+export const ROW = { road: 30, wide: 0.7, share: 0.62, gap: 0.12 } as const;
+/** metres from the rock at which they stand, seconds a road stays free after one, how much harder this tower hits those who stand there */
+export const ROCK = { secs: 5, reach: 2.6, free: 5, harder: 5 } as const;
+/** how much wider each is than the one before; how many make a crowd, and how strong it gets on fewer */
+export const AGAIN = { most: 4, wide: 0.12, crowd: 3, lone: 2 } as const;
 
 export interface NewPath { name: string; icon?: string; blurb: string; apply: (s: TowerStats) => void; /** weapons it would do nothing for */ not?: DeliveryId[]; /** paths it would work against: a tower with one is not offered it */ against?: string[] }
 const rule = (r: PathRules) => (s: TowerStats) => { s.path = { ...s.path, ...r }; };
@@ -119,5 +136,11 @@ export const NEW_PATHS: Record<string, NewPath> = {
   shapedcharge: { name: 'Crawlers', icon: '⁂', blurb: `Its mines do not wait on the road. They run from the tower into the thickest crowd in reach, and hit harder the farther they ran, up to five times as hard.`, apply: rule({ crawl: CRAWL.reach }) },
   clustermine: { name: 'Daisy Chain', icon: '⚯', blurb: `Lays ${DAISY.row} mines at a time. One sets off every mine within ${DAISY.reach} m, and each hits half again as hard as the one before.`, apply: (s) => { s.projectiles += DAISY.row - 1; s.damage *= DAISY.share; rule({ daisy: true })(s); } },
   minefield: { name: 'Minefield', blurb: `Keeps laying while nobody is there, twice as fast, up to ${FIELD40.most} mines on every road in its reach. When a big enemy steps among them, the nearest ${FIELD40.pack} leap at it.`, apply: (s) => { s.rate *= FIELD40.fast; rule({ field: FIELD40.most })(s); } },
+  pack: { name: 'Guard Post', icon: '⛨', blurb: 'Familiars stand guard on the road beside the Kiln. Small enemies have to stop and fight them. There they live twice as long and bite small enemies more than three times as hard.', apply: rule({ guard: true }) },
+  brood: { name: 'Carrion', icon: '☠', blurb: `Every third enemy that dies within ${CARRION.reach} m, whoever killed it, rises as a familiar twice as strong.`, apply: rule({ carrion: CARRION.deaths }) },
+  alpha: { name: 'Powder Kegs', icon: '✹', blurb: `Familiars burst when they die, like small bombs, and every other one within ${KEG.next} m bursts too.`, apply: rule({ keg: true }) },
+  starfall: { name: 'Starfall', blurb: `Instead of one meteor, six small ones fall in a row along ${ROW.road} m of road.`, apply: rule({ row: 6 }) },
+  crater: { name: 'Standing Stone', icon: '▲', blurb: `The meteor stays as a rock and blocks the road for ${ROCK.secs} seconds. Small enemies pile up behind it, and the next meteor hits those five times as hard. The road can have one rock at a time, and none for ${ROCK.free} seconds after it.`, apply: rule({ rock: ROCK.secs }) },
+  extinction: { name: 'Extinction Event', blurb: `Its meteors keep falling on the same place while anyone is there, each stronger and wider than the last: up to four times as strong on a crowd, twice on one or two.`, apply: rule({ again: AGAIN.most }) },
   siegebreaker: { name: 'The Big One', blurb: `Saves up to ${HOARD.most} shells until small enemies are held, slowed or stopped. Then it fires them all where most of them stand, each three times as strong. When it has room for no more it fires them anyway, twice as strong.`, apply: rule({ hoard: HOARD.most }) },
 };

@@ -107,7 +107,7 @@ export interface Tower {
   balls?: Ball[]; lead?: number; leadTo?: number; /** Wrecking Ball: how many it may still send over an edge, and who is in the air */ over?: number; flung?: Flung[];
   /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
   /** Ambush: seconds saved up. Sweep: the middle of its fan (yaw), found once */
-  saved?: number; fan?: number; /** Sweep: the middle of what it sprays now, off its fan's own, and half its width */ fanMid?: number; fanWide?: number; /** Lone Giant: seconds it has grown. Cataclysm Engine: deaths counted */ grown?: number; tolls?: number; /** Live Wire: seconds to its next stroke. Thunderhead: its cloud, and seconds until it strikes or gathers */ wireT?: number; cloud?: { x: number; y: number; z: number; i: number; serial: number }; cloudT?: number; /** Solar Lance: seconds on its enemy, what it dealt there, seconds it stays dark */ lanceT?: number; lanceSum?: number; dark?: number; /** The Big One: shells saved, how many shots' worth is in the air, and until when */ shells?: number; vast?: number; vastT?: number;
+  saved?: number; fan?: number; /** Sweep: the middle of what it sprays now, off its fan's own, and half its width */ fanMid?: number; fanWide?: number; /** Lone Giant: seconds it has grown. Cataclysm Engine: deaths counted */ grown?: number; tolls?: number; /** Live Wire: seconds to its next stroke. Thunderhead: its cloud, and seconds until it strikes or gathers */ wireT?: number; cloud?: { x: number; y: number; z: number; i: number; serial: number }; cloudT?: number; /** Carrion: deaths counted */ risen?: number; /** Extinction Event: where it strikes, and how often in a row it has */ anvil?: { x: number; z: number; n: number }; /** Solar Lance: seconds on its enemy, what it dealt there, seconds it stays dark */ lanceT?: number; lanceSum?: number; dark?: number; /** The Big One: shells saved, how many shots' worth is in the air, and until when */ shells?: number; vast?: number; vastT?: number;
   /** shots in the stream (STREAM): each shot adds one, and they drain away */
   stream?: number;
   /** Harpoon Gun: the enemies its last harpoons were aimed at (serials, newest first), and what is left of the damage one harpoon does to everybody else together */
@@ -169,6 +169,7 @@ export type FxEvent =
   | /** Whaler: a chain between two enemies (slot and serial) */ { t: 'tie'; a: number; sa: number; b: number; sb: number; secs: number; element: ElementId }
   | /** Winch: an enemy dragged back */ { t: 'haul'; towerId: number; i: number; serial: number; secs: number; element: ElementId }
   | /** Heartquake: the great pulse */ { t: 'quake'; x: number; y: number; z: number; radius: number; element: ElementId; towerId: number }
+  | /** Standing Stone: a rock on the road */ { t: 'rock'; x: number; y: number; z: number; radius: number; stay: number; element: ElementId }
   | /** Crater: a pit whose edge has to be climbed */ { t: 'pit'; x: number; y: number; z: number; radius: number; stay: number; element: ElementId }
   | { t: 'lob'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId }
   /** hop: 0 = leaves the tower, 1.. = chain jump n between enemies */

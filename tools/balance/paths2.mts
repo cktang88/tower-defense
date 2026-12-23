@@ -64,6 +64,12 @@ export const MADE: Record<string, (d: DeliveryId) => Scene> = {
   shapedcharge: () => ({ who: CROWD, walk: true, far: 11 }),
   clustermine: () => ({ who: CROWD, gap: 0.35, wide: 3, rest: 10 }),
   minefield: () => ({ who: [['goblin', 40], ['ogre', 3]], walk: true, rest: 20 }),
+  pack: () => ({ who: CROWD, walk: true }),
+  brood: () => ({ who: CROWD, again: true, gap: 0.3, hp: 200, secs: 20, far: 6, mates: [['bolt', 8, 7], ['cannon', -8, 7]] }),
+  alpha: () => ({ who: CROWD, gap: 0.3 }),
+  starfall: () => ({ who: [['goblin', 60]], gap: 0.5, secs: 25 }),
+  crater: () => ({ who: CROWD, walk: true }),
+  extinction: () => ({ who: CROWD, gap: 0.25, each: hold, secs: 25 }),
   whaler: () => ({ who: [['ogre', 2]], gap: 5 }),
 };
 export const PLACE = { MID, near };
