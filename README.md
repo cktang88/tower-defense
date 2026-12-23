@@ -8,9 +8,28 @@ A 3D roguelike horde tower defense that runs in your browser. Finding broken com
 
 ## Paintings, rendered from the game's own models
 
-These are artwork, not screenshots: the same towers, monsters and landmarks as in the game, lit and path-traced in Blender. You meet them on the title, on the loading screens and on the map. What it looks like while you play is under "In the game" below.
+These are artwork, not screenshots: the same towers, monsters and landmarks as in the game, lit and path-traced in Blender. You meet them on the title and on the loading screens. What it looks like while you play is under "In the game" below.
 
 <img src="docs/art/title.webp" width="100%" alt="The Abyssal Warlord walks out of the fog behind his horde">
+
+<table>
+<tr>
+<td width="50%"><a href="public/assets/ui/key/battle-light-0-1920.webp"><img src="docs/art/battle-light.webp" alt="First Light"></a><br><sub><b>First Light</b></sub></td>
+<td width="50%"><a href="public/assets/ui/key/battle-wings-0-1920.webp"><img src="docs/art/battle-wings.webp" alt="Black Wings"></a><br><sub><b>Black Wings</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><a href="public/assets/ui/key/battle-hand-0-1920.webp"><img src="docs/art/battle-hand.webp" alt="The Old Mine"></a><br><sub><b>The Old Mine</b></sub></td>
+<td width="50%"><a href="public/assets/ui/key/battle-tide-0-1920.webp"><img src="docs/art/battle-tide.webp" alt="Goblin Tide"></a><br><sub><b>Goblin Tide</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><a href="public/assets/ui/key/battle-lean-0-1920.webp"><img src="docs/art/battle-lean.webp" alt="Lean Years"></a><br><sub><b>Lean Years</b></sub></td>
+<td width="50%"><a href="public/assets/ui/key/battle-winter-0-1920.webp"><img src="docs/art/battle-winter.webp" alt="Dead of Winter"></a><br><sub><b>Dead of Winter</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><a href="public/assets/ui/key/battle-fronts-0-1920.webp"><img src="docs/art/battle-fronts.webp" alt="Three Fronts"></a><br><sub><b>Three Fronts</b></sub></td>
+<td width="50%"><a href="public/assets/ui/key/battle-drop-0-1920.webp"><img src="docs/art/battle-drop.webp" alt="The Drop"></a><br><sub><b>The Drop</b></sub></td>
+</tr>
+</table>
 
 ## In the game
 

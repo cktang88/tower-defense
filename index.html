@@ -16,7 +16,6 @@
       #loading .ld-art { position: absolute; inset: -4%; background: url('data:image/webp;base64,UklGRnoDAABXRUJQVlA4IG4DAACQIgCdASqgAFoAPuFepk2opSOmNvU7wRAcCWMAwFyZfvH4R/+9obUQvD3KSbecB0TRdfsqaKFhRZnInUlNUVYWE+02On/PjQEfiNUOgXe0se+gI98VNFxGPMws/12yjIqvLbGpOl6z1kkOzsGSC8BgkGpua7IfAA/D1Rn9IhgEH4joPoNkoMwUKCDRIEc7GI4TYldDB+M66oXD9Y4IVqD6WuTkdwjju4QeeGbuK4mXhnMvMmZbSNiJbRThtEz6apONjlgV3dfho3aIN+YArn1KwIT1OZ+vu6TPsRmJC5COxcr1dF80QShzumS7TQ55kJ8ZaY2HKZmXM1+nSRVlpm1eQREqbGdAduMH1i8jvOQLwfd5Xp1gjOdP3N/QaQAA/u7kdUN3d4s265x4GbufxqIK5sUg0tnm44x3v9SFcG6CTp8PLlq2AABV6lDQ/jUy4xXkYm43/7pV8JR7nsO+xMjdyOaq3npjwrVuusCQs8xPMzHQp+rWn5veVldcJnlXGWlm3KsGU1GgTw8DEpvR6eHlNCfkTT9zE2g84JrabP9zMR58xS7JJkgs+iLQ55yREfZe6b/IieQ7NK1MLDjt/ck9ZTiOpgBqdyKjx1YBP9bXN2O65Q4JbmurMX4cSKnjLS7naKvhp8uWuACU6mnh6NjALscfhjuzqXeWqrnr9CkeHS1+xLX4QGvTdYomoVA6Sb8jI7nkt4aNn3QSz6RvqjU/yAbqz6KZc+b1SQh49jIJitmpttFm1AOWMJbO1PDJ8O+2OE5jAK4lttCvYCJq9hXCHKcT19Vrpc4oMRe2fQcJZ3p/ut3JR/7El9ZCfPMx11ANSntFhTJ0tO+6l87+Vv67l+eyijFUXRifmHJA5OYjykVDq9LCK2qvS+u+PPJZXuFxRPqmeErYFdaAt1cPapCtPTKWvtZy+UPX3e7XYDUbDrpgUtV/GzC0spBxYPQvMDW+/+XohHwCChUBrYOP0quBUVHODC7UIHAAKHpeIN+raUxoVdKRyushiffgf/DWG21iJrhLMkLOi3UhyCkl6il+ZMvMteoCullXEMmTfyStE9CgJacotQAcREOfazEakmzw5ikYCSRQf2QNAUZZvEHkDcJH6xbrSjO5ZzSoyOEM9j/AzvumX9z5xpMpb5ZAxZAS2yg5XUijCmt4h8AAAA==') 62% center / cover; animation: ld-drift 26s ease-in-out infinite alternate; }
       #loading .ld-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 62% center; opacity: 0; transition: opacity .9s ease; } #loading .ld-art img.in { opacity: 1; }
       #loading .ld-dark { position: absolute; inset: 0; background: radial-gradient(ellipse 62% 70% at 50% 48%, #07050699 20%, #070506e0 92%), linear-gradient(transparent 60%, #070506c0 80%); }
-      #loading.battle .ld-dark { background: radial-gradient(circle at 50% 50%, #070506c0 6%, #07050690 24%, transparent 46%), linear-gradient(transparent 62%, #070506d0); } #loading.battle .ld-art img { object-position: center; }
       #loading .ld-orb { position: relative; width: 196px; height: 196px; }
       #loading .ld-orb > * { position: absolute; }
       #loading .ld-wheel { inset: 0; background: url('/assets/ui/orb-housing@2x.webp') center / 100% 100%; animation: ld-turn 24s linear infinite; }
@@ -37,6 +36,9 @@
       #loading.failed .ld-retry { display: block; }
       #loading.failed .ld-bar { visibility: hidden; }
       #loading .ld-spark { position: absolute; bottom: -3%; width: 5px; height: 5px; border-radius: 50%; background: #ffb050; box-shadow: 0 0 9px 2px #ff6a1e; opacity: 0; animation: ld-rise 6s linear infinite; }
+      /* a battle's picture stays clear: the bar sits on a dark foot below it */
+      #loading.battle { place-content: end center; padding-bottom: 3vh; } #loading.battle .ld-dark { background: linear-gradient(transparent 50%, #0705068c 72%, #070506e6 94%); } #loading.battle .ld-art img { object-position: center; }
+      #loading.battle .ld-orb { width: 104px; height: 104px; } #loading.battle .ld-glow { inset: -12%; } #loading.battle .ld-label { margin-top: 10px; } #loading.battle .ld-bar { margin-top: 6px; }
       @keyframes ld-turn { to { transform: rotate(1turn); } }
       @keyframes ld-drift { from { transform: scale(1.02) translateX(-1%); } to { transform: scale(1.08) translateX(1%); } }
       @keyframes ld-slosh { from { transform: translateX(-9%) rotate(-3deg); } to { transform: translateX(9%) rotate(3deg); } }
