@@ -116,3 +116,14 @@ Cost: *sim* and *drawing* with 2,000 enemies on the road. "Contacts" are found t
 (the Wrecking Ball with a blade), a trebuchet with stones (the Siege Orb, now that it is slow and throws them high).
 
 **My choice after the boulder:** the Spring Plate, then the Wrecking Ball. They share the boulder's throwing code, so they cost about half of it each.
+
+## Are they worth their price? (23 December)
+
+`node --import tsx tools/balance/physics.mts`: health a marching crowd loses a second, for 1,000 gold. Good spots: two bridges and a bend by a drop; open ones: straight road without either. The set is the best of three with three runes at level 5.
+
+| | bare, good | bare, open | set, good | set, open | what it is for |
+|---|---|---|---|---|---|
+| Siege Orb | 2,746 | 3,316 | 6,852 | 5,794 | crowds anywhere in its range |
+| Wrecking Ball | 2,507 | 2,407 | 6,365 | 2,539 | the narrow place: near an orb there, less than half of one on open road |
+| Spring Plate | 2,096 | 2,197 | 4,249 | 4,152 | ogres on open road, and tough ones beside a drop |
+| Boulder Cradle | 4,743 | 4,065 | 7,832 | 5,137 | long rows; ahead of the orb in most of these, a lower damage is proposed |
