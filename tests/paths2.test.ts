@@ -148,10 +148,10 @@ on('Winch: an ogre goes back eight metres, then four, then two; three guns toget
     const free = pass(0), held = pass(3); assert.ok(held < 300, `${kind} never got past`); assert.ok(held < free * 2.6 + 15, `${kind}: ${held} s instead of ${free}`);
   }
 });
-on('Whaler: half of what one of the two suffers, the other suffers too, and small ones trip over the chain', () => {
+on('Whaler: what one of the two suffers, the other suffers more than a third harder, as the card says, and small ones trip over the chain', () => {
   const w = world(), t = put(w, 'harpoon', ['whaler'], px, pz), c = crowd(w, [[px + 12, pz], [px + 12, pz + 8]]), g = crowd(w, [[px + 12, pz + 4]], 1e6, 'goblin'); let ties = 0, down = 0;
   run(w, [...c, ...g], 3, (e) => { ties += e.filter((x) => x.t === 'tie').length; if (w.eDown[g[0].i] > 0) down++; }); assert.ok(ties >= 1); assert.ok(down > 5, 'nobody tripped'); assert.ok(t);
-  const a = w.eHp[c[1].i]; w.time += 0; w.hurt(c[0].i, 1000, 'arcane', 0, false, 9); assert.ok(a - w.eHp[c[1].i] > 400);
+  const a = w.eHp[c[1].i]; w.time += 0; w.hurt(c[0].i, 1000, 'arcane', 0, false, 9); const r = (a - w.eHp[c[1].i]) / 1000; assert.match(NEW_PATHS.whaler.blurb, /more than a third harder/); assert.ok(r > 1.34 && r < 1.5, `${r}: the card must say so`);
 });
 
 // ---- Pulse Obelisk ----
@@ -350,4 +350,7 @@ on('who dies under the meteor of a Cataclysm Engine rises for Carrion, and does 
   w.rise = (t: any, ...a: any[]) => { assert.equal(t, kiln); rose++; rise(t, ...a); }; w.toll = (t: any) => { tolled++; toll(t); };
   w.meteor(bell, px + 4, pz + 4, 5, 1e6, 1); w.pending[w.pending.length - 1].toll = true; run(w, c, 3);
   assert.ok(c.every((q) => !w.eAlive[q.i])); assert.deepEqual([rose, tolled], [4, 0]);
+});
+on('Extinction Event is not offered beside Starfall, where it would do nothing', () => {
+  const ids = (has: string[]) => specsForTier(2, 'meteor', has).map((s) => s.id); assert.ok(ids(['crater']).includes('extinction')); assert.ok(!ids(['starfall']).includes('extinction')); assert.ok(ids(['starfall']).length > 0, 'something is left to choose');
 });
