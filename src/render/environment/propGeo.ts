@@ -502,6 +502,31 @@ export function edgeStoneGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry 
 
 /** Grass tuft: crossed tapered blades; aSway 0 at root, 1 at tip. */
 /** `plain`: blades of one triangle, for when a blade is thinner than a pixel */
+/** Stones that lie together, round and half sunk: knee-high at most, so they may lie beside a road */
+export function cobblesGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed), gb = new GeoBuilder(), base = hex(S.id === 'inferno' ? 0x9b785e : S.id === 'frost' ? 0x5f656f : 0x47443c);
+  for (let i = 0; i < 6; i++) {
+    const s = i === 0 ? 0.42 : 0.12 + rnd() * 0.2, a = i * 1.35 + rnd() * 0.6, r = i === 0 ? 0 : 0.45 + rnd() * 0.65;
+    gb.color = scaleRGB(base, 0.75 + rnd() * 0.45);
+    gb.setMatrix(trs(Math.cos(a) * r, s * 0.08, Math.sin(a) * r, rnd() * 0.3, rnd() * 6, rnd() * 0.3, [s * 1.35, s * 0.62, s])); gb.blob(1, i === 0 ? 1 : 0, 0.22, rnd, 1, false);
+  }
+  return gb.identity().build();
+}
+
+/** Long dry grass in a clump, waist-high: what the paintings have in front. Its own straw colour lies in the corners */
+export function dryGeo(seed: number, snow = false): THREE.BufferGeometry {
+  const rnd = mulberry32(seed), gb = new GeoBuilder(), up = V(0, 1, 0), foot: RGB = snow ? [0.16, 0.13, 0.1] : [0.5, 0.42, 0.3], tip: RGB = snow ? [0.42, 0.33, 0.22] : [1.75, 1.35, 0.85];
+  for (let i = 0; i < 15; i++) {
+    const a = rnd() * 6.283, r = Math.sqrt(rnd()) * 0.32, h = 0.6 + rnd() * 0.65, w = 0.026 + rnd() * 0.018, out = 0.12 + rnd() * 0.42, x = Math.cos(a) * r, z = Math.sin(a) * r, b = rnd() * 3.1416, cx = Math.cos(b) * w, cz = Math.sin(b) * w;
+    const mx = x + Math.cos(a) * out * 0.35, mz = z + Math.sin(a) * out * 0.35, half = mixRGB(foot, tip, 0.45), end = scaleRGB(tip, 0.75 + rnd() * 0.4);
+    gb.swayPerY = 1 / h;
+    const l = V(mx - cx, h * 0.6, mz - cz), q = V(mx + cx, h * 0.6, mz + cz);
+    gb.tri(V(x - cx, -0.05, z - cz), V(x + cx, -0.05, z + cz), q, up, up, up, [foot, foot, half]); gb.tri(V(x - cx, -0.05, z - cz), q, l, up, up, up, [foot, half, half]);
+    gb.tri(l, q, V(x + Math.cos(a) * out, h, z + Math.sin(a) * out), up, up, up, [half, half, end]);
+  }
+  return gb.identity().build();
+}
+
 export function tuftGeo(seed: number, plain = false): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();

@@ -48,7 +48,7 @@ const GROUND_UNDER: [RegExp, number, number, number][] = [
   [/^braziers/, 2.2, WORN, 0.95], [/^(ruin-walls|cottages)/, 5.5, WORN, 0.62], [/^(pillars|standing-stones)/, 1.7, WORN, 0.8], [/^graves/, 3.2, WORN, 0.58],
 ];
 
-interface Inst { x: number; y: number; z: number; ry: number; s: number; tilt?: number; sy?: number; /** how far it reaches to both sides along its x, and round that line, where one point won't do for clearArea */ wide?: number; pad?: number }
+interface Inst { x: number; y: number; z: number; ry: number; s: number; tilt?: number; /** `tilt` is the slope it lies on, `ry` the way down */ lies?: true; sy?: number; /** how far it reaches to both sides along its x, and round that line, where one point won't do for clearArea */ wide?: number; pad?: number }
 
 
 /** iPos of posAttr: x, y, z, size */
@@ -160,7 +160,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const addFamily = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: Inst[], cast = true) => {
     list = clearOfRoad(name, geo, list);
     if (!list.length) { geo.dispose(); return; }
-    const mesh: Scattered = name === 'grass' ? roomy(new THREE.InstancedMesh(geo, mat, roomFor(list.length)), list.length) : new ScatterMesh(geo, mat, list.length);
+    const mesh: Scattered = /^(grass|tufts)$/.test(name) ? roomy(new THREE.InstancedMesh(geo, mat, roomFor(list.length)), list.length) : new ScatterMesh(geo, mat, list.length);
     mesh.name = name;
     // every one a little lighter or darker (by its own number, so it keeps its shade when others are culled)
     if (mesh instanceof ScatterMesh) list.forEach((p, i) => {
@@ -169,7 +169,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     });
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     list.forEach((p, i) => {
-      e.set(p.tilt ?? 0, p.ry, (p.tilt ?? 0) * 0.6, 'YXZ');
+      e.set(p.tilt ?? 0, p.ry, p.lies ? 0 : (p.tilt ?? 0) * 0.6, 'YXZ');
       q.setFromEuler(e);
       m4.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.s, p.s * (p.sy ?? 1), p.s));
       mesh.setMatrixAt(i, m4);
@@ -183,7 +183,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     // what stands here changes the ground round it
     const [, r, kind, much] = GROUND_UNDER.find(([n]) => n.test(name)) ?? [];
     if (r) for (const p of list) cover.stamp(p.x, p.z, r * p.s, kind!, much!, 0.1);
-    if (name !== 'grass') {
+    if (!/^(grass|tufts)$/.test(name)) {
       // where its lowest metre touches the ground, on a grid of 40 cm: small round things and long walls alike
       const P = geo.getAttribute('position'), foot = new Map<string, [number, number]>();
       for (let i = 0; i < P.count; i++) if (P.getY(i) < 0.9) foot.set(`${Math.round(P.getX(i) / 0.4)},${Math.round(P.getZ(i) / 0.4)}`, [P.getX(i), P.getZ(i)]);
@@ -609,6 +609,31 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const mean = new THREE.Color(S.tuftA).lerp(new THREE.Color(S.tuftB), 0.3), blank = [dab([mean.r, mean.g, mean.b].map((v) => Math.sqrt(v * 0.7) * 255).concat(0)), dab([128, 128, 0, 0])];
   const lookAt: N = texture(blank[0]), formAt: N = texture(blank[1]), square: N = uniform(new THREE.Vector3(0, 0, MAP_HALF));
   {
+    // the near ground of the paintings: stones that lie together, with long dry grass round them, most of it along the roads.
+    // Dice of their own, so that everything else stays where it was; Low goes without
+    const dice = mulberry32(seed + 977), stones: Inst[] = [], dry: Inst[] = [];
+    const spots: [number, number][] = [];
+    if (shadows && S.hour) {
+      for (const p of map.paths) for (let i = 2, n = p.pts.length / 2; i < n - 2; i++) for (const side of [-1, 1]) {
+        if (dice() > 0.62) continue;
+        const tx = p.pts[i * 2 + 2] - p.pts[i * 2 - 2], tz = p.pts[i * 2 + 3] - p.pts[i * 2 - 1], d = (3.9 + dice() ** 1.8 * 6) * side / (Math.hypot(tx, tz) || 1);
+        spots.push([p.pts[i * 2] + tz * d, p.pts[i * 2 + 1] - tx * d]);
+      }
+      for (let i = 0; i < 1500; i++) spots.push([(dice() * 2 - 1) * (MAP_HALF - 4), (dice() * 2 - 1) * (MAP_HALF - 4)]);
+    }
+    for (let i = 0; i < spots.length; i++) {
+      if (i % 300 === 299) yield;
+      const [x, z] = spots[i];
+      if (L.roadDistAt(x, z) < 3.8 || !okGround(x, z, 3.8, 0.95) || !free(x, z, 0.5) || stones.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 5)) continue;
+      const gx = (L.hAt(x + 0.8, z) - L.hAt(x - 0.8, z)) / 1.6, gz = (L.hAt(x, z + 0.8) - L.hAt(x, z - 0.8)) / 1.6, steep = Math.hypot(gx, gz); // at the foot of a bank they lie along it
+      stones.push({ x, y: L.hAt(x, z), z, lies: true, tilt: Math.atan(steep), ry: steep > 0.12 ? Math.atan2(-gx, -gz) : dice() * 6.28, s: 0.55 + dice() ** 2 * 0.75 });
+      for (let k = 0, n = Math.round(dice() * 4.4); k < n; k++) {
+        const a = dice() * 6.28, r = 0.7 + dice() * 1.5, tx = x + Math.cos(a) * r, tz = z + Math.sin(a) * r; if (L.roadDistAt(tx, tz) < 3.7 || L.slopeAt(tx, tz) > 1) continue;
+        dry.push({ x: tx, y: L.hAt(tx, tz) - 0.03, z: tz, ry: dice() * 6.28, s: 0.7 + dice() * 0.6 });
+      }
+    }
+    addFamily('cobbles', G.cobblesGeo(S, seed + 41), matStone, stones, false);
+    yield;
     const want = S.snow > 0 ? 0 : Math.round(26000 * S.tuftDensity);
     const list: Inst[] = [];
     for (let i = 0; i < want * 6 && list.length < want; i++) {
@@ -630,6 +655,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     yield;
     const mesh = addFamily('grass', G.tuftGeo(seed + 40), m, list, false);
     if (mesh) mesh.receiveShadow = true;
+    addFamily('tufts', G.dryGeo(seed + 42, S.snow > 0), m, dry, false);
   }
 
   // ---------- flames (sprites) over braziers, warm light pools on the ground
@@ -702,7 +728,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   const drawCalls = objects.filter((o) => !(o instanceof Lamp)).length;
   const base = lights.map((l) => l.intensity);
-  for (const { mesh } of registry) { cull.add(mesh, { thin: mesh.name === 'grass', far: mesh.name === 'grass' ? G.tuftGeo(seed + 40, true) : undefined, cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : undefined }); yield; }
+  for (const { mesh } of registry) { cull.add(mesh, { thin: /^(grass|tufts|cobbles)$/.test(mesh.name), far: mesh.name === 'grass' ? G.tuftGeo(seed + 40, true) : undefined, cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : undefined }); yield; }
   const whole = new Map<Scattered, Float32Array>();
   return {
     objects, lights, drawCalls,

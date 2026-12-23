@@ -261,7 +261,7 @@ function paving(p: N, R: N, tone: N, gapCol: N, wobble: N, pix: N): { c: N; ston
  * where it is lower than the stones: first in the gaps, then in the ruts and over sunken slabs, and over all of them toward the
  * sides, where grass comes in. t: slope (world space)
  */
-function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'>, xz: N, roadD: N, grain: N, earth: { h: N; t: N }, earthTone: N, turf: { turf: N; turfH: N }, paint: boolean, rain: boolean, snowy: boolean): { c: N; h: N; t: N } {
+function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'>, xz: N, roadD: N, grain: N, earth: { h: N; t: N }, earthTone: N, turf: { turf: N; turfH: N }, paint: boolean, rain: boolean, snowy: boolean): { c: N; h: N; t: N; pool: N } {
   const q: N = nz(xz, 11.5, 0.25).toVar(), edge: N = q.y, id: N = q.z, id2: N = fract(id.mul(7.31).add(0.17)), id3: N = fract(id.mul(23.7).add(0.61));
   const rut: N = exp(abs(roadD.sub(1.15)).div(0.36).pow(2).negate()).toVar(), side: N = ss(1.75, 3.15, roadD.add(id.sub(0.5).mul(1.0))).toVar();
   const muddy: N = nz(xz, 47, 1.3).x.mul(0.6).add(nz(xz, 12, 0.4).x.mul(0.4)).sub(0.5);
@@ -277,9 +277,10 @@ function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'
   c = mix(c, turf.turf.mul(0.85), hblend(wants, earth.h, turf.turfH, 0.14).mul(mud));
   const h: N = max(top, level).toVar();
   // rain stands in the lowest mud, dark at its rim and with some sky in it
-  if (rain) { const pool: N = ss(0.0, 0.16, level.sub(top)).mul(ss(0.5, 0.36, earth.h)).mul(ss(0.5, 0.6, nz(xz, 15, 2.2).x)).toVar(); c = mix(c.mul(pool.mul(-0.45).add(1)), col(0x566068), ss(0.45, 0.8, pool).mul(0.75)); }
+  let pool: N = float(0);
+  if (rain) { pool = ss(0.0, 0.16, level.sub(top)).mul(ss(0.5, 0.36, earth.h)).mul(ss(0.5, 0.6, nz(xz, 15, 2.2).x)).toVar(); c = mix(c.mul(pool.mul(-0.45).add(1)), col(0x566068), ss(0.45, 0.8, pool).mul(0.75)); }
   const t: N = paint ? vec3(dFdx(h).div(dFdx(xz.x)), 0, dFdy(h).div(dFdy(xz.y))).mul(-0.16).clamp(-0.6, 0.6).mul(mud.mul(-0.5).add(1)) : vec3(0);
-  return { c, h, t };
+  return { c, h, t, pool: ss(0.45, 0.8, pool).max(rain ? ss(0.3, 0.75, rut).mul(ss(0.53, 0.64, nz(xz, 17, 3.1).x)).mul(ss(0.62, 0.46, earth.h)).mul(ss(0.75, 0.6, top)) : 0) }; // and in the ruts
 }
 const HUB_ROW = (row: N, hub: number, w: N): N => row.mul(w).add(hub);
 
@@ -450,13 +451,13 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   const lies: N = S.snow > 0 ? ss(-0.05, 0.12, over).max(ss(-0.75, 0.0, over).mul(ss(0.72, 0.3, under)).mul(0.8)).mul(ss(0.42, 0.7, nrm.y)) : float(0);
   const snowAmt: N = (S.snow > 0 ? lies.mul(float(1).sub(rEdge.mul(0.8))) : peakFlat.mul(snowLine).mul(S.peakSnow))
     .mul(ss(-6, 0, P.y)).mul(float(1).sub(court.mul(0.5))).clamp(0, 1);
-  let snowCol: N = col(S.snowColor).mul(DS).mul(ss(-0.5, 1.5, cav.negate()).mul(0.1).add(0.9));
+  let iced: N = float(0), snowCol: N = col(S.snowColor).mul(DS).mul(ss(-0.5, 1.5, cav.negate()).mul(0.1).add(0.9));
   if (S.snow > 0) {
     snowCol = snowCol.mul(mix(vec3(0.87, 0.93, 1.0), vec3(1.03, 1.02, 1), ss(0.3, 0.7, drift.sub(ss(0.2, 1.2, cav).mul(0.25)))));
     snowCol = snowCol.mul(mix(vec3(0.74, 0.85, 1.0), vec3(1), ss(0.0, 0.4, over))); // thin snow is bluer: its edge is a small slope away from the sun
     // meltwater frozen in the hollows: dark blue, with white cracks, swept bare here and there
     const ice: N = ss(0.2, 0.6, cav).mul(ss(0.9, 0.97, nrm.y)).mul(ss(0.42, 0.56, nz(xz, 23, 2.1).x)).mul(ss(4.2, 5.4, roadD));
-    snowCol = mix(snowCol, frozen(xz, det), ice);
+    snowCol = mix(snowCol, frozen(xz, det), ice); iced = ice;
   }
   albedo = mix(albedo, snowCol, snowAmt);
   const swept: N = S.snow > 0 ? ss(3.35, 3.05, roadD.add(edgeNoise.mul(0.35))).mul(float(1).sub(rockAmt.mul(0.85))) : float(0);
@@ -484,6 +485,14 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
     albedo = mix(albedo, pc, plaza);
   }
 
+  // ---- standing water: in the road's ruts, in level places of bare earth, and the frozen hollows. The baked ground lets the sky lie in it
+  let water: N = float(0);
+  if (S.id === 'barrows' && paint) {
+    const stands: N = ss(0.975, 0.992, nrm.y).mul(ss(0.35, 0.8, dirtMask)).mul(ss(0.58, 0.44, tD.h)).mul(ss(0.48, 0.58, nz(xz, 13, 2.7).x)).mul(rEdge.oneMinus()).mul(court.oneMinus());
+    albedo = albedo.mul(stands.mul(-0.5).add(1));
+    albedo = albedo.mul(road.pool.mul(roadW).mul(-0.3).add(1));
+    water = stands.max(road.pool.mul(roadW)).mul(plaza.oneMinus());
+  }
   // ---- wetness near the gorge + baked cavity AO
   const wetAmt: N = wet.mul(float(1).sub(snowAmt.mul(0.8)));
   albedo = albedo.mul(mix(float(1), float(0.55), wetAmt));
@@ -511,7 +520,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   // ---- emissive: abyss glow on gorge walls, lava cracks
   const depthGlow: N = pow(ss(-3, CHASM_FLOOR + 1, P.y), float(2.2));
   let emi: N = col(S.wallGlow).mul(depthGlow).mul(S.abyssIntensity * 0.55).mul(band.mul(0.5).add(0.6));
-  let heatOut: N = float(0);
+  let heatOut: N = water.max(iced.mul(snowAmt).mul(0.6)); // no lava in these lands: its place in the picture says where water stands
   if (S.lavaCracks > 0) {
     const warp: N = vec2(det.sub(0.5), det2.sub(0.5)).mul(1.6);
     const cr: N = nz(xz.add(warp.mul(2.5)), 24, 0.8);
@@ -664,6 +673,10 @@ export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: numb
     return c;
   })();
   let emi: N = col(S.wallGlow).mul(pow(ss(-3, CHASM_FLOOR + 1, P.y), float(2.2))).mul(S.abyssIntensity * 0.55 * 0.85);
+  if (rich && S.hour && !(S.lavaCracks > 0)) { // the sky lies in standing water, the more the flatter one looks at it; nothing is read for it
+    const w: N = ss(0.4, 0.75, B.z.mul(2).sub(1)), up: N = (cameraPosition as N).sub(P).normalize().y.clamp(0, 1), f: N = float(1).sub(up).pow(3).mul(0.75).add(0.15);
+    emi = emi.add(mix(col(S.skyHorizon), mix(col(S.skyZenith), col(S.cloudShadow), 0.5).mul(1.5), ss(0.05, 0.45, up)).mul(w.mul(f)).mul(1 / S.exposure));
+  }
   if (S.lavaCracks > 0) {
     const hot: N = B.z.mul(2).sub(1).max(0), heat: N = hot.mul(hot), pulse: N = sin(envTime.mul(1.3).add(P.x.mul(0.21)).add(P.z.mul(0.17))).mul(0.25).add(0.85);
     emi = emi.add(mix(col(0xff3a08), col(0xffb040), ss(0.55, 1, heat)).mul(heat).mul(pulse).mul(3 * S.lavaCracks))

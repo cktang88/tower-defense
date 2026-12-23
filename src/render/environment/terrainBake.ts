@@ -1,7 +1,7 @@
 // The ground, painted once per map. Working it out takes some sixty texture reads a pixel (terrain.ts, groundNodes), and it
 // covers most of the screen, so that is done one time, looking straight down, into two pictures of the whole map:
 //   look   rgb: colour (its square root), a: how much road or plaza
-//   form   rg: world normal x and z, b: 0..0.5 bare ground (no grass), 0.5..1 lava heat (square root), a: road mask
+//   form   rg: world normal x and z, b: 0..0.5 bare ground (no grass), 0.5..1 lava heat (square root), or where there is no lava standing water and ice, a: road mask
 // and once per land the grain that is laid over it close up: three small tiles, rg: slope, b: brightness against the
 // surroundings (0.4 = the same), a: height, or for `earth` the brightness of the road's stones
 // Tiles go through a small scratch target, so one shader writes both and nothing holds up a frame for long.
