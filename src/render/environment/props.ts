@@ -2,7 +2,7 @@
 // point-light budget, additive light pools, flame sprites and wind-swept grass tufts.
 import { flameHeat, flipOn } from '../fx/flame';
 import { pane } from '../fx/tslutil';
-import { Lamp } from '../lamps';
+import { Lamp, shine } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
@@ -72,7 +72,7 @@ export function brazierFlameMaterial(S: BiomeStyle, posAttr: THREE.InstancedBuff
   const fcol: N = mix(col(S.torch).mul(0.55), col(0xffa040).mul(0.88), ss(0.45, 1.0, shape));
   // the recorded fire once it is in; both are cheap enough to go without a branch
   const heat: N = flameHeat(dx.mul(0.37), yy.mul(0.85), h, envTime), lit: N = mix(col(S.torch).mul(0.6), col(0xffc060), ss(0.2, 0.9, heat));
-  m.colorNode = (mix as N)(vec4(fcol.min(vec3(0.9)), shape.mul(1.3).clamp(0, 0.95)), vec4(lit.min(vec3(0.95)), ss(0.02, 0.35, heat).mul(0.95).mul(pane(q.sub(0.5)))), flipOn);
+  m.colorNode = (mix as N)(vec4(fcol.min(vec3(0.9)).mul(shine), shape.mul(1.3).clamp(0, 0.95)), vec4(lit.min(vec3(0.95)).mul(shine), ss(0.02, 0.35, heat).mul(0.95).mul(pane(q.sub(0.5)))), flipOn);
   return m;
 }
 /** firelight on the land: the torch's hue, part of the way to pale yellow, so grass stays green in it. Toward white, it turned grey rock pink */

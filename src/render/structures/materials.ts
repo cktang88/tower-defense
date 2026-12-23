@@ -1,6 +1,7 @@
 // Shared node materials for towers and the fortress. One material serves every tower: per-object
 // state (heat, disabled, firing flash, selection) is read from `mesh.userData.st` via onObjectUpdate,
 // so 80 towers share one shader program and differ only in uniforms.
+import { shine } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
   attribute, vertexColor, normalWorld, uniform, float, vec3, mix, sin, cos, positionLocal, normalView,
@@ -165,7 +166,7 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const eRim = albedo.mul(rim(3)).mul(stoneK).mul(0.22).mul(uFill)
     // towers: a cool-warm silhouette rim (kept well under the bloom threshold) to cut the shape out of the ground
     .add(mix(vec3(0.75, 0.8, 0.9), vec3(1.0, 0.9, 0.75), normalWorld.y.mul(0.5).add(0.5)).mul(smoothstep(0.45, 0.95, rim(1.5))).mul(sOutline).mul(0.32));
-  m.emissiveNode = eBase.add(eHeat).add(eSmoulder).add(eSel).add(eRim).add(albedo.mul(fill).mul(uFill));
+  m.emissiveNode = eBase.mul((shine as any).sqrt()).add(eHeat).add(eSmoulder).add(eSel).add(eRim).add(albedo.mul(fill).mul(uFill));
   if (wrecked) {
     m.side = THREE.DoubleSide;
     m.alphaTest = 0.5;

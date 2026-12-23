@@ -22,8 +22,10 @@ import { INK, maskBlend, maskNode, patchFragmentNodeMRT } from './ink';
 import { contact, type Contact } from './contact';
 import { ACTOR, BUILT, steady, type Steady } from './steady';
 import { GRADES, type GradeStyle } from './grade';
+import { shine } from '../lamps';
 import { air, type Air } from './air';
-import { atHour, hourOf } from '../environment/hours';
+import { atHour, hourOf, lookingDown, opened, type Hour } from '../environment/hours';
+import { painted } from './film';
 import { BIOMES } from '../environment/biomes';
 import { sunDirection } from '../environment/sky';
 
@@ -42,6 +44,8 @@ export const POST_QUALITY: Record<'high' | 'ultra', PostQuality> = {
 
 const BLOOM_OPTS = { bloom: 'scene' as const, strength: 0.55, radius: 0.35, threshold: 0.85 };
 export { BLOOM_OPTS };
+/** at an hour of the paintings: only what shines by itself, and wider */
+const HOUR_GLOW = { strength: 0.8, radius: 0.6, threshold: 1.1 };
 
 const luma = (c: N) => dot(c, vec3(0.2126, 0.7152, 0.0722));
 
@@ -49,7 +53,7 @@ export class PostStack {
   readonly scenePass: N;
   private pipeline: THREE.RenderPipeline | null = null; // own pipeline (no rollshade)
   private feel: N = null; // rollshade's post, whose clocks we read
-  private near: Contact | null = null; private still!: Steady; private canSteady = true; private aoOn = true; private air: Air = air(); private expo = 1; private eye = 0; private lift: [number, number] | null = null;
+  private near: Contact | null = null; private still!: Steady; private canSteady = true; private aoOn = true; private air: Air = air(); private glow: N; private hour: Hour | null = null; private lift: [number, number] | null = null;
   private u = {
     near: uniform(0.5), far: uniform(900), pixel: uniform(new THREE.Vector2(1 / 1280, 1 / 720)),
     inkPx: uniform(1), inkFar: uniform(0), fog: uniform(new THREE.Color(0x9a9488)),
@@ -92,7 +96,7 @@ export class PostStack {
       waveU: null, zoomAmount: uniform(0), zoomCenter: uniform(new THREE.Vector2(0.5, 0.5)), chroma: uniform(0), frameMode: uniform(0),
       flashAmount: uniform(0), flashColor: uniform(new THREE.Color(1, 1, 1)), vignette: uniform(0.45),
     };
-    const glow: N = bloom(color, BLOOM_OPTS.strength, BLOOM_OPTS.radius, BLOOM_OPTS.threshold);
+    const glow: N = this.glow = bloom(color, BLOOM_OPTS.strength, BLOOM_OPTS.radius, BLOOM_OPTS.threshold);
     glow.setResolutionScale(q.bloomScale);
     // the glow's first picture is a quarter of the size: all sixteen pixels under each of its own are read. three reads the middle
     // four, so the halo of a small lamp flared and went out as the camera crept
@@ -141,7 +145,7 @@ export class PostStack {
       const dist: N = perspectiveDepthToViewZ(d, u.near, u.far).negate().toVar();
       const h: N = smoothstep(u.hazeNear, u.hazeFar, dist).mul(u.haze).mul(float(1).sub(actor.mul(0.75))).mul(land), l2: N = luma(c);
       c.assign(mix(c, mix(vec3(l2), u.fog.mul(l2.mul(0.6).add(0.4)), 0.65), h.mul(this.air.on.oneMinus())));
-      If(this.air.on.greaterThan(0), () => { c.assign(this.air.over(c, st, d, actor.mul(0.45))); });
+      If(this.air.on.greaterThan(0), () => { /* fire and shots leave no depth: the mist of what lies behind them would wash them out */ c.assign(this.air.over(c, st, d, max(actor.mul(0.45), m.b))); });
 
       // ---- ink: dark silhouette on the outside of actors (and where an actor overlaps a farther one)
       const who: N = m.r.toVar(); // whose pixel, its outline counted in
@@ -173,7 +177,7 @@ export class PostStack {
       const t: N = clamp(renderOutput(vec4(c, 1), curve, space).rgb, 0, 1).toVar();
       // at an hour of the paintings: their film curve, colour by colour, so that amber stays amber where three's turns it pale
       If(this.air.on.greaterThan(0), () => {
-        const x: N = max(c.mul(u.film), 0).toVar(), y: N = x.mul(x.mul(2.51).add(0.03)).div(x.mul(x.mul(2.43).add(0.59)).add(0.14)).clamp(0, 1).toVar();
+        const y: N = painted(c.mul(u.film)).toVar();
         t.assign(select(y.lessThan(0.0031308), y.mul(12.92), pow(y.max(1e-6), vec3(1 / 2.4)).mul(1.055).sub(0.055)));
       });
       const g: N = pow(t.add(u.lift.mul(t.oneMinus().pow(2))).mul(u.gain).max(vec3(0)), vec3(float(1).div(u.gamma))).toVar();
@@ -201,8 +205,9 @@ export class PostStack {
 
   setWorld(map: MapData, biome: BiomeId): void {
     this.setBiome(biome);
-    const h = hourOf(biome, map.layout), S = atHour(BIOMES[biome], h); this.air.set(h, sunDirection(S)); this.expo = S.exposure * 0.72;
-    if (h) { const u = this.u; u.lift.value.setRGB(0.004, 0.008, 0.012, THREE.LinearSRGBColorSpace); u.gain.value.set(1.02, 1, 0.96); u.gamma.value = 1; u.contrast.value = 0.05; u.bgSat.value = 1.06; u.bgGain.value = 1; u.actorSat.value = 1.08; this.lift = [1.12, biome === 'barrows' ? 1.5 : 1.75]; this.eye = h.eye; } else this.lift = null;
+    const h = hourOf(biome, map.layout), S = atHour(BIOMES[biome], h); this.air.set(h, sunDirection(S)); this.hour = h;
+    const g = this.glow, o = h ? HOUR_GLOW : BLOOM_OPTS; g.strength.value = o.strength; g.radius.value = o.radius; g.threshold.value = o.threshold;
+    if (h) { const u = this.u; u.lift.value.setRGB(0.004, 0.008, 0.012, THREE.LinearSRGBColorSpace); u.gain.value.set(1.02, 1, 0.96); u.gamma.value = 1; u.contrast.value = 0.05; u.bgSat.value = 1.06; u.bgGain.value = 1; u.actorSat.value = 1.08; this.lift = [1.12, biome === 'barrows' ? 1.5 : 1.75]; } else this.lift = null;
   }
 
   setBiome(biome: BiomeId): void {
@@ -228,9 +233,9 @@ export class PostStack {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     u.pixel.value.set(1 / Math.max(1, size.x), 1 / Math.max(1, size.y));
     this.near?.update(cam, size.x, size.y); this.still.update(cam, size.x, size.y, this.passed); this.air.update(cam);
-    // the eye gets used to it: looking down on the shaded land it opens, against the bright sky it closes
-    const down = Math.min(1, Math.max(0, (cam.matrixWorld.elements[9] - 0.25) / 0.5)); const from = down * down * (3 - 2 * down);
-    u.film.value = this.expo * (1 + this.eye * from); if (this.lift) u.actorGain.value = this.lift[0] + (this.lift[1] - this.lift[0]) * from; // level, foes stand half in shade as they would; from above they must be read
+    const from = lookingDown(cam.matrixWorld.elements[9]); shine.value = this.hour ? 1.5 + 1.3 * (1 - from) : 1;
+    if (this.hour) u.film.value = opened(this.hour, from);
+    if (this.lift) u.actorGain.value = this.lift[0] + (this.lift[1] - this.lift[0]) * from; // level, foes stand half in shade as they would; from above they must be read
     u.inkFar.value = this.still.away(cam);
     u.inkPx.value = Math.min(2.2, Math.max(1, size.y / 820));
     u.waves.value = this.feel?.waveData.some((v: THREE.Vector4) => v.w !== 0) ? 1 : 0;

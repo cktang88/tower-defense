@@ -73,8 +73,9 @@ export function* foliageJob(): Generator<void, THREE.DataTexture> {
 }
 
 /** Leaves keep their crown's roundness: they are lit by the way the crown faces, not the card. */
-export function foliageMaterial(S: BiomeStyle, sway = 0.6, instanced = true): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.92, metalness: 0 }); m.userData.noEdge = true; // cards seen edge on: a lit edge would be the whole leaf
+export function foliageMaterial(S: BiomeStyle, sway = 0.6, instanced = true): THREE.MeshLambertNodeMaterial {
+  const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }); // no gloss: against a low sun it turned every leaf cream
+  m.userData.noEdge = true; // cards seen edge on: a lit edge would be the whole leaf
   const t: N = texture(foliageTexture(), uv()), n: N = normalWorldGeometry, P: N = positionWorld;
   let c: N = vertexColor().mul(t.rgb.mul(2));
   const green: N = c, snow: N = S.snow > 0 ? ss(0.35, 0.75, n.y.add(nz(P.xz.add(P.y.mul(0.7)), 4.5, 0.3).x.sub(0.5).mul(0.7))).mul(Math.min(1, S.snow * 1.1) * 0.8) : null;
@@ -84,7 +85,7 @@ export function foliageMaterial(S: BiomeStyle, sway = 0.6, instanced = true): TH
   m.normalNode = normalViewGeometry; // the same from behind
   // the sun comes through the leaves on the far side of the crown, warm and green, so that side is not dead; not through bark (lower half of the picture) or snow
   const e = S.sunElevation, sun = vec3(Math.cos(S.sunAzimuth) * Math.cos(e), Math.sin(e), Math.sin(S.sunAzimuth) * Math.cos(e)), leaf: N = step(uv().y, 0.5);
-  m.emissiveNode = (snow ? green.mul(snow.oneMinus()) : green).mul(col(S.sunColor)).mul(vec3(1.15, 1.05, 0.5)).mul(ss(-0.7, 0.3, dot(n, sun)).oneMinus().mul(leaf).mul(S.sunIntensity * (S.hour ? 0.026 : 0.055)));
+  (m as N).emissiveNode = (snow ? green.mul(snow.oneMinus()) : green).mul(col(S.sunColor)).mul(vec3(1.15, 1.05, 0.5)).mul(ss(-0.7, 0.3, dot(n, sun)).oneMinus().mul(leaf).mul(S.sunIntensity * (S.hour ? 0.026 : 0.055)));
   // boughs are painted from the trunk (left) to the tip
   const p: N = positionLocal, sw: N = attribute('aSway', 'float');
   m.positionNode = p.add(blown(p, sw, sway, leaf.mul(fract(uv().x.mul(2)).mul(0.8).add(0.2))));

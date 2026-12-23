@@ -9,6 +9,8 @@ import { texture, positionWorld, normalWorld, uniform, saturate, dot, float, abs
 import { MAP_HALF } from '../sim/map';
 
 type N = any;
+/** how much brighter everything that shines by itself is drawn (flames, windows, furnaces): 1 in plain light, more against a low sun (post/stack.ts) */
+export const shine = uniform(1);
 const F32 = new Float32Array(1), U32 = new Uint32Array(F32.buffer);
 /** what THREE.DataUtils.toHalfFloat gives, for numbers a half can hold; too small ones are zero */
 export function toHalf(v: number): number { F32[0] = v; const u = U32[0], e = (u >>> 23) & 255; return e < 113 ? 0 : ((u >>> 16) & 0x8000) | (((u & 0x7fffffff) >>> 13) - 0x1c000); }
@@ -32,6 +34,8 @@ export class LampField extends THREE.Light {
   readonly back = uniform(new THREE.Color(0)); readonly backDir = uniform(new THREE.Vector3(0, 1, 0));
   /** the lit edge a low sun behind the scene draws round things that stand up: its colour, black for none; where the sun stands (level) */
   readonly edge = uniform(new THREE.Color(0)); readonly edgeDir = uniform(new THREE.Vector3(0, 0, -1));
+  /** how much stronger the lamps are than they say: more under a low sun */
+  readonly gain = uniform(1);
   /** false: no shader has the lit edge at all (Low) */
   edged = true;
   /** height of the ground, to know how far below a lamp the lit surface is */
@@ -125,7 +129,7 @@ class LampFieldNode extends (THREE.AnalyticLightNode as N) {
     const L = (this as N).light as LampField, P: N = positionWorld, n: N = normalWorld;
     const t: N = (texture(L.map, P.xz.div(MAP_HALF * 2).add(0.5)) as N).level(0);
     const y: N = saturate(float(1).sub(abs(P.y.sub(t.a)).sub(REACH_Y / 2).div(REACH_Y / 2)));
-    builder.context.irradiance.addAssign(t.rgb.mul(y).mul(n.y.mul(0.35).add(0.65)));
+    builder.context.irradiance.addAssign(t.rgb.mul(L.gain as N).mul(y).mul(n.y.mul(0.35).add(0.65)));
     builder.context.irradiance.addAssign((L.back as N).mul(saturate(dot(n, L.backDir as N))));
     if (!L.edged || builder.material.transparent || builder.material.userData.noEdge) return;
     // not on what lies flat (ground, floors): that would be a sheen over the whole land in a level view

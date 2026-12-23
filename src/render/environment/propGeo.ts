@@ -15,7 +15,7 @@ export function pineGeo(S: BiomeStyle, seed: number, dead = false): THREE.Buffer
   gb.swayPerY = 1 / 8.5;
   gb.color = bark;
   gb.lathe([[0.26, -0.4], [0.2, 1.2], [0.12, 4.8], [0.04, 8.2]], 6);
-  const needleA = hex(S.id === 'frost' ? 0x2e4034 : 0x2a4226), needleB = hex(S.id === 'frost' ? 0x4a6050 : 0x587a3c);
+  const frost = S.id === 'frost', needleA = hex(S.hour ? (frost ? 0x1c2a24 : 0x18281a) : frost ? 0x2e4034 : 0x2a4226), needleB = hex(S.hour ? (frost ? 0x33463a : 0x33492a) : frost ? 0x4a6050 : 0x587a3c); // against a low sun firs are dark shapes
   if (dead) {
     for (let i = 0; i < 12; i++) {
       const y = 1.6 + i * 0.5;
@@ -491,7 +491,7 @@ export function brazierGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
 export function edgeStoneGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
-  gb.color = hex(S.id === 'inferno' ? 0xbd926e : S.id === 'frost' ? 0x8a8e96 : 0x9a917e);
+  gb.color = hex(S.id === 'inferno' ? 0xbd926e : S.id === 'frost' ? 0x8a8e96 : 0x9a917e).map((c) => c * (S.hour ? 0.5 : 1)) as RGB;
   gb.setMatrix(trs(0, 0.06, 0, 0, 0, 0));
   gb.box(0.32, 0.17, 0.22, 0.06, 0.03, rnd);
   return gb.identity().build();

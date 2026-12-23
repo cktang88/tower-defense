@@ -1,5 +1,6 @@
 // One node material for every vertex-coloured prop family (stone, wood, foliage, iron):
 // world-space grain, moss / snow / ash on upward faces, flickering emissive attribute, optional wind sway.
+import { shine } from '../lamps';
 import * as THREE from 'three/webgpu';
 import {
   float, vec3, vec4, attribute, length, cameraViewMatrix, cameraPosition, mix, sin, positionWorld, positionLocal, normalWorld, vertexColor, max, fwidth,
@@ -72,8 +73,8 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
     const wdt = 0.035;
     const aa: N = float(wdt).div(fwidth(fe).max(1e-4)).clamp(0, 1);
     const crackM: N = ss(wdt, 0.0, fe).mul(aa).mul(ss(0.3, 0.6, nz(P.xz.add(P.y), 6, 2.4).x));
-    m.emissiveNode = emi.mul(crackM).mul(9).mul(flick);
-  } else m.emissiveNode = emi.mul(flick);
+    m.emissiveNode = emi.mul(shine as N).mul(crackM).mul(9).mul(flick);
+  } else m.emissiveNode = emi.mul(shine as N).mul(flick);
   if (o.sway) {
     const p: N = positionLocal;
     m.positionNode = p.add(blown(p, attribute('aSway', 'float'), o.sway));

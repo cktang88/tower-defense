@@ -187,7 +187,7 @@ const PAVED: Partial<Record<BiomeStyle['id'], { cobble: number; road: number; ro
 
 /** under a low sun that rakes along the road its stones are darker still: foes are seen from their shaded side then */
 function paved(S: BiomeStyle): Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'> {
-  const p = PAVED[S.id] ?? S, k = !S.hour ? 1 : S.id === 'barrows' ? 0.6 : 0.5, dim = (c: number): number => (k === 1 ? c : new THREE.Color(c).multiplyScalar(k).getHex());
+  const p = PAVED[S.id] ?? S, k = !S.hour ? 1 : S.id === 'barrows' ? 0.52 : 0.5, dim = (c: number): number => { if (k === 1) return c; const q = new THREE.Color(c).multiplyScalar(k), l = (q.r + q.g + q.b) / 3; return q.lerp(S.lava ? new THREE.Color(l * 0.78, l, l * 1.3) : S.snow > 0 ? new THREE.Color(l * 0.98, l, l * 1.02) : new THREE.Color(l * 0.88, l, l * 1.14), 0.8).getHex(); }; // earth and grey stone: warm light on brown stones made a red road
   return { cobble: dim(p.cobble), road: dim(p.road), roadDark: dim(p.roadDark), roadEdge: dim(p.roadEdge ?? p.cobble) };
 }
 
@@ -357,7 +357,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
 
   // ---- rock on slopes / cliff faces, with strata bands
   // the face breaks out where the rock stands proud of the turf, and on bare crests
-  const rockAmt: N = hblend(ss(S.lava ? 0.1 : 0.16, S.lava ? 0.32 : 0.44, slope.add(rt.x.sub(0.5).mul(0.2))).max(ss(0.9, 2.2, cav.negate()).mul(ss(0.06, 0.2, slope)).mul(0.55)), meadowN.h, tK.h, 0.1)
+  const rockAmt: N = hblend(ss(S.lava || S.hour ? 0.1 : 0.16, S.lava ? 0.32 : S.hour ? 0.3 : 0.44, slope.add(rt.x.sub(0.5).mul(0.2))).max(ss(0.9, 2.2, cav.negate()).mul(ss(0.06, 0.2, slope)).mul(0.55)), meadowN.h, tK.h, 0.1)
     .max(ss(30, 44, P.y.add(rt.x.mul(8))).mul(ss(0.08, 0.25, slope)));
   // strata: discrete layers (each with its own tint), dark crevices between, warped by broad noise
   // fade strata detail out where it would alias (far mountains)
@@ -391,8 +391,8 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   const split: N = ss(-0.04, 0.04, rnd(b1.z, 9.3).add(wide.sub(0.5).mul(2.2)).sub(0.6)).toVar(); // broken small in some places, whole in others
   const joint: N = min(b1.y.mul(1.3), mix(float(1), b2.y, split)).add(tK.h.sub(0.5).mul(flatK).mul(0.05)).toVar();
   const open: N = ss(0.38, 0.58, nz(xz, 7, 0.9).x).mul(ss(0.7, 0.45, wide).mul(0.6).add(0.4)).mul(blocky).toVar();
-  const lean: N = vec2(rnd(b1.z, 7.31), rnd(b1.z, 23.7)).sub(0.5).mul(1.7).add(vec2(rnd(b2.z, 7.31), rnd(b2.z, 23.7)).sub(0.5).mul(split.mul(0.9))).mul(blocky).toVar();
-  const blockTone: N = rnd(b1.z, 41.3).mul(0.46).add(rnd(b2.z, 17.9).mul(split).mul(0.3)).add(0.67);
+  const lean: N = vec2(rnd(b1.z, 7.31), rnd(b1.z, 23.7)).sub(0.5).mul(1.15).add(vec2(rnd(b2.z, 7.31), rnd(b2.z, 23.7)).sub(0.5).mul(split.mul(0.9))).mul(blocky).toVar();
+  const blockTone: N = rnd(b1.z, 41.3).mul(0.26).add(rnd(b2.z, 17.9).mul(split).mul(0.18)).add(0.78);
   rock = rock.mul(mix(vec3(1), mix(vec3(1.05, 1, 0.92), vec3(0.9, 1, 1.12), rnd(b1.z, 57.1)).mul(blockTone), blocky)).mul(ss(0.09, 0.015, joint).mul(open).mul(-0.55).add(1));
   if (S.id === 'barrows') rock = mix(rock, col(S.moss).mul(0.8), ss(0.13, 0.04, joint).mul(ss(0.45, 0.65, rt2.x)).mul(blocky).mul(0.6)); // moss in some joints
   const worn: N = ss(0, 0.2, joint), bevel: N = paint ? vec3(dFdx(worn).div(dFdx(xz.x)), 0, dFdy(worn).div(dFdy(xz.y))).mul(-0.22).clamp(-0.6, 0.6).mul(open.mul(0.45).add(blocky.mul(0.55))) : vec3(0); // rounded where they stand open
@@ -539,7 +539,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
     emi = emi.add(col(0x3a2016).mul(ss(-4, CHASM_FLOOR + 2, P.y)).mul(0.9));
   }
   void seed; void select; void min; void max; void smoothstep;
-  return { color: frameRoad(m.colorNode, roadMask.max(plaza), roadD, S.id), rough: m.roughnessNode, emissive: emi, normal: nW, road: rEdge.max(plaza), heat: heatOut, bare: S.snow > 0 ? float(1).sub(snowAmt) : dirtMask.clamp(0, 1) };
+  return { color: frameRoad(m.colorNode, roadMask.max(plaza), roadD, S.id), rough: m.roughnessNode, emissive: emi, normal: nW, road: rEdge.max(plaza), heat: heatOut, bare: S.snow > 0 ? float(1).sub(snowAmt) : dirtMask.max(rockAmt).clamp(0, 1) };
 }
 
 /**
@@ -621,7 +621,8 @@ export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: numb
   const m = new THREE.MeshLambertNodeMaterial();
   m.name = 'terrain-baked';
   const S = style, P: N = positionWorld, xz: N = P.xz, at: N = xz.sub(vec2(x, z)).div(half * 2).add(0.5), SS = SETS[S.id] ?? SETS.barrows;
-  const A: N = texture(b.look, at), B: N = texture(b.form, at);
+  // the painting smears down steep faces: there only its broad colours are taken, and the stone is laid on below
+  const A: N = (texture(b.look, at) as N).bias(ss(0.86, 0.62, (normalWorldGeometry as N).y).mul(groundDetail).mul(S.hour ? 3.5 : 0)), B: N = texture(b.form, at);
   const n: N = property('vec3', 'groundWay'), near: N = groundDetail; // `n` is set in the function below, whose own variables all start outside its branches
   // The painting has a dot every 5 cm, and none to spare on a steep face. So close up, flat ground gets its grain from two
   // small tiles (terrainBake.ts: grain), and steep faces from a third, laid on from the side. Few pixels need both, and from
@@ -639,7 +640,7 @@ export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: numb
     });
     If(face.greaterThan(0.01), () => {
       const size = SS.rock[1], at: N = abs(n.x).div(abs(n.x).add(abs(n.z)).add(1e-3)), side: N = ss(0.4, 0.6, at).toVar(), k: N = float(0).toVar();
-      const beds: N = ss(0.6, 0.3, up).mul(0.7).add(0.3).toVar(); // the scan lies in beds: right on a cliff, wood grain on a slope
+      const beds: N = ss(0.6, 0.3, up).mul(S.hour ? 0.88 : 0.7).add(S.hour ? 0.12 : 0.3).toVar(); // the scan lies in beds: right on a cliff, wood grain on a slope
       If(side.lessThan(0.99), () => {
         const r: N = (texture(b.grain.rock, vec2(P.x, P.y.negate()).div(size)) as N).grad(vec2(dx.x, dx.y.negate()).div(size), vec2(dy.x, dy.y.negate()).div(size)).toVar();
         k.addAssign(r.z.mul(side.oneMinus())); bump.addAssign(vec3(r.x.mul(2).sub(1), r.y.mul(2).sub(1), 0).mul(side.oneMinus().mul(face).mul(beds)));
@@ -648,7 +649,14 @@ export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: numb
         const r: N = (texture(b.grain.rock, vec2(P.z, P.y.negate()).div(size)) as N).grad(vec2(dx.z, dx.y.negate()).div(size), vec2(dy.z, dy.y.negate()).div(size)).toVar();
         k.addAssign(r.z.mul(side)); bump.addAssign(vec3(0, r.y.mul(2).sub(1), r.x.mul(2).sub(1)).mul(side.mul(face).mul(beds)));
       });
-      c.mulAssign(mix(float(1), k.mul(2.5), face.mul(beds).mul(0.8)));
+      // on a slope that is no cliff the same scan is laid on from above, and once more, larger, from the side: cracks, and ledges that run across the slope
+      const lies: N = ss(0.32, 0.5, up).mul(face).mul(B.z.mul(2).min(1)).toVar();
+      If(lies.greaterThan(0.01), () => {
+        const big = size * 2.7, a: N = (texture(b.grain.rock, xz.div(size)) as N).grad(dx.xz.div(size), dy.xz.div(size)).toVar(), east: N = side.greaterThan(0.5), l: N = (texture(b.grain.rock, select(east, P.zy, P.xy).div(big)) as N).grad(select(east, dx.zy, dx.xy).div(big), select(east, dy.zy, dy.xy).div(big)).toVar();
+        c.mulAssign(mix(float(1), a.z.mul(l.z).mul(6.25).pow(1.3), lies.mul(0.85)));
+        bump.addAssign(vec3(a.x.mul(2).sub(1), l.y.mul(2).sub(1).mul(-0.8), a.y.mul(-2).add(1)).mul(lies.mul(0.8)));
+      });
+      c.mulAssign(mix(float(1), k.mul(2.5).pow(S.hour ? 1.4 : 1), face.mul(beds).mul(0.8)));
     });
     n.assign(n.add(bump).normalize());
     return c;

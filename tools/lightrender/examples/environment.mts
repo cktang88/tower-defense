@@ -72,5 +72,6 @@ export default async (THREE: typeof T, given?: any) => { // `given`: a real engi
   await rockShapes();
   await new Promise((r) => setTimeout(r, 0)); // let the props swap in the scanned rock geometry
   env.update(0.016, 4);
+  { const { hourOf, lookingDown, opened } = await import('../../../src/render/environment/hours.ts'), h = hourOf(map.biome, map.layout); if (h) process.env.LR_FILM = String(opened(h, lookingDown(camera.matrixWorld.elements[9]))); }
   return { scene, camera, engine, env, map };
 };

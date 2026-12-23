@@ -10,7 +10,8 @@ import { SHADOW_ONLY } from '../far';
 import type { Engine } from '../engine';
 import type { BiomeStyle } from './biomes';
 import { nz, col, envTime, ss, type N } from './tsl';
-import type { Hour } from './hours';
+import { lookingDown, opened, type Hour } from './hours';
+import { useFilm } from '../post/film';
 import { MAP_HALF } from '../../sim/map';
 
 export interface SkyRig {
@@ -249,12 +250,14 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
     rig.lamps.back.value.setHex(S.backColor).multiplyScalar(S.backIntensity);
     rig.lamps.backDir.value.set(-sunDir.x * 100, 60, -sunDir.z * 100).normalize();
     rig.lamps.edge.value.setHex(S.sunColor).multiplyScalar(S.hour ? S.sunIntensity * 0.16 : 0); rig.lamps.edgeDir.value.set(sunDir.x, 0, sunDir.z).normalize();
+    rig.lamps.gain.value = S.hour ? 2 : 1;
     const U = rig.fog;
     U.fog.value.setHex(S.fogColor); U.mist.value.setHex(S.mistColor); U.abyssA.value.setHex(S.abyssA); U.abyssB.value.setHex(S.abyssB); U.far.value.setHex(S.farShadow);
     U.density.value = S.fogDensity * 1.25; U.gorge.value = S.lava ? 0.78 : S.hour ? 0.3 : 0.62; U.band.value = S.lava || S.hour ? 0 : 0.27; // an hour's mist is drawn by the last pass (post/air.ts)
     U.abyssK.value = S.lava ? 0.8 : 0.4 * Math.min(1, S.abyssIntensity) ** 2;
     const f = engine.scene.fog as THREE.FogExp2; f.color.setHex(S.fogColor); f.density = S.fogDensity;
     engine.renderer.toneMappingExposure = S.exposure;
+    if (S.hour && !engine.post) useFilm(engine.renderer); // Low has no last pass: its film curve is the renderer's own
     // default: the whole board (+ margin for tall edges) until the game supplies a focus
     focusR = -1;
     fitShadow(0, -5, 102);
@@ -265,6 +268,7 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
     setShadowFocus, activate, lights: rig.points, field: rig.lamps,
     update(camera) {
       skyMesh.position.copy(camera.position);
+      if (S.hour && !engine.post) engine.renderer.toneMappingExposure = opened(S.hour, lookingDown(camera.matrixWorld.elements[9]));
     },
     dispose() {
       skyMesh.geometry.dispose();
