@@ -290,3 +290,18 @@ test('a Prism is as strong after closing the page as before, also when other tow
   g.autosave(); const back = new Game(); assert.ok(back.loadSave());
   for (const t of [p, q]) assert.deepEqual(lens(back, t.id), lens(g, t.id), `Prism ${t.id}`);
 });
+
+test('a familiar that outlives the wave bites the new enemies who stand where those it had bitten were counted', async () => {
+  const { World } = await import('../src/sim/world'), { generateMap } = await import('../src/sim/map');
+  const map = generateMap(5, 'barrows', 0), w = new World(map, 5); let put = null as ReturnType<typeof w.placeTower> | null;
+  for (let k = 0; k < 4000 && !put; k++) { const x = ((k * 37) % 120) - 60, z = ((k * 53) % 120) - 60; if (canBuild(map, x, z) && Array.from({ length: map.paths[0].pts.length >> 1 }, (_, i) => Math.hypot(map.paths[0].pts[i * 2] - x, map.paths[0].pts[i * 2 + 1] - z)).some((d) => d < 9)) put = w.placeTower({ delivery: 'summon', element: 'fire', mods: [], when: 'none', what: 'nova' }, x, z); }
+  const P = { x: 0, z: 0, tx: 0, tz: 0 }, p = map.paths[0]; let s = 0, best = 1e9;
+  for (let q = 10; q < p.length - 40; q += 2) { pathPoint(p, q, P); const d = Math.hypot(P.x - put!.x, P.z - put!.z); if (d < best) { best = d; s = q; } }
+  w.beginWave(5, 1); for (let k = 0; k < 6; k++) w.spawn(0, 0, 0, 1e6, s + k);
+  const bitten = () => w.projectiles.filter((q) => q.active && q.kind === 'familiar' && q.hitN > 0 && q.hit.some((i) => i >= 0));
+  for (let k = 0; k < 30 * 60 && !bitten().length; k++) w.tick(1 / 30);
+  assert.ok(bitten().length, 'one has bitten');
+  for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) w.hurt(i, 1e15, 'arcane', 0, false, 9);
+  assert.equal(w.aliveCount, 0); w.beginWave(5, 2);
+  assert.equal(bitten().length, 0, 'it remembers nobody');
+});

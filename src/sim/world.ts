@@ -5075,6 +5075,7 @@ export class World implements HordeView {
     if (this.aliveCount === 0) {
       this.host = this.run = this.big = 0; this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
+      for (const p of this.projectiles) { p.hit.fill(-1); p.target = -1; if (p.rung) p.rung.length = 0; } // whom a familiar or a mine knew is dead: the new enemies in their places are nobody it has bitten
       this.crowd.reset(); this.boulders.reset(); this.plates.reset(); this.wreckers.reset();
       this.surface.reset(this.strata.on); // not saved: a loaded run starts the wave on the same clean ground
       this.free.length = 0;
