@@ -41,7 +41,8 @@ export function waterMaterial(S: BiomeStyle): THREE.MeshStandardNodeMaterial {
   const d: N = deep.add(wave.mul(0.35)); let c: N = mix(mix(bed, mid, ss(0.1, 2.2, d)), deepC, ss(1.8, 8, d)), rough: N = float(0.62);
   // the wall on the far side stands in it upside down: dark rock, broken up by the ripples, gone a wall's height out
   const away: N = attribute('aFar', 'float'), ripple: N = nz(vec2(P.x.add(wave.mul(0.5)), P.z.mul(0.35).add(t.mul(0.12))), 5, 0.9).x, wall: N = ss(8.5, 1.0, away.add(ripple.sub(0.5).mul(6)));
-  c = mix(c, mix(col(0x1c1b1a), col(0x3b342b), nz(vec2(P.x.add(wave.mul(1.5)), away.mul(0.35)), 6, 1.9).x), wall.mul(0.62).mul(ss(0.4, 2.5, deep)));
+  c = mix(c, mix(col(0x1c1b1a), col(0x3b342b), nz(vec2(P.x.add(wave.mul(1.5)), away.mul(0.35)), 6, 1.9).x), wall.mul(0.62).mul(ss(0, 0.5, deep)));
+  c = c.mul(ss(2.2, 0.3, away).mul(0.45).oneMinus()); // no light line where it meets the wall: there the stone is wet and dark
   c = c.add(col(0x5c7484).mul(ss(6, 13, away)).mul(nz(vec2(P.x.mul(0.45).add(t.mul(0.15)), P.z.add(wave)), 8, 0.5).x.mul(0.5).add(0.25)).mul(0.26)); // and beyond it the sky
   const foam: N = ss(0.55, 0.1, deep.sub(sin(t.mul(0.9).add(P.x.mul(0.6))).mul(0.12)).abs()).mul(ss(0.5, 0.72, nz(P.xz.add(vec2(t.mul(0.1), 0)), 2.3, 1.2).x)); c = mix(c, vec3(0.5, 0.55, 0.53), foam.mul(0.55));
   // glints: small, short, only where the sun stands right

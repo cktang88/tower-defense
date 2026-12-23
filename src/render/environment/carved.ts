@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, float, floor, fract, fwidth, mix, normalWorld, positionWorld, sin, cos, atan, vec2, vec3, vec4, cameraViewMatrix, cameraPosition, length, vertexColor, hash } from 'three/tsl';
 import { fetchBytes } from '../../load/net';
 import type { BiomeStyle } from './biomes';
-import { hex, scaleRGB, type RGB } from './geo';
+import { hex, mixRGB, scaleRGB, type RGB } from './geo';
 import { propMaterial } from './propMat';
 import { nz, ss, type N } from './tsl';
 
@@ -23,7 +23,7 @@ export function carving(name: Carving): Promise<ArrayBuffer | null> {
 /** what each material looks like in this land; index = kind */
 export function carvedLook(S: BiomeStyle, stone: RGB, bone = stone): (name: Carving) => RGB[] {
   const hot = S.id === 'inferno', rock = scaleRGB(hex(hot ? 0x7d5a45 : S.id === 'frost' ? 0x5d6470 : 0x6d6658), 1);
-  return (name) => { const st = name === 'skull' ? bone : stone; return [st, scaleRGB(st, 0.12), hex(hot ? 0x6f6964 : 0x858d94), hex(hot ? 0x66502f : 0x574a30), hex(0x3b291e), hex(0x57402f), rock]; };
+  return (name) => { const st = name === 'skull' ? scaleRGB(mixRGB(bone, hex(0x94702f), 0.42), 0.66) : stone; /* as old as the ribs beside it, which are not carved */ return [st, scaleRGB(st, 0.12), hex(hot ? 0x6f6964 : 0x858d94), hex(hot ? 0x66502f : 0x574a30), hex(0x3b291e), hex(0x57402f), rock]; };
 }
 
 export function decodeCarving(buf: ArrayBuffer, look: RGB[], M: THREE.Matrix4): THREE.BufferGeometry {

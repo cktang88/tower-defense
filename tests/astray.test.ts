@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world';
-import { generateMap, heightAt, pathPoint, roadAt } from '../src/sim/map';
+import { floorAt, generateMap, heightAt, LAYOUTS, pathPoint, roadAt } from '../src/sim/map';
+import { LEVELS } from '../src/game/levels';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import type { Recipe } from '../src/sim/components';
 
@@ -39,4 +40,22 @@ test('a cliff right above the road is not the road', () => {
     assert.equal(w.astray(P.x, heightAt(map, P.x, P.z), P.z, 1), false, `the road at ${s} m`);
   }
   console.log(`# ${seen} cliffs tried`);
+});
+
+test('no road of any map counts as astray, across the full width enemies walk, on both storeys', () => {
+  const maps: [string, any][] = LAYOUTS.flatMap((l, i) => [3, 11, 29].map((seed): [string, any] => [`${l.name}, seed ${seed}`, generateMap(seed, 'barrows', i)]));
+  for (const l of LEVELS) maps.push([`level ${l.id}`, generateMap(l.seed, l.biome, l.layout, l.roads)]);
+  let decks = 0;
+  for (const [name, map] of maps) {
+    const w = new World(map, 1) as any;
+    for (const p of map.paths) for (let k = 0; k < p.cum.length; k++) {
+      if (p.lvl[k]) decks++;
+      pathPoint(p, p.cum[k], P);
+      for (const o of [-2.3, -1.2, 0, 1.2, 2.3]) { // World.eLane: nobody walks further out than 2.3 m
+        const x = P.x - P.tz * o, z = P.z + P.tx * o;
+        assert.equal(w.astray(x, floorAt(map, x, z, p.y[k] + 1), z, 0.5), false, `${name}: road ${p.id}, ${p.cum[k].toFixed(0)} m along, ${o} m from its middle, storey ${p.lvl[k]}`);
+      }
+    }
+  }
+  assert.ok(decks > 100, 'upper storeys were among them');
 });

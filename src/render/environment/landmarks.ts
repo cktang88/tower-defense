@@ -12,7 +12,7 @@ import { FarShapes } from '../far';
 
 type V = [number, number, number];
 const v3 = (a: V) => new THREE.Vector3(...a);
-interface Look { S: BiomeStyle; stone: RGB; wood: RGB; iron: RGB; bone: RGB; roof: RGB; cloth: RGB; leaves: LeafBuilder; rnd: () => number }
+interface Look { S: BiomeStyle; stone: RGB; wood: RGB; iron: RGB; bone: RGB; roof: RGB; cloth: RGB; leaves: LeafBuilder; rnd: () => number; ground: (x: number, z: number) => number }
 
 /** a beam from a to b, w and d: half its width and depth */
 function beam(gb: GeoBuilder, base: THREE.Matrix4, a: V, b: V, w: number, d = w, bevel = 0.04): void {
@@ -176,18 +176,27 @@ const SHAPES: Record<Landmark['kind'], (gb: GeoBuilder, K: Look, M: THREE.Matrix
     const A = v3([24 * 0.495 - 7.6, 23.6, -4.6]), B = v3([-5.6, -2.4, 3.2]), N = 25; for (let k = 0; k < N; k++) { const t = (k + 0.5) / N, p = A.clone().lerp(B, t); p.x -= Math.sin(t * Math.PI) * 1.5; p.y -= Math.sin(t * Math.PI) * 1.2; gb.color = scaleRGB(mixRGB(K.iron, hex(0x57402f), 0.5), 0.9 + K.rnd() * 0.4); put(gb, M, p.x, p.y, p.z, 0.12, k % 2 ? 1.57 : 0, 0.1); for (const s of [-1, 1]) { gb.setMatrix(M.clone().multiply(trs(p.x, p.y, p.z, 0.12, k % 2 ? 1.57 : 0, 0.1)).multiply(trs(s * 0.3, 0, 0))); gb.box(0.09, 0.66, 0.1, 0, 0); gb.setMatrix(M.clone().multiply(trs(p.x, p.y, p.z, 0.12, k % 2 ? 1.57 : 0, 0.1)).multiply(trs(0, s * 0.62, 0))); gb.box(0.36, 0.09, 0.1, 0, 0); } }
     const NX = 25.5 * LEAN + 4.4, NZ = -25.5 * BACK; gb.color = scaleRGB(K.wood, 0.7); put(gb, M, NX, 25.6, NZ); gb.lathe([[0.7, 0], [1.35, 0.25], [1.45, 0.65], [1.05, 0.6], [0.6, 0.3]], 11, (a, i, r) => r * (0.9 + 0.2 * pick(a, i)), true); for (let k = 0; k < 12; k++) { const a = k * 0.55; pole([NX + Math.cos(a) * 0.8, 26, NZ + Math.sin(a) * 0.8], [NX + Math.cos(a + 0.7) * 1.8, 26.3 + K.rnd() * 0.3, NZ + Math.sin(a + 0.7) * 1.8], 0.045); }
   },
-  /** a tree older than the war, 17 m, its roots over the rock */
+  /** a tree older than the war, 18 m: strands grown together into one trunk, each a root over the rock below and a bough above; lamps hang in it for the dead */
   tree(gb, K, M) {
-    const bark = scaleRGB(hex(K.S.bark), 1.25), hot = K.S.id === 'inferno', limb = (pts: V[], r: number[], seg = 8) => { gb.color = scaleRGB(bark, 0.8 + K.rnd() * 0.35); gb.setMatrix(M); gb.tube(pts.map(v3), r, seg); };
-    limb([[0, -1, 0], [0.3, 2, 0], [-0.2, 5, 0.3], [0.4, 8, 0], [0.2, 11, -0.3]], [2.3, 1.55, 1.25, 1.05, 0.5], 11);
-    for (let k = 0; k < 9; k++) { const a = k * 0.7 + K.rnd() * 0.3, c = Math.cos(a), s = Math.sin(a), l = 3.6 + K.rnd() * 2.2; limb([[c * 0.8, 1.7, s * 0.8], [c * 2.1, 0.7, s * 2.1], [c * l * 0.8, 0.2, s * l * 0.8], [c * l, -0.8, s * l]], [0.75, 0.55, 0.36, 0.12], 6); }
-    const tips: V[] = [];
-    for (let k = 0; k < 9; k++) { const a = k * 2.4, c = Math.cos(a), s = Math.sin(a), y0 = 5 + (k % 5) * 1.25, l = 7.2 - (k % 5) * 0.75, e: V = [c * l, y0 + 4.2 + K.rnd() * 1.4, s * l]; limb([[c * 0.6, y0, s * 0.6], [c * l * 0.45, y0 + 1.6, s * l * 0.45], e], [0.62, 0.42, 0.16], 6); tips.push(e, [c * l * 0.55, y0 + 4.4, s * l * 0.55]); }
-    tips.push([0, 13.4, 0], [1.6, 12.8, 1.6], [-2, 12.4, -1]);
-    const A = hex(K.S.leafA), B = hex(K.S.leafB), crown = new THREE.Vector3(0, 10.5, 0).applyMatrix4(M);
-    for (const [i, t] of tips.entries()) { if (hot && i % 2) continue; for (let q = 0; q < (hot ? 2 : 4); q++) { // a crown in clumps, gold in the sun and green below
-      const r = 1.35 + K.rnd() * 0.5, at = new THREE.Vector3(t[0] + (K.rnd() - 0.5) * 4, t[1] + (K.rnd() - 0.45) * 2.4, t[2] + (K.rnd() - 0.5) * 4).applyMatrix4(M);
-      K.leaves.puff(at, r, 13, scaleRGB(mixRGB(A, B, 0.15 + K.rnd() * 0.7), 0.85), K.rnd, crown, 8.5, B); } }
+    const hot = K.S.id === 'inferno', cold = K.S.id === 'frost', bark = mixRGB(scaleRGB(hex(K.S.bark), 1.3), hex(0x7d7364), 0.35), moss = hex(cold ? 0xc4d0da : hot ? 0x8a6a48 : 0x55642e), w = new THREE.Vector3();
+    const low = (x: number, z: number): number => { w.set(x, 0, z).applyMatrix4(M); return Math.max(-5, K.ground(w.x, w.z) - w.y); }; // the ground under it, seen from its foot
+    const limb = (pts: V[], r: number[], seg = 7, green = 0) => { const tone = 0.72 + K.rnd() * 0.4; gb.setMatrix(M); gb.tube(pts.map(v3), r, seg, (i) => scaleRGB(mixRGB(bark, moss, Math.max(0, green - i * 0.12)), tone)); };
+    const tips: { at: V; r: number }[] = [], N = 8;
+    limb([[0, -1, 0], [0.15, 3, 0], [-0.2, 7, 0.2], [0.3, 11.5, -0.2], [0, 14, 0]], [1.5, 1.15, 0.95, 0.6, 0.2], 8);
+    for (let k = 0; k < N; k++) {
+      const a0 = k / N * 6.283 + K.rnd() * 0.3, l = 5 + K.rnd() * 3.2, bend = (K.rnd() - 0.5) * 1.1, on = (d: number, a: number, up: number): V => { const x = Math.cos(a) * d, z = Math.sin(a) * d; return [x, low(x, z) + up, z]; };
+      const y0 = 6 + (k % 4) * 1.35, L1 = 8.6 - (k % 4) * 1.15, a1 = a0 + 1.5 + (k % 2) * 0.25, e: V = [Math.cos(a1) * L1, y0 + 3 + K.rnd() * 1.6, Math.sin(a1) * L1], ring = (y: number, d: number): V => { const a = a0 + (y / y0) * 1.5; return [Math.cos(a) * d, y, Math.sin(a) * d]; };
+      limb([on(l, a0 + bend, -0.35), on(l * 0.72, a0 + bend * 0.7, 0.08), on(l * 0.45, a0 + bend * 0.2, 0.22), [Math.cos(a0) * 1.75, 0.95, Math.sin(a0) * 1.75], ring(2.6, 1.15), ring(y0 * 0.72, 0.85), ring(y0, 0.8), [Math.cos(a1) * L1 * 0.42, y0 + 1.1, Math.sin(a1) * L1 * 0.42], [Math.cos(a1 + 0.12) * L1 * 0.72, y0 + 1.7, Math.sin(a1 + 0.12) * L1 * 0.72], e], [0.1, 0.3, 0.46, 0.7, 0.68, 0.56, 0.52, 0.42, 0.3, 0.1], 7, 0.75);
+      if (k % 2) { const f = on(l * 0.45, a0 + bend * 0.2, 0.15); limb([f, on(l * 0.7, a0 - 0.45, 0.06), on(l * 0.95, a0 - 0.75, -0.3)], [0.34, 0.22, 0.07], 5, 0.5); }
+      const m: V = [Math.cos(a1 + 0.12) * L1 * 0.68, y0 + 1.6, Math.sin(a1 + 0.12) * L1 * 0.68], b: V = [Math.cos(a1 + 0.62) * L1 * 0.86, y0 + 3.6, Math.sin(a1 + 0.62) * L1 * 0.86]; limb([m, [(m[0] + b[0]) / 2, m[1] + 0.8, (m[2] + b[2]) / 2], b], [0.27, 0.18, 0.07], 5);
+      tips.push({ at: e, r: 1.7 }, { at: b, r: 1.45 }, { at: [Math.cos(a1) * L1 * 0.45, y0 + 5.2, Math.sin(a1) * L1 * 0.45], r: 1.5 });
+      if (k % 2 === 0) { const y = m[1] - 2.6 - K.rnd() * 1.2; gb.color = K.iron; beam(gb, M, m, [m[0], y + 0.5, m[2]], 0.035, 0.035, 0); put(gb, M, m[0], y, m[2]); gb.lathe([[0.3, 0.52], [0.05, 0.78]], 6); gb.lathe([[0.26, -0.06], [0.26, 0.02]], 6); gb.color = [0.3, 0.17, 0.06]; gb.emissive = [1.5, 0.62, 0.14]; gb.lathe([[0.17, 0.02], [0.2, 0.3], [0.14, 0.5]], 6); gb.emissive = [0, 0, 0]; }
+    }
+    tips.push({ at: [0, 15.2, 0], r: 1.8 }, { at: [1.9, 13.6, 1.4], r: 1.5 }, { at: [-1.9, 13.8, -1.1], r: 1.5 });
+    const A = hex(K.S.leafA), B = hex(K.S.leafB), deep = cold ? B : mixRGB(B, hex(0x8c2f14), 0.62), crown = new THREE.Vector3(0, 10.8, 0).applyMatrix4(M);
+    for (const [i, t] of tips.entries()) { if (hot && i % 2) continue; const red = K.rnd(); for (let q = 0; q < (hot ? 2 : 3); q++) { // each bough holds a cloud of its own, with air between them; russet below, gold where the sun gets in
+      const up = q === 2 ? 0.95 : 0, a = i * 1.7 + q * 2.6, d = q === 2 ? 0.2 : t.r * 0.72, at = new THREE.Vector3(t.at[0] + Math.cos(a) * d, t.at[1] + up, t.at[2] + Math.sin(a) * d).applyMatrix4(M), high = Math.min(1, Math.max(0, (t.at[1] + up - 8) / 7));
+      K.leaves.puff(at, t.r * (q === 2 ? 0.95 : 0.85), 14, scaleRGB(mixRGB(deep, mixRGB(A, B, 0.55), Math.min(1, high * 0.75 + red * 0.35)), 0.9), K.rnd, crown, 8.5, B); } }
   },
   /** the king is carved (tools/landmarks); rocks at his feet */
   colossus(gb, K, M) { for (let k = 0; k < 9; k++) { const a = k * 0.75; gb.color = scaleRGB(K.stone, 0.6 + K.rnd() * 0.3); put(gb, M, Math.sin(a) * (6.5 + K.rnd() * 1.6), -19 + K.rnd() * 2, Math.cos(a) * (5.5 + K.rnd() * 1.5), K.rnd(), K.rnd() * 6, 0); gb.blob(1.4 + K.rnd() * 1.4, 1, 0.25, K.rnd, 0.8); } },
@@ -263,7 +272,7 @@ export interface LandmarkParts { objects: THREE.Object3D[]; update(dt: number): 
 
 export function* landmarksJob(map: MapData, L: Layout, S: BiomeStyle): Generator<void, LandmarkParts> {
   const hot = S.id === 'inferno', cold = S.id === 'frost', rnd = mulberry32(map.seed * 19 + 5);
-  const K: Look = { S, rnd, leaves: new LeafBuilder(), stone: hex(hot ? 0xb08a6c : cold ? 0x7a7f8b : 0x857d6c), wood: hex(cold ? 0x5a4a3c : 0x6b4e33), iron: hex(0x33302f), bone: hex(hot ? 0xc8b08c : 0xb3a88e), roof: hex(hot ? 0x7a3f2c : cold ? 0x454b55 : 0x45474d), cloth: hex(hot ? 0x7c2a1c : 0x8c2b26) };
+  const K: Look = { S, rnd, ground: (x, z) => L.hAt(x, z), leaves: new LeafBuilder(), stone: hex(hot ? 0xb08a6c : cold ? 0x7a7f8b : 0x857d6c), wood: hex(cold ? 0x5a4a3c : 0x6b4e33), iron: hex(0x33302f), bone: hex(hot ? 0xc8b08c : 0xb3a88e), roof: hex(hot ? 0x7a3f2c : cold ? 0x454b55 : 0x45474d), cloth: hex(hot ? 0x7c2a1c : 0x8c2b26) };
   const gb = new GeoBuilder(), at = (l: Landmark) => { const z = l.z === GORGE ? map.chasmZ(l.x) : l.z, y = l.z === GORGE ? 0 : L.hAt(l.x, z); return trs(l.x, y, z, 0, l.ry ?? 0, 0); };
   const objects: THREE.Object3D[] = [], geos: THREE.BufferGeometry[] = []; let sails: THREE.Mesh | null = null;
   const mat = landmarkMaterial(S), look = carvedLook(S, K.stone, K.bone); let gone = false;
