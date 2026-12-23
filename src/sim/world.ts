@@ -2612,7 +2612,7 @@ export class World implements HordeView {
       if (!this.inSight(t).length) t.saved = Math.min(AMBUSH.most, (t.saved ?? 0) + dt);
       else if (t.saved! > 0) { t.saved! -= dt; k *= AMBUSH.fast; }
     }
-    if (p.alone && this.aliveCount > 0 && giantStage(t.grown) < GIANT.most) { const was = giantStage(t.grown); t.grown = (t.grown ?? 0) + dt; if (giantStage(t.grown) > was) this.recompile(t); }
+    if (p.alone && this.aliveCount > 0 && giantStage(t.grown) < GIANT.most) { const was = giantStage(t.grown); t.grown = (t.grown ?? 0) + dt; if (giantStage(t.grown) > was) { this.recompile(t); this.events.push({ t: 'grow', towerId: t.id, stage: giantStage(t.grown) }); } }
     return Math.min(k, p.sweep ? FASTEST / SWEEP.fast : FASTEST);
   }
 
@@ -2708,7 +2708,7 @@ export class World implements HordeView {
         target = this.snared(t, range); const fast = target >= 0; if (target < 0 && t.shells >= s.path.hoard) target = this.pickTarget(t, range);
         if (target < 0) continue;
         this.nearAt(this.eX[target], this.eY[target], this.eZ[target], HOARD.near);
-        const harder = fast ? HOARD.stuck : HOARD.harder, near = this.takeQuery(), n = t.shells; t.shells = 0; this.salvo = 1;
+        const harder = fast ? HOARD.stuck : HOARD.harder, near = this.takeQuery(), n = t.shells; t.shells = 0; this.salvo = 1; this.events.push({ t: 'hoard', towerId: t.id, n });
         for (let k = 0; k < n; k++) { const at = near.length ? near[((k * near.length) / n) | 0] : target; if (!this.eAlive[at]) continue; this.aimFire(t, rig, at, 0); this.volley(t, this.mzp.x, this.mzp.y, this.mzp.z, at, 0, harder * owed); }
         this.dropQuery(); this.shotFired(t, 0, this.mzp); t.lastShot = this.time; t.shotCounter += n; t.vast = n * harder; t.vastT = this.time + 3; // what it saved counts as many shots, not as one
         continue;
@@ -3669,7 +3669,7 @@ export class World implements HordeView {
     const dx = this.eX[i] - p.x, dy = this.hitY(i) - p.y, dz = this.eZ[i] - p.z, d = hypot3(dx, dy, dz) || 1, sp = Math.max(24, p.speed0);
     p.vx = (dx / d) * sp; p.vy = (dy / d) * sp; p.vz = (dz / d) * sp;
     p.wall = -1; p.walls--; p.damage *= WALLS.harder; p.target = i; p.passed = 0; p.pierce = 0; p.bounce = 0;
-    this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, element: p.element, size: p.size * 2, crit: true });
+    this.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, element: p.element, size: p.size * 2, crit: true }, { t: 'ricochet', x: p.x, y: p.y, z: p.z, dx: dx / d, dy: dy / d, dz: dz / d, element: p.element });
     return true;
   }
   private updateProjectiles(dt: number) {
@@ -3883,7 +3883,7 @@ export class World implements HordeView {
   /** Cluster Shells: the shell comes apart and its bombs fall along the road */
   private rainBombs(p: Proj, t: Tower) {
     const { p: road, s } = this.roadBy(p.x, p.y - 4, p.z), n = t.stats.path.rain!, P = { x: 0, z: 0, tx: 0, tz: 0 };
-    this.events.push({ t: 'explode', x: p.x, y: p.y, z: p.z, element: p.element, radius: 1.5 });
+    this.events.push({ t: 'explode', x: p.x, y: p.y, z: p.z, element: p.element, radius: 1.5 }, { t: 'airburst', x: p.x, y: p.y, z: p.z, element: p.element, radius: RAIN.road / 2 });
     for (let k = 0; k < n; k++) {
       const at = clamp(s + (k / (n - 1) - 0.5) * RAIN.road, 0, road.length - 1), delay = 0.35 + 0.08 * k; pathPoint(road, at, P);
       const y = floorAt(this.map, P.x, P.z, p.y);
@@ -4734,7 +4734,7 @@ export class World implements HordeView {
     if ((t.tolls = (t.tolls ?? 0) + 1) < TOLLS.deaths) return;
     t.tolls = 0;
     const i = GIANT.single.includes(t.recipe.delivery) ? this.strongest() : this.thickest(), s = t.stats, one = s.damage * s.rate * (t.recipe.delivery === 'beam' ? 0.1 : s.projectiles);
-    if (i >= 0) this.meteor(t, this.eX[i], this.eZ[i], TOLLS.radius, one * TOLLS.worth * (TOLLS.by[t.recipe.delivery] ?? 1), 1); if (i >= 0) this.pending[this.pending.length - 1].toll = true;
+    if (i >= 0) this.meteor(t, this.eX[i], this.eZ[i], TOLLS.radius, one * TOLLS.worth * (TOLLS.by[t.recipe.delivery] ?? 1), 1); if (i >= 0) { this.pending[this.pending.length - 1].toll = true; for (let k = this.events.length - 1; k >= 0 && k > this.events.length - 4; k--) { const e = this.events[k]; if (e.t === 'meteorWarn') { e.toll = true; break; } } }
   }
   /** the enemy with the most health on the map, or -1 */
   private strongest(): number { let b = -1; for (let i = 0; i < this.eCount; i++) if (this.eAlive[i] && !this.eBuried[i] && (b < 0 || this.eHp[i] > this.eHp[b])) b = i; return b; }

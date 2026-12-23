@@ -167,6 +167,10 @@ export type FxEvent =
   /** somebody stepped on a mine: it goes off in a moment */
   | { t: 'click'; x: number; y: number; z: number; element: ElementId }
   /** a Siege Orb is on its way: where it will come down, how wide it bursts, and in how many seconds */
+  | /** Ricochet Rounds: a round leaves a tower's wall that way */ { t: 'ricochet'; x: number; y: number; z: number; dx: number; dy: number; dz: number; element: ElementId }
+  | /** Cluster Shells: the shell opens */ { t: 'airburst'; x: number; y: number; z: number; element: ElementId; radius: number }
+  | /** Lone Giant: it has grown a stage (1 to 5) */ { t: 'grow'; towerId: number; stage: number }
+  | /** The Big One: all n shells it saved leave at once */ { t: 'hoard'; towerId: number; n: number }
   | /** Solar Lance: the blow */ { t: 'lance'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId }
   | /** Whaler: a chain between two enemies (slot and serial) */ { t: 'tie'; a: number; sa: number; b: number; sb: number; secs: number; element: ElementId }
   | /** Winch: an enemy dragged back */ { t: 'haul'; towerId: number; i: number; serial: number; secs: number; element: ElementId }
@@ -187,7 +191,7 @@ export type FxEvent =
   /** x/y/z: the barrel tip; dx/dy/dz: unit barrel direction when the delivery has a rig (src/sim/muzzles.ts) */
   | { t: 'muzzle'; towerId: number; x: number; y: number; z: number; element: ElementId; delivery: DeliveryId; dx?: number; dy?: number; dz?: number; size?: number }
   /** sx/sy/sz: where the meteor falls from (sky point back along the tower's aim, or a parent crater for split fragments) */
-  | { t: 'meteorWarn'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId; sx?: number; sy?: number; sz?: number; towerId?: number; slam?: boolean }
+  | { t: 'meteorWarn'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId; sx?: number; sy?: number; sz?: number; towerId?: number; slam?: boolean; /** called by a Cataclysm Engine's fifty deaths */ toll?: boolean }
   /** towerId: a tower's own pulse (drawn from its crystal, ring from its foot at ground y `gy`) */
   | { t: 'nova'; x: number; y: number; z: number; radius: number; element: ElementId; towerId?: number; gy?: number }
   /** earth-shaking ground slam: radial cracks, dust wall, chunks; no runes */
