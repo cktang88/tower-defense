@@ -1,7 +1,7 @@
 // The effects on the real battlefield, through the real engine (scene pass, masks, bloom, grade), in plain Node on WebGPU.
 //   node --import tsx tools/lightrender/world.mts <out-prefix> [bursts,shots,spells,spell,foes,battle,battle1,patches] [zooms=62] [ages=0.25, or 'peak' by itself: when the screen rushes hardest]
 // Writes <out>-<what>-<zoom>-<age>.png: the picture, and below it the difference from the same view without the effects, x20.
-// A piece that shows its border is a rectangle there. LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  W=640 H=360  Q=high  SAY=1
+// A piece that shows its border is a rectangle there. LR_BIOME=barrows|frost|inferno  LR_TARGET=x,z  W=640 H=360  Q=high  SAY=1  LR_THREE=1
 import { installGlobals, fakeCanvas } from './env.mts';
 import { PNG } from 'pngjs';
 import { luminance } from './metrics.mts';
@@ -25,6 +25,7 @@ const { World } = await import('../../src/sim/world.ts');
 const { ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
 const engine: any = await createEngine(g.document.body, (process.env.Q ?? 'high') as any), { renderer, camera } = engine, biome = (process.env.LR_BIOME ??= 'barrows');
 const { env, map } = await ((await import('./examples/environment.mts')).default as any)(THREE, engine);
+if (process.env.LR_THREE) delete engine.renderer._nodes.updateForRender; // values brought up to date three's own way: the picture must be the same (render/lessupdates.ts)
 engine.setWorld(map, biome);
 if (process.env.SHADE) engine.scene.traverse((o: any) => { if (o.isDirectionalLight) o.intensity = 0; }); // the whole land in shade, to measure foes there
 const fx: any = new FxRenderer(engine); fx.groundAt = (x: number, z: number) => heightAt(map, x, z);
