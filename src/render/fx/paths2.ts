@@ -308,11 +308,11 @@ export class PathFx {
       if (T && M) { muzzlePose(M, T.level, T.recipe.mods, T.x, T.y, T.z, T.aimYaw, T.aimPitch, this.pose); B.x = this.pose.x; B.y = this.pose.y; B.z = this.pose.z; b = true; } else if (c.tower < 0) b = !!h.spears.foeAt?.(c.b, c.sb, B);
       if (c.left <= 0 || !a || !b) { if (c.tower < 0) for (const [on, E] of [[a, A], [b, B]] as const) if (on) h.burst(h.alpha, E.x, E.y, E.z, 7, 2, 6, 0.6, 0.6, 1, 0.24, 0.2, 20, 0.5, STEEL, 1, ALPHA.CHUNK); continue; } // it breaks: the links fly
       this.ties[w++] = c;
-      const len = hypot(B.x - A.x, B.y - A.y, B.z - A.z) || 1, sag = T ? 0 : Math.max(0, 1.6 - len * 0.1), L = LOOK[c.el];
-      if (!T) { A.y += A.r * 1.1; B.y += B.r * 1.1; } // over their shoulders, where it is seen
-      this.chain(A, B, sag, T ? 1 : Math.min(1, c.age * 6), T ? 1.35 : 2.1);
+      const len = hypot(B.x - A.x, B.y - A.y, B.z - A.z) || 1, sag = T ? 0 : Math.max(0, 0.7 - len * 0.05), L = LOOK[c.el];
+      if (!T) { A.y += A.r * 1.1 + 0.9; B.y += B.r * 1.1 + 0.9; } // over the heads of the crowd between them, where it is seen
+      this.chain(A, B, sag, T ? 1 : Math.min(1, c.age * 6), T ? 1.35 : 3);
       for (let i = 0; i < 10; i++) { const u = i / 9; P[i * 3] = A.x + (B.x - A.x) * u; P[i * 3 + 1] = A.y + (B.y - A.y) * u - sag * 4 * u * (1 - u); P[i * 3 + 2] = A.z + (B.z - A.z) * u; }
-      h.ribbons.strip(P, 10, 1, L.body[0], L.body[1], L.body[2], (T ? 0.35 : 0.14) + 0.9 * Math.max(0, 1 - c.age * 3), RIB.BEAM);
+      h.ribbons.strip(P, 10, T ? 1 : 1.5, L.body[0], L.body[1], L.body[2], (T ? 0.35 : 0.5) + 0.9 * Math.max(0, 1 - c.age * 3), RIB.BEAM);
       for (const E of T ? [A] : [A, B]) h.sprites.add(E.x, E.y, E.z, 1.6 + E.r, L.body[0], L.body[1], L.body[2], 0.6 + Math.max(0, 1.4 - c.age * 4), SPR.RING);
       if (T && rnd() < dt * 40) h.cone(h.alpha, A.x, this.top(A.x, A.z, A.y - 1) + 0.1, A.z, (A.x - B.x) / len, 0.6, (A.z - B.z) / len, 2, 0.5, 3, 7, 0.7, 0.24, 0.2, 20, 0.5, DIRT, 1, ALPHA.CHUNK); // its heels tear up the road
     }
