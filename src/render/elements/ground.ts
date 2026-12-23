@@ -195,13 +195,13 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
         const char = mix(c3(0x1a1512), c3(0x7b746a), ash.mul(0.5)).mul(mid.w.mul(0.7).add(0.65));
         const singe = ss(0.05, 0.2, ragged(b)).mul(up).mul(float(1).sub(m)); // a browner, wider scorched rim
         col.assign(mix(col, col.mul(vec3(0.62, 0.48, 0.34)), singe.mul(0.8)));
-        col.assign(mix(col, char, m.mul(mix(float(0.86), float(0.5), rd))));
+        col.assign(mix(col, char, m.mul(mix(float(0.86), float(0.32), rd))));
         rough.assign(mix(rough, float(0.97), m));
         const f = mask(A.x).toVar();
         const vein = ss(0.42, 0.04, nz(xz, 6.2, 0.7).y);
         const flow = nz(xz.add(vec2(T.mul(0.35), T.mul(-0.22))), 5.3, 1.9).x;
         const front = ss(0.14, 0.24, ragged(A.x)).mul(ss(0.62, 0.3, ragged(A.x)));
-        const heat = vein.mul(0.5).add(ss(0.45, 0.75, flow).mul(0.5)).add(front.mul(0.55)).mul(f).mul(mix(float(1), float(0.75), rd)).toVar();
+        const heat = vein.mul(0.5).add(ss(0.45, 0.75, flow).mul(0.5)).add(front.mul(0.55)).mul(f).mul(mix(float(1), float(0.2), rd)).toVar(); // low on the road: the paving and the feet on it stay in sight
         emi.addAssign(mix(vec3(0.75, 0.07, 0.008), vec3(1.55, 0.5, 0.06), ss(0.35, 1.1, heat)).mul(heat).mul(0.95));
       });
 

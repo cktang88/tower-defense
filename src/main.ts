@@ -68,7 +68,7 @@ import { towerMarkers, type Marker } from './game/markers';
 import { LEVEL_BY_ID, ringsOf } from './game/levels';
 import { isRoutable } from './sim/refraction';
 import { flags } from './flags';
-import { heightAt, floorAt, overAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
+import { heightAt, floorAt, overAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex, roadAt } from './sim/map';
 import { heightReach } from './sim/recipe';
 import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
@@ -203,6 +203,7 @@ export class App {
       return true;
     };
     this.fx.groundAt = (x, z) => floorAt(this.game.map, x, z); // familiar hounds walk on the ground
+    this.fx.paved = (x, z) => Math.min(1, roadAt(this.game.map, x, z) * 1.5);
     },
     () => {
     this.ui = new UI(this.game, document.getElementById('ui')!);

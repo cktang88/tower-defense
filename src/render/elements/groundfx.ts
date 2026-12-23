@@ -4,7 +4,7 @@
 // hash, so a field of 5,000 burning cells thins out evenly instead of losing one side.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { floorAt, CHASM_FLOOR, type MapData } from '../../sim/map';
+import { floorAt, roadAt, CHASM_FLOOR, type MapData } from '../../sim/map';
 import { SURF_N, cellX } from '../../sim/surface';
 import { getNoiseTexture } from '../environment/noiseTex';
 import { InstPool } from '../horde/pool';
@@ -125,6 +125,8 @@ export class GroundFx {
   readonly crystals = new InstPool(crystalCluster(), ['iPos', 'iSz'], iceMeshMaterial(), 256);
   /** ground height per cell, looked up once */
   private y = new Float32Array(SURF_N * SURF_N).fill(NaN);
+  /** how much of a cell is road, looked up once; and the fire as the smoke and glow over it see it */
+  private paved = new Float32Array(SURF_N * SURF_N).fill(NaN); private low = new Float32Array(SURF_N * SURF_N);
   /** bubbles on sick ground */
   readonly boil = new BoilPool(elementTime, 'element-boil', 90, true);
   private vp = new THREE.Matrix4();
@@ -135,16 +137,20 @@ export class GroundFx {
     this.group.name = 'element-ground';
     this.sprites.mesh.renderOrder = 5;
     this.group.add(this.sprites.mesh, this.crystals.mesh, this.boil.pool.mesh);
-    groundAir.add = (a) => { for (const [kind, layer] of WEATHER) if (ground.live.length) a.cells(kind, ground.v[layer], SURF_N, ground.live, (k) => this.floor(k), groundBend(layer === PLAGUE)); };
+    groundAir.add = (a) => { for (const [kind, layer] of WEATHER) if (ground.live.length) a.cells(kind, layer === FIRE ? this.banked() : ground.v[layer], SURF_N, ground.live, (k) => this.floor(k), groundBend(layer === PLAGUE)); };
     scene.add(this.group);
   }
-  setMap(map: MapData) { this.map = map; this.y.fill(NaN); }
+  setMap(map: MapData) { this.map = map; this.y.fill(NaN); this.paved.fill(NaN); }
 
   /** its shape far away is a round picture: too small ones are left out, there is enough else that boils */
   private bubble(x: number, y: number, z: number, r: number, seed: number, rate: number, k: number): void { if (tall(x, y, z, r * 2) > 9) this.boil.add(BOIL.GROUND, x, y - 0.06, z, r, seed, rate, k); }
 
   /** height of the floor in a cell */
   private floor(k: number): number { const y = this.y[k]; return y === y ? y : (this.y[k] = floorAt(this.map, cellX(k % SURF_N), cellX((k / SURF_N) | 0))); }
+
+  /** stone has little to burn: fire stays low on the road, so the road and the feet on it can be seen */
+  private road(k: number): number { const r = this.paved[k]; return r === r ? r : (this.paved[k] = Math.min(1, roadAt(this.map, cellX(k % SURF_N), cellX((k / SURF_N) | 0)) * 1.5)); }
+  private banked(): Float32Array { const F = ground.v[FIRE], L = this.low.fill(0); for (const k of ground.live) if (F[k] > 0.02) L[k] = F[k] * (1 - this.road(k)); return L; }
 
   private put(p: InstPool, x: number, y: number, z: number, s: number, w: number, h: number, kind: number, k: number) {
     const n = p.count;
@@ -175,11 +181,12 @@ export class GroundFx {
         room = 1 - crowd.thin(cx, cz) * 0.75; // and where foes stand at all, three flames in four and most of the steam stay away
       if (f > 0.02) {
         this.n[0]++;
-        if (pick < keep[0] * room) {
+        const rd = this.road(k);
+        if (pick < keep[0] * room * (1 - 0.7 * rd)) {
           // most cells burn low; one in four throws a tall tongue
-          const tall = (h3 > 0.72 ? 1.5 : 0.8 + h3 * 0.4) * (1 - 0.5 * pk), s = (0.45 + 0.55 * f) * (1 - 0.2 * pk), kf = Math.min(1, f * 1.4);
+          const tall = (h3 > 0.72 ? 1.5 : 0.8 + h3 * 0.4) * (1 - 0.5 * Math.max(pk, rd)), s = (0.45 + 0.55 * f) * (1 - 0.2 * pk) * (1 - 0.35 * rd), kf = Math.min(1, f * 1.4);
           this.put(S, jx, y - 0.1, jz, h * 7 + h2, (1.9 + h2 * 0.8) * s, 2.3 * tall * s, G.FLAME, kf);
-          if (keep[0] >= 1 && h2 > 0.35 && pk < 0.4) this.put(S, cx - (h - 0.5) * 1.9, y - 0.1, cz - (h2 - 0.5) * 1.9, h2 * 7 + h3, 1.3 * s, 1.3 * s, G.FLAME, kf);
+          if (keep[0] >= 1 && h2 > 0.35 && pk < 0.4 && rd < 0.4) this.put(S, cx - (h - 0.5) * 1.9, y - 0.1, cz - (h2 - 0.5) * 1.9, h2 * 7 + h3, 1.3 * s, 1.3 * s, G.FLAME, kf);
         }
       }
       if (fog > 0.02) { this.n[1]++; if (pick < keep[1] * room) this.put(S, jx, y + 0.4, jz, h * 3 + h3, (3 + h2 * 1.2) * (0.55 + 0.45 * room), 4.4 - 1.6 * pk, G.STEAM, fog * (1 - 0.6 * pk)); }

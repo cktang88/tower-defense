@@ -5,8 +5,7 @@ would mind. What was repaired on the way is in the commits, not here.
 
 ## Open
 
-1. **Fire can cover most of the ground** (The Last Shelf, two Siege Orbs and a Gatling, all fire, from wave 2): the road and the foes' feet are gone
-   under flames. Where: `src/render/fx` and `src/render/elements`.
+Nothing from the last round.
 
 ## Between two runs, after the third loss
 

@@ -286,6 +286,9 @@ export class FxRenderer {
   /** ground height (familiar hounds walk on it); falls back to the projectile height */
   set groundAt(fn: ((x: number, z: number) => number) | null) { this.area.ground = this.fields.patches.ground = this.gy = fn; }
   private gy: ((x: number, z: number) => number) | null = null;
+  /** 0..1 how much of a place is road: soot and embers lie thin on stone, or the road is lost under them */
+  paved: ((x: number, z: number) => number) | null = null;
+  private bare = (x: number, z: number): number => 1 - 0.65 * (this.paved?.(x, z) ?? 0);
   private towersNow: Tower[] | undefined;
   private towerById(id: number): Tower | undefined {
     if (this.towersNow) { for (const t of this.towersNow) if (t.id === id) return t; return undefined; }
@@ -457,6 +460,7 @@ export class FxRenderer {
   }
 
   private decal(dark: boolean, x: number, y: number, z: number, r: number, col: RGB, int: number, life: number, kind: number, progress = false, rot = rnd() * 6.28, turn = 0) {
+    if (dark && kind === DDARK.SCORCH) int *= this.bare(x, z);
     // marks of one kind on one place do not pile up: the next blast refreshes the one that is there
     if (!progress) for (const o of this.decals) if (o.active && o.kind === kind && o.dark === dark && !o.progress && !turn && o.r >= r * 0.8 && hypot(o.x - x, o.z - z) < o.r * 0.35) { o.age = Math.min(o.age, 0.12); o.life = Math.max(o.life, life); return; }
     const d = this.decals[this.dCur]; this.dCur = (this.dCur + 1) % this.decals.length;
@@ -1021,7 +1025,7 @@ export class FxRenderer {
         if (!ball) this.smoke(x, y + R * 0.5, z, 6 + R * 2, R * 0.9, L.smoke, 0.85, R * 0.6, 2.2 + big);
         this.burst(this.alpha, x, y + 0.3, z, 4 + R * 2, R * 2, R * 5, 1.1, 0.8, 1.4, 0.22, 0.14, 22, 0.6, DIRT, 1, ALPHA.CHUNK, 0, y);
         this.decal(true, x, gy, z, R * (rec ? 0.9 : 1.1), C1, 0.5, 3, DDARK.SCORCH);
-        this.fields.patches.stamp(GROUND.BURN, x, gy, z, R * (rec ? 0.75 : 0.9), 0.7, 1.6);
+        this.fields.patches.stamp(GROUND.BURN, x, gy, z, R * (rec ? 0.75 : 0.9), 0.7 * this.bare(x, z), 1.6);
         break;
       }
       case 'frost': {
