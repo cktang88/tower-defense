@@ -45,8 +45,10 @@ export const POST_QUALITY: Record<'high' | 'ultra', PostQuality> = {
 const BLOOM_OPTS = { bloom: 'scene' as const, strength: 0.55, radius: 0.35, threshold: 0.85 };
 export { BLOOM_OPTS };
 /** at an hour of the paintings: only what shines by itself, and wider */
-/** the ceiling for added light. lamp: the brightest a pixel counts for in the glow; haze: the most the glow adds; from, full: how much light round a place makes it hold back; lit: what is dimmer stays as it is; top: how bright a large place gets (its luminance, with the exposure in it) */
-const GLARE = { lamp: 7, haze: 1.1, from: 0.12, full: 0.55, lit: 0.65, top: 0.52 };
+/** the ceiling for large bright places; small lights, fires and beams keep their heart and their whole halo.
+ *  reach: how far about a place is looked for light, in picture heights; from, full: the share of it that must shine; lamp: what a pixel
+ *  of a large place counts for in the glow; haze: the most the glow adds there; firm: how firmly it is held; lit: what is dimmer stays; top: how bright it gets (luminance) */
+const GLARE = { reach: 0.09, from: 0.3, full: 0.6, lamp: 2.5, haze: 0.6, firm: 0.6, lit: 0.65, top: 0.8 };
 const HOUR_GLOW = { strength: 0.8, radius: 0.6, threshold: 1.1 };
 
 const luma = (c: N) => dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -66,8 +68,8 @@ export class PostStack {
     waves: uniform(0), film: uniform(1), expo: uniform(0.6),
   };
   /** live tuning hook (window.app.engine.post.debug) */
-  debug = { ink: 1, ao: 1, grade: 1 };
-  private debugU = { ink: uniform(1), ao: uniform(1), grade: uniform(1) };
+  debug = { ink: 1, ao: 1, grade: 1, ceiling: 1 };
+  private debugU = { ink: uniform(1), ao: uniform(1), grade: uniform(1), ceiling: uniform(1) };
 
   constructor(private renderer: THREE.WebGPURenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera,
     private q: PostQuality, fx: FXSystem | null) {
@@ -98,15 +100,21 @@ export class PostStack {
       waveU: null, zoomAmount: uniform(0), zoomCenter: uniform(new THREE.Vector2(0.5, 0.5)), chroma: uniform(0), frameMode: uniform(0),
       flashAmount: uniform(0), flashColor: uniform(new THREE.Color(1, 1, 1)), vignette: uniform(0.45),
     };
+    // 0..1, how much a large bright place this is: counted at 24 spots about, so a lamp, however bright, is none
+    const big: N = rtt(Fn(() => {
+      const n: N = float(0).toVar(), wide = u.pixel.x.div(u.pixel.y);
+      for (let k = 0; k < 24; k++) { const a = k * 2.4, d = GLARE.reach * Math.sqrt((k + 0.5) / 24), c: N = color.sample(uv().add(vec2(wide.mul(Math.cos(a) * d), Math.sin(a) * d))).level(0); n.addAssign(smoothstep(1.2, 2, max(max(c.r, c.g), c.b))); }
+      return vec4(smoothstep(GLARE.from, GLARE.full, n.div(24)).mul(this.debugU.ceiling), 0, 0, 1);
+    })(), 128, 72, { depthBuffer: false } as N);
     const glow: N = this.glow = bloom(color, BLOOM_OPTS.strength, BLOOM_OPTS.radius, BLOOM_OPTS.threshold);
-    glow.setResolutionScale(q.bloomScale); glow.bloomTintColors[4].setScalar(0.35); // the widest halo reaches over the whole screen
+    glow.setResolutionScale(q.bloomScale);
     // the glow's first picture is a quarter of the size: all sixteen pixels under each of its own are read. three reads the middle
     // four, so the halo of a small lamp flared and went out as the camera crept
     glow.highPassFn = ({ input, threshold, smoothWidth }: N): N => Fn(() => {
-      const sum: N = vec3(0).toVar(), step4 = 0.25 / q.bloomScale;
+      const large: N = big.sample(uv()).level(0).r.toVar(), sum: N = vec3(0).toVar(), step4 = 0.25 / q.bloomScale;
       for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const c: N = input.sample(uv().add(u.pixel.mul(vec2(ox * step4, oy * step4)))).level(0).rgb.toVar();
-        c.mulAssign(min(float(GLARE.lamp).div(max(max(c.r, c.g), max(c.b, 1e-4))), 1)); // whatever burns brighter throws no wider glow: a heart of 50 laid a veil over the whole screen
+        c.mulAssign(mix(float(1), min(float(GLARE.lamp).div(max(max(c.r, c.g), max(c.b, 1e-4))), 1), large)); // a large heart of 50 laid a veil over the whole screen
         sum.addAssign(c.mul(smoothstep(threshold, threshold.add(smoothWidth), dot(c, vec3(0.2126, 0.7152, 0.0722)))));
       }
       return vec4(sum.mul(0.25), 1);
@@ -169,12 +177,12 @@ export class PostStack {
       // ---- glow, very bright things held back so they keep their colour, flashes, darker corners
       const top: N = max(max(c.r, c.g), c.b), over: N = max(top.sub(1.6), 0);
       c.mulAssign(select(top.greaterThan(1.6), float(1.6).add(over.div(over.div(1.6).add(1))).div(max(top, 1e-4)), float(1)));
-      const halo: N = glow.rgb.toVar(); // soft lights add up to a haze: together they come to `haze` and no further
-      c.addAssign(halo.div(max(halo.r, max(halo.g, halo.b)).div(GLARE.haze).add(1))); // the library's flash of the whole screen (X.flashAmount) is left out on purpose
-      // one ceiling for all light together: a spark may be white, a large bright place is held back and takes the colour of the light round it.
-      // `wide` is how much light there is some metres about, from the glow's own small pictures
+      const large: N = read(big, st).r.toVar(), halo: N = glow.rgb.toVar();
+      c.addAssign(halo.div(max(halo.r, max(halo.g, halo.b)).div(GLARE.haze).mul(large).add(1))); // the library's flash of the whole screen (X.flashAmount) is left out on purpose
+      // one ceiling for all light together: a large bright place is held back and takes the colour of the light round it.
+      // `wide` is the light some metres about, from the glow's own small pictures
       const wide: N = read(broad, st).rgb.toVar(), much: N = max(wide.r, max(wide.g, wide.b)).toVar(), high: N = max(c.r, max(c.g, c.b)).toVar();
-      const hold: N = smoothstep(GLARE.from, GLARE.full, much).mul(smoothstep(GLARE.lit, GLARE.lit * 2, high.mul(u.expo))).toVar();
+      const hold: N = large.mul(GLARE.firm).mul(smoothstep(GLARE.lit, GLARE.lit * 2, high.mul(u.expo))).toVar();
       const hue: N = mix(c.div(high.max(1e-4)), wide.div(much.max(1e-4)), 0.6), two: N = hue.mul(hue), heat: N = top.mul(u.expo).toVar(); heat.divAssign(heat.add(3)); // its heart stays paler and brighter than its skin
       const deep: N = mix(two.mul(hue), two, heat).mul(high).toVar(); // squared and cubed: deeper in its colour
       c.assign(mix(c, deep.mul(min(heat.mul(GLARE.top).div(luma(deep).mul(u.expo).max(1e-4)), 1)), hold));
@@ -254,7 +262,7 @@ export class PostStack {
     const f = this.scene.fog as THREE.FogExp2 | null;
     if (f && (f as N).color) u.fog.value.copy(f.color);
     const D = this.debugU, d = this.debug;
-    D.ink.value = d.ink; D.ao.value = this.aoOn ? d.ao : 0; D.grade.value = d.grade;
+    D.ink.value = d.ink; D.ao.value = this.aoOn ? d.ao : 0; D.grade.value = d.grade; D.ceiling.value = d.ceiling;
   }
 
   /** render (only used when rollshade's post is not driving the frame) */

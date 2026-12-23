@@ -37,7 +37,8 @@ async function plain(): Promise<{ env: any; map: any }> {
 engine.setWorld(map, biome);
 { const w = engine.post.glow; w.setResolutionScale(w.getResolutionScale() * 1280 / W); } // halos as wide as on a screen of 1280, however small this picture is
 const fx: any = new FxRenderer(engine); fx.groundAt = (x: number, z: number) => floorAt(map, x, z);
-(await import('../../src/render/fx/land.ts')).setLand(map); fx.flip.use(await (await import('../fxbake/pictures.mts')).flipPictures(THREE));
+(await import('../../src/render/fx/land.ts')).setLand(map); // (a Pillow without AVIF, as on the test machine, cannot read the recorded fires: then the game's own stand-in for a missing picture is drawn)
+if (!process.env.NOFLIP) try { fx.flip.use(await (await import('../fxbake/pictures.mts')).flipPictures(THREE)); } catch { console.log('drawn without the recorded fires: no reader for AVIF here'); }
 // ---- the middle of a road, on open ground
 const P = { x: 0, z: 0, tx: 0, tz: 0 }, path = map.paths[0]; let S = path.length * 0.5;
 for (let s = path.length * 0.3; s < path.length * 0.75; s += 2) { pathPoint(path, s, P); if (heightAt(map, P.x, P.z) > -0.5 && [...Array(12)].every((_, a) => heightAt(map, P.x + Math.cos(a * 0.52) * 12, P.z + Math.sin(a * 0.52) * 12) > -2)) { S = s; break; } }
@@ -93,6 +94,13 @@ if (ALL) {
 }
 const out: Glare[] = [];
 for (let k = 0; k < 3; k++) await shot();
+// ---- --only lamps: a burning ball with the ceiling and without. A small one must keep its heart and its whole halo, a large one is held back
+if (only.test('lamps') && process.argv.includes('--only')) for (const size of [0.4, 1.3, 9]) {
+  const ball = new THREE.Mesh(new THREE.CircleGeometry(size, 48), new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(24, 13, 4) })), was = await shot(); ball.position.set(cx, cy + 4, cz); ball.lookAt(camera.position); engine.scene.add(ball);
+  const seen: Uint8Array[] = []; for (const on of [0, 1]) { engine.post.debug.ceiling = on; await shot(); seen.push(await shot()); }
+  let off = 0; for (let i = 0; i < seen[0].length; i++) off = Math.max(off, Math.abs(seen[0][i] - seen[1][i]) / 255); engine.scene.remove(ball);
+  const q = { name: `lamp ${size} m`, most: bright(seen[1], was), free: bright(seen[0], was), off }; out.push(q as any); console.log(`${land} ${q.name.padEnd(28)} ${(q.most * 100).toFixed(1)} % above 0.9, ${(q.free * 100).toFixed(1)} % without the ceiling, which changes a pixel by ${(off * 100).toFixed(1)} % at most`);
+}
 for (const [name, sec, of] of moments) {
   if (!only.test(name)) continue;
   for (let k = 0; k < 130; k++) step(0.1, []);
