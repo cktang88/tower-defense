@@ -187,7 +187,7 @@ const PAVED: Partial<Record<BiomeStyle['id'], { cobble: number; road: number; ro
 
 /** under a low sun that rakes along the road its stones are darker still: foes are seen from their shaded side then */
 function paved(S: BiomeStyle): Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'> {
-  const p = PAVED[S.id] ?? S, k = !S.hour ? 1 : S.id === 'barrows' ? 0.55 : S.id === 'frost' ? 0.42 : 0.5, dim = (c: number): number => { if (k === 1) return c; const q = new THREE.Color(c).multiplyScalar(k), l = (q.r + q.g + q.b) / 3; return q.lerp(S.lava ? new THREE.Color(l * 0.78, l, l * 1.3) : S.snow > 0 ? new THREE.Color(l * 0.98, l, l * 1.02) : new THREE.Color(l * 0.94, l, l * 1.05), 0.8).getHex(); }; // earth and grey stone: warm light on brown stones made a red road
+  const p = PAVED[S.id] ?? S, k = !S.hour ? 1 : S.id === 'barrows' ? 0.55 : S.id === 'frost' ? 0.77 : 0.5, dim = (c: number): number => { if (k === 1) return c; const q = new THREE.Color(c).multiplyScalar(k), l = (q.r + q.g + q.b) / 3; return q.lerp(S.lava ? new THREE.Color(l * 0.78, l, l * 1.3) : S.snow > 0 ? new THREE.Color(l * 0.98, l, l * 1.02) : new THREE.Color(l * 0.94, l, l * 1.05), 0.8).getHex(); }; // earth and grey stone: warm light on brown stones made a red road
   return { cobble: dim(p.cobble), road: dim(p.road), roadDark: dim(p.roadDark), roadEdge: dim(p.roadEdge ?? p.cobble) };
 }
 
@@ -290,8 +290,8 @@ function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'
 function wornRoad(road: { c: N; h: N }, xz: N, roadD: N, earthH: N, snowy: boolean): { c: N; blown: N } {
   const big: N = nz(xz, 7.3, 1.1).x, small: N = nz(xz, 2.3, 0.4).x, wide: N = nz(xz, 19, 2.3).x, lie: N = big.mul(0.55).add(small.mul(0.45)).sub(0.5).toVar();
   // two wheel tracks, pressed dark, with ridges of drier earth between and beside them; the slabs that still show are paler on top
-  const track: N = exp(abs(roadD.add(lie.mul(0.7)).sub(1.35)).div(0.72).pow(2).negate()), clods: N = ss(0.2, 0.8, earthH).mul(1.3).add(0.4).mul(mix(float(1.5), float(0.6), track)).mul(ss(0.45, 0.95, road.h).mul(0.55).add(0.8)), hue: N = mix(snowy ? vec3(1.5, 1.02, 0.62) : vec3(1.3, 1, 0.74), snowy ? vec3(0.78, 1, 1.32) : vec3(1, 1, 1.02), ss(0.4, 0.62, wide.mul(0.6).add(big.mul(0.4))));
-  const edge: N = ss(2.7, 3.35, roadD.add(lie.mul(2.6))), middle: N = ss(0.75, 0.25, roadD.add(lie.mul(1.4))).mul(ss(0.36, 0.56, wide)).mul(0.6), low: N = ss(0.05, 0.22, lie.sub(road.h.sub(0.5).mul(0.35))).mul(0.25);
+  const track: N = exp(abs(roadD.add(lie.mul(0.7)).sub(1.35)).div(0.72).pow(2).negate()), clods: N = ss(0.2, 0.8, earthH).mul(1.3).add(0.4).mul(mix(float(1.5), float(snowy ? 0.56 : 0.6), track)).mul(ss(0.45, 0.95, road.h).mul(0.55).add(0.8)), hue: N = mix(snowy ? vec3(1.22, 1.02, 0.84) : vec3(1.3, 1, 0.74), snowy ? vec3(0.9, 1, 1.14) : vec3(1, 1, 1.02), ss(0.4, 0.62, wide.mul(0.6).add(big.mul(0.4))));
+  const edge: N = ss(2.7, 3.35, roadD.add(lie.mul(2.6))), middle: N = ss(0.75, 0.25, roadD.add(lie.mul(1.4))).mul(snowy ? ss(0.3, 0.46, wide) : ss(0.36, 0.56, wide)).mul(snowy ? 0.85 : 0.6), low: N = ss(0.05, 0.22, lie.add(snowy ? 0.05 : 0).sub(road.h.sub(0.5).mul(0.35))).mul(snowy ? 0.8 : 0.25);
   return { c: road.c.mul(clods).mul(hue), blown: edge.max(middle).max(low).mul(ss(0.75, 0.35, road.h.sub(edge.mul(0.5))).mul(0.45).add(0.55)).toVar() };
 }
 const HUB_ROW = (row: N, hub: number, w: N): N => row.mul(w).add(hub);
@@ -478,7 +478,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   if (S.snow > 0) { // a road swept to dark slate between banks of ploughed snow, so foes clear 3:1 on it (tools/lightrender/road-tone.mts)
     const bank: N = ss(2.75, 3.1, roadD.add(edgeNoise.mul(0.5))).mul(ss(3.75, 3.2, roadD));
     // under an hour nobody has swept it: old snow lies over both edges and between the tracks, grey where it is trodden
-    albedo = mix(albedo, old ? mix(old.c, snowCol.mul(ss(1.9, 3.3, roadD).mul(0.74).add(0.18)), old.blown) : mix(road.c, snowCol.mul(1.02), bank.mul(0.8)), swept);
+    albedo = mix(albedo, old ? mix(old.c, snowCol.mul(ss(1.6, 3.3, roadD).mul(0.62).add(0.3)), old.blown) : mix(road.c, snowCol.mul(1.02), bank.mul(0.8)), swept);
   }
   if (S.ash > 0) {
     const ashAmt: N = ss(0.35, 0.7, macro2.add(det.mul(0.4)).sub(0.2)).mul(S.ash).mul(float(1).sub(rockAmt.mul(0.5)));
@@ -674,10 +674,13 @@ export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: numb
         k.addAssign(r.z.mul(side)); bump.addAssign(vec3(0, r.y.mul(2).sub(1), r.x.mul(2).sub(1)).mul(side.mul(face).mul(beds)));
       });
       // on a slope that is no cliff the same scan is laid on much larger, from the side: a few wide cracks, and ledges that run across it. Fine lines there would shimmer; far off, and on Low, there is none
-      const lies: N = ss(0.32, 0.5, up).mul(wall).mul(rich ? ss(0.3, 0.9, near) : 0).mul(B.z.mul(2).min(1)).toVar();
+      const sheer: N = ss(0.5, 0.32, up).toVar(), lies: N = wall.mul(rich ? ss(0.3, 0.9, near) : 0).mul(B.z.mul(2).min(1)).toVar();
       If(lies.greaterThan(0.01), () => {
         const big = size * 4.6, east: N = side.greaterThan(0.5), l: N = (texture(b.grain.rock, select(east, P.zy, P.xy).div(big)) as N).grad(select(east, dx.zy, dx.xy).div(big), select(east, dy.zy, dy.xy).div(big)).toVar();
         c.mulAssign(mix(float(1), l.z.mul(2.5), lies.mul(0.85)));
+        // on a sheer face the rock lies in beds: hard and pale, soft and dark, none level, each as thick as it likes. No picture is read for them
+        const bed: N = P.y.add(l.w.sub(0.5).mul(1.8)).add(sin(P.x.mul(0.07).add(P.z.mul(0.05))).mul(1.6)).toVar(), hard: N = ss(-0.25, 0.3, sin(bed.mul(1.7)).add(sin(bed.mul(0.63).add(1.3)).mul(0.7)));
+        c.mulAssign(mix(float(1), mix(vec3(0.6, 0.62, 0.66), vec3(2.1, 2, 1.82), hard), lies.mul(sheer).mul(ss(0.25, 0.6, l.w).mul(0.6).add(0.4))));
         // moss, or what else grows there, on the ledges that face up
         if (!(S.snow > 0) && !S.lava) c.assign(mix(c, col(S.moss).mul(l.z.mul(1.6).add(0.5)), ss(0.5, 0.66, l.w).mul(ss(0.5, 0.75, up)).mul(lies).mul(0.6)));
         bump.addAssign(vec3(0, l.y.mul(2).sub(1).mul(-0.9), 0).mul(lies));

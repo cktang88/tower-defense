@@ -30,9 +30,9 @@ const luma = (c: THREE.Color): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * 
 /** light on a foe seen from above, half of it turned to the sun */
 const onFoe = (sun: number, si: number, hemi: number, hi: number): number => luma(tmp.setHex(sun)) * si * 0.5 + luma(tmp.setHex(hemi)) * hi;
 /** how much brighter than that a foe is under an hour, so that every kind stands about 2:1 off the road (tools/lightrender) */
-const CLEAR: Record<string, number> = { barrows: 1.27, frost: 1.95, inferno: 1.45 };
+const CLEAR: Record<string, number> = { barrows: 1.27, frost: 2.45, inferno: 1.45 };
 /** ... and how strong the sun's edge round it is: small and thin foes are mostly outline */
-const EDGE: Record<string, number> = { barrows: 2, frost: 3.2, inferno: 2.6 };
+const EDGE: Record<string, number> = { barrows: 2, frost: 4, inferno: 2.6 };
 let edgeK = 1.5;
 /** Foes were painted for the plain light of their land (biomes.ts). An hour (hours.ts) brings a stronger sun and opens the film,
  *  and the crowd, which knows no shadow, would burn out to white. So it is lit in the hour's colours but as brightly as it was painted for.
