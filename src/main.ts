@@ -1194,7 +1194,7 @@ export class App {
       window.__ready = true;
       void this.screen.close();
       perf.reset();
-      if (!this.settled) { this.settled = true; afterTitle(this); this.music(); setTimeout(() => this.sfx.music.prepare(), 1500); } else warmHidden(this);
+      if (!this.settled) { this.settled = true; afterTitle(this); setTimeout(() => void this.ui.book.load().catch(() => {}), 2500); /* the Field Guide */ this.music(); setTimeout(() => this.sfx.music.prepare(), 1500); } else warmHidden(this);
     }
   }
 }

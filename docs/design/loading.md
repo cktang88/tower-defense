@@ -117,7 +117,7 @@ Rules that came out of it:
 - `mapAhead()` makes the next run's map in slices; `generateMap()` with the same arguments then returns it.
 
 ## Limits
-- Code and styles: the goal is 945 kB compressed. Over it the build only warns, so that it never holds back a fix; over 1050 kB it stops (`CODE_GOAL_KB` and `CODE_STOP_KB` in `vite.config.ts`). The war calls' worker, 17 kB, is loaded later. rollshade's 39 spells and three elements the game never casts are cut at build time (`tools/rollshade-trim.mjs`); a new spell or element must be added to its lists, and a test says so. The same goes for the model loader's extensions (`tools/gltf-trim.mjs`).
+- Code and styles: the goal is 945 kB compressed. Over it the build only warns, so that it never holds back a fix; over 1050 kB it stops (`CODE_GOAL_KB` and `CODE_STOP_KB` in `vite.config.ts`). The war calls' worker, 17 kB, is loaded later. So are the Field Guide (`src/ui/guide.ts`, 34 kB) and the speed test: only what the title waits for counts, and the loading bar fetches only that. Anything else nobody needs in the first minute belongs behind an `import()` too. rollshade's 39 spells and three elements the game never casts are cut at build time (`tools/rollshade-trim.mjs`); a new spell or element must be added to its lists, and a test says so. The same goes for the model loader's extensions (`tools/gltf-trim.mjs`).
 - Title models and ground 2300 kB, first wave's monsters 1800 kB, building pieces 1400 kB: `tests/loading.test.ts`.
 
 ## Tools

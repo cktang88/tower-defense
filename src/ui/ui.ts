@@ -53,8 +53,7 @@ import { ICON_NAMES } from './icon-names';
 import { fine } from './scale';
 import { newsDue, newsHTML, newsRead } from './news';
 import { ASSET_ROOT } from './assets';
-import { Book } from './book';
-import { tipPage } from './book-pages';
+import { Guide } from './guide';
 import './collection.css';
 import './settings.css';
 import { settingsHTML, settingsState, onSlide } from './settings';
@@ -246,7 +245,7 @@ export class UI {
     });
     for (const ev of ['input', 'change'] as const) root.addEventListener(ev, (e) => onSlide(e, this.game.meta));
     root.addEventListener('mousemove', (e) => this.onHover(e));
-    this.book = new Book(root, () => this.game);
+    this.book = new Guide(root, () => this.game); this.book.onFail = () => this.game.toast('The Field Guide could not be loaded. Check the connection', 'bad');
     this.book.onHome = (id) => showHomeland(id, this.game);
     this.words = new WordTips(root, () => this.game, (id) => this.guide(id));
     root.addEventListener('mouseleave', () => this.tipFor(null, 0, 0));
@@ -679,10 +678,10 @@ export class UI {
   }
 
   /** the Field Guide lies over whatever is on the screen and changes none of it */
-  book!: Book;
+  book!: Guide;
   guide(id = '') { this.tipFor(null, 0, 0); this.words.close(); this.book.show(id); }
   /** the page about a thing of the interface, if there is one */
-  pageAt(el: Element | null): string | undefined { const n = el?.closest<HTMLElement>('[data-tip]'); return n ? tipPage(n.dataset.tip!) : undefined; }
+  pageAt(el: Element | null): string | undefined { const n = el?.closest<HTMLElement>('[data-tip]'); return n ? this.book.pageOf(n.dataset.tip!) : undefined; }
   /** the screen a page was opened from: its close button and Esc go back there */
   private from: 'menu' | 'game' = 'menu';
   back() { this.state.screen = this.from; this.from = 'menu'; }

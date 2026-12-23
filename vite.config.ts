@@ -44,11 +44,17 @@ function codeSizes(): Plugin {
       const html = bundle['index.html'];
       if (html?.type !== 'asset') return;
       // the first download must not creep up (docs/design/loading.md)
-      const wire = Object.values(bundle).filter((f) => f.type === 'chunk' || f.fileName.endsWith('.css')).reduce((a, f) => a + gzipSync(f.type === 'chunk' ? f.code : f.source).length, 0);
+      // what the title waits for: the first script, the game it starts (src/boot.ts), and all those two import directly.
+      // Parts fetched later with import() (the Field Guide, the speed test) are not in it
+      const chunks = Object.values(bundle).filter((f) => f.type === 'chunk'), first = new Set<string>(), css = new Set<string>();
+      const take = (name: string) => { const c = chunks.find((f) => f.fileName === name); if (!c || first.has(name)) return; first.add(name); c.imports.forEach(take); (c as { viteMetadata?: { importedCss: Set<string> } }).viteMetadata?.importedCss.forEach((x) => css.add(x)); };
+      for (const c of chunks) if (c.isEntry) { take(c.fileName); c.dynamicImports.forEach(take); }
+      const wire = Object.values(bundle).filter((f) => first.has(f.fileName) || css.has(f.fileName)).reduce((a, f) => a + gzipSync(f.type === 'chunk' ? f.code : f.source).length, 0);
       const said = `code and styles are ${(wire / 1024).toFixed(0)} kB compressed`;
+      console.log(said);
       if (wire > CODE_STOP_KB * 1024 && !process.argv.includes('--minify')) this.error(`${said}, over the ${CODE_STOP_KB} kB stop`);
       if (wire > CODE_GOAL_KB * 1024) console.log(`${process.env.GITHUB_ACTIONS ? '::warning::' : ''}${said}, over the goal of ${CODE_GOAL_KB} kB`);
-      const files = Object.values(bundle).filter((f) => f.type === 'chunk' && !f.isEntry).map((f) => [`./${f.fileName}`, Buffer.byteLength((f as { code: string }).code)]);
+      const files = Object.values(bundle).filter((f) => f.type === 'chunk' && !f.isEntry && first.has(f.fileName)).map((f) => [`./${f.fileName}`, Buffer.byteLength((f as { code: string }).code)]);
       html.source = String(html.source).replace('</head>', `  <script>window.__code=${JSON.stringify(files)}</script>\n  </head>`);
     },
   };
