@@ -232,3 +232,21 @@ Balance work stopped on 23 December 2026, at the user's wish: the game is in a g
   tune it with short runs of waves 1 to 9, and let no text say which rune fits which weapon. (2) Volley loses 50% a shot instead of 40%, on its own, checked with `quick.mts`; card and Field Guide follow.
   (3) Then 24 games with both against today, and satchels go live only if no fewer are won and the start is gentle.
 - `ONCE` was never measured: its batch (run 51261835885) was cancelled after a few games. It is still what `tools/balance/job.json` holds; the games of (3) are listed in that file at commit 7bcd2a8. Design: `docs/design/satchels.md`.
+
+## Mind the Gap at 120: where the check stopped (23 December 2026)
+All balance work was paused by the user at 06:05 UTC. Nothing was decided, and no goal number or rule was changed. One siege each, Danger 0:
+
+| Plan | Battlefield | Got to wave | Falls | Thrown by |
+|---|---|---|---|---|
+| Throwers at a bridge | The Quarry | 21 | 12,488 | nearly all gravity Siege Orbs |
+| Throwers at a bridge | The Three Roads | 18 | 6,208 | nearly all gravity Siege Orbs |
+| Throwers at a bridge | The Crossing | 13 | 133 | gravity Siege Orbs |
+| Throwers at a bridge | The Braid | 15 | 26 | gravity Siege Orbs |
+| Focus Lenses, no throwers meant | The Braid | 18 | 97 | fire Siege Orbs |
+| Livewire, no throwers meant | The Three Roads | 17 | 0 | |
+
+- So far three of four thrower sieges pass 120. Neither of the other two does in one siege, but 97 comes close, and the goal counts over all runs.
+- The bot was given gravity and the Spring Plate from the start, so the thrower rows are kinder than a real siege.
+- Two more sieges without throwers (hunters, on The Quarry and The Crossing) were stopped unfinished.
+- Open: whether falls from a plain blast should count. The marks stay at 120, 400, 1,000, 3,000 and 8,000.
+- The proposal for the first five Danger steps (`docs/design/danger.md`) is written, not built and not measured. It waits too.
