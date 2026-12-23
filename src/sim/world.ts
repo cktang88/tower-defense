@@ -2,7 +2,7 @@
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID, CATACLYSM_HIT } from './specs';
-import { NO_PATH, giantStage, AMBUSH, CLOSE, FASTEST, GIANT, HOARD, PIT, RAIN, STORM, SWEEP, TOLLS, VULTURE, WALLS } from './paths';
+import { NO_PATH, giantStage, AMBUSH, CLOSE, CROSSED, LANCE, FASTEST, GIANT, HOARD, PIT, RAIN, STORM, SWEEP, TOLLS, VULTURE, WALLS } from './paths';
 import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
@@ -3162,7 +3162,7 @@ export class World implements HordeView {
   private sole = -1;
   private spread(t: Tower, amount: number): number {
     const own = t.force ?? 0;
-    if (own <= 0) return 1;
+    if (own <= 0 || this.whole) return 1;
     t.dealt = (t.dealt ?? 0) + amount;
     return thinned(t.recipe.delivery, t.dealt / own); // hits' worth dealt lately, this one included
   }
@@ -4494,8 +4494,9 @@ export class World implements HordeView {
   private updateBeam(t: Tower, dt: number, range: number, rate: number) {
     const s = t.stats;
     const mx = t.x, my = t.y + t.muzzleY, mz = t.z;
-    const dps = s.damage * (rate / 10) * (1 + (s.crit * (s.critMult - 1)));
+    let dps = s.damage * (rate / 10) * (1 + (s.crit * (s.critMult - 1)));
     t.cooldown -= dt;
+    if (t.dark! > 0) { t.dark! -= dt; return; } // Solar Lance: spent
     const tick = t.cooldown <= 0;
     if (tick) t.cooldown = 0.25;
     // the beam leaves the lens (src/sim/muzzles.ts); damage geometry stays on the tower axis (mx, mz)
@@ -4523,8 +4524,8 @@ export class World implements HordeView {
     if (s.ring > 0) this.ringOfLight(t, dt, dps, tick, range);
     if (t.link !== undefined && t.link >= 0) { const R = this.routeOf(t); if (R) { this.beamRouted(t, R, dt, dps, tick); return; } }
     let target = t.beamTarget;
-    if (target < 0 || !this.eAlive[target] || this.eBuried[target] || (this.eX[target] - t.x) ** 2 + (this.eZ[target] - t.z) ** 2 > range * range || this.unseen(target, t)) {
-      target = this.pickTarget(t, range);
+    if (target < 0 || !this.eAlive[target] || this.eBuried[target] || (this.eX[target] - t.x) ** 2 + (this.eZ[target] - t.z) ** 2 > (range * (s.path.weld ?? 1)) ** 2 || this.unseen(target, t)) {
+      target = this.pickTarget(t, range); t.lanceT = t.lanceSum = 0;
       this.beamTurns(t, target);
     }
     if (target < 0) { t.beamRamp = Math.max(0, t.beamRamp - dt * 2); t.aimTarget = -1; return; }
@@ -4541,7 +4542,9 @@ export class World implements HordeView {
     t.firing = 0.5;
     t.stream = (t.stream ?? 0) + rate * dt;
     if (t.overclock && tick) this.shotFired(t, 1);
-    const w = s.size * (0.6 + Math.min(3, t.beamRamp) * 0.35) * (1 + 0.2 * oc);
+    const crossed = s.path.cross === true && this.towers.some((o) => o !== t && o.beamTarget === target && o.recipe.delivery === 'beam' && !(o.disabled > 0) && !(o.dark! > 0));
+    if (crossed) { dps *= CROSSED; if (t.force) t.force *= CROSSED; }
+    const w = s.size * (0.6 + Math.min(3, t.beamRamp) * 0.35) * (1 + 0.2 * oc) * (crossed ? 1.5 : 1);
     let ex = tx, ey = ty, ez = tz;
     if (s.pierce > 0) {
       // beam continues to full range, hitting everything on the line
@@ -4552,6 +4555,7 @@ export class World implements HordeView {
     if (s.ring > 0) nearestComet(t, tx, ty, tz, lp); // with a Halo the beam leaves its ring
     this.beams.push({ x0: lp.x, y0: lp.y, z0: lp.z, x1: ex, y1: ey, z1: ez, width: w, element: t.recipe.element, intensity: (0.6 + Math.min(3, t.beamRamp) * 0.3) * glow, src: 0 });
     this.hurt(target, dps * dt * ramp, t.recipe.element, t.id, false, 0, true);
+    if (s.path.lance) this.gather(t, target, dps * dt * ramp, dt, lp.x, lp.y, lp.z);
     if (tick) {
       if (this.eAlive[target]) this.shine(target, t, dps * 0.25 * ramp);
       this.beamAfflict(target, t, dps * 0.25 * ramp);
@@ -4588,6 +4592,17 @@ export class World implements HordeView {
     }
   }
 
+  /** Solar Lance: five seconds of heat, and then all of it again at once */
+  private gather(t: Tower, i: number, dealt: number, dt: number, x: number, y: number, z: number) {
+    t.lanceSum = (t.lanceSum ?? 0) + dealt; t.lanceT = (t.lanceT ?? 0) + dt;
+    if (t.lanceT < LANCE.gather || !this.eAlive[i]) return;
+    const x1 = this.eX[i], y1 = this.hitY(i), z1 = this.eZ[i], sum = t.lanceSum;
+    t.lanceT = t.lanceSum = 0; t.dark = LANCE.dark;
+    this.events.push({ t: 'lance', x0: x, y0: y, z0: z, x1, y1, z1, element: t.recipe.element }, { t: 'tracer', x0: x, y0: y, z0: z, x1, y1, z1, element: t.recipe.element, heavy: true }, { t: 'explode', x: x1, y: y1, z: z1, element: t.recipe.element, radius: 2.5 });
+    this.whole = true; this.hurt(i, sum, t.recipe.element, t.id, true, 0, true); this.whole = false;
+  }
+  /** a blow that has been paid for already: the limit on what one tower does passes it by (spread) */
+  private whole = false;
   /** what a quarter-second of a beam leaves on an enemy: its element, and a second one at half strength */
   private shine(i: number, t: Tower, hit: number) {
     const by = this.led.row(t.id), e2 = t.recipe.element2;
@@ -4828,7 +4843,7 @@ export class World implements HordeView {
       time: this.time, spawnClock: this.spawnClock, goldLooted: this.goldLooted, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
       towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, beamKept: t.beamKept, beamKeptAt: t.beamKeptAt, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
-        charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, saved: t.saved, grown: t.grown, tolls: t.tolls, shells: t.shells, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, balls: t.balls?.map((b) => ({ ...b, hit: [], at: [] })), lead: t.lead, stream: t.stream, dealt: t.dealt, prey: t.prey, stray: t.stray, lensTarget: t.lensTarget })),
+        charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, saved: t.saved, grown: t.grown, tolls: t.tolls, shells: t.shells, lanceT: t.lanceT, lanceSum: t.lanceSum, dark: t.dark, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, balls: t.balls?.map((b) => ({ ...b, hit: [], at: [] })), lead: t.lead, stream: t.stream, dealt: t.dealt, prey: t.prey, stray: t.stray, lensTarget: t.lensTarget })),
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
       barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,
       // at most 1500 shots in flight, which keeps the save well inside the localStorage quota

@@ -104,3 +104,17 @@ on('The Big One: keeps six shells until the crowd is held, then all of them at o
   for (let k = 0; k < 10; k++) { for (const p of c) w.eStun[p.i] = 1; run(w, c, 1 / 30); shots = Math.max(shots, w.projectiles.filter((p: any) => p.kind === 'orb').length); } assert.equal(shots, n);
   assert.ok(Math.abs(w.projectiles[0].damage / t.stats.damage - 2) < 0.01);
 });
+
+// ---- Focus Lens ----
+on('Weld: it holds on out to twice its reach, but takes nobody new out there', () => {
+  const w = world(), t = put(w, 'beam', ['lens'], px, pz), r = w.effectiveRange(t), c = crowd(w, [[px, pz + r * 0.8]]); run(w, c, 2); const a = c[0].lost; c[0].z = pz + r * 1.8; run(w, c, 2); assert.ok(c[0].lost > 1.5 * a);
+  const w2 = world(); put(w2, 'beam', ['lens'], px, pz); const d = crowd(w2, [[px, pz + r * 1.8]]); run(w2, d, 2); assert.equal(d[0].lost, 0);
+});
+on('Crossed Beams: twice as hot with a second Focus Lens on the same enemy', () => {
+  const play = (second: boolean, specs: string[]) => { const w = world(), t = put(w, 'beam', specs, px, pz); if (second) put(w, 'beam', [], px + 12, pz + 4); const c = crowd(w, [[px + 6, pz]]); run(w, c, 5); return t.damageDealt; };
+  assert.ok(Math.abs(play(true, ['prism']) / play(false, ['prism']) - 2) < 0.1); assert.ok(Math.abs(play(true, []) / play(false, []) - 1) < 0.05);
+});
+on('Solar Lance: after five seconds all of it again in one blow, then three dark ones', () => {
+  const w = world(), t = put(w, 'beam', ['solarlance'], px, pz), c = crowd(w, [[px + 6, pz]]); run(w, c, 4.9); const before = c[0].lost; run(w, c, 0.3); const jump = c[0].lost - before; assert.ok(jump > 0.9 * before && jump < 1.2 * before, `${jump} after ${before}`);
+  const a = c[0].lost; run(w, c, 2.5); assert.ok(c[0].lost - a < 0.02 * a, 'dark'); run(w, c, 2); assert.ok(c[0].lost > 1.05 * a, 'and back'); assert.ok(t);
+});
