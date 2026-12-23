@@ -354,3 +354,10 @@ on('who dies under the meteor of a Cataclysm Engine rises for Carrion, and does 
 on('Extinction Event is not offered beside Starfall, where it would do nothing', () => {
   const ids = (has: string[]) => specsForTier(2, 'meteor', has).map((s) => s.id); assert.ok(ids(['crater']).includes('extinction')); assert.ok(!ids(['starfall']).includes('extinction')); assert.ok(ids(['starfall']).length > 0, 'something is left to choose');
 });
+on('Crawlers and Minefield on one tower: both cards say what the pair really does', () => {
+  const say = (id: string, has: string[]) => cardText(SIGNATURE_SPECS.find((s) => s.id === id)!, 'mine', has);
+  assert.match(say('minefield', ['shapedcharge']), /wait at the tower/); assert.match(say('minefield', ['clustermine']), /on the roads/);
+  assert.match(say('shapedcharge', ['shapedcharge', 'minefield']), /up to twice as hard/); assert.match(say('shapedcharge', []), /up to five times/);
+  const w = world(), t = put(w, 'mine', ['shapedcharge', 'minefield'], px + 8, pz); go(w, 40); const m = w.projectiles.filter((p: any) => p.active && p.kind === 'mine');
+  assert.ok(m.length > 20 && m.length <= 40, `${m.length} wait`); assert.ok(m.every((p: any) => Math.hypot(p.x - t.x, p.z - t.z) < 5), 'at the tower');
+});

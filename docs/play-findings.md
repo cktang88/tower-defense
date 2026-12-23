@@ -201,6 +201,10 @@ Fracture on the Sky Anchor adds 3% at most (ten fights each, before and after th
 
 Balance work stopped on 23 December 2026, at the user's wish: the game is in a good place. No rule or number is waiting to go in, and nothing starts again until they ask.
 
+**Two pairs of paths that should become good together** (found 23 December 2026; their cards tell the truth meanwhile)
+- Crawlers and Minefield on a Mine Layer: up to 40 crawlers wait at the tower, hit at most twice as hard for the way they ran (five times without Minefield), and go off once, not twice. So the last path takes back much of the first.
+- Starfall and Extinction Event on a Sky Anchor: the row of meteors never looks at Extinction, which did nothing (164 damage a second with it and without). It is not offered beside Starfall now. To bring it back, the whole row has to fall on the same stretch, each time stronger.
+
 **What is known**
 
 - Before the harder horde went live, the planning players won 24 of 48 games (50%). Since then 9 of 24 (38%), and of the other 24 games 15 finished before the batch was stopped (run 51241950868): 5 won (33%, margin 15 to 58%).

@@ -1124,7 +1124,7 @@ export class Game {
     t.specs = specs;
     this.world.recompile(t);
     this.world.events.push({ t: 'levelup', towerId: t.id });
-    this.toast(`${sp.icon} ${sp.name}: ${cardText(sp, t.recipe.delivery)}`, 'epic', 0);
+    this.toast(`${sp.icon} ${sp.name}: ${cardText(sp, t.recipe.delivery, specs)}`, 'epic', 0);
     this.emit();
   }
 

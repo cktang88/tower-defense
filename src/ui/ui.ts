@@ -160,7 +160,7 @@ export class UI {
     const chosen = (t.specs ?? []).map((id) => SPEC_BY_ID[id]).filter(Boolean);
     const tier = specTier(this.game, t);
     if (!open(this.game, 'spec')) return '';
-    const have = chosen.length ? `<div class="spec-have">${chosen.map((c) => `<span title="${esc(cardText(c, t.recipe.delivery))}">${specIcon(c.id)} ${esc(c.name)}</span>`).join('')}</div>` : '';
+    const have = chosen.length ? `<div class="spec-have">${chosen.map((c) => `<span title="${esc(cardText(c, t.recipe.delivery, t.specs))}">${specIcon(c.id)} ${esc(c.name)}</span>`).join('')}</div>` : '';
     if (tier < 0) {
       const next = SPEC_LEVELS[chosen.length];
       return have + (next ? `<div class="meta-line">Next specialisation at level ${next}</div>` : '');
@@ -168,7 +168,7 @@ export class UI {
     const reach = this.game.world.effectiveRange(t) / t.stats.range || 1;
     const tries = (sp: { id: string }) => { const c = this.game.world.withPath(t, sp.id); return ` data-try="${c.damage * together(t.recipe.delivery, c)},${c.rate},${c.range * reach}"`; };
     return `<div class="spec-pick">${specsForTier(tier, t.recipe.delivery, t.specs).map((sp) =>
-      `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"${tries(sp)}><span class="sp-ico">${specIcon(sp.id)}</span><b>${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${glossed(cardText(sp, t.recipe.delivery))}</small></button>`).join('')}</div>`;
+      `<button class="spec-card ${sp.delivery ? 'sig' : ''}" data-act="spec" data-arg="${sp.id}"${tries(sp)}><span class="sp-ico">${specIcon(sp.id)}</span><b>${esc(sp.name)}${sp.delivery ? ' <em>signature</em>' : ''}</b><small>${glossed(cardText(sp, t.recipe.delivery, t.specs))}</small></button>`).join('')}</div>`;
   }
 
   /** reward-screen juice: reveals, hover tilt, the pick, particles (ui/reward.ts) */
