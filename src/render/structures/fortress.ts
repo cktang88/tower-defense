@@ -378,9 +378,10 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
 
     yield;
     // ---------------- curtain walls (gate gap on +z); runs are split where damage happens
-    const curtain = (m: THREE.Matrix4, runs: { x0: number; x1: number; dmg?: 'merlons1' | 'breach1' | 'breach2' }[]) => {
+    const curtain = function* (m: THREE.Matrix4, runs: { x0: number; x1: number; dmg?: 'merlons1' | 'breach1' | 'breach2' }[]): Generator<void, void> {
       b.push(m); B.i1.push(m); B.b1.push(m); B.i2.push(m); B.b2.push(m);
       for (const r of runs) {
+        yield;
         if (r.dmg === 'breach1' || r.dmg === 'breach2') {
           // intact run lives in the stage's "intact" builder; broken variant is a jagged V-shaped gap with rubble
           const st2 = r.dmg === 'breach2';
@@ -396,6 +397,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
             stoneWall(bb, T(xx, 1.1, 0), { len: L / cols + 0.02, h: Math.max(0.4, hh - 1.1), thick: WALL_T, courses: Math.max(1, Math.round((hh - 1.1) / 0.68)), stone: WA, stone2: WB });
             if (hh > 2) bb.add(chamferBox(L / cols * 0.9, 0.3, WALL_T * 0.9, 0.08), T(xx, hh + 0.05, 0, (bb.r() - 0.5) * 0.4, 0, (bb.r() - 0.5) * 0.5), t < 0.6 ? charP : sP(2));
           }
+          yield;
           // settled rubble heaps spilling out of the breach on both sides
           rubbleHeap(bb, cx, 0, WALL_T / 2 + 1.6, L * 0.55, 2.2, 1.4, 90, st2 ? (_x, z) => z < 2.6 : undefined);
           rubbleHeap(bb, cx, 0, -WALL_T / 2 - 1.2, L * 0.45, 1.6, 1.0, 50);
@@ -410,14 +412,14 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     };
     const L = HALF - 1.5;
     // stage 2 blows a breach through the gate-facing curtain beside the left gate tower
-    curtain(T(0, 0, HALF), [{ x0: -L, x1: -3.6, dmg: 'breach2' }, { x0: 3.6, x1: L, dmg: 'merlons1' }]);
+    yield* curtain(T(0, 0, HALF), [{ x0: -L, x1: -3.6, dmg: 'breach2' }, { x0: 3.6, x1: L, dmg: 'merlons1' }]);
     yield;
     fires.push({ p: v3(-6.0, 1.4, HALF + 1.6), stage: 2, size: 3.5 });
-    curtain(T(0, 0, -HALF, 0, Math.PI), [{ x0: -L, x1: -1.5 }, { x0: -1.5, x1: L, dmg: 'merlons1' }]);
+    yield* curtain(T(0, 0, -HALF, 0, Math.PI), [{ x0: -L, x1: -1.5 }, { x0: -1.5, x1: L, dmg: 'merlons1' }]);
     yield;
-    curtain(T(HALF, 0, 0, 0, Math.PI / 2), [{ x0: -L, x1: 2.0, dmg: 'merlons1' }, { x0: 2.0, x1: L }]);
+    yield* curtain(T(HALF, 0, 0, 0, Math.PI / 2), [{ x0: -L, x1: 2.0, dmg: 'merlons1' }, { x0: 2.0, x1: L }]);
     yield;
-    curtain(T(-HALF, 0, 0, 0, -Math.PI / 2), [{ x0: -L, x1: 0.6 }, { x0: 0.6, x1: 4.6, dmg: 'breach1' }, { x0: 4.6, x1: L }]);
+    yield* curtain(T(-HALF, 0, 0, 0, -Math.PI / 2), [{ x0: -L, x1: 0.6 }, { x0: 0.6, x1: 4.6, dmg: 'breach1' }, { x0: 4.6, x1: L }]);
     yield;
     fires.push({ p: v3(-HALF, 1.6, 2.6), stage: 1, size: 5 }, { p: v3(5.8, WALL_H + 1.0, HALF), stage: 1, size: 3 });
     yield;
@@ -446,7 +448,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
 
     yield;
     // ---------------- octagonal flanking towers
-    const flankTower = (sx: number, sz: number, mode: 'spire' | 'beacon', dmg: 'collapse2' | 'snap2' | null) => {
+    const flankTower = function* (sx: number, sz: number, mode: 'spire' | 'beacon', dmg: 'collapse2' | 'snap2' | null): Generator<void, void> {
       const cx = sx * HALF, cz = sz * HALF;
       // no two alike: the one at the back right leads the skyline, so that the castle has a shape from low down and far away
       const a = 2.6, h = mode === 'beacon' ? 11.5 : sx > 0 ? 17 : 13, tall = sx > 0 ? 13 : 10;
@@ -461,6 +463,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
       const split = dmg === 'collapse2' ? WALL_H : h;
       polyTower(b, { sides: 8, a, aTop: a - 0.12 * (split / h), y0: 1.6, h: split - 1.6, courses: Math.round((split - 1.6) * 1.35), A: WA, B: WB });
       const T2 = dmg === 'collapse2' ? B.i2 : b;
+      yield;
       if (dmg === 'collapse2') {
         T2.push(T(cx, 0, cz, 0, yaw));
         polyTower(T2, { sides: 8, a: a - 0.07, aTop: a - 0.12, y0: split, h: h - split, courses: Math.round((h - split) * 1.35), A: WA, B: WB });
@@ -475,6 +478,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
         gothicWindow(T2, T(0, 0, 0.05), 0.42, 1.2, false);
         T2.pop();
       }
+      yield;
       // machicolated parapet with merlons
       const top = h;
       const ca = a + 0.4;
@@ -517,6 +521,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
       }
       if (dmg === 'collapse2') {
         T2.pop();
+        yield;
         // collapsed top: jagged ring of broken courses, charred beams, rubble cone below
         const bb = B.b2;
         bb.push(T(cx, 0, cz, 0, yaw));
@@ -535,6 +540,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
           const tip = k < 3 ? 0 : 0.5 + bb.r() * 0.3;
           bb.add(box(0.22, 0.22, a * 2.1), T((bb.r() - 0.5) * 1.2, split + 0.35 + (k < 3 ? 0.2 : 0), (bb.r() - 0.5) * 1.2, tip, ang, 0), k % 2 ? charP : woodDkP);
         }
+        yield;
         // debris heaped against the tower foot (inside the plateau, never over the cliff)
         const inside = (lx: number, lz: number) => {
           const wx = cx + lx * Math.cos(yaw) + lz * Math.sin(yaw), wz = cz - lx * Math.sin(yaw) + lz * Math.cos(yaw);
@@ -550,13 +556,13 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
       }
       b.pop();
     };
-    flankTower(1, 1, 'beacon', 'collapse2');
+    yield* flankTower(1, 1, 'beacon', 'collapse2');
     yield;
-    flankTower(-1, 1, 'beacon', 'collapse2');
+    yield* flankTower(-1, 1, 'beacon', 'collapse2');
     yield;
-    flankTower(1, -1, 'spire', null);
+    yield* flankTower(1, -1, 'spire', null);
     yield;
-    flankTower(-1, -1, 'spire', 'snap2');
+    yield* flankTower(-1, -1, 'spire', 'snap2');
     yield;
 
     yield;

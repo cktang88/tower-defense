@@ -4,6 +4,7 @@ import * as rollshade from 'rollshade';
 
 import { flags } from '../flags';
 import { health } from './health';
+import { breathe } from '../load/loader';
 import { solidShadows } from './shadowcut';
 import { freeVaos } from './vaos';
 import { PostStack, POST_QUALITY, BLOOM_OPTS } from './post/stack';
@@ -71,6 +72,7 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
   freeVaos(renderer);
   health.ready(renderer);
 
+  await breathe(); // starting the card, the effects and the picture passes: three waits instead of one
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.5, 900);
   camera.position.set(0, 90, 40);
@@ -81,6 +83,7 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
     fx = new rollshade.FXSystem({ scene, camera, renderer, post: { ...BLOOM_OPTS }, feel: true });
   }
 
+  await breathe();
   let post: PostStack | null = null;
   if (quality !== 'low' && new URLSearchParams(location.search).get('post') !== '0') {
     try {

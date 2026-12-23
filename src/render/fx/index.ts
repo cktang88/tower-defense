@@ -119,6 +119,10 @@ const C19 = srgb(0.55, 0.5, 0.1);
 const C20 = srgb(0.6, 0.5, 0.4);
 const C21 = srgb(0.7, 0.5, 0.35);
 
+/** the three that take longest to shape, made one at a time before the rest (main.ts); FxRenderer picks them up */
+const early: { boulders?: BoulderFx; plates?: PlateFx; wreckers?: WreckerFx } = {};
+export const fxAhead: (() => void)[] = [() => { early.boulders = new BoulderFx(); }, () => { early.plates = new PlateFx(); }, () => { early.wreckers = new WreckerFx(); }];
+
 export class FxRenderer {
   /** current camera shake amount (0..~2); the camera controller reads it, it decays by itself */
   private readonly shaker = new Shake();
@@ -136,9 +140,9 @@ export class FxRenderer {
   private numbers: DamageNumbers;
   private area: AreaTowerFx;
   private spears = new HarpoonFx();
-  private boulders = new BoulderFx();
-  private plates = new PlateFx();
-  private wreckers = new WreckerFx();
+  private boulders = early.boulders ?? new BoulderFx();
+  private plates = early.plates ?? new PlateFx();
+  private wreckers = early.wreckers ?? new WreckerFx();
   /** Refraction Circuits: route light-lines, refraction rays and the route preview (fx/routes.ts) */
   readonly routes = new RouteFx();
   private flashes: TFlash[] = []; private fCur = 0;
@@ -227,6 +231,7 @@ export class FxRenderer {
   static readonly SPRITE_CAP = 600;
 
   constructor(private engine: Engine) {
+    early.boulders = early.plates = early.wreckers = undefined;
     const low = engine.quality === 'low';
     this.add = new ParticlePool(low ? 8000 : 16000, 'add');
     this.alpha = new ParticlePool(low ? 3000 : 6000, 'alpha');

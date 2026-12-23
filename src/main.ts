@@ -24,7 +24,7 @@ import { CODE_SHARE } from './load/share';
 import { bootSteps, runSteps, afterTitle, planAhead, blueprints, newWorldPlans, wantKind, worldKey, warmHidden } from './load/steps';
 import { HordeRenderer } from './render/horde';
 import { TowerRenderer, buildFortress } from './render/structures';
-import { FxRenderer } from './render/fx';
+import { FxRenderer, fxAhead } from './render/fx';
 import { fxNoiseTexture } from './render/fx/noise';
 import { panelAhead } from './render/fx/spring';
 import { ballAhead, rockAhead } from './render/structures/stone';
@@ -203,7 +203,7 @@ export class App {
     },
     () => { this.towers = new TowerRenderer(this.engine); this.towers.later = true; },
     () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); this.aim = new AimRenderer(this.engine); this.markers = new MarkerRenderer(this.engine.scene); },
-    () => { fxNoiseTexture(); }, ballAhead, rockAhead, panelAhead,
+    () => { fxNoiseTexture(); }, ballAhead, rockAhead, panelAhead, ...fxAhead,
     () => { this.fx = new FxRenderer(this.engine); },
     () => { this.elements = new ElementFx(this.engine); },
     () => {
