@@ -48,11 +48,11 @@ export function socketRowHTML(g: Game, t: Tower): string {
   const r = t.recipe, n = slotsOf(t, g), prism = r.delivery === 'prism', open = runeState.slot;
   if (!met(g, 'forge') && !n) return '';
   const so = (slot: Slot, inner: string, title: string, full: boolean, act = 'slot') => `<button class="so ${full ? 'full' : ''} ${open === slot ? 'on' : ''}" data-act="${act}" data-arg="${slot}" title="${esc(title)}" aria-label="${esc(title)}">${inner}</button>`;
-  const mods = Array.from({ length: n }, (_, i) => r.mods[i] ? so(`mod:${i}`, partTile('mod', r.mods[i]), `${MODS[r.mods[i]].name}: ${MODS[r.mods[i]].blurb} Click to swap or take out.`, true) : so(`mod:${i}`, '+', 'Empty: choose a modifier', false)).join('');
+  const mods = Array.from({ length: n }, (_, i) => r.mods[i] ? so(`mod:${i}`, partTile('mod', r.mods[i]), `${MODS[r.mods[i]].name}: ${MODS[r.mods[i]].blurb} Click to swap or take out.`, true) : so(`mod:${i}`, '+', 'Empty: choose a rune', false)).join('');
   const cores = Array.from({ length: CORE_SLOTS }, (_, i) => { const id = t.cores?.[i]; return id ? `<span class="so full" data-tip="ks:${id}">${runeTile(`core:${id}`)}</span>` : so('core', '+', 'Empty Keystone slot', false).replace(' on"', i === (t.cores?.length ?? 0) ? ' on"' : '"'); }).join('');
   const bonus = r.when === 'none' ? so('what', '+', 'Empty: add a trigger and its bonus effect', false) : so('when', partTile('when', r.when), 'Trigger: when the bonus happens. Click to change.', true) + so('what', partTile('what', r.what), 'Bonus effect: what happens. Click to change.', true);
   return `<div class="tp-socks ${n > 4 ? 'two' : n > 3 ? 'many' : ''}"><div><small>Element</small><span>${so('element', partTile('element', r.element), `${ELEMENTS[r.element].name}. Click to change.`, true)}</span></div>
-    ${n ? `<div><small>Modifiers ${r.mods.length} of ${n}</small><span>${mods}</span></div>` : ''}${prism || !met(g, 'bonus') && r.when === 'none' ? '' : `<div><small>Bonus</small><span>${bonus}</span></div>`}${met(g, 'keystones') ? `<div><small>Keystones</small><span>${cores}</span></div>` : ''}</div>`;
+    ${n ? `<div><small>Runes ${r.mods.length} of ${n}</small><span>${mods}</span></div>` : ''}${prism || !met(g, 'bonus') && r.when === 'none' ? '' : `<div><small>Bonus</small><span>${bonus}</span></div>`}${met(g, 'keystones') ? `<div><small>Keystones</small><span>${cores}</span></div>` : ''}</div>`;
 }
 
 const undoHTML = (g: Game, t?: Tower) => { const u = runeState.undo; return u && canUndo(g, u) && (!t || t.id === u.id) ? `<button class="btn small" data-act="unfit" title="Puts the tower back as it was">Undo, ${u.paid < 0 ? `pay ${coin(-u.paid)}` : `${coin(u.paid)} back`}</button>` : ''; };
@@ -62,7 +62,7 @@ export function pickerHTML(g: Game, t: Tower): string | null {
   const slot = runeState.slot; if (!slot) return null;
   if (slot.startsWith('mod') && Number(slot.slice(4)) >= slotsOf(t, g)) { runeState.slot = null; return null; }
   const out = takeOut(g, t, slot), all = optionsFor(g, t, slot), ok = all.filter((f) => !f.why), rest = all.filter((f) => f.why);
-  const what = slot === 'element' ? 'an element' : slot === 'core' ? 'a Keystone' : slot === 'when' ? 'a trigger' : slot === 'what' ? 'a bonus effect' : 'a modifier';
+  const what = slot === 'element' ? 'an element' : slot === 'core' ? 'a Keystone' : slot === 'when' ? 'a trigger' : slot === 'what' ? 'a bonus effect' : 'a rune';
   const line = slot.startsWith('mod') && !out ? surchargeLine(t.recipe) : ''; // only an empty socket adds one
   const say = (f: Fit) => { const k = coreOf(f.key); if (k) return `${k.blurb} ${k.price}`; const [c, id] = f.key.split(':'); return `${partTag(c, id, t.recipe.delivery)}${c === 'what' && t.recipe.when === 'none' && f.recipe ? `, ${partInfo(`when:${f.recipe.when}`)!.name.toLowerCase()}` : ''}`; };
   const row = (f: Fit) => `<button class="pk" data-act="fitin" data-arg="${slot}|${f.key}"${tryAttr(f, t)} data-tip="${coreOf(f.key) ? `ks:${f.key.slice(5)}` : `part:${f.key}`}">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b>${f.evolution ? ` <b class="dl evo">Becomes ${esc(f.evolution)}</b>` : ''}<small>${esc(say(f))}</small></span>${priceHTML(g, f)}</button>`;
@@ -79,7 +79,7 @@ export function trayHTML(g: Game): string {
   const core = coreOf(key), weapon = key.startsWith('delivery:'), used = runeState.undo?.label === key;
   if (core && !(g.run.cores[core.id] > 0)) { g.fresh = null; return ''; }
   const room = weapon ? 0 : markedTowers(g).size, name = esc(key.startsWith('element:') ? `the ${runeName(key)} rune` : runeName(key));
-  const full = !room && !weapon && g.world.towers.some((t) => fitRune(g, t, key).why.startsWith('Its modifier'));
+  const full = !room && !weapon && g.world.towers.some((t) => fitRune(g, t, key).why.startsWith('Its rune slots'));
   const say = weapon ? `${name} is a new weapon` : used ? `${name.replace(/^t/, 'T')} is in` : !g.world.towers.length ? `Build a tower for ${name}` : room ? `Click a tower to put in ${name}` : full ? `Click a tower to swap in ${name}` : `No tower can take ${name} yet`;
   return `<span class="ft-pic" data-tip="${core ? `ks:${core.id}` : `part:${key}`}">${runeTile(key, g.world.towers[0])}</span><b class="ft-say">${say}</b>
       <span class="btnrow">${used ? undoHTML(g) : ''}${weapon ? '<button class="btn small" data-act="fitbp">Add to a blueprint</button>' : ''}<button class="btn small" data-act="fitlater">${used ? 'Done' : 'Later'}</button></span>`;
@@ -112,7 +112,7 @@ export function satchelHTML(g: Game): string {
   const now = [...Object.keys(g.run.cores).filter((id) => g.run.cores[id] > 0 && CORE_BY_ID[id]).map((id) => `core:${id}`), ...keys.filter((k) => g.unseen.has(k))];
   const group = (name: string, list: string[], open: boolean) => (list.length ? `<details ${open ? 'open' : ''}><summary>${name} <small>${list.length}</small></summary><div class="st-grid">${list.map(row).join('')}</div></details>` : '');
   return `<div class="st-head"><b>Your runes</b><small>Pick one, then click a tower.</small><button class="btn small" data-act="satchel" aria-label="Close">${icon('close')}</button></div>
-    <div class="st-body">${now.length ? `<h3>Waiting for a tower</h3><div class="st-grid big">${now.map(row).join('')}</div>` : ''}${group('Modifiers', of('mod'), true)}${group('Elements', of('element'), !now.length)}${group('Triggers', of('when'), false)}${group('Bonus effects', of('what'), false)}${group('Weapons, for blueprints', of('delivery'), false)}</div>`;
+    <div class="st-body">${now.length ? `<h3>Waiting for a tower</h3><div class="st-grid big">${now.map(row).join('')}</div>` : ''}${group('Shot runes', of('mod'), true)}${group('Elements', of('element'), !now.length)}${group('Triggers', of('when'), false)}${group('Bonus effects', of('what'), false)}${group('Weapons, for blueprints', of('delivery'), false)}</div>`;
 }
 
 /** the gold a won rune takes to put to use, as charged today; nothing when no tower could take it */

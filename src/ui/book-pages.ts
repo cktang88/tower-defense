@@ -117,7 +117,7 @@ export const DEFS: Record<string, Def> = {
   ...def('basics', 'Gold and mana', {
     goldcoin: { first: 'money|more gold|no gold|earn gold|income', says: 'Every kill pays gold. These pay more:', scene: 'f:goblin > i:gold', facts: [['smelter', 'Smelter', 'after every wave'], ['treasure', pct(INTEREST), `interest a wave, at most ${INTEREST_MAX}`], ['early', 'Early', 'calling the next wave'], ['skull', 'Greed', 'more enemies']], see: 'smelter interest early greed price', also: 'Enemies thrown into a chasm pay double. Enemies hit by the gold element drop coins.' },
     interest: { facts: [['treasure', pct(INTEREST), 'of what you hold'], ['gold', `${INTEREST_MAX}`, 'gold at most']], see: 'goldcoin smelter' },
-    price: { first: 'price|cost|price went up|why more expensive|tower costs more|expensive|too expensive', says: 'Each part adds to the price. These make it dearer:', scene: 't:bolt:fire > i:gold', facts: [['d-bolt', `+${pct(COPY_STEP)}`, 'for each of its kind you own'], ['m-split', `+${pct(MOD_STEP)}`, 'for each modifier after the first'], ['sell', pct(SELL_SHARE), 'comes back when you sell'], ['follow', pct(MOVE_SHARE), 'to move it']], see: 'goldcoin sell move' },
+    price: { first: 'price|cost|price went up|why more expensive|tower costs more|expensive|too expensive', says: 'Each part adds to the price. These make it dearer:', scene: 't:bolt:fire > i:gold', facts: [['d-bolt', `+${pct(COPY_STEP)}`, 'for each of its kind you own'], ['m-split', `+${pct(MOD_STEP)}`, 'for each rune after the first'], ['sell', pct(SELL_SHARE), 'comes back when you sell'], ['follow', pct(MOVE_SHARE), 'to move it']], see: 'goldcoin sell move' },
     mana: { first: 'blue orb|orb|energy', says: 'The blue orb. Kills fill it, and it pays for your four spells.', scene: 'f:goblin > i:mana', facts: ABILITIES.map((a): Fact => [`a-${a.id}`, `${a.cost}`, a.name]), see: 'cataclysm early' },
     greed: { step: 'greed', says: 'Raise Greed in the wave panel, and the next wave brings more enemies and more gold.', facts: [['skull', '+25%', 'enemies a point'], ['gold', '+50%', 'gold a point']], see: 'early goldcoin' },
   }),
@@ -148,7 +148,7 @@ export const DEFS: Record<string, Def> = {
     blueprint: { facts: [['forge', 'F', 'changes one']], see: 'forge build' },
     graft: { first: 'merge|fuse|combine towers', step: 'experiments', says: 'One tower takes in another. It gains the other’s element and as many of its runes as fit.', scene: 't:bolt:fire + t:cannon:frost', facts: [['absorb', 'J', 'then click both'], ['gold', `${PRICE.absorb}`, 'gold']], see: 'element evolution' },
     overclock: { step: 'overclock', says: 'Twice the fire rate, while heat climbs. At 100% it bursts and falls silent.', scene: 't:bolt:fire > i:overclock', facts: [['speed', '×2', 'fire rate'], ['warning', '8s', 'silent after overheating'], ['overclock', 'O', 'on or off']], see: 'silent speed' },
-    mutate: { step: 'experiments', says: 'Once per tower: a random extra modifier and more damage, with one strange habit.', facts: [['gold', `${PRICE.mutate}`, 'gold'], ['swords', '+50%', 'damage']], see: 'graft modifier' },
+    mutate: { step: 'experiments', says: 'Once per tower: a random extra rune and more damage, with one strange habit.', facts: [['gold', `${PRICE.mutate}`, 'gold'], ['swords', '+50%', 'damage']], see: 'graft modifier' },
     target: { first: 'aim|priority|target', step: 'aim', says: 'Every weapon picks a good target by itself. You can send it at the front, the toughest or flyers instead.', scene: 'i:target > f:goblin', facts: [['target', 'T', 'changes it']], see: 'gear flyer' },
     move: { first: 'move tower|move', step: 'move', says: 'Between waves, click the tower, then Move. It keeps its level and its runes.', facts: [['gold', pct(MOVE_SHARE), 'of what it cost you'], ['follow', 'N', 'moves the chosen tower']], see: 'sell price' },
     sell: { first: 'refund|remove tower|delete tower', says: 'Click the tower, then Sell. Your runes and Keystones come back to you.', scene: 't:bolt:fire > i:gold', facts: [['gold', pct(SELL_SHARE), 'of all you spent comes back'], ['sell', 'Delete', 'sells the chosen tower']], see: 'move price' },
@@ -217,7 +217,7 @@ export const DEFS: Record<string, Def> = {
   ...def('runes', 'How runes work', {
     rune: { also: 'Click a slot in a tower to change or take out its rune. Undo, beside the slots, takes the last change back.', first: 'rune|undo|where did my rune go|take rune out|fit rune|use rune', says: 'A rune is a part you win and fit into towers. It is never used up: fit it in every tower.', scene: 'i:m-pierce > t:bolt:fire', facts: [['greed', 'I', 'shows your runes']], see: 'satchel modifier forge draft' },
     satchel: { first: 'inventory|bag', says: 'Every rune and Keystone you have won. Pick one, then click a tower to put it in.', facts: [['greed', 'I', 'opens it']], see: 'rune keystone' },
-    modifier: { first: 'slots|slot', step: 'modifier', says: 'A modifier changes a tower’s shots: more of them, further, or with a blast.', scene: 'i:m-split i:m-chain i:m-explosive > t:bolt:fire', facts: [['m-split', `${BASE_MOD_SLOTS}`, 'slots to begin with'], ['level', '+1', SLOT_WHEN], ['gold', `+${pct(MOD_STEP)}`, 'price for each after the first']], see: 'rune price level payload' },
+    modifier: { first: 'slots|slot', step: 'modifier', says: 'A shot rune changes a tower’s shots: more of them, further, or with a blast.', scene: 'i:m-split i:m-chain i:m-explosive > t:bolt:fire', facts: [['m-split', `${BASE_MOD_SLOTS}`, 'slots to begin with'], ['level', '+1', SLOT_WHEN], ['gold', `+${pct(MOD_STEP)}`, 'price for each after the first']], see: 'rune price level payload' },
     trigger: { step: 'bonus', says: 'A trigger decides when a tower fires its bonus effect for free.', scene: 'i:w-kill > i:x-nova', facts: [['w-kill', `${Object.keys(TRIGGER_WHEN).length - 1}`, 'triggers']], see: 'bonus recursion' },
     bonus: { step: 'bonus', says: 'Something extra that a trigger fires for free, such as a blast or a meteor.', scene: 'i:w-hit > i:x-meteor', facts: [['x-recast', `${Object.keys(TRIGGER_WHAT).length}`, 'effects']], see: 'trigger recursion' },
     recursion: { name: 'Chained effects', facts: [['r-recursion', '3', 'in a row']], see: 'bonus trigger' },
@@ -337,7 +337,7 @@ function build(): Page[] {
       Object.assign(p, { ch: 'towers', sect: 'Elements', kind: `Element, from ${ELEMENTS[e].lore}`, tile: tileOf(`e-${e}`, e), says: dot(G.does), scene: `t:${EL_ACT[e]}:${e} > f:goblin*2!e-${e}`, more: [`Where to build it: ${low(G.spot)}`, `Weak spot: ${low(G.weak)}`], ask: ASK[e],
         facts: [['swords', `×${ELEMENTS[e].dmgMul}`, 'damage of the weapon'], ['gold', `+${ELEMENTS[e].cost}`, 'gold on the price']], see: [...new Set([HOW[e], ...G.kws, 'combos', `trait:${e}`])], tags: new Set([e]) });
     } else if (cat === 'part' && a === 'delivery') { const w = weapon(b as DeliveryId); Object.assign(p, { ch: 'towers', sect: 'Weapons', kind: 'Weapon', ask: ASK[b], ...w, ...told(x.text, 24), more: [...told(x.text, 24).more, ...w.more!], see: ['weapon', 'level', 'element', 'price'] }); }
-    else if (cat === 'part') Object.assign(p, { ch: 'runes', sect: { mod: 'Modifiers', when: 'Triggers', what: 'Bonus effects' }[a], ask: ASK[b] ?? '', ...part(a, b), see: [{ mod: 'modifier', when: 'trigger', what: 'bonus' }[a]!, 'rune'] });
+    else if (cat === 'part') Object.assign(p, { ch: 'runes', sect: { mod: 'Shot runes', when: 'Triggers', what: 'Bonus effects' }[a], ask: ASK[b] ?? '', ...part(a, b), see: [{ mod: 'modifier', when: 'trigger', what: 'bonus' }[a]!, 'rune'] });
     else if (cat === 'relic' && a) { const r = RELICS.find((q) => q.id === a)!; Object.assign(p, { ch: 'runes', sect: 'Relics', tile: tileOf(`r-${a}`, RAR_FIELD[r.rarity]), scene: `i:r-${a} > t:bolt:fire t:arc:frost`, facts: [['star', RARITY[r.rarity], 'relic'], ['r-whetstone', 'At once', 'until the run ends']], see: ['relic'] }); }
     else if (cat === 'ks') {
       const k = CORE_BY_ID[a], law = k.kind === 'law', t = told(k.blurb, 24);
@@ -409,7 +409,7 @@ export const knownTo = (p: Page, g: Game): boolean => !p.known || p.known(g);
 export const SECTS: Record<ChapterId, string[]> = {
   basics: ['The battle', 'Gold and mana', 'The field', 'Controls', 'Oaths and bargains'],
   towers: ['Weapons', 'Elements', 'Make them stronger', 'Combinations', ...KINDS, 'Paths', 'What hits do', 'Prisms'],
-  runes: ['How runes work', 'Modifiers', 'Triggers', 'Bonus effects', 'Relics', 'Keystones'],
+  runes: ['How runes work', 'Shot runes', 'Triggers', 'Bonus effects', 'Relics', 'Keystones'],
   enemies: ['Who they are', 'How they behave', 'What protects them', 'Champions'],
   powers: ['What you build', 'Spells'],
   between: ['Between runs', 'Masters', 'Keepsakes', 'Danger', 'Story'],

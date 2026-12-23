@@ -10,8 +10,6 @@ would mind. What was repaired on the way is in the commits, not here.
 2. **On a phone held sideways the smallest words of the battle itself are 10 px** (the key letters on the buttons, which a phone does not need).
 3. **Fire can cover most of the ground** (The Last Shelf, two Siege Orbs and a Gatling, all fire, from wave 2): the road and the foes' feet are gone
    under flames. Where: `src/render/fx` and `src/render/elements`.
-4. **One thing, two names.** In Goblin Tide the card announces "Modifiers", the text on it and all advice say "rune", and the button says "Runes".
-   The wording rules want it so (`tests/wording.test.ts`: a rune is any part you win, a Modifier what goes in that slot), but whoever meets it there first cannot know.
 
 ## Between two runs, after the third loss
 

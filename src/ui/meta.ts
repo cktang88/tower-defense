@@ -84,7 +84,7 @@ function wares(g: Game, tab: FoundryTab): Ware[] {
   if (tab === 'keepsakes') return KEEPSAKES.map((k) => { const own = p.keepsakes.includes(k.id), on = p.equipped.includes(k.id), can = keepsakeAvailable(m, k.id);
     return { id: k.id, name: k.name, pic: art(k.ico, '#3fa9a0'), sub: 'Keepsake', state: on ? 'on' : own ? 'own' : can ? 'buy' : 'locked', act: own ? 'keepsake' : 'buykeepsake', body: `<p>${glossed(k.blurb)}</p>${own || can ? '' : lock(k.id)}`, ...(own ? { button: on ? 'Leave it here' : 'Take it along' } : price(k.cost)) }; });
   return ALL_PART_IDS.map((k) => { const x = partInfo(k)!, [c, id] = k.split(':'), own = m.unlocked.includes(k), can = partKnown(m, k);
-    return { id: k, name: x.name, pic: partTile(c, id), sub: `${CAT_LABEL[partCategory(k)]}, ${RAR[x.rarity].toLowerCase()}`, state: own ? 'own' : can ? 'buy' : 'locked', act: 'meta', body: `<p>${glossed(x.blurb)}</p>${own ? '<p class="fd-own">You start every run with it.</p>' : can ? '<p>Buy it to start every run with it.</p>' : lock(k)}`, ...(own ? { button: '' } : price(metaCost(k))) }; });
+    return { id: k, name: x.name, pic: partTile(c, id), sub: `${CAT_LABEL[partCategory(k)]} rune, ${RAR[x.rarity].toLowerCase()}`, state: own ? 'own' : can ? 'buy' : 'locked', act: 'meta', body: `<p>${glossed(x.blurb)}</p>${own ? '<p class="fd-own">You start every run with it.</p>' : can ? '<p>Buy it to start every run with it.</p>' : lock(k)}`, ...(own ? { button: '' } : price(metaCost(k))) }; });
 }
 
 export function foundryHTML(g: Game): string {

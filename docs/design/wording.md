@@ -14,8 +14,8 @@ One thing has one name, and it is the plainest one. `tests/wording.test.ts` fail
 | Damage over time spent | damage per second | DPS, dmg/sec |
 | Lucky strong hit | critical hit | crit |
 | How often it fires | fire rate | speed, rate alone |
-| Any part you win and fit into a tower | rune. Its kinds: Weapon, Element, Modifier, Trigger, Bonus effect | "rune" for modifiers alone, or in a tower's name (Gatling, Mine Layer); Delivery, bonus cast, bonus spell |
-| Where a rune goes | slot. The slots on a tower: Element, Modifiers, Bonus, Keystones | socket, Stones |
+| Any part you win and fit into a tower | rune. Its kinds, only where they stand side by side: Weapon, Element, Shot rune, Trigger, Bonus effect | modifier; "rune" in a tower's name (Gatling, Mine Layer); Delivery, bonus cast, bonus spell |
+| Where a rune goes | slot. The slots on a tower: Element, Runes, Bonus, Keystones | socket, Stones |
 | Keystones | "goes into one tower", "rules the whole run" | Socket, Law, Core |
 | Elements | fire, frost, lightning, poison, gravity, arcane, gold | venom, blight, plague |
 | Ice block | frozen, statue; it can shatter | entombed |
@@ -52,4 +52,4 @@ No two things share a name: a rune, weapon, evolution, specialisation, spell, po
 
 Prefer a word that is already here. If the game really needs a new one, add it to `src/ui/glossary.ts` with one or two sentences and, where it helps, the player's own number.
 
-Ids in code and in saves keep their old names (`integrity`, `heat`, `delivery`, `palisade`, `law`): changing them would break saved games.
+Ids in code and in saves keep their old names (`integrity`, `heat`, `delivery`, `modifier`, `palisade`, `law`): changing them would break saved games.

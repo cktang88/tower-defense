@@ -3,7 +3,7 @@
 export const GIFT_LINE: Record<string, string> = {
   'master:pyre': 'Fire that leaps from the dying to the living. No frost.',
   'master:rime': 'Frozen enemies burst into shards. No fire.',
-  'master:tinker': 'One more modifier on every tower, but only three weapons.',
+  'master:tinker': 'One more rune on every tower, but only three weapons.',
   'master:usurer': '300 extra gold at the start, 30 fewer lives.',
   'master:lenswright': 'Starts with two Prisms and the Focus Lens. No Pulse Obelisk.',
   'master:voidwright': 'Starts with gravity and black holes. No lightning.',

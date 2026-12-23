@@ -41,7 +41,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   bounce:    { name: 'Bounce',    text: 'After a hit, the shot flies on to the nearest other enemy.' },
   chain:     { name: 'Chain',     text: 'Each hit arcs to more nearby enemies for 60% damage (less each jump).' },
   split:     { name: 'Split',     text: `On impact the shot breaks into smaller copies with ${Math.round(CROWD.fragment * 100)}% damage each.` },
-  payload:   { name: 'Copies only',   text: 'Modifiers placed after the first Fracture only power the copies, at +25%.' },
+  payload:   { name: 'Copies only',   text: 'Runes placed after the first Fracture only power the copies, at +25%.' },
   area:      { name: 'Area',      text: 'Damage lands in a radius, hitting every enemy inside.' },
   field:     { name: 'Ground',     text: 'Impacts leave burning, icy, poisoned or charged ground for a few seconds.' },
   knockback: { name: 'Knockback', text: 'Knocks enemies back along the road. Heavy enemies resist. A Siege Orb throws them into the air: the lighter, the higher.' },
@@ -52,7 +52,7 @@ export const KEYWORDS: Record<string, Keyword> = {
   blackhole: { name: 'Black hole', text: 'Pulls enemies together, then throws them.' },
   bonus:     { name: 'Bonus effect', text: 'Something extra the trigger fires for free. Bonus effects can set off more of them, up to 3 in a row.' },
   aura:      { name: 'Aura',      text: 'Makes other towers near this one stronger.' },
-  refract:   { name: 'Bend',   text: `A shot sent through a Prism takes its element (keeping its old one as a second element), gains +${Math.round(FOCUS * 100)}% damage (+${Math.round(ATTUNED * 100)}% if the elements match) and the Prism's modifiers, then flies on to the Prism's target.` },
+  refract:   { name: 'Bend',   text: `A shot sent through a Prism takes its element (keeping its old one as a second element), gains +${Math.round(FOCUS * 100)}% damage (+${Math.round(ATTUNED * 100)}% if the elements match) and the Prism's runes, then flies on to the Prism's target.` },
   route:     { name: 'Route',     text: `Click Route on a Gatling, Siege Orb, Tesla or Focus Lens, then click a Prism in its range. A Prism can route into another Prism, up to ${MAX_LENSES} deep. With no target at the end of the route, the tower fires directly.` },
   fan:       { name: 'Split copies',       text: `A Prism with Fracture or Volley splits each bent shot into copies (${Math.round(FAN_SHARE * 100)}% damage each) aimed at different enemies.` },
   steam:     { name: 'Steam',     text: `Fire on ice, or frost on fire, makes ${VERB.fogTime}s of fog. Enemies inside are wet and slowed, but towers more than ${VERB.fogSight}m away cannot see them.` },
@@ -457,7 +457,7 @@ function lensCallouts(r: Recipe, out: Callout[]): Callout[] {
   const L = lensOf(r);
   out.push({ kind: 'hint', title: 'Route guns into it', text: 'Build a Gatling, Siege Orb, Tesla, Focus Lens or Harpoon Gun within reach: it feeds the nearest Prism by itself. Use Route on the tower panel to rewire.', icon: 'd-prism', kw: 'route' });
   if (L.fan > 1) out.push({ kind: 'mult', title: `Fan ×${L.fan}`, text: `Every bent shot leaves as ${L.fan} copies at ${Math.round(FAN_SHARE * 100)}% each: ${Math.round(L.fan * FAN_SHARE * 100)}% total damage, spread over the crowd.`, icon: 'm-split', kw: 'fan' });
-  out.push({ kind: 'hint', title: 'Vary a chain', text: `In a chain, each Prism adds +${Math.round(RICH * 100)}% damage for every different modifier earlier Prisms gave the shot, and +${Math.round(FRESH * 100)}% if it brings a new element. Put the Prism with the most modifiers first.`, icon: 'route', kw: 'route' });
+  out.push({ kind: 'hint', title: 'Vary a chain', text: `In a chain, each Prism adds +${Math.round(RICH * 100)}% damage for every different rune earlier Prisms gave the shot, and +${Math.round(FRESH * 100)}% if it brings a new element. Put the Prism with the most runes first.`, icon: 'route', kw: 'route' });
   out.push({ kind: 'combo', title: 'Element swap', text: `Shots leave as ${ELEMENT_ADJ[r.element]} and keep their old element: route a fire gun through a frost Prism to make Steam.`, icon: 'e-' + r.element, kw: 'steam' });
   r.mods.forEach((m, i) => { const why = LENS_INERT[m]; if (why) out.push({ kind: 'warn', title: `${MODS[m].name} does nothing`, text: `In a Prism: ${why}.`, icon: 'm-' + m, mod: i }); });
   if (r.when !== 'none') out.push({ kind: 'warn', title: `${TRIGGER_WHEN[r.when].name} never fires`, text: 'A Prism fires no shot of its own. The tower that feeds it keeps its trigger on every bent hit.', icon: 'w-' + r.when });
@@ -491,7 +491,7 @@ export function callouts(r: Recipe, compile: Compile = plain): Callout[] {
     if (shots > 1 && r.delivery !== 'beam') out.push({ kind: 'mult', title: `${shots} shots × ${copies} copies`, text: `Every shot splits, so one volley throws up to ${shots * (1 + copies)} shots.`, icon: 'm-split', kw: 'split' });
     else if (s.splitDepth > 1) out.push({ kind: 'mult', title: `Split ×${s.split}, ${s.splitDepth} deep`, text: `Copies split again: ${copies} copies from one shot.`, icon: 'm-split', kw: 'split' });
     if (s.payload) out.push({ kind: 'mult', title: 'Payload armed', text: `Copies carry ${s.payload.mods.map((m) => MODS[m].name).join(', ')} at +25%.`, icon: 'm-' + s.payload.mods[0], kw: 'payload' });
-    else if (r.delivery !== 'beam') out.push({ kind: 'hint', title: 'Arm the copies', text: 'Modifiers placed after Fracture power the copies at +25%.', icon: 'm-split', kw: 'payload' });
+    else if (r.delivery !== 'beam') out.push({ kind: 'hint', title: 'Arm the copies', text: 'Runes placed after Fracture power the copies at +25%.', icon: 'm-split', kw: 'payload' });
   }
   const chain = s.chain;
   if (chain > 0 && shots > 1 && (r.delivery === 'bolt' || r.delivery === 'arc' || r.delivery === 'summon')) out.push({ kind: 'mult', title: `${shots} shots × ${chain} jump${chain === 1 ? '' : 's'}`, text: `Every shot chains: up to ${Math.round(targetsPerShot(r, s))} enemies per volley.`, icon: 'm-chain', kw: 'chain' });

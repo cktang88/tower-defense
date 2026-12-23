@@ -42,7 +42,7 @@ export interface ForgeState {
 const STEP: Record<ForgeTab, { label: string; ask: string; first: string }> = {
   delivery: { label: 'Weapon', ask: 'How should it attack?', first: 'The weapon sets its range, its speed and how many enemies it hits.' },
   element: { label: 'Element', ask: 'What should it do to enemies?', first: 'Every hit burns, freezes, poisons or throws. Two elements on one road work together.' },
-  mod: { label: 'Modifiers', ask: 'What makes it special?', first: 'Modifiers change the shot itself. You can leave slots empty and fill them later.' },
+  mod: { label: 'Runes', ask: 'What makes it special?', first: 'Runes change the shot itself. You can leave slots empty and fill them later.' },
   trigger: { label: 'Bonus', ask: 'When should a bonus happen?', first: 'Costs gold once. After that it happens by itself and takes no mana.' },
   target: { label: 'Aim', ask: 'Who should it shoot first?', first: 'You can change this at any time from the tower itself.' },
 };
@@ -181,7 +181,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
     ${pipe}
     <div class="fg-body"><div class="fg-pick">${ask}${cards}</div><div class="fg-out">${outHTML(g, f)}</div></div>
     <div class="btnrow forge-actions">${back ? `<button class="btn" data-act="forge-back">${f.walk ? 'Back' : 'All parts'}</button>` : ''}
-      <span class="fg-help">${!lost && tab === 'mod' && r.mods.length ? 'Click a modifier above to take it out.' : ''}</span>${lost ? `<span class="fg-loss" role="status">${icon('warning')} ${esc(lost)}</span>` : ''}${tower && poor && !same ? '<span class="fg-cost bad">Not enough gold</span>' : ''}${go}</div>
+      <span class="fg-help">${!lost && tab === 'mod' && r.mods.length ? 'Click a rune above to take it out.' : ''}</span>${lost ? `<span class="fg-loss" role="status">${icon('warning')} ${esc(lost)}</span>` : ''}${tower && poor && !same ? '<span class="fg-cost bad">Not enough gold</span>' : ''}${go}</div>
   </div>`;
 }
 
@@ -222,7 +222,7 @@ function outHTML(g: Game, f: ForgeState): string {
     <div class="fg-tags"><span style="color:${ELC[show.element]}">${icon('e-' + show.element)} ${ELEMENT_WORD[show.element]}${show.element2 ? ` + ${ELEMENT_WORD[show.element2]}` : ''}</span>${S.statuses.map((k) => (KEYWORDS[k] ? `<span class="kw" data-tip="kw:${k}">${esc(KEYWORDS[k].name)}</span>` : '')).join('')}</div>
     <div class="fg-sentence">${glossed(ex.sentence)}</div>${recipeAirLine(show, compile, (k) => g.run.unlocked.has(k))}${bars}${all}
     <div class="fg-calls">${calls.slice(0, most).map(call).join('')}${f.nums && more.length ? `<div class="fg-more" data-tip="calls:${more.map((c) => `${c.title}: ${c.text}`).join('|')}">+${more.length} more: ${esc(more.map((c) => c.title).join(', '))}</div>` : ''}</div>
-    <div class="fg-links"><button data-act="forge-nums">${f.nums ? 'Fewer numbers' : 'All numbers'}</button><button data-act="forge-random">Surprise me</button>${r.mods.length ? '<button data-act="forge-clear">Clear modifiers</button>' : ''}</div>`;
+    <div class="fg-links"><button data-act="forge-nums">${f.nums ? 'Fewer numbers' : 'All numbers'}</button><button data-act="forge-random">Surprise me</button>${r.mods.length ? '<button data-act="forge-clear">Clear runes</button>' : ''}</div>`;
 }
 
 /** what a click or key does inside the Forge; false when it is not the Forge's. Saving and closing stay with ui.ts */

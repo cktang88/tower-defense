@@ -133,7 +133,7 @@ export const MASTERS: Master[] = [
     parts: ['delivery:prism', 'delivery:beam', 'element:poison'], bans: ['delivery:nova'],
     blueprints: [bp('bolt', 'fire', ['rapid']), bp('prism', 'frost', ['split']), bp('prism', 'poison', ['explosive']), bp('cannon', 'fire', ['explosive']), bp('beam', 'lightning', []), bp('arc', 'lightning', ['chain'])] },
   { id: 'tinker', name: 'The Tinkerer', ico: 'reforge', color: '#ffb04a', title: 'Who never finished a single tower',
-    rule: 'Every tower has one more modifier slot. Only the Gatling, Tesla Coil and Harpoon Gun can ever be forged.',
+    rule: 'Every tower has one more rune slot. Only the Gatling, Tesla Coil and Harpoon Gun can ever be forged.',
     bans: ['delivery:cannon', 'delivery:beam', 'delivery:nova', 'delivery:mine', 'delivery:summon', 'delivery:meteor', 'delivery:prism'], slots: 1,
     blueprints: [bp('bolt', 'lightning', ['chain', 'rapid', 'pierce']), bp('arc', 'frost', ['multishot', 'chain']), bp('bolt', 'fire', ['split', 'explosive', 'rapid']), bp('arc', 'lightning', ['multishot', 'chain'], 'hit', 'chain'), bp('bolt', 'frost', ['pierce', 'rapid', 'multishot']), bp('arc', 'fire', ['chain', 'explosive'])] },
 ];
@@ -166,7 +166,7 @@ export const KEEPSAKE_BY_ID: Record<string, Keepsake> = Object.fromEntries(KEEPS
 export const keepsakeSlots = (m: Meta) => (prog(m).rules.includes('keepsakes') ? 2 : 1);
 
 // ------------------------------------------------------------------------------------------------ rewards of goals (the goals: goals.ts)
-const PART_WORD: Record<string, string> = { delivery: 'New weapon', element: 'New element', mod: 'New modifier', when: 'New trigger', what: 'New bonus effect' };
+const PART_WORD: Record<string, string> = { delivery: 'New weapon', element: 'New element', mod: 'New rune', when: 'New trigger', what: 'New bonus effect' };
 /** a reward's name and what it does, for its picture's tooltip */
 export function rewardInfo(r: Reward): { name: string; type: string; text: string } {
   switch (r.kind) {

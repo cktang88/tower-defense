@@ -34,7 +34,7 @@ export const RELICS: RelicDef[] = [
   { id: 'conductor', name: 'Storm Conductor', icon: 'ϟ', rarity: 1, blurb: 'Every chain jumps to 2 more enemies.', apply: (w) => { w.bonuses.extraChain += 2; } },
   { id: 'sunder', name: 'Sundering Rounds', icon: '➶', rarity: 1, blurb: 'All shots pierce 2 more enemies.', apply: (w) => { w.bonuses.extraPierce += 2; } },
   { id: 'hydra', name: 'Hydra Core', icon: '✣', rarity: 3, blurb: 'Shots that split do it one more time.', apply: (w) => { w.bonuses.extraSplitDepth += 1; } },
-  { id: 'overgrowth', name: 'Overgrowth', icon: '❖', rarity: 3, blurb: '+1 modifier slot on every tower.', apply: (w) => { w.bonuses.extraSlots += 1; } },
+  { id: 'overgrowth', name: 'Overgrowth', icon: '❖', rarity: 3, blurb: '+1 rune slot on every tower.', apply: (w) => { w.bonuses.extraSlots += 1; } },
   { id: 'eye', name: 'Eye of the Storm', icon: '✷', rarity: 1, blurb: '+12% critical hit chance on every tower.', apply: (w) => { w.bonuses.critBonus += 0.12; } },
   { id: 'bloodmoon', name: 'Bloodmoon Pact', icon: '☾', rarity: 2, blurb: '+30% damage on every tower, ×1.5 Essence, but enemies have 25% more health.', apply: (w) => { w.relics.bloodmoon = true; w.bonuses.damageMul *= 1.3; } },
   { id: 'glasscannon', name: 'Glass Foundry', icon: '◇', rarity: 2, blurb: '+40% damage on every tower, but the Heart holds 30 fewer lives.', apply: (w) => { w.bonuses.damageMul *= 1.4; w.maxLives -= PUSH.on ? 20 : 30; w.lives = Math.min(w.lives, w.maxLives); } },
@@ -152,7 +152,7 @@ type PartLike = { name: string; icon: string; rarity: number; blurb: string; cos
 const TABLES: Record<PartCat, Record<string, PartLike>> = {
   delivery: DELIVERIES, element: ELEMENTS, mod: MODS, when: TRIGGER_WHEN, what: TRIGGER_WHAT,
 };
-export const CAT_LABEL: Record<PartCat, string> = { delivery: 'Weapon', element: 'Element', mod: 'Modifier', when: 'Trigger', what: 'Bonus effect' };
+export const CAT_LABEL: Record<PartCat, string> = { delivery: 'Weapon', element: 'Element', mod: 'Shot', when: 'Trigger', what: 'Bonus effect' };
 
 export function partInfo(key: string): PartLike | undefined {
   const [cat, id] = key.split(':') as [PartCat, string];

@@ -119,7 +119,7 @@ export function fitRune(g: Game, t: Tower, key: string): Fit {
   if (cat === 'when' || cat === 'what') return fitInSlot(g, t, cat, key);
   if (r.mods.includes(id as ModId) && r.mods.length >= slotsOf(t, g)) return no(key, 'Already in, and its slots are full');
   if (r.mods.length < slotsOf(t, g)) return fitInSlot(g, t, `mod:${r.mods.length}`, key);
-  return no(key, 'Its modifier slots are full. Choose one to swap');
+  return no(key, 'Its rune slots are full. Choose one to swap');
 }
 
 /** every tower with room for it */
@@ -176,5 +176,5 @@ export function nextSurcharge(r: Recipe): number {
 /** the one line about stacking modifiers; empty while the next one costs nothing extra */
 export function surchargeLine(r: Recipe): string {
   const n = nextSurcharge(r);
-  return n > 0 ? `Each modifier makes the next one cost more. With one more, all cost ${n}% extra.` : '';
+  return n > 0 ? `Each rune makes the next one cost more. With one more, all cost ${n}% extra.` : '';
 }

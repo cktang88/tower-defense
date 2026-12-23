@@ -378,7 +378,7 @@ export class UI {
             ${prism || !open(g, 'overclock') ? '' : act('overclock', 'overclock', 'Overclock', t.overclock ? 'on' : '×2 speed', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', t.overclock)}
             ${prism || t.recipe.delivery === 'boulder' || t.recipe.delivery === 'spring' || t.recipe.delivery === 'wrecker' || t.recipe.delivery === 'nova' || !open(g, 'aim') ? '' : act('target', 'target', 'Aim', TARGET_MODES[t.targetMode].name, t.targetMode === 'auto' ? `Automatic: takes ${AUTO_AIM[autoAim(t.recipe.delivery, t.stats.rate)]} first, which suits this weapon. Click to change (T).` : `${TARGET_MODES[t.targetMode].blurb} Click to change (T).`)}
             ${!open(g, 'forge') ? '' : act('reforge', 'reforge', 'Forge', 'all parts', 'Change any of its parts in the Forge (F)')}
-            ${!open(g, 'experiments') ? '' : act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : pay(g.mutateCost()), 'Random extra modifier, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
+            ${!open(g, 'experiments') ? '' : act('mutate', 'mutate', 'Mutate', t.mutation ? 'done' : pay(g.mutateCost()), 'Random extra rune, +50% damage, and a strange quirk', false, !!t.mutation)}</div>
           ${this.specHTML(t)}
           <div class="tp-mods">${t.recipe.mods.map((m) => `<span title="${esc(MODS[m].blurb)}">${partTile('mod', m)} ${esc(MODS[m].name)}</span>`).join('')}${t.recipe.when !== 'none' ? `<span title="Cast for free, ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}">${partTile('what', t.recipe.what)} ${esc(TRIGGER_WHAT[t.recipe.what].name)} ${esc(TRIGGER_WHEN[t.recipe.when].name.toLowerCase())}</span>` : ''}</div>
           ${prism ? '' : `<div class="tp-facts"><span>Damage per second <b>${dpsText(s)}</b></span><span title="${esc(air.why)}">${airIcon(air.level)} <b>${AIR_WORD[air.level]}</b></span>${t.y > 1.5 ? `<span>High ground <b>+${Math.round((reach / s.range - 1) * 100)}% range</b></span>` : ''}</div>`}
@@ -820,7 +820,7 @@ export class UI {
     const pay = slot >= 0 && payloadIndices(r).includes(slot);
     const kws = pl.kws.map((k) => KEYWORDS[k]).filter(Boolean).map((k) => `<div class="tt-kw"><b>${esc(k.name)}</b> ${esc(k.text)}</div>`).join('');
     return `<div class="tt-head r${p.rarity}">${partIcon(key)}<span>${esc(p.name)}</span></div>
-      <div class="tt-type">${CAT_LABEL[partCategory(key)]} · ${RAR_NAME[p.rarity]}</div><i class="rule"></i>
+      <div class="tt-type">${CAT_LABEL[partCategory(key)]} rune · ${RAR_NAME[p.rarity]}</div><i class="rule"></i>
       <div class="tt-line">${esc(pl.line)}.</div>
       ${dead ? `<div class="tt-warn">${icon('warning')} Does nothing on ${esc(DELIVERIES[r.delivery].name)}: ${esc(dead)}.</div>` : ''}
       ${airLine(partAir(cat, id, r))}

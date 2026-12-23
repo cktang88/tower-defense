@@ -86,7 +86,7 @@ export const SIGNATURE_SPECS: Spec[] = [
   SIG('prism', 0, 'longfocus', 'Long Focus', '◎', '+35% range.', (s) => { s.range *= 1.35; }),
   SIG('prism', 1, 'choir', 'Choir', '♫', '+10% damage for every different kind of tower that feeds it.', () => {}),
   SIG('prism', 1, 'afterimage', 'Afterimage', '◌', 'Charges while it has no target: up to 20 of the next shots leave with a copy.', () => {}),
-  SIG('prism', 2, 'spectrumcrown', 'Spectrum Crown', '♛', 'Doubles the damage it adds for modifiers earlier Prisms gave the shot (+30% each).', () => {}),
+  SIG('prism', 2, 'spectrumcrown', 'Spectrum Crown', '♛', 'Doubles the damage it adds for runes earlier Prisms gave the shot (+30% each).', () => {}),
   SIG('prism', 2, 'whitelight', 'White Light', '☀', 'Every shot through it deals +50% damage.', () => {}),
 ].filter((s) => (SPRING_ON || s.delivery !== 'spring') && (WRECKER_ON || s.delivery !== 'wrecker'));
 export const SPEC_BY_ID: Record<string, Spec> = Object.fromEntries([...SPECS, ...SIGNATURE_SPECS].map((s) => [s.id, s]));
