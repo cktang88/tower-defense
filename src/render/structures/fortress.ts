@@ -448,7 +448,8 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
     // ---------------- octagonal flanking towers
     const flankTower = (sx: number, sz: number, mode: 'spire' | 'beacon', dmg: 'collapse2' | 'snap2' | null) => {
       const cx = sx * HALF, cz = sz * HALF;
-      const a = 2.6, h = 11.5;
+      // no two alike: the one at the back right leads the skyline, so that the castle has a shape from low down and far away
+      const a = 2.6, h = mode === 'beacon' ? 11.5 : sx > 0 ? 17 : 13, tall = sx > 0 ? 13 : 10;
       const yaw = Math.atan2(sx, sz);
       b.push(T(cx, 0, cz, 0, yaw));
       // battered spur base
@@ -496,12 +497,12 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
         if (dmg === 'snap2') SP.push(T(cx, 0, cz, 0, yaw));
         // drum + pinnacles + needle spire
         SP.add(cyl(a * 0.92, a * 0.95, 1.4, 8), T(0, top + 1.0, 0, 0, Math.PI / 8), sP(1));
-        needleSpire(SP, T(0, top + 1.7, 0), a * 1.02, 9.5);
+        needleSpire(SP, T(0, top + 1.7, 0), a * 1.02, tall);
         if (dmg === 'snap2') {
           SP.pop();
           B.b2.push(T(cx, 0, cz, 0, yaw));
           B.b2.add(cyl(a * 0.92, a * 0.95, 1.4, 8), T(0, top + 1.0, 0, 0, Math.PI / 8), sP(1));
-          snappedSpire(B.b2, T(0, top + 1.7, 0), a * 1.02, 9.5);
+          snappedSpire(B.b2, T(0, top + 1.7, 0), a * 1.02, tall);
           B.b2.pop();
           // the fallen spire tip lying along the back wall walk
           B.b2.push(T(cx + 3.0, WALL_H + 1.1, cz, 0.2, 0, -(Math.PI / 2 - 0.18)));
@@ -794,11 +795,11 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
       const a = i * Math.PI / 2 + Math.PI / 4;
       const cx = Math.sin(a) * (K * 1.414 + 0.1), cz = Math.cos(a) * (K * 1.414 + 0.1);
       const front = cz > 0;
-      const th = front ? 3.4 : 4.6, rh = front ? 6.0 : 8.0;
+      const th = front ? 3.4 : cx < 0 ? 7.2 : 4.6, rh = front ? 5.0 : cx < 0 ? 10.5 : 7.0;
       const snap = front && cx < 0;
       b.push(T(cx, KH - 2.6, cz));
       for (let k = 0; k < 4; k++) b.add(cyl(1.2 - k * 0.14 + 0.14, 1.2 - k * 0.14, 0.5, 8), T(0, -k * 0.5, 0, 0, Math.PI / 8), sP(k % 2 ? 1 : 2, true));
-      stoneRing(b, { r: 1.2, y0: 0.25, h: th, courses: 6, blocks: 8, sides: 8, depth: 0.3, stone: KA, stone2: KB });
+      stoneRing(b, { r: 1.2, y0: 0.25, h: th, courses: Math.round(th * 1.5), blocks: 8, sides: 8, depth: 0.3, stone: KA, stone2: KB });
       b.add(box(0.2, 0.9, 0.1), T(Math.sin(a) * 1.12, th * 0.55, Math.cos(a) * 1.12, 0, a), winP);
       b.add(cyl(1.42, 1.2, 0.35, 8), T(0, th + 0.4, 0, 0, Math.PI / 8), sP(1, true));
       b.pop();

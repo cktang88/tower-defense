@@ -56,7 +56,8 @@ export function landmarkMaterial(S: BiomeStyle): THREE.MeshStandardNodeMaterial 
   c = c.mul(mix(float(1), float(1).sub(drill.mul(0.3)).mul(nz(vec2(side, P.y.mul(0.12)), 5, 0.7).x.mul(0.5).add(0.76)), face));
   // metal: long scratches down the blade, no rock grain; rust stays rough
   const metal: N = is(2).add(is(3)).clamp(0, 1), soft: N = metal.add(is(4)).add(ss(0.55, 0.4, kind.sub(2.4).abs()).mul(0.8)).clamp(0, 1), scr: N = nz(vec2(P.x.add(P.z).mul(4), P.y.mul(0.35)), 6, 0.3).x, fine: N = nz(P.xy.add(P.zz), 2.2, 1.4).x;
-  c = mix(c, vc.mul(scr.mul(0.5).add(fine.mul(0.35)).add(0.6)), soft.mul(0.85));
+  const top: N = ss(0.72, 0.9, n.y.add(fine.sub(0.5).mul(0.3))); // moss or snow lies on metal too, but only where it is flat
+  c = mix(c, vc.mul(scr.mul(0.5).add(fine.mul(0.35)).add(0.6)), soft.mul(0.85).mul(float(1).sub(top)));
   m.colorNode = c; m.roughnessNode = mix(float(0.88), scr.mul(0.25).add(0.36), metal); m.metalnessNode = metal.mul(0.35);
   // every stone is a little cushion: its rim turns to the joint
   const t: N = vec3(cos(dir), 0, sin(dir).negate()), bx: N = ss(0.3, 0.04, dx).mul(q.x.sub(0.5).sign()), by: N = ss(0.28, 0.04, dy).mul(q.y.sub(0.5).sign()), bend: N = t.mul(bx).add(vec3(0, 1, 0).mul(by)).add(t.mul(tone.sub(0.5).mul(0.35))).mul(mas).mul(ss(130, 60, far).mul(0.7).add(0.15)).mul(0.6);
