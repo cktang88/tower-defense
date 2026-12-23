@@ -269,7 +269,7 @@ export class World implements HordeView {
   eCell = new Int32Array(MAX_ENEMIES);
   /** seconds left: Wet, dragged down by gravity, sliding from a shove, panicking; and nerve already spent at a fire line */
   eWet = new Float32Array(MAX_ENEMIES); eGround = new Float32Array(MAX_ENEMIES); eShoved = new Float32Array(MAX_ENEMIES);
-  ePanic = new Float32Array(MAX_ENEMIES); /** 1: it runs back because a fall put it ahead, and gains no road meanwhile */ eBack = new Uint8Array(MAX_ENEMIES); eNerve = new Float32Array(MAX_ENEMIES);
+  ePanic = new Float32Array(MAX_ENEMIES); /** 1: it runs back because a fall put it ahead, and gains no road meanwhile */ eBack = new Uint8Array(MAX_ENEMIES); /** and metres to the gate it would have now without that fall */ eDue = new Float32Array(MAX_ENEMIES); eNerve = new Float32Array(MAX_ENEMIES);
   /** frost statue: 1 while entombed, and the damage its ice is holding */
   eStatue = new Uint8Array(MAX_ENEMIES); eIce = new Float32Array(MAX_ENEMIES);
   /** venom received (dps); the infection grows to incubateMax times this inside a living host */
@@ -694,6 +694,7 @@ export class World implements HordeView {
     } else if (ePanic[i] > 0) {
       // bolt back the way it came, off to one side
       ePanic[i] -= dt; eStuck[i] = 0;
+      if (this.eBack[i]) { this.eDue[i] -= this.eSpeed[i] * dt; if (ePanic[i] <= 0 && this.toGate(i) < this.eDue[i] - 2) ePanic[i] = 0.3; } // slower uphill than reckoned: on, until it is as late as it would have been
       pathPoint(p, Math.max(0, eS[i] - 3), P);
       const side = i & 1 ? 3 : -3;
       T[5] = P.x - P.tz * side; T[6] = P.z + P.tx * side;
@@ -832,7 +833,7 @@ export class World implements HordeView {
         }
         // a fall onto a stretch nearer to the gate is no short cut either: it runs back up the road first, and is as late as if it had walked
         const won = left - this.toGate(i);
-        if (won > GAINED) { this.eBack[i] = 1; this.ePanic[i] = Math.max(this.ePanic[i], ((this.map.over !== null ? 0.6 : 0.5) * won + 0.3 * Math.min(won, 10)) / Math.max(1, this.eSpeed[i])); this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
+        if (won > GAINED) { this.eBack[i] = 1; this.eDue[i] = left; this.ePanic[i] = Math.max(this.ePanic[i], ((this.map.over !== null ? 0.6 : 0.5) * won + 0.3 * Math.min(won, 10)) / Math.max(1, this.eSpeed[i])); this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
       }
       this.plates.landed(i);
     }
