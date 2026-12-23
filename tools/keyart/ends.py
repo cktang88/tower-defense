@@ -41,7 +41,7 @@ def make(which, W, H):
     if win:
         L = obj(model('boss-7', tint=.9, glow=.6, sat=.9), (0, 0, 0), 0, 30); L.rotation_euler = (0, 0, .38); c_ = np.mean([v.co for v in L.data.vertices], 0) * 30; a_ = .38; lamp((-9, 38, 9), (1, .70, .40), 5200, 3); L.location = (3 - c_[0] * math.cos(a_) + c_[1] * math.sin(a_), 58 - c_[0] * math.sin(a_) - c_[1] * math.cos(a_), z(3, 58) - .8 - 30 * float(np.percentile([v.co.z for v in L.data.vertices], 22)))
         teal = (.012, .085, .095); [obj(g, (x, y, z_), .3 - .2 * i, k, tilt=(.03, .05 - .05 * i)) for i, (x, y, z_, k) in enumerate(((-9.5, 40, z(-9.5, 40), 1.5), (-3.5, 74, z(-3.5, 74), 1.7), (15.5, 46, z(15.5, 46), 1.4), (-17, 74, z(-17, 74), 1.6), (24, 90, z(24, 90), 1.6))) for g in banner(20 + i, color=teal)]
-        for i in range(70): y = r.uniform(18, 95); x = r.uniform(-.44, .44) * y; q = ('orc-8', 'goblin-6', 'skeleton-5')[i % 3]; obj(model(q, tint=.7, sat=.7, glow=.2), (x, y, z(x, y) - .05), r.uniform(0, 6.28), {'o': 2.6, 'g': 1.7, 's': 2.4}[q[0]])
+        for i in range(70): y = r.uniform(18, 95); x = r.uniform(-.44, .44) * y; q = ('orc-8', 'goblin-6', 'skeleton-5')[i % 3]; obj(model(q, kit=(5 if i % 24 == 4 else i // 3 % 4) if q[0] == 'g' else None, tint=.7, sat=.7, glow=.2), (x, y, z(x, y) - .05), r.uniform(0, 6.28), {'o': 2.6, 'g': 1.7, 's': 2.4}[q[0]])
     else:
         obj(model('boss-2', glow=2.0, jaw=.12), (0, 31, z(0, 31) - .3), .12, 7.6)
         tops = [(FX + a * FS, FY + b * FS, FZ + c_ * FS, w) for a, b, c_, w in ((-22, 20, 40, 26), (20, 26, 44, 30), (0, 36, 60, 34), (-46, -8, 14, 16), (40, -20, 12, 18), (50, 26, 12, 16), (-8, -8, 48, 22), (12, 4, 50, 24))]
@@ -50,7 +50,7 @@ def make(which, W, H):
             lamp((x, y - 6, z_ + w * .3), (1, .36, .08), 26000 * (w / 24) ** 2, 4)
         lamp((3, 43, 5), (1, .38, .10), 9000, 1.5); lamp((-9, 60, 6), (1, .38, .10), 9000, 1.5) # the fire behind him that draws his edge
         for i in range(120):
-            y = r.uniform(19, 80); f = r.uniform(.09, .48) * (1 if i % 2 else -1); x = f * 2 * V * y * .98; q = ('orc-6', 'orc-7', 'orc-0', 'goblin-5', 'skeleton-4', 'skeleton-3', 'goblin-1', 'orc-3')[i % 8]; obj(model(q, tint=.7, sat=.65, glow=1.5), (x, y, z(x, y) - .05), math.atan2(31 - y, -x) + math.pi / 2 + r.normal(0, .3), {'o': 2.6, 'g': 1.7, 's': 2.45}[q[0]])
+            y = r.uniform(19, 80); f = r.uniform(.09, .48) * (1 if i % 2 else -1); x = f * 2 * V * y * .98; q = ('orc-6', 'orc-7', 'orc-0', 'goblin-5', 'skeleton-4', 'skeleton-3', 'goblin-1', 'orc-3')[i % 8]; obj(model(q, kit=(5 if i % 24 == 6 else i // 8 % 4) if q[0] == 'g' else None, tint=.7, sat=.65, glow=1.5), (x, y, z(x, y) - .05), math.atan2(31 - y, -x) + math.pi / 2 + r.normal(0, .3), {'o': 2.6, 'g': 1.7, 's': 2.45}[q[0]])
         for i, (x, y, k_) in enumerate(((-7.2, 30, 1.0), (7.6, 27, .95), (-13, 44, 1.3), (14.5, 47, 1.3), (-4.4, 60, 1.2), (22, 60, 1.4))): [obj(g, (x, y, z(x, y) - .2), .2 - .1 * i, k_, tilt=(.04, .06 * (-1) ** i)) for g in banner(30 + i)]
         for x, y in ((-5.4, 26), (9.5, 33), (-11, 35), (5.2, 40)): Z = z(x, y); [setattr(obj(flame(int(x * 9 + q) % 50), (x, y, Z + 2.5), q * 2, 1.0 - .2 * q), 'visible_shadow', False) for q in range(3)]; lamp((x, y - .2, Z + 3), (1, .4, .1), 260, .15)
     return s

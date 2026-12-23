@@ -15,7 +15,7 @@ def mud(name, a, b, wet=.4, bump=.9, tex='Ground103_n.png', size=.45, snow=None)
 def wood(): N = Nodes('wood'); P = N.n('TexCoord', out=3); s = N.n('VectorMath', {0: P, 1: (5, 5, .5)}, operation='MULTIPLY'); g = N.noise(s, 2.0, 7, .7); return N.bsdf(N.mix(g, (.012, .008, .005), (.10, .062, .036)), .9, bump=g, bump_k=.9, dist=.05)
 def crowd(names, spots, face, size, z, seed=1, **kw):
     r = np.random.default_rng(seed)
-    for i, (x, y) in enumerate(spots): q = names[int(r.integers(len(names)))]; obj(model(q, **{'tint': .9, 'sat': .8, 'glow': 2.0, **kw}), (x, y, z(x, y) - .03), face(x, y) + r.normal(0, .25), size[q.split('-')[0]] * r.uniform(.92, 1.1))
+    for i, (x, y) in enumerate(spots): q = names[int(r.integers(len(names)))]; obj(model(q, kit=(5 if r.random() < .06 else int(r.integers(4))) if q[:3] == 'gob' else None, **{'tint': .9, 'sat': .8, 'glow': 2.0, **kw}), (x, y, z(x, y) - .03), face(x, y) + r.normal(0, .25), size[q.split('-')[0]] * r.uniform(.92, 1.1))
 def fire(x, y, z, k, seed=0, watts=500):
     for q in range(6): r = np.random.default_rng(seed * 9 + q); o = obj(flame(seed + q), (x + r.normal(0, .12 * k), y + r.normal(0, .12 * k), z), q * 2.1, k * r.uniform(.55, 1.1)); o.visible_shadow = o.visible_diffuse = False
     lamp((x, y - .1, z + .6 * k), (1, .42, .12), watts * k * k, .25 * k)
