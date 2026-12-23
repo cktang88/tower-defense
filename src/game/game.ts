@@ -733,6 +733,17 @@ export class Game {
     const m = rollRune(r.seed, r.spoilWave, rerolls, (x) => !hidden.has(partKey('mod', x)), owned, near, ALL_MODS, (x) => bought.includes(x));
     if (m) cards[Math.floor(rnd() * cards.length)] = { kind: 'part', id: partKey('mod', m) };
   }
+  /** a rune reward holds at least one part the player can use: an element, a weapon, a rune that does something on a weapon they own, or half a trigger whose other half they have */
+  private keepWord(cards: DraftCard[], rerolls: number, hidden: Set<string>) {
+    const r = this.run, owned = new Set(ALL_DELIVERIES.filter((d) => r.unlocked.has(partKey('delivery', d)))), has = (cat: string) => [...r.unlocked].some((k) => k.startsWith(cat) && k !== 'when:none');
+    const useful = (c: DraftCard) => { if (c.kind !== 'part') return false; const [cat, id] = c.id.split(':'); return cat === 'mod' ? [...owned].some((d) => !INERT[id as ModId]?.[d]) : cat === 'when' ? has('what:') : cat === 'what' ? has('when:') : true; };
+    if (cards.some(useful)) return;
+    const near = new Set([...r.blueprints.map((b) => b.delivery), ...this.world.towers.map((t) => t.recipe.delivery)]), m = rollRune(r.seed, r.spoilWave, rerolls, (x) => !hidden.has(partKey('mod', x)), owned, near, ALL_MODS);
+    const rest = [...ALL_ELEMENTS.map((e) => partKey('element', e)), ...ALL_DELIVERIES.map((d) => partKey('delivery', d))].filter((k) => !hidden.has(k)), id = m ? partKey('mod', m) : rest[(r.seed + r.spoilWave + rerolls) % (rest.length || 1)];
+    if (!id) return; // everything is won already
+    let at = cards.length - 1; while (at > 0 && cards[at].kind === 'part') at--; // it takes the place of a card that is no part
+    cards[cards[at].kind === 'part' ? cards.length - 1 : at] = { kind: 'part', id };
+  }
   /** a draft that never offers Law-banned runes or runes still sealed in the Foundry */
   private rollSpoils(rerolls: number) {
     const r = this.run;
@@ -758,6 +769,7 @@ export class Game {
     // a rune just opened by a goal is in the first draft that can hold it
     const pm = prog(this.meta), k = rerolls || r.daily ? undefined : pm.fresh.find((x) => x.includes(':') && !hidden.has(x));
     if (k) { pm.fresh = pm.fresh.filter((x) => x !== k); if (!cards.some((c) => c.kind === 'part' && c.id === k)) cards[0] = { kind: 'part', id: k }; }
+    if (spoilOf(r.spoilWave) === 'rune') this.keepWord(cards, rerolls, hidden);
     if ((CARDS.second || r.satchel && TWO_RUNES.includes(r.spoilWave)) && open(this, 'modifier')) addSeconds(cards, r.seed, r.spoilWave, rerolls, hidden, r.unlocked);
     return cards;
   }
