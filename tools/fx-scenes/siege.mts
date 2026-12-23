@@ -1,7 +1,7 @@
 // One shot into a crowd on the real road: gun, shot, mark, blast, bodies in the air, landing, getting up. A Siege Orb, or GUN=meteor|mine|bolt|beam;
 // the clock starts with the first event of the kind START (muzzle).
 //   LR_ACES=1 node --import tsx tools/lightrender/shot.mts tools/fx-scenes/siege.mts out.png 640 360
-// T=0.05,1,...: seconds after the shot, one picture each  DIST=62 zoom  EL=fire  MODS=giant  CROWD=60  HP=0.5: health of every other goblin, as a share of a hit  AHEAD=6: metres along the road to look at  LR_BIOME=barrows
+// T=0.05,1,...: seconds after the shot, one picture each  DIST=62 zoom  EL=fire  MODS=giant  CROWD=60  BIG=1: every fifth is an ogre  HP=0.5: health of every other goblin, as a share of a hit  AHEAD=6: metres along the road to look at  LR_BIOME=barrows
 import type * as T from 'three/webgpu';
 export default async (THREE: typeof T) => {
   await (await import('../structures-scenes/node-assets.mts')).useNodeAssets(THREE);
@@ -11,7 +11,7 @@ export default async (THREE: typeof T) => {
   g.document ??= {}; const ce = g.document.createElement?.bind(g.document);
   g.document.createElement = (tag: string) => (tag === 'canvas' || !ce ? el2d() : ce(tag)); g.document.body ??= el2d(); g.getComputedStyle ??= () => ({ position: 'relative' });
   engine.renderer = { ...engine.renderer, domElement: { parentElement: el2d() } };
-  const { World } = await import('../../src/sim/world.ts'), { canBuild, pathPoint, heightAt } = await import('../../src/sim/map.ts'), { ENEMY_INDEX } = await import('../../src/sim/enemies.ts');
+  const { World } = await import('../../src/sim/world.ts'), { canBuild, pathPoint, heightAt } = await import('../../src/sim/map.ts'), { ENEMY_INDEX, ENEMY_TYPES } = await import('../../src/sim/enemies.ts');
   const { TowerRenderer } = await import('../../src/render/structures/towers.ts'), { HordeRenderer } = await import('../../src/render/horde/index.ts'), { loadHordeAssetsNode } = await import('../horde/assets-node.mts'), { FxRenderer } = await import('../../src/render/fx/index.ts');
   const w: any = new World(map, 3), P = { x: 0, z: 0, tx: 0, tz: 0 }, path = map.paths[0], N = Number(process.env.CROWD ?? 60), D = Number(process.env.DIST ?? 62);
   let S = 0, gun: any = null; // a straight piece of road with room for the gun beside it
@@ -24,8 +24,8 @@ export default async (THREE: typeof T) => {
   if (!gun) throw new Error('no open spot on this map: try another LR_SEED');
   const kinds = ['goblin', 'goblin', 'skeleton', 'goblin', 'orc'];
   for (let k = 0; k < N; k++) {
-    const kind = k === 7 ? 'ogre' : kinds[k % 5], i = w.spawn(ENEMY_INDEX[kind as 'goblin'], 0, 0, 1, Math.max(1, S - 24 + (k / N) * 24)), off = (((k * 7) % 11) / 11) * 5 - 2.5;
-    pathPoint(path, w.eS[i], P); w.eX[i] = P.x - P.tz * off; w.eZ[i] = P.z + P.tx * off; w.eMaxHp[i] = w.eHp[i] = kind === 'goblin' && k % 2 ? 120 * Number(process.env.HP ?? 0.5) : 5000;
+    const kind = k === 7 || (process.env.BIG && k % 5 === 2) ? 'ogre' : kinds[k % 5], i = w.spawn(ENEMY_INDEX[kind as 'goblin'], 0, 0, 1, Math.max(1, S - 24 + (k / N) * 24)), off = (((k * 7) % 11) / 11) * 5 - 2.5;
+    pathPoint(path, w.eS[i], P); w.eX[i] = P.x - P.tz * off; w.eZ[i] = P.z + P.tx * off; w.eMaxHp[i] = w.eHp[i] = kind === 'goblin' && k % 2 ? 120 * Number(process.env.HP ?? 0.5) : kind === 'ogre' ? 50000 : 5000;
   }
   pathPoint(path, S + Number(process.env.AHEAD ?? -2), P);
   const tx = (P.x * 3 + gun.x) / 4, tz = (P.z * 3 + gun.z) / 4, ty = Math.max(0, heightAt(map, tx, tz)), camera = base.camera as T.PerspectiveCamera;
@@ -33,10 +33,11 @@ export default async (THREE: typeof T) => {
   engine.camera = camera; env.clearArea(tx, tz + 5, 17); // no tree may stand in front of the shot
   const a = await loadHordeAssetsNode(), horde: any = new HordeRenderer(engine, { assets: false }); horde.useAssets(a.models, a.anim); horde.setBiome(process.env.LR_BIOME ?? 'barrows');
   const guns = new TowerRenderer(engine), fx: any = new FxRenderer(engine); fx.groundAt = (x: number, z: number) => heightAt(map, x, z);
+  fx.foeAt = (i: number, serial: number, o: any) => { if (!w.eAlive[i] || (serial >= 0 && w.eSerial[i] !== serial)) return false; o.x = w.eX[i]; o.y = w.hitY(i); o.z = w.eZ[i]; o.r = ENEMY_TYPES[w.eType[i]].radius * w.eScale[i] * 0.7; return true; };
   (await import('../../src/render/fx/land.ts')).setLand(map); fx.flip.use(await (await import('../fxbake/pictures.mts')).flipPictures(THREE));
   if (!base.scene.children.includes(fx.group)) base.scene.add(fx.group);
   let t = 10, age = 0, high = 0;
-  const step = () => { w.tick(1 / 40); w.lives = 99; const e = w.drain().events; t += 1 / 40; horde.update(w, 1 / 40, t); guns.sync(w.towers, 1 / 40, t); fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: e, numbers: [], dt: 1 / 40, time: t, alive: w.aliveCount, bosses: [], towers: w.towers }); return e; };
+  const step = () => { w.tick(1 / 40); w.lives = 99; const e = w.drain().events; t += 1 / 40; horde.update(w, 1 / 40, t); guns.sync(w.towers, 1 / 40, t); fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: e, numbers: [], dt: 1 / 40, time: t, alive: w.aliveCount, bosses: [], towers: w.towers, cranes: { world: w, back: 0 } }); return e; };
   // SPECS=steelstorm,...: its paths, the new ones with PATHS2=1  LEVEL=9  MATE=bolt,harpoon: other towers on this side of the road, 8 m apart  GROWN=60: seconds a Lone Giant has grown  LINK=1: the mates fire through it (GUN=prism)
   (await import('../../src/sim/paths.ts')).PATHS.on = !!process.env.PATHS2;
   if (process.env.LEVEL) gun.level = Number(process.env.LEVEL);
@@ -50,7 +51,7 @@ export default async (THREE: typeof T) => {
   w.recompileAll();
   gun.cooldown = 1.2;
   if (process.env.HOLD) for (let i = 0; i < w.eCount; i++) w.eSpeed[i] = 0; // they stay where they are
-  for (let k = 0; k < (process.env.HOLD ? 2400 : 400) && !step().some((e: any) => e.t === (process.env.START ?? 'muzzle')); k++);
+  let met = false; for (let k = 0; k < (process.env.HOLD ? 2400 : 400) && !met; k++) met = step().some((e: any) => e.t === (process.env.START ?? 'muzzle')); if (!met) console.log('START never came');
   env.setShadowFocus?.(tx, tz, 80);
   if (process.env.SHOW) for (let i = 0; i < 3; i++) console.log('foe', w.eX[i], w.eY[i], w.eZ[i], 'gun', gun.x, gun.z, 'look', tx, ty, tz);
   return { scene: base.scene, camera, frames: (process.env.T ?? '0.05,1.1,1.75,2.1,2.5,3.2').split(',').map(Number).map((at) => ({ t: at, before: () => {

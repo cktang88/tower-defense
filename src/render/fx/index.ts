@@ -39,6 +39,7 @@ import { GROUND } from './patches';
 import { DamageNumbers } from './numbers';
 import { SOOT as DARK, settle, soot, type Mark } from './soot';
 import { burntAt } from '../elements/ground';
+import { PathFx, type PathHost } from './paths2';
 import { AreaTowerFx } from './areafx';
 import { emitterWorld, meteorSkyOrigin } from '../../sim/muzzles-area';
 import { MUZZLE, muzzlePose, newPose, nearestComet, ringCentre, ringPoint, cometAngle, RING_COMETS } from '../../sim/muzzles';
@@ -148,6 +149,8 @@ export class FxRenderer {
   private wreckers = early.wreckers ?? new WreckerFx();
   /** Refraction Circuits: route light-lines, refraction rays and the route preview (fx/routes.ts) */
   readonly routes = new RouteFx();
+  /** what the new tower paths look like (fx/paths2.ts) */
+  private paths = new PathFx(this as unknown as PathHost);
   private flashes: TFlash[] = []; private fCur = 0;
   private decals: TDecal[] = []; private dCur = 0;
   private wallsT: TWall[] = []; private wCur = 0;
@@ -254,7 +257,7 @@ export class FxRenderer {
     this.area = new AreaTowerFx(pools);
     this.area.group.name = 'fx-area';
     this.spears.group.name = 'fx-harpoons';
-    this.group.add(this.area.group, this.routes.mesh, this.spears.group, this.boulders.group, this.plates.group, this.wreckers.group);
+    this.group.add(this.area.group, this.paths.group, this.routes.mesh, this.spears.group, this.boulders.group, this.plates.group, this.wreckers.group);
     this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh, this.flip.mesh,
       this.walls.mesh, this.ribbons.mesh, this.add.mesh, this.sprites.mesh);
     engine.scene.add(this.group);
@@ -381,6 +384,9 @@ export class FxRenderer {
     this.lightning.frame(dt);
     this.routes.budget = this.m;
     this.routes.frame(input.towers, time, dt);
+    this.paths.begin();
+    if (input.towers) this.paths.frame(input.towers, input.cranes?.world, dt);
+    this.paths.end();
     this.updateTimed(dt);
 
     this.debugHook?.();
@@ -407,7 +413,7 @@ export class FxRenderer {
   dispose() {
     this.engine.scene.remove(this.group);
     this.add.dispose(); this.alpha.dispose(); this.flip.dispose(); this.sprites.dispose(); this.glowDecals.dispose(); this.darkDecals.dispose();
-    this.ribbons.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.boulders.dispose(); this.plates.dispose(); this.wreckers.dispose(); this.numbers.dispose();
+    this.ribbons.dispose(); this.paths.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.boulders.dispose(); this.plates.dispose(); this.wreckers.dispose(); this.numbers.dispose();
     for (const l of this.lights) l.light.dispose();
   }
 
@@ -806,6 +812,14 @@ export class FxRenderer {
       case 'armour': return this.onArmour(e.x, e.y, e.z, e.through);
       case 'click': return this.mineClick(e.x, e.y, e.z, e.element);
       case 'explode': if (e.mine) return this.mineBlast(e.x, e.y, e.z, e.radius, e.element); if (e.slam) return this.slamBlast(e.x, e.y, e.z, e.radius, e.element, e.slam, e.stay ?? 3); if (e.gen) return this.pieceHit(e.x, e.y, e.z, e.radius, e.element); if (e.siege) this.siegeBlast(e.x, e.y, e.z, e.radius, e.siege, e.element); return this.explode(e.x, e.y, e.z, e.element, e.radius); // the earth first: the fire burns in front of it
+      case 'ricochet': return this.paths.ricochet(e);
+      case 'airburst': return this.paths.airburst(e);
+      case 'grow': { const t = this.towerById(e.towerId); return t && this.paths.grow(t, e.stage); }
+      case 'hoard': { const t = this.towerById(e.towerId); return t && this.paths.hoard(t, e.n); }
+      case 'lance': return this.paths.lance(e);
+      case 'tie': return this.paths.tie(e);
+      case 'haul': return this.paths.haul(e);
+      case 'pit': return this.paths.pit(e);
       case 'lob': return this.decal(false, e.x, e.y + 0.09, e.z, e.radius, LOOK[e.element].body, 0.42, e.delay, DGLOW.WARN, true);
       case 'arc': {
         const L = LOOK[e.element];

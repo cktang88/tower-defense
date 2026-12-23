@@ -38,6 +38,7 @@ export const SEE_THROUGH: Record<string, string[]> = {
   'fx/flip.ts': ['flipbooks'],
   'fx/fields.ts': ['solid: a ball that fades out towards its limb', 'singularity-disc', 'singularity-streaks'],
   'fx/particles.ts': ['particles-add', 'particles-alpha'],
+  'fx/paths2.ts': ['solid: balls of cloud that fade out towards their limb'],
   'fx/patches.ts': ['ground-patches'],
   'fx/projectiles.ts': ['tracers', 'solid: a ball of flame that fades out towards its limb'],
   'fx/ribbons.ts': ['ribbons'],
