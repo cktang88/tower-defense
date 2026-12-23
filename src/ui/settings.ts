@@ -35,6 +35,7 @@ export function settingsHTML(meta: Meta, text: Record<QualityId, string>, sure =
     ${row('Effects', slide('volume', s.volume, 'Volume of the effects'))}
     ${row('Music', slide('music', s.music ?? 0.6, 'Volume of the music'))}
     <h3>Play</h3>
+    ${row('Camera speed', notches('camspeed', s.camSpeed ?? 1, [[0.6, 'Slow'], [1, 'Normal'], [1.6, 'Fast']]), 'Zooming, turning and moving by key', true)}
     ${row('Forge step by step', lever('forgeFree', !flag.forgeFree, 'Forge step by step'), 'One question at a time')}
     ${row('Pause while inspecting', lever(PAUSE_KEY, !!flag[PAUSE_KEY], 'Pause while inspecting'), 'The battle waits while you look at an enemy')}
     ${everything(meta) ? '' : row('Tools', sure ? '<button class="btn small" data-act="open-ask">Not now</button><button class="btn primary small" data-act="open-all">Open all</button>' : '<button class="btn small" data-act="open-ask">Unlock everything</button>', sure ? 'Open every tool and the Long Siege?' : 'They open one at a time as you play')}

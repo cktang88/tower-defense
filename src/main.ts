@@ -43,7 +43,7 @@ import { MilitiaRenderer } from './render/militia';
 import { Looks } from './render/looks';
 import { dangerPick, prog } from './game/meta';
 import { EconomyRenderer } from './render/economy';
-import { CameraRig, TILT } from './render/camera';
+import { CameraRig, TILT, wheelZoom } from './render/camera';
 import { newerBuild, reloadTo } from './build';
 import { Game } from './game/game';
 import { UI } from './ui/ui';
@@ -470,7 +470,7 @@ export class App {
       }
       if (d.moved && d.route !== null) return; // drawing a route: the ground stays put
       // right-drag: orbit (yaw) and tilt (pitch); left/middle-drag: grab-and-pan the ground
-      if (d.button === 2) { this.rig.yawGoal = null; this.rig.yaw = d.yaw - dx * 0.006; this.rig.pitch = THREE.MathUtils.clamp(d.pitch + dy * 0.004, TILT.min, TILT.max); }
+      if (d.button === 2) { this.rig.yawGoal = null; this.rig.yaw = d.yaw - dx * 0.0045 * this.rig.speed; this.rig.pitch = THREE.MathUtils.clamp(d.pitch + dy * 0.003 * this.rig.speed, TILT.min, TILT.max); }
       if (d.moved && (d.button === 1 || d.button === 0)) {
         this.rig.glide = null; this.rig.panned = true;
         const s = this.rig.dist * 1.25 / innerHeight;
@@ -480,10 +480,12 @@ export class App {
       }
     });
     dom.addEventListener('wheel', (e) => {
-      const f = 1 + Math.sign(e.deltaY) * 0.12;
+      e.preventDefault(); // a pinch or a sideways swipe on a trackpad must not zoom or leave the page
+      const f = wheelZoom(e.deltaY, e.deltaMode, e.ctrlKey, this.rig.speed);
+      if (f === 1) return;
       if (f < 1) this.pick(); // zoom toward the cursor
       this.rig.zoom(f, f < 1 && this.groundValid ? this.ground : null);
-    }, { passive: true });
+    }, { passive: false });
     addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
       const k = /^Digit\d$/.test(e.code ?? '') ? e.code[5] : e.key.toLowerCase(); // Shift+1 is still 1
@@ -999,7 +1001,7 @@ export class App {
     // the camera moves first, so everything below (picking, culling, detail, what faces the camera) uses this frame's view
     this.fx.calm(dt);
     this.rig.shake = g.meta.settings.shake ? Math.max(this.fx.shake, this.extraShake) : 0;
-    this.rig.update(dt);
+    this.rig.speed = this.game.meta.settings.camSpeed ?? 1; this.rig.update(dt);
     this.engine.camera.updateMatrixWorld();
     this.pick();
     // ghost & hover: only while the cursor is over the field, not over a panel

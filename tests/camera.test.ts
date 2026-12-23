@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { CameraRig } from '../src/render/camera';
+import { CameraRig, wheelZoom } from '../src/render/camera';
 import { generateMap, heightAt } from '../src/sim/map';
 
 const rig = (seed = 3) => { const c = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 900), r = new CameraRig(c), m = generateMap(seed); r.ground = (x, z) => heightAt(m, x, z); r.target.set(0, 0, 0); r.dist = r.wantDist = 62; return r; };
@@ -73,4 +73,18 @@ test('the title may turn the camera, but a battle starts from the angle the play
   r.giveBack(); assert.deepEqual([r.yaw, r.pitch], [0, 0.98], 'first battle: the usual angle');
   r.yaw = 0.7; r.pitch = 0.2; r.giveBack(); assert.deepEqual([r.yaw, r.pitch], [0.7, 0.2], 'a retry changes nothing');
   minute(); r.giveBack(); assert.deepEqual([r.yaw, r.pitch], [0.7, 0.2], 'back from the title: the angle the player had');
+});
+
+test('zoom goes by the distance scrolled: a notch is a small step, a trackpad swipe does not shoot in or out', () => {
+  const notch = wheelZoom(100);
+  assert.ok(notch > 1.05 && notch < 1.1, `a notch out is ${notch.toFixed(3)}`);
+  assert.ok(Math.abs(wheelZoom(3, 1) - notch) < 0.01, 'a browser that counts in lines feels the same');
+  assert.ok(Math.abs(notch * wheelZoom(-100) - 1) < 1e-9, 'in and out undo each other');
+  // a light swipe: 40 small events, 350 px together. By the number of events it would have been 1.12^40, all the way out
+  let f = 1; for (let k = 0; k < 40; k++) f *= wheelZoom(350 / 40);
+  assert.ok(f > 1.2 && f < 1.45, `a swipe is ${f.toFixed(2)}`);
+  let p = 1; for (let k = 0; k < 30; k++) p *= wheelZoom(-3, 0, true);
+  assert.ok(p > 0.4 && p < 0.6, `a pinch is ${p.toFixed(2)}`);
+  assert.ok(wheelZoom(5000) < 1.11, 'one wild event is still one notch');
+  assert.ok(wheelZoom(100, 0, false, 0.6) < notch && wheelZoom(100, 0, false, 1.6) > notch, 'the setting is heard');
 });

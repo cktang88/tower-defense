@@ -16,6 +16,16 @@ const NEAREST = 8;
 /** how fast a held key gets up to speed and stops again (per second) */
 const KEY_RATE = 14;
 
+/**
+ * How far one wheel event zooms. A mouse sends one big event a notch, a trackpad dozens of small ones a second, so the step
+ * goes by the distance scrolled and not by the number of events: a notch (100 px) is 8%, a light swipe about a third.
+ * `mode` is the event's deltaMode (0 pixels, 1 lines, 2 pages); `pinch` is a trackpad's two fingers, which count in small numbers.
+ */
+export function wheelZoom(delta: number, mode = 0, pinch = false, speed = 1): number {
+  const px = delta * (mode === 1 ? 33 : mode === 2 ? 400 : 1), most = pinch ? 12 : 120;
+  return Math.exp(Math.max(-most, Math.min(most, px)) * (pinch ? 0.008 : 0.0008) * speed);
+}
+
 const COS8 = Array.from({ length: 8 }, (_, k) => Math.cos((k * Math.PI) / 4)), SIN8 = Array.from({ length: 8 }, (_, k) => Math.sin((k * Math.PI) / 4));
 
 /** a value that follows its goal like a critically damped spring: no jump in place or in speed, exact for any dt */
@@ -35,6 +45,8 @@ export class CameraRig {
   dist = 120;
   wantDist = 120;
   keys = new Set<string>();
+  /** the player's own setting: how fast keys move and turn the view (the ground under a drag always follows the hand) */
+  speed = 1;
   shake = 0;
   /** terrain height sampler: keeps the look-at point on the ground and the camera above ridges */
   ground: ((x: number, z: number) => number) | null = null;
@@ -98,7 +110,7 @@ export class CameraRig {
     this.t += dt;
     if (!Number.isFinite(T.x + T.z + this.dist + this.yaw + this.pitch + this.vx + this.vz + this.vyaw)) { T.set(0, 0, -10); this.dist = this.wantDist = 85; this.yaw = 0; this.pitch = 0.98; this.vx = this.vz = this.vyaw = 0; }
     // ---- keys: a wanted speed, reached and left smoothly; the distance covered is the exact integral
-    const sp = this.dist * 0.9 + 20, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const sp = (this.dist * 0.7 + 16) * this.speed, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     let mx = 0, mz = 0;
     if (K.has('w') || K.has('arrowup')) { mx -= fx; mz -= fz; }
     if (K.has('s') || K.has('arrowdown')) { mx += fx; mz += fz; }
@@ -108,10 +120,10 @@ export class CameraRig {
     const l = Math.sqrt(mx * mx + mz * mz) || 1, wx = (mx / l) * sp, wz = (mz / l) * sp, e = ease(KEY_RATE, dt), s = e / KEY_RATE;
     T.x += wx * dt + (this.vx - wx) * s; T.z += wz * dt + (this.vz - wz) * s;
     this.vx += (wx - this.vx) * e; this.vz += (wz - this.vz) * e;
-    const turn = ((K.has('q') ? 1 : 0) - (K.has('e') ? 1 : 0)) * 1.6;
+    const turn = ((K.has('q') ? 1 : 0) - (K.has('e') ? 1 : 0)) * 1.3 * this.speed;
     if (turn) this.yawGoal = null;
     this.yaw += turn * dt + (this.vyaw - turn) * s; this.vyaw += (turn - this.vyaw) * e;
-    const tilt = ((K.has('pageup') ? 1 : 0) - (K.has('pagedown') ? 1 : 0)) * 0.9;
+    const tilt = ((K.has('pageup') ? 1 : 0) - (K.has('pagedown') ? 1 : 0)) * 0.7 * this.speed;
     this.pitch = THREE.MathUtils.clamp(this.pitch + tilt * dt + (this.vtilt - tilt) * s, TILT.min, TILT.max); this.vtilt += (tilt - this.vtilt) * e;
     if (this.yawGoal !== null) {
       const d = this.yawGoal - this.yaw;
