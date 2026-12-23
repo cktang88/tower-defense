@@ -1,13 +1,15 @@
 // Runs begun in an older version of the game and gone on with in this one: random play there, and every kind of save it left
 // is opened here, compared with what is written in it, and played on at random. Needs the whole history or a remote to fetch from.
-//   node --import tsx tools/fuzz/oldsaves.mts <commit> [map=0] [seeds=3] [saves of each=5] [first seed=1] [paths2]      paths2: the new tower paths are on here, not there
+//   node --import tsx tools/fuzz/oldsaves.mts <commit> [map=0] [seeds=3] [saves of each=5] [first seed=1] [grown] [oldpaths]
+//   grown: every tower there is at level 9 with paths of that version; oldpaths: this version plays with the paths from before 23 December 2026 too, else with its own.
+//   The old version has the paths it was played with: a commit from before that day never the new ones (PATHS2 unset).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const KEY = 'cataclysm-foundry-run-v1', [sha, ...rest] = process.argv.slice(2), [map = 0, seeds = 3, each = 5, first = 1] = rest.filter((a) => a !== 'paths2').map(Number);
+const KEY = 'cataclysm-foundry-run-v1', [sha, ...rest] = process.argv.slice(2), [map = 0, seeds = 3, each = 5, first = 1] = rest.filter((a) => !['paths2', 'grown', 'oldpaths'].includes(a)).map(Number);
 const root = resolve(import.meta.dirname, '../..'), git = (...a: string[]) => execFileSync('git', a, { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim();
 let dir = process.env.OLD ?? '';
 if (!dir) {
@@ -27,7 +29,7 @@ Old.prototype.newRun = function (seed: number, opts: { idle?: boolean } = {}) {
   begin.call(this, seed, opts.idle ? opts : { danger: seed % 9, ...opts }); if (opts.idle) return;
   this.world.gold += 40000; const mods = ['orbit', 'catalyst', 'multishot', 'pierce', 'explosive', 'homing'];
   for (let k = 0, n = 0; k < 900 && n < 12; k++) { const x = ((k * 37) % 150) - 75, z = ((k * 53) % 140) - 60; if (this.canPlace(x, z) && this.placeTower({ delivery: C.ALL_DELIVERIES[(n + seed) % C.ALL_DELIVERIES.length], element: C.ALL_ELEMENTS[(n * 3 + seed) % C.ALL_ELEMENTS.length], mods: [mods[n % 6], mods[(n + seed) % 6]].slice(0, 1 + (n % 2)), when: 'none', what: 'nova' }, x, z)) n++; }
-  if (!rest.includes('paths2')) return; // all of them grown up, with paths of the old kind
+  if (!rest.includes('grown') && !rest.includes('paths2')) return; // all of them grown up, with paths of the old kind
   this.world.gold += 1e6; let q = seed;
   for (const t of this.world.towers) { while (t.level < 9) this.buyLevel(t.id); for (const tier of [0, 1, 2]) { const can = oldPaths(tier, t.recipe.delivery); this.chooseSpec(t.id, can[(q = (q * 16807) % 2147483647) % can.length].id); } }
   this.world.gold = 40000;
@@ -40,7 +42,7 @@ for (let s = first; s < first + seeds; s++) {
   const pickFrom = (l: typeof all, n: number) => l.filter((_, i) => Math.floor((i * n) / l.length) !== Math.floor(((i - 1) * n) / l.length) || i === 0).slice(0, n);
   for (const store of new Set([...pickFrom(horde, 2), ...pickFrom(all, each)])) saves.push({ seed: s, store });
 }
-const { PATHS } = await import('../../src/sim/paths'); if (rest.includes('paths2')) PATHS.on = true;
+const { PATHS } = await import('../../src/sim/paths'); if (rest.includes('oldpaths')) PATHS.on = false;
 const { specsThatFit } = await import('../../src/sim/specs');
 const { playRandom } = await import('./player.mts'), { Game } = await import('../../src/game/game');
 let failed = 0;

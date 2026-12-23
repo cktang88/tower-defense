@@ -2,8 +2,8 @@
 // illegal ones alike, and checks after every step that nothing was lost, doubled or broken. Then plays the same run again,
 // closing and continuing it in awkward places: the result has to be the same.
 //   node --import tsx tools/fuzz/player.mts [seeds=4] [steps=250] [first seed=1] [late=0] [map]     late: endless lives, from wave 12 on (or from the wave given, if over 1), with Kiln, Halo, Catalyst and what goes with them; map: always this one
-//   the word `all` anywhere: any master, danger, relics, Keystones and laws, 13 towers at level 9 in late rounds, mana for the war powers, the gates; begin at wave 20 to go on into endless mode
-//   the word `paths2` anywhere (or PATHS2=1): the new tower paths. In late rounds the towers of the start then stand for every weapon with
+//   the word `all` anywhere: any master, danger, relics, Keystones and laws, 13 towers at level 9 in late rounds, mana for the war powers, the gates; begin after wave 21 for endless mode
+//   the word `oldpaths` anywhere (or PATHS2=0): the tower paths from before 23 December 2026 (`paths2`: the new ones, as without a word). In late rounds the towers of the start then stand for every weapon with
 //   every triple of paths and every Evolution in turn, and the end of the output says which were reached at level 9
 // A short version runs in tests/player-fuzz.test.ts.
 import { fileURLToPath } from 'node:url';
@@ -109,6 +109,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late: 
     g.run.cores.echo = 2;
   }
   }
+  if (Number(late) > 21) g.run.endless = true; // after the siege is won
   if (late) g.world.lives = g.world.maxLives = 1e6;
   const h: Parameters<typeof Hand.takeTower>[1] = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null };
   let undo: ReturnType<typeof Fit.applyFit> = null, began = ''; // the run as the wave that is on began
@@ -124,6 +125,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late: 
     for (const [k, v] of Object.entries(n)) most[k] = Math.max(most[k] ?? 0, v);
     if ((n.events > 40000 || n.shots > 8000 || n.stones > 500) && !errors.some((e) => e.startsWith('too much'))) errors.push(`too much at once: ${JSON.stringify(n)}`);
     w.events.length = 0; // the game reads and empties them with every frame
+    for (const t of w.towers) if (t.recipe.delivery === 'spring') w.plates.platesOf(t); // and it draws the plates
   };
   const expect = (ok: boolean, what: string) => { if (!ok) errors.push(what); };
   const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
@@ -230,8 +232,8 @@ export function check(seed: number, steps: number, late: boolean | number = fals
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2); if (args.includes('paths2')) PATHS.on = true; if (args.includes('all')) ALL_OF_IT.on = true;
-  const [seeds = 4, steps = 250, first = 1, late = 0, layout] = args.filter((a) => a !== 'paths2' && a !== 'all').map(Number);
+  const args = process.argv.slice(2); if (args.includes('paths2')) PATHS.on = true; if (args.includes('oldpaths')) PATHS.on = false; if (args.includes('all')) ALL_OF_IT.on = true;
+  const [seeds = 4, steps = 250, first = 1, late = 0, layout] = args.filter((a) => !['paths2', 'oldpaths', 'all'].includes(a)).map(Number);
   let failed = 0;
   for (let s = first; s < first + seeds; s++) {
     const t0 = Date.now(), r = check(s, steps, late, layout);
