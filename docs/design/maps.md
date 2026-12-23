@@ -162,7 +162,7 @@ would have watched a number over a hill, and no tower could have hit anybody the
 
 ![The Quarry](maps/quarry.svg)
 
-![The pit: two ramps, the way out under the bridge](../screenshots/map-quarry.jpg)
+![The pit: two ramps, the way out under the bridge](../screenshots/map-quarry.webp)
 
 **Do you build up or down?** The Descent turned inside out: the hosts are in the hole, you stand round it. Each comes down half a turn of ramp, one behind the
 other, they meet on the floor and leave through a cutting, under the east ramp's bridge. High ground makes shots go further, so
