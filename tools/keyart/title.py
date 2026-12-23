@@ -22,14 +22,15 @@ def torch(coll_mats=[]):
     B = Build(); B.prism(0, 0, 0, .025, .035, 1.0, 5, 0); B.prism(0, 0, .96, .05, .12, .16, 6, 1); B.prism(0, 0, 1.12, .12, .1, .16, 6, 1); B.prism(.02, 0, 1.28, .1, .005, .34, 6, 1); return B.mesh('torch', coll_mats)
 
 
-def flame(seed, coll=[]):
+def flame(seed, coll=[], wind=0.0):
     """one licking flame, a metre high: hot and thin at the wick, tongues torn off by the wind, no hard edge"""
     if not coll:
         N = Nodes('lick'); P = N.n('TexCoord', out=3); z = N.n('SeparateXYZ', {0: P}, out=2); f = N.n('LayerWeight', {'Blend': .35}, out=1); n = N.noise(N.n('VectorMath', {0: P, 1: (5, 5, 1.6)}, operation='MULTIPLY'), 1.6, 5, .6)
         body = N.mul(N.ramp(f, .95, .35), N.ramp(N.add(n, N.mul(z, -.42)), .10, .34)); c = N.mix(N.ramp(z, .05, .8), (1, .55, .17), (1, .16, .02))
         N.t.links.new(N.n('MixShader', {0: body, 1: N.n('BsdfTransparent'), 2: N.n('Emission', {'Color': c, 'Strength': N.ramp(z, 0, .9, 9, 3.2)})}), N.out.inputs[0]); N.m.cycles.emission_sampling = 'NONE'; coll.append(N.m)
     def f(u, v): a = u * 2 * math.pi; w = .17 * np.sin(np.clip(v * 1.05, 0, 1) * math.pi) ** .6 * (1 - v * .72); w = w * (.65 + .7 * noise(np.cos(a) * 1.3 + seed * 5, np.sin(a) * 1.3, v * 3.4, seed)); return np.cos(a) * w + .16 * v**1.6 * np.sin(v * 4 + seed), np.sin(a) * w + .08 * np.sin(v * 7 + seed) * v, v * 1.0
-    return grid(48, 60, f, 'lick', coll)
+    def blown(u, v): a = u * 2 * math.pi; w = .15 * (v + .03) ** .4 * (1 - v) ** .85 * (.7 + .6 * noise(np.cos(a) * 1.2 + seed * 5, np.sin(a) * 1.2, v * 3, seed)); return np.cos(a) * w + wind * (.55 * v ** 1.5 + .10 * v * np.sin(v * 9 + seed)), np.sin(a) * w + .07 * np.sin(v * 8 + seed) * v, v
+    return grid(48, 60, blown if wind else f, 'lick', coll)
 
 
 def banner(seed, w=1.5, h=3.6, color=(.12, .012, .008)):
@@ -137,11 +138,11 @@ def make(layer, W, H, comp='A'):
         for x, y, t, yaw, sc in ((38, 470, 'cannon', .3, 2.2), (164, 470, 'arc', 0, 2.6)): obj(model('tower-' + t, tint=.5, glow=1.2 if t == 'arc' else 9), (x, y, float(h(np.array(x), np.array(y))) - 1), yaw, sc)
     if only('keep', 'near'):
         tip = np.array(max((v.co for v in model('tower-arc', tint=.5, glow=9).vertices), key=lambda c: c.z)); tip = np.array([164, 470, float(h(np.array(164), np.array(470))) - 1]) + tip * 2.6 # the stroke leaves the very top of the lightning tower
-        prey = [(x, y, float(h(np.array(float(x)), np.array(float(y))))) for x, y in ((132, 438), (150, 446))]; tops = [(x, y - 5, z + 9.5) for x, y, z in prey]
-        if near: # the stroke and those it hits stand before the haze; all else in this layer is nearer and covers them
-            [obj(model(n, tint=.9, sat=.6, glow=3), (x, y, z), 2.6, 12) for (x, y, z), n in zip(prey, ('orc-19', 'orc-17'))]; lightning([tuple(tip), tops[0]], .13, 20, 5, 4); print('stroke from', [round(q * 1920 / W) for q in px(tip, W, H)], 'to', [[round(q * 1920 / W) for q in px(p, W, H)] for p in tops], flush=True)
-            [lamp((x - 4, y - 7, z + 11), (.50, .54, 1), 11000, 1.0) for x, y, z in prey]
-        else: [lamp((x, y - 3, z + 1), (.50, .54, 1), 6500 * .8 ** i, .6) for i, (x, y, z) in enumerate(tops)] # its light on the slope
+        prey = np.array([36.6, 120, -5.7]); top = prey + (-.1, -1.0, 3.9) # he stands behind the ranks: they hide his feet
+        if near: # the stroke stands before the haze; all else in this layer is nearer and covers it
+            obj(model('orc-19', tint=.75, sat=.65, glow=3, dirt=.8), tuple(prey), 2.5, 4.3); lightning([tuple(tip), tuple(top)], .075, 20, 5, 4); print('stroke from', px(tip, W, H), 'to', px(top, W, H), flush=True)
+            lamp(tuple(top + (-.8, -1.6, .7)), (.50, .54, 1), 420, .4); lamp(tuple(top + (.9, 1.0, .5)), (.50, .54, 1), 500, .4)
+        else: lamp((146, 440, float(h(np.array(146.), np.array(440.))) + 12), (.50, .54, 1), 6500, 1) # its light on the slope
     if only('keep'):
         blast((-20, 610, -38), 15); blast((-86, 486, -37), 8)
     if only('field'):

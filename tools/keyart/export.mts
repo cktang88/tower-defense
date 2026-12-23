@@ -91,6 +91,14 @@ for (const d of ALL_DELIVERIES) {
 const { GeoBuilder } = await import('../../src/render/structures/geo.ts');
 const { kitAdd, KIT_IDS } = await import('../../src/render/structures/kit.ts');
 for (const id of KIT_IDS) { const b = new GeoBuilder(5); b.aoBase = -999; if (!kitAdd(b, id, 0, 0, 0, 0, {})) continue; const o = new THREE.Object3D(); o.add(new THREE.Mesh(b.build())); merged(`kit-${id}`, o); }
+// the big things each map is known by, as the game builds them: they face the viewer, their foot at 0
+const { landmarksJob } = await import('../../src/render/environment/landmarks.ts');
+const { BIOMES } = await import('../../src/render/environment/biomes.ts');
+for (const kind of ['colossus', 'skeleton', 'mill', 'sword', 'tree']) {
+  const job = landmarksJob({ seed: 7, layout: 0, landmarks: [{ kind, x: 0, z: 0, r: 0 }], walls: [] } as never, { hAt: () => 0 } as never, BIOMES.barrows);
+  let r = job.next(); while (!r.done) r = job.next();
+  const o = new THREE.Object3D(); for (const q of r.value.objects) if (q.name !== 'landmark-leaves') o.add(q); merged(`lm-${kind}`, o);
+}
 fs.writeFileSync(path.join(out, 'models.json'), JSON.stringify(index));
 console.log(Object.entries(index).map(([k, v]) => `${k}:${(v as { n: number }).n}`).join(' '));
 process.exit(0);

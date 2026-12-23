@@ -210,15 +210,15 @@ def mesh4(name, v, f, mats, idx):
 
 
 _pine = {}
-def pine(seed, dead=False, needle=(.016, .024, .018), snow=0.0, tiers=17):
+def pine(seed, dead=False, needle=(.016, .024, .018), snow=0.0, tiers=17, full=1.0):
     """a fir, one unit high: every bough a drooping spray of needles, thinner and wilder than a cone"""
-    k = (seed, dead, needle, snow)
+    k = (seed, dead, needle, snow, tiers, full)
     if k in _pine: return _pine[k]
     r = np.random.default_rng(seed); v, f, mi, n = [], [], [], 0; lean = r.normal(0, .02, 2)
     for a in range(6):
         t = [(a + j) / 6 * 2 * math.pi for j in (0, 1)]; v += [(math.cos(q) * w + z * lean[0], math.sin(q) * w + z * lean[1], z) for q, w, z in ((t[0], .014, -.03), (t[1], .014, -.03), (t[1], .002, 1), (t[0], .002, 1))]; f.append((n, n + 1, n + 2, n + 3)); mi.append(0); n += 4
     for i in range(tiers):
-        h = .10 + .88 * (i / tiers) ** .92; L = (.21 * (1 - h) ** .75 + .012) * r.uniform(.75, 1.2); m = max(4, int(9 - 4 * h))
+        h = .10 + .88 * (i / tiers) ** .92; L = (.21 * full * (1 - h) ** .75 + .012) * r.uniform(.75, 1.2); m = max(4, int((9 - 4 * h) * full))
         if dead and r.random() < .35: continue
         for b in range(m):
             a = r.uniform(0, 6.28) if dead else (b + r.uniform(-.3, .3)) / m * 6.283 + i * 2.4; l = L * r.uniform(.6, 1.15); ca, sa = math.cos(a), math.sin(a); segs = 7
@@ -228,7 +228,7 @@ def pine(seed, dead=False, needle=(.016, .024, .018), snow=0.0, tiers=17):
                 continue
             for j, (p, q) in enumerate(zip(P, P[1:])):
                 for side in (-1, 1): # needles hang to both sides, in two teeth per joint
-                    for tooth in (0, .5): s0 = p + (q - p) * tooth; s1 = p + (q - p) * (tooth + .55); w = l * (.34 * (1 - j / segs) + .08) * r.uniform(.6, 1.2); e = s0 * .3 + s1 * .7 + np.array([-sa * side * w + ca * w * .55, ca * side * w + sa * w * .55, -w * .38]); v += [s0, s1, e]; f.append((n, n + 1, n + 2, n + 2)); mi.append(1); n += 3
+                    for tooth in (0, .5): s0 = p + (q - p) * tooth; s1 = p + (q - p) * (tooth + .55); w = l * (.34 * full * (1 - j / segs) + .08) * r.uniform(.6, 1.2); e = s0 * .3 + s1 * .7 + np.array([-sa * side * w + ca * w * .55, ca * side * w + sa * w * .55, -w * .38]); v += [s0, s1, e]; f.append((n, n + 1, n + 2, n + 2)); mi.append(1); n += 3
     N = Nodes('needles'); g = N.n('NewGeometry', out=None); z = N.n('SeparateXYZ', {0: g.outputs['Normal']}, out=2); o = N.n('ObjectInfo', out=5) if False else N.n('ObjectInfo', out=None).outputs['Random']
     c = N.mix(o, tuple(c * .6 for c in needle), tuple(c * 1.5 for c in needle)); c = N.mix(N.mul(N.ramp(N.math('ABSOLUTE', z), .35, .8), snow), c, (.7, .78, .86)) if snow else c
     _pine[k] = mesh4('pine', np.array(v), np.array(f), [Nodes('bark').bsdf((.018, .013, .010)), N.bsdf(c, .8, spec=.2)], mi); return _pine[k]

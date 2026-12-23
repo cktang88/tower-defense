@@ -29,7 +29,7 @@ def paint(prefix, which, W, H, tiles=None):
     cx, cy = .5 + S[0] / S[1] / V.t / 2, .5 - (S[2] / S[1] / V.t - .10 * H / W) * W / H / 2; lum = out @ np.array([.3, .6, .1], np.float32); out = out + shafts(np.clip(lum - .5, 0, 2.5), cx, cy, k=r)[..., None] * warm * .34
     out = out + glow(out, W, 1.1, ((.004, .5), (.014, .32), (.05, .18))); g = np.random.default_rng(sd); x, y = np.meshgrid((np.arange(W) + .5) / W, (np.arange(H) + .5) / H)
     if which == 'winter':
-        for _ in range(1500): i, j, s = int(g.random() * W), int(g.random() * H), (.5 + 2.4 * g.random() ** 4) * W / 1920; b = np.s_[max(0, int(j - s * 3)):int(j + s * 3) + 1, max(0, int(i - s * 3)):int(i + s * 3) + 1]; yy, xx = np.mgrid[b[0], b[1]]; out[b] = out[b] + np.exp(-((xx - i) ** 2 + (yy - j - (xx - i) * .4) ** 2) / (s * s))[..., None] * .8 * lin('#e8eef4')
+        for _ in range(1500): i, j, s = int(g.random() * W), int(g.random() * H), (.5 + 2.4 * g.random() ** 4) * W / 1920; b = np.s_[max(0, int(j - s * 3)):min(H, int(j + s * 3) + 1), max(0, int(i - s * 3)):min(W, int(i + s * 3) + 1)]; yy, xx = np.mgrid[b[0], b[1]]; out[b] = out[b] + np.exp(-((xx - i) ** 2 + (yy - j - (xx - i) * .4) ** 2) / (s * s))[..., None] * .8 * lin('#e8eef4')
     shade = 1 - .34 * ss(.45, .95, np.hypot(x - .5, (y - .46) * .95) * 1.25); return tone(out * shade[..., None], expo, 1.06, (.004, .008, .012), (1.02, 1.0, .96))
 
 

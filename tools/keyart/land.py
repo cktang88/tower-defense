@@ -23,7 +23,7 @@ def off(x, y, L=ROAD, step=2):
 
 
 rift = lambda y: 56.8 - .14 * y + np.sin(-y * .09 + 1) * 1.5 + np.sin(-y * .31) * .7 + 1.6 * (fbm(y * .35, 4.0, 0, 4, 5) - .5)
-snow = lambda x, y: ss(-.10, .16, 1 - np.hypot((x - 6) / 43, (np.minimum(y, 62) - 62) / 46) + (fbm(x * .06, y * .06, 0, 5, 2) - .5) * .62 + (fbm(x * .24, y * .24, 0, 5, 13) - .5) * .34) # one tongue of winter with a frayed edge
+snow = lambda x, y: ss(-.24, .26, 1 + 1.5 * ss(30, 62, y) * ss(52, 40, x) - np.hypot((x - 6) / 43, (np.minimum(y, 62) - 62) / 46) + (fbm(x * .06, y * .06, 0, 5, 2) - .5) * .95 + (fbm(x * .24, y * .24, 0, 5, 13) - .5) * .5) # one tongue of winter with a frayed edge
 ash = lambda x, y: ss(50, 57, x + (fbm(x * .1, y * .1, 0, 5, 3) - .5) * 9)
 
 
