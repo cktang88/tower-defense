@@ -53,3 +53,4 @@
   .wp-head h3 { font-size: 16px; } .wp-more { max-height: calc(100cqh - 380px); } .wp-say { font-size: 16px; }
   .unlock { width: 430px; }
 }
+.wp-lost { margin: 0; font-size: 17px; line-height: 1.25; color: #7c1408; } .wp-lost b { font-weight: 800; }

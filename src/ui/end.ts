@@ -8,6 +8,7 @@ import { ELEMENT_WORD } from '../sim/surface';
 import { ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
 import { LAYOUT_NAMES, roadName } from '../sim/map';
 import { reportFor, type TowerRow } from '../game/towerstats';
+import { spendTab } from './meta';
 import { MASTER_BY_ID, dangerOpen, dangerPick, keepsakeInReach, prog, rewardInfo } from '../game/meta';
 import { STEPS, everything, met } from '../game/stages';
 import { nextLevel } from '../game/levels';
@@ -114,5 +115,5 @@ export function endHTML(g: Game, details: boolean): string {
     ${details ? detailsHTML(g, rows) : `<p class="en-say">${say}</p>${foes}${hint ? `<p class="en-nudge">${hint}</p>` : ''}${r.recap?.opened ? `<p class="en-danger">${icon('ascension')} <b>Danger ${r.recap.opened} is open.</b> ${esc(LADDER[r.recap.opened - 1].blurb)}</p>` : ''}
     <div class="en-nums">${num(`${r.wave}${win ? '' : `<em> of ${TOTAL_WAVES}</em>`}`, win ? 'waves held' : 'wave reached', undefined, record(r.wave, was?.wave))}${num(s.kills.toLocaleString('en'), 'enemies killed', s.kills, record(s.kills, was?.kills))}${step ? num(r.essence.toLocaleString('en'), 'Essence, to spend in the Foundry', r.essence) : num(big(s.damage), 'damage dealt') + num(r.essence.toLocaleString('en'), 'Essence earned', r.essence, buy)}</div>
     ${step ? `<div class="en-cards">${step.card}</div>` : `<div class="en-cards">${bestHTML(g, rows)}${unlocksHTML(g)}</div>${goalsNextHTML(r.recap)}`}`}
-    <div class="en-go">${main}${win || step ? '' : `<small class="en-with">${next}</small>`}<div class="btnrow">${step ? '<button class="btn small" data-act="retry">Try the siege again</button>' : ''}${win ? '<button class="btn small" data-act="endless">Keep going: endless</button>' : ''}<button class="btn small" data-act="enddetails" aria-expanded="${details}">${details ? 'Back' : 'Details'}</button>${win && !up || step ? '' : `<button class="btn small" data-act="newrun">${win ? 'New run' : 'Other battlefield'}</button>`}<button class="btn small" data-act="tomenu">Main menu</button></div></div></div></div>`;
+    <div class="en-go">${main}${win || step ? '' : `<small class="en-with">${next}</small>`}<div class="btnrow">${step ? '<button class="btn small" data-act="retry">Try the siege again</button>' : ''}${step && spendTab(g) ? '<button class="btn small en-buy" data-act="spend">Spend Essence</button>' : ''}${win ? '<button class="btn small" data-act="endless">Keep going: endless</button>' : ''}<button class="btn small" data-act="enddetails" aria-expanded="${details}">${details ? 'Back' : 'Details'}</button>${win && !up || step ? '' : `<button class="btn small" data-act="newrun">${win ? 'New run' : 'Other battlefield'}</button>`}<button class="btn small" data-act="tomenu">Main menu</button></div></div></div></div>`;
 }

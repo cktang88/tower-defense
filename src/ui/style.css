@@ -210,6 +210,8 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 #wavepanel.slim { width: 372px; right: 10px; padding: 0; border: 0; background: none; box-shadow: none; filter: none; } #wavepanel.slim::before, #wavepanel.slim::after { display: none; } #wavepanel.slim .btn.primary { margin: 0; }
 /* a path to choose: wide enough that all three show whole */
 #towerpanel:has(.tp-ask) { width: 452px; }
+/* between waves Begin wave stands below it: the third path must still show whole */
+@container ui (max-height: 760px) { #towerpanel.above:has(.tp-ask) .tp-head { display: block; } #towerpanel.above:has(.tp-ask) .tp-head > .art { display: none; } #towerpanel.above:has(.tp-ask) .tp-bars { grid-template-columns: repeat(3, auto minmax(12px, 1fr) auto); gap: 3px 5px; } }
 @container ui (max-height: 620px) { #towerpanel:has(.tp-ask) { width: 428px; } #towerpanel:has(.tp-ask, .tp-body.open) .tp-head { display: block; } #towerpanel:has(.tp-ask, .tp-body.open) .tp-head > .art { display: none; }
   #towerpanel:has(.tp-ask, .tp-body.open) .tp-bars { grid-template-columns: repeat(3, auto minmax(12px, 1fr) auto); gap: 3px 5px; }
   .spec-card { grid-template-columns: 34px 1fr; padding: 1px 8px 2px 4px; margin-bottom: 2px; } .spec-card .sp-ico, .spec-card.sig .sp-ico { width: 34px; height: 34px; margin: 0; } .spec-card .sp-ico .gi { width: 28px; height: 28px; } .spec-card.sig .sp-ico .gi { width: 20px; height: 20px; } .spec-pick { margin: 0; }

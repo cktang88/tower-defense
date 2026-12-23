@@ -1,6 +1,7 @@
 // The wave panel: one sentence, the faces, and Begin wave. How many walk each road, their gear, menace and greed sit
 // behind the sentence: hover it or click it. At most one warning is said out loud, and only one the player can act on.
 import { todoHTML } from './voice';
+import { whoGotThrough } from './end';
 import './wave.css';
 import type { Game } from '../game/game';
 import { gentle, open } from '../game/stages';
@@ -45,6 +46,11 @@ export function gatherLine(g: Game, plan: WavePlan): string {
     break;
   }
   return `<div class="gearwarn">${icon('warning')}<span>Many ${esc(d.name)}s come in wave ${q.wave}, a few already now.${tail}</span></div>`;
+}
+/** what the wave just fought cost, and on which road: that is where the next tower belongs */
+export function lostLine(g: Game): string {
+  const n = Math.round(g.world.through.reduce((s, q) => s + q.lives, 0)), road = n >= 3 ? whoGotThrough(g).road : '';
+  return n < 3 ? '' : `<p class="wp-lost">Wave ${g.run.wave} cost you <b>${n} lives</b>${road ? `, mostly on the <b>${esc(road)} road</b>` : ''}.</p>`;
 }
 /** the one thing worth saying aloud before this wave */
 export function waveWarning(g: Game, plan: WavePlan): string {
@@ -98,6 +104,6 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
     <div class="foes-list">${foes}</div>
     <div class="wp-more">${lanes}${menace}${greed}</div>
     <button class="wp-say" data-act="wavemore" data-tip="bar:roads" aria-expanded="${s.more}"><span>${waveSentence(g, plan)}${r.greed ? ` <b>Greed ${r.greed}.</b>` : ''}</span><i class="v">${s.more ? '▼' : '▲'}</i></button>
-    ${waveWarning(g, plan)}${stone}${todoHTML(g)}
+    ${lostLine(g)}${waveWarning(g, plan)}${stone}${todoHTML(g)}
     <div class="ts-go">${w.led.waves.length && open(g, 'report') && !gentle(g) ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}${BEGIN}</div></div>` };
 }

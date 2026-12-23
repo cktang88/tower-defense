@@ -51,3 +51,4 @@
   .modal .panel.cp-card { width: 352px; } .cp-pin { transform: scale(0.76); transform-origin: 50% 29px; } .cp-pin.big { transform-origin: 50% 39px; }
   .cp-card h2 { font-size: 21px; } .cp-card p, .cp-card .cp-teach { font-size: 16px; } .cp-card .cp-gift small { font-size: 13px; white-space: nowrap; } .cp-card .cp-gift b { font-size: 17px; } .cp-card .btn.primary { min-height: 42px; }
 }
+.lv-end .lv-gift p .lv-later { display: block; margin-top: 4px; color: #ffe08a; }

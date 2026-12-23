@@ -87,6 +87,13 @@ test('continuing into endless plans wave 22, not the Twin Warlords again', () =>
   assert.equal(g.run.plan.boss, false);
 });
 
+test('the Hollow Road gives two relics, never the one that strengthens the horde', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = new Game(); g.newRun(seed); (g as any).takeRoad('hollow');
+    assert.equal(new Set(g.run.relics).size, 2); assert.ok(!g.run.relics.includes('bloodmoon'), `seed ${seed}`);
+  }
+});
+
 test('on the Hollow Road a cleared wave returns to the build phase (once)', () => {
   const g = fresh();
   g.run.road = 'hollow';

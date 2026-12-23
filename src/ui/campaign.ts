@@ -71,7 +71,7 @@ export function levelEndHTML(g: Game): string {
   const id = l.gives[0], s = STEPS[id], had = everything(g.meta);
   return `<div class="panel parch lv-end won" data-screen><h1 class="end-title">${esc(l.name)}: won</h1>
       <div class="lv-lives">${bell(g.meta, l) && lives >= l.hearts * 0.75 ? '<em class="lv-bell"></em>' : ''}${lives} of ${l.hearts} lives left</div>
-      ${had ? '' : `<div class="lv-gift slab f-${s.field}">${art(id)}<div><small>You get</small><h2>${esc(s.name)}</h2><p>${esc(s.line || l.giftLine || '')}</p></div></div>`}
+      ${had ? '' : `<div class="lv-gift slab f-${s.field}">${art(id)}<div><small>You get</small><h2>${esc(s.name)}</h2><p>${esc(s.line || l.giftLine || '')}${next && !l.gives.includes('siege') && ![next.open, ...next.waves.map((w) => w.gives ?? [])].some((x) => x.includes(id)) ? ' <b class="lv-later">It waits for you in the Long Siege.</b>' : ''}</p></div></div>`}
       ${l.gives.includes('siege') && next ? `<p>${WORDS[LEVELS.length - LEVELS.indexOf(l) - 1]} more battles wait on the road, each with a new tool.</p>` : ''}
       <div class="btnrow"><button class="btn" data-act="to-map">Map</button>${l.gives.includes('siege') || !next ? `<button class="btn primary" data-act="siege-go" autofocus>Begin the Long Siege</button>` : `<button class="btn primary" data-act="level-go" data-arg="${next.id}" autofocus>Next: ${esc(next.name)}</button>`}</div></div>`;
 }

@@ -94,6 +94,9 @@ function wares(g: Game, tab: FoundryTab): Ware[] {
     return { id: k, name: x.name, pic: partTile(c, id), sub: `${CAT_LABEL[partCategory(k)]} rune, ${RAR[x.rarity].toLowerCase()}`, state: own ? 'own' : can ? 'buy' : 'locked', act: 'meta', body: `<p>${glossed(x.blurb)}</p>${own ? `<p class="fd-own">${starts(k, true)}</p>` : can ? `<p>${starts(k, false)}</p>` : lock(k)}`, ...(own ? { button: '' } : price(metaCost(k))) }; });
 }
 
+/** the first shelf with something the Essence at hand can buy; none: undefined */
+export const spendTab = (g: Game): FoundryTab | undefined => (['keepsakes', 'runes'] as const).find((t) => wares(g, t).some((x) => x.state === 'buy' && !x.poor));
+
 export function foundryHTML(g: Game): string {
   const m = g.meta, p = prog(m), tab = metaState.foundryTab;
   const TABS: Record<FoundryTab, string> = { masters: 'Masters', keepsakes: 'Keepsakes', runes: 'Starting runes', goals: 'Goals' };
@@ -102,7 +105,7 @@ export function foundryHTML(g: Game): string {
 const side = `<div class="cx-nav"><h1>Foundry</h1>${nav}<p class="fd-purse">${icon('essence')} <b>${m.essence}</b> Essence</p></div>`;
   if (tab === 'goals') return `<div class="panel codex foundry" data-screen>${close}${side}${goalsTabHTML(g)}</div>`;
   // the first visits show what can be had: what is locked comes with the Goals, and what is for sale stands first
-  const all = wares(g, tab), list = met(m, 'goals') ? all : all.filter((x) => x.state !== 'locked').sort((a, b) => Number(b.state === 'buy') - Number(a.state === 'buy')), at = list.find((x) => x.id === metaState.at[tab]) ?? list.find((x) => x.state === 'on') ?? list[0];
+  const all = wares(g, tab), list = met(m, 'goals') ? all : all.filter((x) => x.state !== 'locked').sort((a, b) => Number(b.state === 'buy') - Number(a.state === 'buy')), at = list.find((x) => x.id === metaState.at[tab]) ?? list.find((x) => x.state === 'on') ?? list.find((x) => x.state === 'buy' && !x.poor) ?? list[0];
   const note = tab === 'masters' ? 'How your next run starts.' : tab === 'keepsakes' ? `Take ${keepsakeSlots(m) === 1 ? 'one' : 'two'} into a run.` : SATCHELS.on ? 'One of your runes goes into your satchel.' : 'Runes you own from the first wave.';
   const tile = (x: Ware) => `<button class="cx-tile st-${x.state} ${x === at ? 'on' : ''}" data-act="fpick" data-arg="${esc(x.id)}">${x.pic}<span>${esc(x.name.replace(/^The /, ''))}</span>${x.state === 'on' ? `<em class="fd-on">${icon('check')}</em>` : x.state === 'locked' ? `<em>${icon('lock')}</em>` : x.state === 'buy' ? `<em class="fd-cost ${x.poor ? 'poor' : ''}">${icon('essence')}${x.mark}</em>` : ''}</button>`;
   const press = at.state === 'locked' || !at.button ? '' : at.state === 'on' && tab === 'masters' ? `<p class="fd-chosen">${icon('check')} Chosen for your next run</p>`

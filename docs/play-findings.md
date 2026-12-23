@@ -78,4 +78,19 @@ for later, Goals and Danger too. The Foundry shows only what can be had, what is
 
 The horde is unchanged. The careless beginner of `FRESH=1 bot.mts <seed> novice` reached wave 10.8 on average before and 12.0 after (seeds 1 to 6).
 
-Open: a click that cannot build ("On road", "Too steep") leaves no trace, and cost that player about ten clicks. Nobody has played the new order from pictures yet.
+### Played again in the new order
+
+A second agent who knew nothing played it from pictures (23 December, 365 commands): all five battles won at the first try, Goblin Tide with 16 of 20 lives and called
+the best battle, then the siege, lost in wave 12.
+
+- **Runes were understood.** "You keep the rune" was read as "for good, in every tower, paying gold each time", which is right. In the siege too.
+- **The one proposal after the lost siege works:** "a good screen". But 54 Essence had no button; the way to the Foundry was found by chance. *Now:* Spend Essence, on the
+  shelf where something can be bought.
+- **The siege took lives and never said where.** Only the end screen named the road. *Now:* the wave panel says "Wave 9 cost you 20 lives, mostly on the South road."
+- **The Hollow Road's two relics came without their names,** one of them Bloodmoon Pact, which makes the horde 25% tougher. *Now:* both are named, and that one is never given.
+- **"You get Tesla Coil", and the next battle had none.** *Now:* the card adds "It waits for you in the Long Siege" when that is so.
+- **The damage report opened by itself in wave 3** and was switched off. *Now:* not while one still learns; Y still colours the map by damage.
+- **The third path was cut off** in a low window between waves. *Now:* all three show down to 615 pixels.
+
+Open: the ground does not show where one may build until something is in hand and over it ("On road" on what looked like grass, "Too steep" on what looked flat);
+mana and Keystones are offered at the first road before either has been seen; Begin wave moves while a tower is in hand.

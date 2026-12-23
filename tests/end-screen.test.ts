@@ -86,3 +86,11 @@ test('Try again keeps the land and brings another horde and other cards, also fr
   g.newRun(8, { layout: 1, land: 3 }); assert.equal(JSON.stringify(g.map.paths), land); assert.notEqual(JSON.stringify(g.run.plan), plan); assert.equal(g.run.seed, 8);
   g.autosave(); assert.equal(g.savedWorld()?.seed, 3); const h = new Game(); assert.ok(h.loadSave()); assert.equal(JSON.stringify(h.map.paths), land); assert.equal(h.run.seed, 8);
 });
+test('between waves the panel says what the last one cost and on which road; after few or none it says nothing', async () => {
+  const { lostLine } = await import('../src/ui/wave');
+  const g = new Game(); g.newRun(3); g.run.wave = 9; assert.equal(lostLine(g), '');
+  g.world.through = [{ type: ENEMY_INDEX.goblin, path: 0, n: 2, lives: 2 }]; assert.equal(lostLine(g), '');
+  g.world.through = [{ type: ENEMY_INDEX.goblin, path: 0, n: 14, lives: 14 }]; const road = whoGotThrough(g).road;
+  assert.ok(road); assert.equal(text(lostLine(g)).trim(), `Wave 9 cost you 14 lives , mostly on the ${road} road .`);
+  g.world.beginWave(3, 10); assert.equal(lostLine(g), '');
+});

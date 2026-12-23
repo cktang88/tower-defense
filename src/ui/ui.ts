@@ -12,7 +12,7 @@ import type { Tower } from '../sim/types';
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
 import { goalPlaqueHTML, goalState } from './goals';
 import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
-import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct, metaState } from './meta';
+import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct, metaState, spendTab } from './meta';
 import { BEGIN, wavePanelHTML } from './wave';
 import './coach.css';
 import { coach, type Hint } from '../game/coach';
@@ -40,7 +40,7 @@ import { showHomeland } from './inspector';
 import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
 import { partLine, rateText, inertReason, whenInertReason, KEYWORDS, together } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
-import { chooseDanger, mapRecord } from '../game/meta';
+import { chooseDanger, mapRecord, prog } from '../game/meta';
 import { dangerHTML } from './danger';
 import { dailySeed, EVENTS, ROADS, saveMeta } from '../game/run';
 import { roadName } from '../sim/map';
@@ -577,6 +577,7 @@ export class UI {
       case 'enddetails': this.endDetails = !this.endDetails; break;
       case 'nextdanger': chooseDanger(g.meta, g.run.danger + 1); saveMeta(g.meta); st.screen = 'maps'; break;
       case 'retry': st.screen = 'game'; this.onStart?.(g.run.daily ? { seed: g.run.seed, daily: g.run.daily } : { layout: g.run.layout, land: g.map.seed }); break; // the same land, so it stands at once, but a new horde and new cards
+      case 'spend': metaState.foundryTab = spendTab(g) ?? 'keepsakes'; this.from = 'game'; st.screen = 'foundry'; break;
       case 'keepsakes': metaState.foundryTab = 'keepsakes'; this.from = 'game'; st.screen = 'foundry'; break;
       case 'daily': { const d = dailySeed(); st.screen = 'game'; this.onStart?.({ seed: d.seed, daily: d.key }); break; }
       case 'danger': chooseDanger(g.meta, Number(arg)); saveMeta(g.meta); break;
@@ -590,7 +591,7 @@ export class UI {
       case 'open-ask': campaign.sure = !campaign.sure; break;
       case 'open-all': unlockEverything(g.meta); campaign.sure = false; campaign.at = ''; break;
       case 'open-whole': unlockAll(g.meta); campaign.sure = false; campaign.at = ''; g.toast('Everything is unlocked. The Foundry holds enough Essence for every starting rune.', 'epic', 2); break;
-      case 'screen': settingsState.erase = false; campaign.sure = false; if (arg === 'menu') this.back(); else { this.from = st.screen === 'game' ? 'game' : 'menu'; st.screen = arg as UIState['screen']; } break;
+      case 'screen': settingsState.erase = false; campaign.sure = false; if (arg === 'menu') this.back(); else { this.from = st.screen === 'game' ? 'game' : 'menu'; st.screen = arg as UIState['screen']; if (arg === 'foundry' && prog(g.meta).masters.length < 2) metaState.foundryTab = spendTab(g) ?? 'masters'; } break;
       case 'book': this.guide(arg); break;
       case 'meta': g.buyMetaUnlock(arg, metaCost(arg)); break;
       case 'quality': g.meta.settings.quality = arg; this.saveSettings(); this.onQuality(arg as QualityId); break;

@@ -2,7 +2,7 @@
 // The figures come from game/towerstats.ts. ui.ts only calls in here: render, act, tip, and `holds` for the reward cards.
 import './summary.css';
 import type { Game } from '../game/game';
-import { open } from '../game/stages';
+import { open, gentle } from '../game/stages';
 import type { Tower } from '../sim/types';
 import { ALL_ELEMENTS, ELEMENTS, type ElementId } from '../sim/components';
 import { adviceFor, groupsOf, headline, helpWords, isSupport, lastWave, reportFor, type Report, type TowerRow } from '../game/towerstats';
@@ -73,7 +73,7 @@ export class Summary {
     if (p === 'wave') { this.open = false; return; } // a wave called early goes on into the next: no report between
     if (wave === this.seen.wave) return;
     this.seen.wave = wave;
-    if ((p === 'draft' || p === 'build') && !this.quiet && this.g.world.towers.length >= COMPARE && open(this.g, 'report')) this.show(wave);
+    if ((p === 'draft' || p === 'build') && !this.quiet && this.g.world.towers.length >= COMPARE && open(this.g, 'report') && !gentle(this.g)) this.show(wave); // one who still learns has Y, the map coloured by damage
   }
   /** a run begins or comes back: its past waves are no news */
   begin(): void { this.seen = { led: this.g.world.led, wave: lastWave(this.g) }; this.open = this.peek = this.heat = false; }

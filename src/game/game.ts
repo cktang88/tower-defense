@@ -656,11 +656,13 @@ export class Game {
     if (id === 'forge') w.lives = Math.max(1, w.lives - 10);
     if (id === 'hollow') {
       const rnd = mulberry32(r.seed + r.spoilWave * 313);
+      const got: string[] = []; // never one that also makes the horde stronger: nobody chose it
       for (let k = 0; k < 2; k++) {
-        const pool = RELICS.filter((x) => !r.relics.includes(x.id));
+        const pool = RELICS.filter((x) => !r.relics.includes(x.id) && x.id !== 'bloodmoon');
         const rel = pool[Math.floor(rnd() * pool.length)];
-        if (rel) { r.relics.push(rel.id); rel.apply(w); this.toast(`Relic: ${rel.name}`, 'epic', 2, 'hollow-relic'); }
+        if (rel) { r.relics.push(rel.id); rel.apply(w); got.push(rel.name); }
       }
+      if (got.length) this.toast(`Your relics: ${got.join(' and ')}`, 'epic', 2, 'hollow-relic');
       w.recompileAll();
     }
     this.toast(`You take ${ROADS[id].name}`, 'epic', 0);
