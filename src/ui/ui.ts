@@ -768,16 +768,32 @@ export class UI {
   onOutcome: (o: Outcome) => void = () => {};
   towerName(i: number) { const b = this.game.run.blueprints[i]; return b ? evolutionOf(b)?.name ?? towerName({ recipe: b }) : 'Tower'; }
   /** show what came of a key, a press on the bar or a click on the ground (game/hand.ts) */
-  tell(o: Outcome | null, ms = 2600): void {
+  tell(o: Outcome | null, ms = 2600, /** where on the screen the click was: a refusal is said there, not in the bar's line as well */ at?: { x: number; y: number }): void {
     if (!o) return;
     this.onOutcome(o);
     clearTimeout(this.refusalTimer);
-    this.refusal = o.did === 'refused' && o.why ? o : null;
-    if (this.refusal) {
+    this.refusal = null;
+    const no = o.did === 'refused' && !!o.why;
+    this.spot(no && at ? o.why! : '', at);
+    if (no) {
+      if (!at) this.refusal = o;
       const n = this.root.querySelector<HTMLElement>(o.power ? `[data-arg="${o.power}"]` : `[data-act="bp"][data-arg="${o.slot}"]`);
       n?.animate?.([0, -5, 5, -3, 3, 0].map((x) => ({ translate: `${x}px 0` })), 260);
-      this.refusalTimer = window.setTimeout(() => { this.refusal = null; this.render(); }, ms);
+      if (!at) this.refusalTimer = window.setTimeout(() => { this.refusal = null; this.render(); }, ms);
     }
+  }
+  private spotEl: HTMLElement | null = null;
+  /** one short word where the click was, gone by itself; the next one takes its place, so they never pile up */
+  private spot(why: string, at?: { x: number; y: number }): void {
+    this.spotEl?.remove(); this.spotEl = null;
+    if (!why || !at) return;
+    const e = this.spotEl = document.createElement('div'); e.className = 'nospot'; e.setAttribute('role', 'status');
+    const long = why.length > 24 ? 2600 : 1200; // a sentence needs longer than two words
+    e.textContent = why; e.style.setProperty('--long', `${long}ms`);
+    this.root.append(e);
+    const w = e.offsetWidth / 2 + 8;
+    e.style.left = `${Math.max(w, Math.min(innerWidth - w, at.x))}px`; e.style.top = `${Math.max(e.offsetHeight + 22, at.y)}px`;
+    window.setTimeout(() => { e.remove(); if (this.spotEl === e) this.spotEl = null; }, long); // not animationend: with less motion there is none
   }
 
   private bare: object | null = null;

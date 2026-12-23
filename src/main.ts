@@ -865,7 +865,7 @@ export class App {
     if (st.screen !== 'game') return;
     this.pick();
     if (st.routing !== null) { const t = this.towerUnder(); if (!t || this.endRoute()) st.routing = null; this.ui.render(); return; } // a refused pick stays armed
-    if (st.arming === 'absorb' || st.grafting !== null) { this.ui.tell(useOn(g, st, this.towerUnder()?.id ?? null)); this.ui.render(); return; }
+    if (st.arming === 'absorb' || st.grafting !== null) { this.ui.tell(useOn(g, st, this.towerUnder()?.id ?? null), undefined, { x: this.cx, y: this.cy }); this.ui.render(); return; }
     // a free hand on a hill of the dead blows it, whoever stands on it
     if (!holding(st) && this.groundValid && g.blowHill(this.ground.x, this.ground.z)) { this.sfx.play('cataclysm'); this.extraShake = Math.max(this.extraShake, 1); this.ui.render(); return; }
     // a free hand on a foe inspects it; placing, arming and grafting always come first
@@ -874,7 +874,7 @@ export class App {
       const t = holding(st) ? null : this.towerUnder();
       if (foe >= 0 && !this.towerHides(foe)) this.inspectFoe(foe);
       else if (t) { st.selected = t.id; this.inspector.close(); this.ui.render(); }
-      else if (holding(st)) { this.ui.tell({ did: 'refused', power: st.arming ?? undefined, slot: st.placing ?? undefined, why: 'No ground here' }); this.ui.render(); }
+      else if (holding(st)) { this.ui.tell({ did: 'refused', power: st.arming ?? undefined, slot: st.placing ?? undefined, why: 'No ground here' }, undefined, { x: this.cx, y: this.cy }); this.ui.render(); }
       return;
     }
     const { x, z } = this.ground;
@@ -891,7 +891,7 @@ export class App {
     const o = useAt(g, st, x, z, this.rig.keys.has('shift'), this.ground.y);
     if (o) {
       if (o.at) this.env?.clearArea?.(o.at.x, o.at.z, o.at.r);
-      this.ui.tell(o);
+      this.ui.tell(o, undefined, { x: this.cx, y: this.cy });
       this.ui.render();
       return;
     }
