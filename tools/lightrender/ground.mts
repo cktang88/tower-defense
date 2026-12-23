@@ -1,6 +1,6 @@
 // The painted ground as the game draws it, one place at several zooms, in plain Node on WebGPU (no post effects).
 //   node --import tsx tools/lightrender/ground.mts out.png [zooms=10,30,62,120; 30@5.5: at 5.5 s, for the wind]     LR_BIOME LR_SEED LR_LAYOUT  LR_TARGET=x,z  LR_YAW LR_PITCH  W=640 H=360
-//   PAINT=26 half the side of the painted square, metres (the game's own dots per metre)   GRASS=0 without tufts   ONLY=1 the ground and its tufts alone, no shadows (much quicker)   OLD=1 worked out live   COST=9 what a picture costs
+//   PAINT=26 half the side of the painted square, metres (the game's own dots per metre)   GRASS=0 without tufts   ONLY=1 the ground and its tufts alone, no shadows (much quicker)   OLD=1 worked out live   NOBUILD=1 with a tower in hand   COST=9 what a picture costs
 // Pictures go side by side.
 import { installGlobals, fakeCanvas } from './env.mts';
 import { aces } from './aces.mts';
@@ -44,6 +44,9 @@ say('land');
 scene.traverse((o: any) => {
   if (process.env.GRASS === '0' && o.name === 'grass') o.visible = false;
 });
+if (process.env.NOBUILD) { // the hatch where nothing can stand, as with a tower in hand at the middle of the picture
+  const { showNoBuild } = await import('../../src/render/environment/nobuild.ts'); for (let k = 0; k < 40; k++) showNoBuild(map, tx, tz, true, 0.1);
+}
 const zooms = zs.split(',').map((z) => parseFloat(z)), times = zs.split(',').map((z) => Number(z.split('@')[1] ?? 4)), png = new PNG({ width: W * zooms.length, height: H }), rt = new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
 for (const [i, d] of zooms.entries()) {
   const cam = gameplayCamera(new THREE.Vector3(tx, Math.max(0, heightAt(map, tx, tz)), tz), d, Number(process.env.LR_PITCH ?? 0.98), Number(process.env.LR_YAW ?? 0), W / H);

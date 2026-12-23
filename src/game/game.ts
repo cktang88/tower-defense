@@ -597,7 +597,8 @@ export class Game {
     while (r.owed.length) {
       const n = r.spoilWave = r.owed.shift()!, spoil = spoilOf(n);
       r.rerolls = 0;
-      if (spoil === 'road') { r.phase = 'draft'; r.draft = rollRoads(r.seed, n, runRules(r).roads); return; }
+      // mana and Keystones are offered from the second siege on
+      if (spoil === 'road') { r.phase = 'draft'; r.draft = rollRoads(r.seed, n, runRules(r).roads, (id) => (id === 'bones' ? open(this, 'keystones') : id === 'blood' ? !gentle(this) || (prog(this.meta).sieges ?? 0) > 0 : true)); return; }
       if (r.road === 'hollow') { const gg = 40 + n * 12; this.earn(gg); this.toast(`The Hollow Road gives no reward cards: +${gg} gold`, 'info'); continue; }
       // before Keystones open, their waves pay in cards
       if (open(this, 'drafts') && (spoil === 'relic' || spoil === 'rune' || (spoil === 'keystone' && !open(this, 'keystones')))) { r.phase = 'draft'; r.draft = this.rollSpoils(0); return; }

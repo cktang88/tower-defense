@@ -13,7 +13,7 @@ import type { Tower } from '../sim/types';
 import { goalPlaqueHTML, goalState } from './goals';
 import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
 import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct, metaState, spendTab } from './meta';
-import { BEGIN, wavePanelHTML } from './wave';
+import { goHTML, wavePanelHTML } from './wave';
 import './coach.css';
 import { coach, type Hint } from '../game/coach';
 import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type Step, type StepId, unlockAll, unlockEverything, named, news } from '../game/stages';
@@ -405,7 +405,7 @@ export class UI {
     this.show('wavepanel', !!wp.html && !this.state.arming && (this.state.selected === null || beside) && !over && !this.report.holds);
     this.els.wavepanel.classList.toggle('slim', beside); this.els.towerpanel.classList.toggle('above', beside);
     this.root.classList.toggle('choosing', this.state.selected !== null && !!this.els.towerpanel.querySelector('.tp-ask')); // small.css
-    if (beside) this.setLive('wavepanel', BEGIN, {}); else this.setLive('wavepanel', wp.html, wp.live);
+    if (beside) this.setLive('wavepanel', goHTML(g), {}); else this.setLive('wavepanel', wp.html, wp.live);
 
     // ---------------- abilities
     {

@@ -208,11 +208,12 @@ export const ROADS: Record<string, { name: string; icon: string; blurb: string; 
   blood: { name: 'The Blood Road', icon: '🩸', blurb: 'All act: enemies have 25% more health, but kills give twice the mana.', color: '#ff3a4a' },
 };
 
-export function rollRoads(seed: number, wave: number, n = 3): DraftCard[] {
+/** `met`: roads whose reward the player has not seen yet are left out */
+export function rollRoads(seed: number, wave: number, n = 3, met: (id: string) => boolean = () => true): DraftCard[] {
   const rnd = mulberry32(seed * 13 + wave * 977);
   const ids = Object.keys(ROADS);
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-  return ids.slice(0, n).map((id) => ({ kind: 'road' as const, id }));
+  return ids.filter(met).slice(0, n).map((id) => ({ kind: 'road' as const, id }));
 }
 
 /** Crossroads events: risk/reward bargains that sometimes appear among the spoils */

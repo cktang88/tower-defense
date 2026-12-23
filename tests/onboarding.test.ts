@@ -161,3 +161,13 @@ test('a newcomer\'s first siege comes by one road and without flyers; the others
   for (const n of [1, 2, 3]) assert.ok(g.planFor(n, 3).lanes.every((l) => !l.fliers), `wave ${n} flies`);
   unlockEverything(g.meta); assert.equal(roads(g, 1), 3);
 });
+
+test('the first choice of road offers only what has been met: no mana, no Keystones; the second siege offers all five', async () => {
+  const { rollRoads, ROADS } = await import('../src/game/run'), { Game } = await import('../src/game/game'), { prog } = await import('../src/game/meta');
+  const offers = (sieges: number, steps: string[] | undefined) => { const seen = new Set<string>(); for (let seed = 1; seed <= 30; seed++) { const g = new Game() as any; prog(g.meta).steps = steps as any; prog(g.meta).sieges = sieges; g.newRun(seed); g.run.wave = 7; g.run.owed = [7]; g.run.phase = 'build';
+    g.nextSpoil ? g.nextSpoil() : g.payOwed(); for (const c of g.run.draft ?? []) { assert.equal(c.kind, 'road'); seen.add(c.id); } } return [...seen].sort(); };
+  assert.deepEqual(offers(0, ['upgrade', 'siege', 'drafts']), ['ember', 'forge', 'hollow']);
+  assert.deepEqual(offers(1, ['upgrade', 'siege', 'drafts', 'keystones']), Object.keys(ROADS).sort());
+  assert.deepEqual(offers(0, undefined), Object.keys(ROADS).sort());
+  assert.deepEqual(rollRoads(3, 7).length, 3);
+});

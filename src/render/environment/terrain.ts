@@ -1,4 +1,5 @@
 // Terrain mesh (heightfield + distant mountain skirt) and its procedural TSL ground material.
+import { noBuildOver } from './nobuild';
 import { applyGroundLayers, plainElements } from '../elements/ground';
 import { health } from '../health';
 import * as THREE from 'three/webgpu';
@@ -589,10 +590,10 @@ function frameRoad(c: N, mask: N, dist: N, biome: BiomeStyle['id']): N {
   return full.mul(mask.mul(G.roadLift).add(1)).mul(float(1).sub(shoulder.mul(G.roadShoulder)));
 }
 /** a crisp line along the road's edge, about as wide at any zoom; goes over the finished picture */
-function roadLine(mask: N, biome: BiomeStyle['id']): N {
+function roadLine(mask: N, biome: BiomeStyle['id'], over = (rgb: N): N => rgb): N {
   const G = GRADES[biome], w: N = fwidth(mask).mul(1.3).add(0.004);
   const line: N = float(1).sub(smoothstep(float(0), w, abs(mask.sub(0.5))));
-  return vec4(mix((output as N).rgb, col(G.roadLineColor), line.mul(G.roadLine)), (output as N).a);
+  return vec4(over(mix((output as N).rgb, col(G.roadLineColor), line.mul(G.roadLine))), (output as N).a);
 }
 
 /** The ground worked out anew for every pixel of every frame: what is shown when it cannot be baked, and ?terrain=full. */
@@ -655,6 +656,6 @@ export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: numb
   const E = applyGroundLayers({ color: c, rough: float(0.9), emissive: emi, normal: n, road: A.a });
   m.colorNode = E.color; (m as N).emissiveNode = E.emissive;
   m.normalNode = (cameraViewMatrix as N).mul(vec4(E.normal, 0)).xyz.normalize();
-  m.outputNode = roadLine(B.w, S.id);
+  m.outputNode = roadLine(B.w, S.id, noBuildOver); // not on the live ground above: it already reads as many pictures as a browser allows
   return m;
 }

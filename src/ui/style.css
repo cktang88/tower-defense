@@ -206,8 +206,8 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 @container ui (max-height: 620px) { #towerpanel { zoom: 0.84; top: 58px; max-height: calc((100cqh - 178px) / 0.84 - var(--under)); } #wavepanel { zoom: 0.84; bottom: 148px; } #wavepanel :is([data-act=wavetab], [data-act=wavemore]) { min-height: 34px; } }
 
 /* between waves a tower's panel ends above Begin wave, which stays where it always is */
-#towerpanel { --under: 0px; } #towerpanel.above { --under: 56px; }
-#wavepanel.slim { width: 372px; right: 10px; padding: 0; border: 0; background: none; box-shadow: none; filter: none; } #wavepanel.slim::before, #wavepanel.slim::after { display: none; } #wavepanel.slim .btn.primary { margin: 0; }
+#towerpanel { --under: 0px; } #towerpanel.above { --under: 59px; }
+#ui #wavepanel.slim { border-image-source: none; /* `border-image: none` comes out of the build empty */ border-color: transparent; background: none; box-shadow: none; filter: none; pointer-events: none; } #wavepanel.slim .btn { pointer-events: auto; } #wavepanel.slim::before, #wavepanel.slim::after { display: none; }
 /* a path to choose: wide enough that all three show whole */
 #towerpanel:has(.tp-ask) { width: 452px; }
 /* between waves Begin wave stands below it: the third path must still show whole */

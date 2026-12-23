@@ -59,6 +59,7 @@ import { homelandFile } from './ui/homeland';
 import { homelandOf } from './game/lore';
 import { pickEnemy, pickTower, notableEnemies, type Ray } from './game/inspect';
 import { STEP } from './game/clock';
+import { showNoBuild } from './render/environment/nobuild';
 import type { CraneGhost } from './render/fx/wrecker';
 import { drawRoute, ghostRoutes, resolvePick } from './ui/circuit';
 import { ghostAir } from './ui/air';
@@ -1078,6 +1079,7 @@ export class App {
     this.pick();
     // ghost & hover: only while the cursor is over the field, not over a panel
     const over = this.groundValid && this.onField && st.screen === 'game';
+    showNoBuild(g.map, this.ground.x, this.ground.z, over && !g.sites && (st.placing !== null || st.moving != null || st.arming === 'smelter'), dt);
     if (st.placing !== null && over) {
       const r = g.run.blueprints[st.placing];
       const range = g.compile(r).range * heightReach(this.ground.y, r.delivery);

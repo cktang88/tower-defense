@@ -90,10 +90,12 @@ the best battle, then the siege, lost in wave 12.
 - **"You get Tesla Coil", and the next battle had none.** *Now:* the card adds "It waits for you in the Long Siege" when that is so.
 - The damage report opened by itself in wave 3 and was switched off with its own box. That stays: it opens after every wave of a siege, for everybody.
 - **The third path was cut off** in a low window between waves. *Now:* all three show down to 615 pixels.
+- **The ground did not show where one may build.** *Now:* with a tower or smelter in hand, a quiet hatch lies on everything it cannot stand on, 25 m round the pointer
+  (`src/render/environment/nobuild.ts`, picture `docs/screenshots/no-build-hatch.webp`). Not on the live-computed ground, which already reads 16 pictures.
+- **Begin wave moved while a tower was in hand.** *Now:* the same spot, whatever is in hand or looked at.
+- **The first road offered mana and Keystones** before either had been seen. *Now:* from the second siege on.
 
 A tower in the hand now slides to the nearest good place within 3 m (`Game.spotNear`): two in five of the places that said "On road" or "Too steep" have one.
-
-Open: the ground does not show where one may build until something is in hand and over it; mana and Keystones are offered at the first road before either has been seen; Begin wave moves while a tower is in hand.
 
 ## A whole siege on High, played with the mouse by a returning player (two runs, The Quarry)
 
@@ -106,4 +108,3 @@ Defeat in wave 14 (9,154 killed), then in wave 16 (15,214 killed). Enemies in wa
   4 s without any hit, burning and poison included, and twice in its life. It lies over the health bar as a blue layer; the first one that stands for 15 s under fire says why.
   **Balance numbers:** strength measured before the commit "A champion's ward is no stalemate" (23 December 2026) still has the ward that came back every 4 to 6 s.
 - The wave panel says what a dear enemy costs ("costs 4 to 8 lives"), and the first ogre on the last fifth of its road gets a title like the Warlord's, once a wave.
-
