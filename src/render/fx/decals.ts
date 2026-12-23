@@ -124,7 +124,8 @@ export class DecalPool {
           const n = noise(vec3(c.mul(5), seed.mul(9))), cool = float(1).sub(p);
           const lip = exp(pow(r.sub(0.72).add(n.mul(0.1)).div(0.1), 2).negate());
           const coal = ss(p.mul(0.9).sub(0.35), p.mul(0.9).add(0.25), n.mul(0.5).add(0.5).add(sin(t.mul(3).add(n.mul(20))).mul(0.08)));
-          out.assign(vec4(mix(col, white, 0.35).mul(lip.mul(coal).mul(cool.mul(0.7).add(0.3)).mul(ss(1.0, 0.9, p))), 1));
+          const gap = ss(-0.05, 0.4, noise(vec3(c.mul(3.3), seed.mul(5).add(4)))); // pieces of a rim, not a drawn ring
+          out.assign(vec4(col.mul(lip.mul(coal).mul(gap).mul(cool.mul(0.7).add(0.3)).mul(ss(1.0, 0.9, p))), 1));
         });
         If(k.greaterThanEqual(4.5).and(k.lessThan(5.5)), () => {
           // gold sparkle pool

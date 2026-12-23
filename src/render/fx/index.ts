@@ -1026,7 +1026,7 @@ export class FxRenderer {
         this.burst(this.add, x, y + 0.35, z, 22, R * 4, R * 8, 0.08, 0.18, 0.36, 0.28, 0.05, 6, 2.6, L.accent, 1.8, ADD.STREAK, 0.05, y);
       }
       this.decal(false, x, y + 0.09, z, R * 0.62, L.body, 0.7, 1.6, DGLOW.CRATER, true);
-      this.decal(true, x, y + 0.06, z, R * 1.15, C0, 0.95, 5, DDARK.CRACK, true);
+      if (!many) this.decal(true, x, y + 0.06, z, R * 1.15, C0, 0.95, 5, DDARK.CRACK, true);
       // the wave of earth: a fan of streaks straight up, then a leaning crown of clods and stones that come down again
       for (let i = 0; i < Math.round((many ? 5 : 12) * k); i++) {
         const a = rnd() * 6.283, sp = R * (0.3 + rnd() * 0.9), c = 0.8 + rnd() * 0.5;

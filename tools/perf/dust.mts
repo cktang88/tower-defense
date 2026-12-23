@@ -66,12 +66,17 @@ const shoot = async (): Promise<void> => {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = y * st + x * 4, c = [num(px[o]), num(px[o + 1]), num(px[o + 2])], a = Math.min(1, num(px[o + 3])); if (Math.max(...c) < 0.9) n += a; c.forEach((q, k) => { img[(y * W + x) * 3 + k] = 255 * Math.min(1, q + [0.12, 0.1, 0.06][k] * (1 - a)) ** (1 / 2.2); }); }
   drawn.push(n / W / H); shots.push(img);
 };
+/** what all effects cost: milliseconds of fx.frame(), triangles, pieces, draw calls, and screens' worth asked for by marks and flashes */
+const cost = { ms: [] as number[], triangles: [] as number[], pieces: [] as number[], draws: [] as number[], screens: { glowDecals: [] as number[], darkDecals: [] as number[], sprites: [] as number[] } };
 const SEC = env('SEC', 12), dt = 1 / 30; let t = 0, blasts = 0;
 for (let f = 0; f < SEC / dt; f++) {
   t += dt; now = t; w.tick(dt); if (f % 15 === 0) fill();
   crowd.begin(); for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) crowd.add(w.eX[i], w.eZ[i]);
   const { events, numbers } = w.drain(); blasts += events.filter((e: any) => e.t === 'explode').length;
+  const t0 = performance.now();
   fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, numbers, dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers, stones: w.stones });
+  if (t > 3) { let tri = 0, calls = 0, quads = 0; fx.group.traverseVisible((o: any) => { if (!o.isMesh) return; const G = o.geometry, n = G.drawRange.count === Infinity ? (G.index?.count ?? G.attributes.position.count) : G.drawRange.count, k = o.isInstancedMesh ? o.count : G.isInstancedBufferGeometry ? G.instanceCount : 1; if (!(n * k > 0) || k === Infinity) return; tri += n * k / 3; quads += k; calls++; });
+    cost.ms.push(performance.now() - t0); cost.triangles.push(tri); cost.pieces.push(quads); cost.draws.push(calls); for (const k of ['glowDecals', 'darkDecals', 'sprites'] as const) cost.screens[k].push(fx[k].cover?.asked ?? 0); }
   if (t > 3 && f % 3 === 0) measure();
   if (t > 3 && f % 60 === 30) await shoot();
 }
@@ -79,5 +84,6 @@ const pc = (n: number): string => (n * 100).toFixed(1).padStart(6) + ' %';
 console.log(`${w.towers.map((q: any) => `${q.recipe.delivery}:${q.recipe.element}`).join(' ')}; ${w.aliveCount} foes, zoom ${D}, ${(blasts / SEC).toFixed(1)} blasts a second\n${'who'.padEnd(34)} average    most`);
 for (const [k, c] of [...sums].sort((a, b) => b[1][0] - a[1][0])) if (c[0] / samples > 0.0003) console.log(k.padEnd(34), pc(c[0] / samples), pc(c[1]));
 console.log('together'.padEnd(34), pc(whole[0] / samples), pc(whole[1])); console.log('drawn'.padEnd(34), pc(drawn.reduce((a, b) => a + b, 0) / drawn.length), pc(Math.max(...drawn)));
+for (const [k, l] of [...Object.entries(cost).filter(([k]) => k !== 'screens'), ...Object.entries(cost.screens)] as [string, number[]][]) { const o = [...l].sort((a, b) => a - b); console.log(`cost ${k}`.padEnd(34), `${(l.reduce((a, b) => a + b, 0) / l.length).toFixed(2)} average, ${o[Math.floor(o.length * 0.95)]?.toFixed(2)} in the worst 5 %`); }
 if (process.argv[2]) { const n = Math.min(4, shots.length), png = new PNG({ width: W * n, height: H }); for (let k = 0; k < n; k++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W * n + k * W + x) * 4, q = (y * W + x) * 3; png.data[o] = shots[k][q]; png.data[o + 1] = shots[k][q + 1]; png.data[o + 2] = shots[k][q + 2]; png.data[o + 3] = 255; } fs.writeFileSync(process.argv[2], PNG.sync.write(png)); }
 process.exit(0);
