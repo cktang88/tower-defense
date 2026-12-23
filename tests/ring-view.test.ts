@@ -1,5 +1,6 @@
 // A level tells the player to build on a glowing ring: no tree, rock or fence may stand in it or hide any of it from the camera
 // the battle opens with. Rays from the ring to the eye against the real shapes, without drawing.
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -50,4 +51,10 @@ test('no ring lies under a corner of the interface once the tool for it is in th
       assert.ok(px > 0 && px < 1280 && py > 0 && py < 720 && !taken.some(([a, b, c, d]) => px > a - 10 && px < c + 10 && py > b - 10 && py < d + 10), `${l.id}: ${x},${z} at ${px.toFixed(0)}, ${py.toFixed(0)}`);
     }
   }
+});
+
+test('what floats over the battlefield lets a click through to the tower behind it', () => {
+  assert.match(readFileSync('src/ui/hud.css', 'utf8'), /#stack > #bossbar \{ pointer-events: none; \}/); // The Warlord: his bar lies over the spot at -6, -56
+  assert.match(readFileSync('src/ui/voice.css', 'utf8'), /#say \{[^}]*pointer-events: none/);
+  assert.doesNotMatch(readFileSync('src/ui/voice.ts', 'utf8') + readFileSync('src/ui/combos.ts', 'utf8'), /<button class="say/);
 });

@@ -5,7 +5,12 @@ would mind. What was repaired on the way is in the commits, not here.
 
 ## Open
 
-Nothing from the last round.
+From the last three opening battles, played by mouse on their own advice, and from the three new weapons:
+
+1. **"Keep one storm for his ward" is easily missed.** In The Warlord two storms cast at once, before he raises his ward, and too few
+   towers lose the battle at 20 lives: one step of his through the gate is the end. The line is there; whoever follows it wins with 20 of 20.
+2. **The Spring Plate says how far it throws, not where to.** Its panel reads "9 m back" for each of its three turns. The arc on the ground tells
+   them apart, the words do not.
 
 ## Between two runs, after the third loss
 
