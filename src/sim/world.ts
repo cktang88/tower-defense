@@ -4295,7 +4295,7 @@ export class World implements HordeView {
     const k = (this.eTrait[i] === TRAIT_CHAINED ? 1 - MAX_RESIST : 1) / Math.sqrt(Math.max(1, def.mass)), d = hypot2(dx, dz) || 1;
     if (!this.delay(i, (2 * up * k) / GRAVITY + 0.3)) return false; // the time in the air, and getting up
     this.led.shove(i, by);
-    this.eAir[i] = 1; this.ePanic[i] = 0;
+    this.eAir[i] = 1; this.ePanic[i] = 0; this.eTossS[i] = this.eS[i]; // it lands no nearer to the gate than this, and must not take a former throw's spot for its own
     this.eVx[i] = (dx / d) * out * k; this.eVz[i] = (dz / d) * out * k; this.eVy[i] = up * k;
     return true;
   }

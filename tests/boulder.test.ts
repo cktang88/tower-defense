@@ -259,3 +259,15 @@ test('T sends it another way: in the hand, standing, and after a save', () => {
   assert.equal(handWays(g, h, t.x, t.y, t.z)!.on, handWays(g, h, t.x, t.y, t.z)!.all[0], 'and round again');
 });
 void LEVEL_GAP;
+
+test('whom it throws aside walks on from where he stood, not from the start of the road', () => {
+  let thrown = 0;
+  for (const m of [maps[0], maps[3], maps[7]]) {
+    const { w, c } = cradle(R(), m), ids = line(w, c, 'skeleton', 14, 8, 1.2, 1e4), from = ids.map((i) => w.eS[i]), flew = ids.map(() => false);
+    for (let k = 0; k < 30 * 9; k++) {
+      w.tick(1 / 30); w.events.length = 0;
+      ids.forEach((i, n) => { if (w.eAir[i] && !flew[n]) { flew[n] = true; from[n] = w.eS[i]; } else if (flew[n] && !w.eAir[i] && w.eAlive[i] && from[n] >= 0) { thrown++; assert.ok(w.eS[i] > from[n] - 30, `thrown at ${from[n].toFixed(0)} m, now at ${w.eS[i].toFixed(0)} m`); from[n] = -1; } });
+    }
+  }
+  assert.ok(thrown > 5, `${thrown} thrown`);
+});
