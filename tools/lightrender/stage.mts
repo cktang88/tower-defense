@@ -61,8 +61,8 @@ export async function stage(THREE: typeof T, o: StageOpts) {
     c.n += worth; c.x += w.eX[i] * worth; c.z += w.eZ[i] * worth; cell.set(k, c);
   }
   let best = { n: 0, x: 0, z: 0 }; for (const c of cell.values()) if (c.n > best.n) best = c;
-  const [ax, az] = (process.env.AT ?? '').split(',').map(Number); // AT=x,z: look there, not at the thickest crowd
-  const tx = process.env.AT ? ax : best.x / (best.n || 1), tz = process.env.AT ? az : best.z / (best.n || 1), ty = Math.max(0, heightAt(g.map, tx, tz)), d = o.dist ?? 62;
+  const spot = process.env.AT?.includes(',') ? process.env.AT : '', [ax, az] = spot.split(',').map(Number); // AT=x,z: look there, not at the thickest crowd
+  const tx = spot ? ax : best.x / (best.n || 1), tz = spot ? az : best.z / (best.n || 1), ty = Math.max(0, heightAt(g.map, tx, tz)), d = o.dist ?? 62;
   // the game's camera tips up until no ridge stands in the way (CameraRig.clearance in src/main.ts)
   let pitch = 0.98;
   const clear = (p: number) => { for (let k = 1; k <= 16; k++) if (heightAt(g.map, tx, tz + (Math.cos(p) * d * k) / 16) + 4 > ty + (Math.sin(p) * d * k) / 16 + (k < 2 ? 4 : 0)) return false; return true; };

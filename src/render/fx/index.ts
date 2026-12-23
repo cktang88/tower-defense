@@ -663,11 +663,14 @@ export class FxRenderer {
     // the ground gives way under it: clods torn out and thrown back over its own track, and now and then the road cracks
     this.cone(this.alpha, x, foot + 0.3, z, -fx * 0.75, 0.9, -fz * 0.75, 7, 0.75, 3, 5 + 6 * fast, 1.1, 0.34 * big, 0.26 * big, 18, 0.4, DIRT, 1, ALPHA.CHUNK);
     if (rnd() < 0.35) this.decal(true, s.x, foot + 0.05, s.z, 2.4 * big, C9, 0.75, 7, DDARK.CRACK, true);
+    // a wall of dust to each side of the lane it has cleared
+    for (const v of [-1, 1]) this.flip.add('puff', s.x - fx * s.r * 0.4 + fz * v * s.r * 1.55, foot, s.z - fz * s.r * 0.4 - fx * v * s.r * 1.55, (0.85 + 0.5 * fast) * big, DUST, 0.62, NONE, 0, 0.8 + rnd() * 0.15, 0, v * 0.35);
     if (el !== 'fire') this.flip.add('puff', px - fx * 1.6, foot + 0.2, pz - fz * 1.6, u * 1.25, DUST, 0.5, NONE, 0, 0.75, 0.08, -turn);
     this.flip.add('puff', px, foot + 0.1, pz, u, el === 'frost' ? RIME : el === 'poison' ? L.smoke : el === 'gravity' ? VOID : DUST, el === 'fire' ? 0.6 : 0.85, NONE, 0, 1.05 + rnd() * 0.2, 0, turn);
     if (el === 'fire' || s.element2 === 'fire') {
-      this.flip.add('fire', px, foot, pz, (1.5 + 0.7 * fast) * big, REEK, 0.5, LOOK.fire.body, 0.95, 1, 0, turn * 0.4, 0.75 + rnd() * 0.5);
-      this.light(px, foot + 1.2, pz, LOOK.fire.body, 60, 11, 3);
+      const back = s.r * 1.5, bx = s.x - fx * back + fz * off * 0.7, bz = s.z - fz * back - fx * off * 0.7; // a ribbon of fire, narrower than the boulder
+      this.flip.add('fire', bx, foot, bz, (0.95 + 0.4 * fast) * big, REEK, 0.4, LOOK.fire.body, 0.95, 1, 0, turn * 0.4, 0.8 + rnd() * 0.4);
+      this.light(bx, foot + 1.2, bz, LOOK.fire.body, 60, 11, 3);
     } else if (el === 'poison') {
       this.flip.add('blast', px, foot - 0.2, pz, 1.15 * big, BILE, 0.55, L.body, 0.14, 1.1, 0.05, turn);
       for (let k = 0; k < 4; k++) this.add.emit(px + (rnd() - 0.5) * 3, foot + 0.2, pz + (rnd() - 0.5) * 3, 0, 1.4 + rnd() * 1.8, 0, 0.6 + rnd() * 0.5, 0.18, 0.5, -1.5, 1, L.core[0], L.core[1], L.core[2], 0.6, ADD.GLOW);
@@ -680,9 +683,8 @@ export class FxRenderer {
   }
   private stoneElement(el: ElementId, x: number, y: number, z: number, r: number, foot: number) {
     const L = LOOK[el], a = rnd() * 6.283, h = rnd() * 1.6 - 0.6, c = Math.sqrt(Math.max(0, 1 - h * h)), px = x + Math.cos(a) * c * r, py = y + h * r, pz = z + Math.sin(a) * c * r;
-    if (el === 'fire') { // flames lick off it, and pieces of what glows in the cracks drop and die on the road
+    if (el === 'fire') { // pieces of what glows in the cracks drop and die on the road; its flames trail behind it (wake)
       this.add.emit(px, py, pz, Math.cos(a) * 2, 1 + rnd() * 2, Math.sin(a) * 2, 0.7 + rnd() * 0.5, 0.3, 0.1, 14, 0.5, L.accent[0], L.accent[1], L.accent[2], 1.6, ADD.EMBER, 0, foot);
-      this.add.emit(px, py, pz, 0, 2.4 + rnd() * 1.6, 0, 0.3 + rnd() * 0.2, 0.7 * r, 0.2, -4, 2.5, L.body[0], L.body[1], L.body[2], 0.4, ADD.FLAME);
     } else if (el === 'frost') this.alpha.emit(px, foot + 0.3, pz, (rnd() - 0.5) * 2, 0.4, (rnd() - 0.5) * 2, 0.9, 0.5, 1.3, 0, 2, RIME[0], RIME[1], RIME[2], 0.28, ALPHA.MIST);
     else if (el === 'poison') { // slime runs off it in threads
       this.burst(this.alpha, px, py, pz, 2, 0.5, 2.5, 0.2, 0.6, 1, 0.3, 0.2, 16, 0.6, L.body, 1, ALPHA.DROP, 0.05, foot);

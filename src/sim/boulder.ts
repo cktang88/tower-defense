@@ -9,6 +9,8 @@ import { DELIVERIES, type ElementId } from './components';
 import type { FxEvent, Tower } from './types';
 import type { World } from './world';
 
+/** m/s² on a thrown body (world.ts) */
+const GRAVITY = 28;
 export const ROLL = {
   /** pull of a slope, what a level road takes off a second, and drag by the square of the speed; the fastest it can go, and where it gives up */
   /** radius of an ordinary one, metres: most of the road's width; and in its cradle, where it still looks smaller */
@@ -358,8 +360,9 @@ export class Boulders {
     // what it leaves on the road
     if (st.lift < 0.5 && st.went - st.marked >= ROLL.mark) {
       st.marked = st.went;
-      h.paintGround(st.x, st.y - st.r, st.z, 1.2, st.element, st.dmg * ROLL.trail, t.id);
-      if (st.element2) h.paintGround(st.x, st.y - st.r, st.z, 1.2, st.element2, st.dmg * ROLL.trail * 0.5, t.id);
+      const bx = st.x - Math.sin(st.yaw) * st.r * 1.3, bz = st.z - Math.cos(st.yaw) * st.r * 1.3; // behind it: nothing it leaves hides it
+      h.paintGround(bx, st.y - st.r, bz, 1.2, st.element, st.dmg * ROLL.trail, t.id);
+      if (st.element2) h.paintGround(bx, st.y - st.r, bz, 1.2, st.element2, st.dmg * ROLL.trail * 0.5, t.id);
       if (s.lingering > 0 && st.gen === 0 && Math.floor(st.went / ROLL.every) !== Math.floor((st.went - ROLL.mark) / ROLL.every)) this.residue(st, t);
       if (s.blasts && st.gen === 0 && Math.floor(st.went / ROLL.every) !== Math.floor((st.went - ROLL.mark) / ROLL.every)) w.explode(st.x, st.y, st.z, s.aoe, st.dmg * ROLL.blast * s.blasts, st.element, t.id, 1, 0, false);
     }
@@ -398,8 +401,9 @@ export class Boulders {
       h.applyStatus(i, st.element, blow * share, by, st.element === 'fire' ? ROLL.burn : 1);
       if (st.element2) h.applyStatus(i, st.element2, blow * share * 0.5, by, st.element2 === 'fire' ? ROLL.burn : 1);
       // off the road with them, dead or alive, to whichever side they stood
-      const throwIt = () => back === w.eRewound[i] && w.fling(i, fx * 0.75 + fz * Math.sign(side || (i & 1 ? 1 : -1)) * 0.8, fz * 0.75 - fx * Math.sign(side || (i & 1 ? 1 : -1)) * 0.8, ROLL.out + st.v * ROLL.outBy + s.knockback, ROLL.up + st.v * ROLL.upBy + s.knockback * 0.5, by);
-      if (!heavy) throwIt(); // before the blow, so that the dead fly too
+      const throwIt = () => back === w.eRewound[i] && w.fling(i, fx * 0.4 + fz * Math.sign(side || (i & 1 ? 1 : -1)), fz * 0.4 - fx * Math.sign(side || (i & 1 ? 1 : -1)), ROLL.out + st.v * ROLL.outBy + s.knockback, ROLL.up + st.v * ROLL.upBy + s.knockback * 0.5, by);
+      // before the blow, so that the dead fly too: each turns over once or twice and lies there for a moment (as an orb throws, World.toss)
+      if (!heavy && throwIt()) { w.eKick[i] = w.eVy[i]; w.eTurn[i] = ((1 + (i % 3) * 0.5) * Math.PI * 2 * GRAVITY) / (2 * w.eVy[i]); }
       if (rest < 1) h.share = share;
       w.hurt(i, blow, st.element, t.id, crit, st.gen);
       const dead = !w.eAlive[i];
