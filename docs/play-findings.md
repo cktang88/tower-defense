@@ -107,6 +107,7 @@ Defeat in wave 14 (9,154 killed), then in wave 16 (15,214 killed). Enemies in wa
 - A warded champion lived for 90 s in wave 15 beside nine towers, its ward growing back as fast as it was worn down. *Now* it grows back to 25% of its health only after
   4 s without any hit, burning and poison included, and twice in its life. It lies over the health bar as a blue layer; the first one that stands for 15 s under fire says why.
   **Balance numbers:** strength measured before the commit "A champion's ward is no stalemate" (23 December 2026) still has the ward that came back every 4 to 6 s.
+  `quick.mts` with only the old rule put back: horde 634.3, boss 1326.9; with the new one 633.6 and 1349.2, no difference it could see.
 - The wave panel says what a dear enemy costs ("costs 4 to 8 lives"), and the first ogre on the last fifth of its road gets a title like the Warlord's, once a wave.
 
 ## A siege on High without a Bolt Gatling (one run, The Quarry, build 2395477)
@@ -114,7 +115,7 @@ Defeat in wave 14 (9,154 killed), then in wave 16 (15,214 killed). Enemies in wa
 Defeat in wave 17 of 21. The two sieges with Gatlings ended in waves 14 and 16: three single runs with different cards, so this shows it is possible, not that it is stronger.
 Nine towers at the end: three Siege Orbs, four Tesla Coils, two Harpoons, one Smelter. No Prism Lens was tried.
 
-- Nearly every life went to flyers. The Siege Orb cannot hit them, and in waves 1 to 8 the Teslas stood where the flyers do not pass: 58 lives lost, 30 of them in wave 8,
+- Nearly every life went to flyers. The Siege Orb cannot hit them, and in waves 1 to 8 the Teslas stood where the flyers do not pass: 80 lives lost, 30 of them in wave 8,
   where a new Tesla in the west never had a target because the rest came from the east.
 - With a Harpoon and a Tesla on the east side as well, 625 imps (wave 10) and five Juggernauts with 64 ogres (wave 16) cost nothing.
 - The end was one wave: 1,777 wraiths in wave 17. Fourteen got through and took 28 lives.
