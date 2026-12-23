@@ -174,11 +174,13 @@ export function* bridgesJob(L: Layout, S: BiomeStyle, seed: number): Generator<v
     // ---- parapets with posts, coping and a couple of broken gaps
     const gapAt = tm + (rnd() - 0.5) * len * 0.5;
     const gapSide = rnd() < 0.5 ? -1 : 1;
+    const inRoad = (t: number, s: number) => L.roadDistAt(br.x + br.dx * t + br.dz * s, br.z + br.dz * t - br.dx * s) < W - 0.2; // the road turns off at the bridge's end
     for (const side of [-1, 1]) {
       yield;
       const s = side * (W + 0.35);
       for (let t = t0 + 0.4; t < t1 - 0.4; t += 1.1) {
         const tc = t + 0.55;
+        if (inRoad(tc, s)) continue;
         const y = br.deckY(tc);
         if (side === gapSide && Math.abs(tc - gapAt) < 1.4) {
           // rubble where the parapet fell
@@ -200,6 +202,7 @@ export function* bridgesJob(L: Layout, S: BiomeStyle, seed: number): Generator<v
       }
       // posts with lanterns: ends and over the piers
       for (const tp of [t0 + 0.7, pierT[0], pierT[1], t1 - 0.7]) {
+        if (inRoad(tp, s)) continue;
         const y = br.deckY(tp);
         gb.color = sc(trim, 0.1);
         place(tp, s, y + 0.8);

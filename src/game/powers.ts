@@ -3,7 +3,7 @@
 import type { Game } from './game';
 import type { Ability } from './run';
 import { runRules } from './meta';
-import { CHASM_FLOOR, FORTRESS, LEVEL_GAP, canBuild, floorAt, heightAt, pathPoint, pathSeg, roadAt, roadHere, roadName } from '../sim/map';
+import { CHASM_FLOOR, FORTRESS, LEVEL_GAP, canBuild, floorAt, heightAt, overEdge, pathPoint, pathSeg, roadAt, roadHere, roadName } from '../sim/map';
 import { TOTAL_WAVES } from '../sim/waves';
 import { POST_LEASH, VORTEX_REACH, WALL_HALF } from '../sim/world';
 
@@ -124,7 +124,9 @@ export function buildWhy(g: Game, x: number, z: number): string {
     if (Math.abs(x) > 88 || Math.abs(z) > 88) return 'Map edge';
     if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 3) return 'Near fortress';
     for (let a = 0; a < 6; a++) if (roadAt(g.map, x + Math.cos(a) * 1.6, z + Math.sin(a) * 1.6) > 0.2) return 'On road';
-    return heightAt(g.map, x, z) < CHASM_FLOOR + 10 ? 'Over chasm' : 'Too steep';
+    if (g.map.blocked.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < b.r * b.r)) return 'Old walls';
+    if (heightAt(g.map, x, z) < CHASM_FLOOR + 10) return 'Over chasm';
+    return overEdge(g.map, x, z) < 2 ? 'Under a bridge' : 'Too steep';
   }
   return g.world.towers.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 3.6 * 3.6) ? 'Near tower' : 'Near smelter';
 }

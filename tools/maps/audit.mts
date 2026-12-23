@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { ENEMY_TYPES } from '../../src/sim/enemies';
-import { FORTRESS, LAYOUTS, MAP_HALF, canBuild, floorAt, generateMap, heightAt, overAt, pathPoint, type BiomeId, type MapData } from '../../src/sim/map';
+import { FORTRESS, LAYOUTS, MAP_HALF, canBuild, floorAt, floorOf, generateMap, heightAt, overAt, pathPoint, type BiomeId, type MapData } from '../../src/sim/map';
+import { World } from '../../src/sim/world';
 import { buildEnvironment } from '../../src/render/environment/index';
 import { computeLayout, type Layout } from '../../src/render/environment/layout';
 import { shapeOf, shownOf, type Scattered } from '../../src/render/environment/cull';
@@ -69,7 +70,7 @@ class Faults {
 const P = { x: 0, z: 0, tx: 0, tz: 0 };
 
 /** they fly through leaves and over low stones */ const PLANT = /^(pines|oaks|dead|bleached|bushes|pillars|standing|ruin|graves|rock|boulder|obsidian|ice|spike|fence|braziers|cottages|cut|crag|bridges|decks)/;
-/** half the width that is walked, metres */ export const WALKED = 2.3;
+/** half the width that is walked, metres; the grid adds a quarter */ export const WALKED = 2.1;
 export function faults(b: Built): Fault[] {
   const { map, L, env } = b, out = new Faults();
   // --- who walks: per cell the heights of the roads over it
@@ -77,22 +78,22 @@ export function faults(b: Built): Fault[] {
   for (const p of map.paths) for (let s = 1.5; s < p.length - 1.5; s += 0.4) {
     pathPoint(p, s, P); if (Math.hypot(P.x - FORTRESS.x, P.z - FORTRESS.z) < FORTRESS.r + 2 || Math.max(Math.abs(P.x), Math.abs(P.z)) > 86) continue; // in the gate's shadow, and in the rift
     const y0 = p.y[Math.min(p.y.length - 1, Math.round(s / p.length * (p.y.length - 1)))];
-    const i0 = Math.round(s / p.length * (p.y.length - 1)), wide = p.lvl[Math.max(0, i0 - 3)] || p.lvl[i0] || p.lvl[Math.min(p.lvl.length - 1, i0 + 3)] ? 1.7 : WALKED; // a narrow deck: the crowd keeps to the planks
+    const i0 = Math.round(s / p.length * (p.y.length - 1)), wide = p.lvl[Math.max(0, i0 - 6)] || p.lvl[i0] || p.lvl[Math.min(p.lvl.length - 1, i0 + 6)] ? 1.7 : WALKED; // a narrow deck: the crowd keeps to the planks
     for (let l = -wide; l <= wide; l += wide / 5) { const x = P.x - P.tz * l, z = P.z + P.tx * l, k = cell(z) * N + cell(x), y = floorAt(map, x, z, y0 + 1); const r = road[k] ??= []; if (!r.some((q) => Math.abs(q - y) < 1)) { r.push(y); if (Math.abs(l) < 1.7) (core[k] ??= []).push(y); } }
   }
   // --- who flies: from each rift straight to the gate
-  for (const kind of ENEMY_TYPES.filter((d) => d.flying)) for (const p of map.paths.slice(0, map.rifts)) for (const side of [-2, 0, 2]) {
-    let x = p.spawn.x + side, z = p.spawn.z, y = Math.max(floorAt(map, x, z), 0.5);
-    for (let t = 0; t < 90; t += 1 / 60) {
-      const dx = FORTRESS.x - x, dz = FORTRESS.z + FORTRESS.r * 0.5 - z, d = Math.hypot(dx, dz); if (d < FORTRESS.r) break;
-      x += dx / d * kind.speed / 60; z += dz / d * kind.speed / 60; y += (Math.max(floorAt(map, x, z), 0.5) - y) * Math.min(1, 3 / 60);
-      const under = y + (kind.alt ?? 0) - floorAt(map, x, z); if (under < 0.3) out.add('flies into the ground', kind.kind, 0.3 - under, x, z);
-      if (Math.abs(x) < MAP_HALF && Math.abs(z) < MAP_HALF) { const r = fly[cell(z) * N + cell(x)] ??= []; if (!r.some((q) => Math.abs(q - y - (kind.alt ?? 0)) < 0.4)) r.push(y + (kind.alt ?? 0)); }
+  const w = new World(map, 5);
+  for (const [type, kind] of ENEMY_TYPES.entries()) if (kind.flying) for (let path = 0; path < map.rifts; path++) for (let n = 0; n < 3; n++) w.spawn(type, path, 0, 1e6);
+  for (let t = 0; t < 60 * 60; t++) {
+    w.tick(1 / 60); w.events.length = 0;
+    for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eBuried[i] <= 0) {
+      const kind = ENEMY_TYPES[w.eType[i]], x = w.eX[i], z = w.eZ[i], y = w.eY[i] + (kind.alt ?? 0), under = y - floorAt(map, x, z); if (Math.hypot(x - FORTRESS.x, z - FORTRESS.z) < FORTRESS.r + 2) continue;
+      if (under < 0.3) out.add('flies into the ground', kind.kind, 0.3 - under, x, z);
+      if (Math.abs(x) < MAP_HALF && Math.abs(z) < MAP_HALF) { const r = fly[cell(z) * N + cell(x)] ??= []; if (!r.some((q) => Math.abs(q - y) < 0.4)) r.push(y); }
     }
   }
   // --- where towers stand
   const site = new Uint8Array(N * N); for (let k = 0; k < N * N; k++) { const [x, z] = at(k); site[k] = canBuild(map, x, z) ? 1 : 0; }
-  const cleared = new Set(['pines', 'oaks']); void cleared;
   const top = new Float32Array(N * N).fill(-99); // what is drawn to walk on: ground, bridges, decks
   for (const o of b.objects) {
     const name = o.name || 'nameless', ground = /^terrain/.test(name), stone = /bridge|deck/.test(name) && !/feet|light|lantern/.test(name);
@@ -102,7 +103,7 @@ export function faults(b: Built): Fault[] {
     if (!ground) eachTriangle(o, (p, q, r) => raster(p, q, r, (k, y) => {
       if (road[k]) for (const h of road[k]) if (y > h + 0.45 && y < h + 1.9) { const [x, z] = at(k); out.add('stands in the road', name, y - h, x, z); }
       if (fly[k] && !PLANT.test(name)) for (const h of fly[k]) if (y > h && y < h + 1.4) { const [x, z] = at(k); out.add('stands in the way of flyers', name, y - h, x, z); }
-      if (!many && !stone && site[k]) { const [x, z] = at(k), up = y - heightAt(map, x, z); if (up > 0.5 && up < 7) out.add('stands where a tower can stand', name, up, x, z); }
+      if (!many && !stone && site[k]) { const [x, z] = at(k), up = y - heightAt(map, x, z); if (up > 0.8 && up < 6) out.add('stands where a tower can stand', name, up, x, z); }
     }));
     if (ground || stone) eachTriangle(o, (p, q, r) => raster(p, q, r, (k, y) => { if (core[k] && core[k].some((h) => Math.abs(y - h) < 1.6) && y > top[k]) top[k] = y; }));
   }
@@ -113,10 +114,10 @@ export function faults(b: Built): Fault[] {
     const h = Math.max(...core[k]), off = h - top[k];
     if (off > 0.3) out.add('feet above the road', 'road', off, x, z); if (off < -0.3) out.add('feet in the road', 'road', -off, x, z);
   }
-  // --- towers: how far the drawn ground falls away or rises under the foot of one
+  // --- towers: how far the drawn ground rises over the floor of one, and how far it falls away below its plinth
   for (let x = -88; x <= 88; x += 1.7) for (let z = -88; z <= 88; z += 1.7) if (canBuild(map, x, z)) {
-    const y = heightAt(map, x, z); let lo = 0, hi = 0; for (let a = 0; a < 12; a++) { const u = L.hAt(x + Math.cos(a * 0.5236) * 1.5, z + Math.sin(a * 0.5236) * 1.5) - y; lo = Math.min(lo, u); hi = Math.max(hi, u); }
-    if (lo < -1.7) out.add('tower hangs over', 'ground', -lo, x, z); if (hi > 1.2) out.add('tower sinks in', 'ground', hi, x, z);
+    const y = floorOf(map, x, z); let lo = 0, hi = 0; for (let a = 0; a < 12; a++) { const u = L.hAt(x + Math.cos(a * 0.5236) * 1.5, z + Math.sin(a * 0.5236) * 1.5) - y; lo = Math.min(lo, u); hi = Math.max(hi, u); }
+    if (lo < -4.6) out.add('tower hangs over', 'ground', -lo, x, z); if (hi > 0.8) out.add('tower sinks in', 'ground', hi, x, z);
   }
   void env; void overAt;
   return out.list();

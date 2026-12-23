@@ -4,7 +4,7 @@ import type { Game } from './game';
 import type { Tower } from '../sim/types';
 import type { Recipe } from '../sim/components';
 import { isRoutable } from '../sim/refraction';
-import { heightAt } from '../sim/map';
+import { floorOf } from '../sim/map';
 import { heightReach, type TowerStats } from '../sim/recipe';
 import { open, powerOpen } from './stages';
 import { pick, type Course } from '../sim/boulder';
@@ -140,7 +140,7 @@ export function handLine(g: Game, h: Hand, x: number, y: number, z: number, as?:
 /** a cradle, a plate and a crane need a road beside them, or they never do anything: what is missing at (x, z), or '' */
 export function needWhy(g: Game, h: Hand, x: number, z: number, as?: Recipe): string {
   [x, z] = g.siteAt(x, z) ?? [x, z];
-  const y = heightAt(g.map, x, z);
+  const y = floorOf(g.map, x, z);
   return handWays(g, h, x, y, z, as)?.on === null ? 'No road in reach for its boulders'
     : handThrow(g, h, x, y, z, as)?.on === null ? 'No free road beside it for the plate'
       : handLine(g, h, x, y, z, as)?.on === null ? 'No room beside it for the ball to swing over a road' : '';
@@ -206,8 +206,8 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean, y?:
   if (h.moving != null) {
     const t = w0(g, h.moving), why = !t ? 'Not here' : g.moveBlock(t) || (g.canPlace(x, z, t.id) ? '' : buildWhy(g, x, z) || 'Not here') || needWhy(g, h, x, z);
     if (!t || why) return { did: 'refused', why };
-    const hung = handLine(g, h, x, heightAt(g.map, x, z), z);
-    const at = (handThrow(g, h, x, heightAt(g.map, x, z), z)?.on ?? hung?.on) as { key?: number } | null | undefined;
+    const hung = handLine(g, h, x, floorOf(g.map, x, z), z);
+    const at = (handThrow(g, h, x, floorOf(g.map, x, z), z)?.on ?? hung?.on) as { key?: number } | null | undefined;
     h.moving = null;
     g.moveTower(t.id, x, z);
     if (t.recipe.delivery === 'spring') { t.way = at?.key ?? -1; g.world.plates.waysOf(t); }

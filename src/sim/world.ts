@@ -11,7 +11,7 @@ import { DELIVERIES, RUNES, WANE, FUSE, LITTER, ELEMENTS, ELEMENT_INDEX, ALL_ELE
 import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, thinned, FAMILIAR, BEAM_LINE, BEAM_KEEP, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM, MINE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { GROUND_ONLY } from './air';
-import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSpot, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
+import { type MapData, type Path, type Fork, heightAt, floorAt, floorOf, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, pathSpot, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { type Dice, mulberry32, clamp } from './rng';
 import { asFractions, hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, nearestComet, cometAngle, ringCentre, ringPoint, type MuzzleSpec } from './muzzles';
@@ -738,16 +738,32 @@ export class World implements HordeView {
   }
 
   private glide(i: number, def: (typeof ENEMY_TYPES)[number], dt: number) {
-    const { eAir, eGround, eS, eVy, eX, eY, eZ } = this;
+    const { eAir, eGround, eS, eVx, eVy, eVz, eX, eY, eZ } = this;
     const g = floorAt(this.map, eX[i], eZ[i]); // over decks, not under them
-    let cruise = Math.max(g, 0.5); // flight altitude is added via def.alt (hitY / renderer hover)
+    const v = hypot2(eVx[i], eVz[i]) || 1, dx = eVx[i] / v, dz = eVz[i] / v;
+    // flight altitude is added via def.alt (hitY / renderer hover); it climbs before it comes to a hill
+    let cruise = Math.max(g, 0.5); if (eGround[i] <= 0) cruise = Math.max(cruise, floorAt(this.map, eX[i] + dx * 3, eZ[i] + dz * 3), floorAt(this.map, eX[i] + dx * 6, eZ[i] + dz * 6));
     if (eGround[i] > 0) {
       if (g < CHASM_FLOOR + 8) { eAir[i] = 1; eVy[i] = -2; return; } // dragged down with no ground below: it falls
       cruise = g - (def.alt ?? 0);
     }
-    eY[i] += (cruise - eY[i]) * Math.min(1, dt * 3);
+    eY[i] = Math.max(eY[i] + (cruise - eY[i]) * Math.min(1, dt * 3), g - (def.alt ?? 0) + (eGround[i] > 0 ? 0 : 0.6));
+    // round what stands in its way: a tower, a gatehouse
+    if (eGround[i] <= 0) {
+      const side = Math.min(v, 6) * dt;
+      for (const t of this.towers) this.swerve(i, t.x, t.z, 2.3, dx, dz, side);
+      for (const t of this.map.tall) this.swerve(i, t.x, t.z, t.r, dx, dz, side);
+    }
     eS[i] = 400 - hypot2(eX[i] - FORTRESS.x, eZ[i] - FORTRESS.z);
     if (hypot2(eX[i] - FORTRESS.x, eZ[i] - FORTRESS.z) < FORTRESS.r * 0.7) { this.leak(i); }
+  }
+
+  /** flyer i slides to the nearer side of a round thing ahead, never faster than it flies */
+  private swerve(i: number, x: number, z: number, r: number, dx: number, dz: number, most: number) {
+    const ox = x - this.eX[i], oz = z - this.eZ[i], on = ox * dx + oz * dz; if (on < -r || on > r + 5) return;
+    const off = ox * dz - oz * dx, room = r - Math.abs(off); if (room <= 0) return; // off > 0: it stands to the right, slide left
+    const s = Math.min(room, most) * (off > 0 ? -1 : 1);
+    this.eX[i] += dz * s; this.eZ[i] -= dx * s;
   }
 
   private tread(i: number, dt: number) {
@@ -2454,7 +2470,7 @@ export class World implements HordeView {
   private towerIdxLen = -1;
 
   placeTower(recipe: Recipe, x: number, z: number): Tower {
-    const y = heightAt(this.map, x, z);
+    const y = floorOf(this.map, x, z);
     const t: Tower = {
       id: this.nextTowerId++, recipe: structuredCloneRecipe(recipe), stats: compileRecipe(recipe, 1, this.bonuses),
       x, y, z, muzzleY: 5.2, level: 1, xp: 0, kills: 0, damageDealt: 0, cooldown: 0.3, heat: 0, overclock: false,
@@ -2491,7 +2507,7 @@ export class World implements HordeView {
 
   /** the same tower on another spot: level, parts, cores and records all stay; only its aim and its routes are looked at anew */
   moveTower(t: Tower, x: number, z: number) {
-    t.x = x; t.z = z; t.y = heightAt(this.map, x, z);
+    t.x = x; t.z = z; t.y = floorOf(this.map, x, z);
     t.beamTarget = -1; t.beamRamp = 0; t.beamKept = 0; t.firing = 0; t.lensTarget = -1;
     if (t.recipe.delivery === 'summon') this.faceRoad(t);
     this.recompileAll(); // resonance and range first: routes depend on them
@@ -3835,6 +3851,10 @@ export class World implements HordeView {
       if (Math.abs(p.x) > MAP_HALF || Math.abs(p.z) > MAP_HALF) { this.killProj(p); continue; }
       const g = floorAt(this.map, p.x, p.z, p.py);
       if (p.skim) p.y = Math.max(g + 1, p.y + (g + 1 - p.y) * Math.min(1, dt * 14));
+      if (p.y <= g && p.gen === 0 && !p.lobbed && !p.returning && g < t.y + 4 && (p.x - t.x) ** 2 + (p.z - t.z) ** 2 < 81) { // the edge of the hill its own tower stands on: over it, and on to the target
+        p.y = g + 0.4; const j = p.target;
+        p.vy = j >= 0 && this.eAlive[j] ? (this.hitY(j) - p.y) * hypot2(p.vx, p.vz) / Math.max(1, hypot2(this.eX[j] - p.x, this.eZ[j] - p.z)) : Math.max(p.vy, 0);
+      }
       if (p.y <= g) {
         if (p.lobbed || p.kind === 'orb' || p.aoe > 0) {
           p.y = g; this.impact(p, t, -1, p.damage * (p.lobbed ? 1 + p.accel * LOB_RAM * p.age : 1));

@@ -7,7 +7,7 @@ const store: Record<string, string> = {};
 const { Game } = await import('../src/game/game');
 const { handThrow, handWays, takeMove, useAt } = await import('../src/game/hand');
 const { unlockEverything } = await import('../src/game/stages');
-const { heightAt } = await import('../src/sim/map');
+const { floorOf } = await import('../src/sim/map');
 type G = InstanceType<typeof Game>;
 type Recipe = import('../src/sim/components').Recipe;
 type Tower = import('../src/sim/types').Tower;
@@ -57,7 +57,7 @@ test('a cradle or a plate is never placed, moved or reforged to where it could d
       const [x, z] = at(k + 900), h = hand({ selected: t.id }), had = gold(), from = [t.x, t.z], cost = g.moveCost(t);
       if (!g.canPlace(x, z, t.id)) continue;
       takeMove(g, h);
-      const y = heightAt(g.map, x, z), way = handWays(g, h, x, y, z)?.on, row = handThrow(g, h, x, y, z);
+      const y = floorOf(g.map, x, z), way = handWays(g, h, x, y, z)?.on, row = handThrow(g, h, x, y, z);
       const did = useAt(g, h, x, z, false)?.did;
       if (did !== 'built') { no++; assert.deepEqual([t.x, t.z, gold()], [...from, had], 'a refusal costs nothing'); continue; }
       yes++;

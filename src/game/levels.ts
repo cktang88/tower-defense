@@ -150,8 +150,8 @@ export const LEVELS: LevelDef[] = [
     look: [-15, -29, 72], from: [233], show: 'livewire',
     waves: [
       { foes: [['goblin', 10, 0, 0, 16], ['skeleton', 4, 0, 0, 16]], pay: 110, hp: 6 },
-      { foes: [['goblin', 22, 0, 0, 32], ['skeleton', 8, 0, 0, 32]], pay: 110, hp: 14 },
-      { foes: [['goblin', 30, 0, 0, 50], ['skeleton', 12, 0, 0, 50]], pay: 110, hp: 22 },
+      { foes: [['goblin', 22, 0, 0, 32], ['skeleton', 8, 0, 0, 32]], pay: 110, hp: 15 },
+      { foes: [['goblin', 30, 0, 0, 50], ['skeleton', 12, 0, 0, 50]], pay: 110, hp: 25 },
     ],
     hints: [
       { when: 'seen:livewire', text: 'On the cold ones lightning leaps <b>twice as far</b>.' },

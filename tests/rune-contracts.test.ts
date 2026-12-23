@@ -23,7 +23,7 @@ test('nothing can be chosen whose promise is not written down', () => {
   }
 });
 
-const gained = (m: ModId, d: DeliveryId, e: ElementId, foe: Foe) => gain(m, d, e, 5, false, foe, false, 3, new Map(), new Map()).x;
+const gained = (m: ModId, d: DeliveryId, e: ElementId, foe: Foe) => gain(m, d, e, 5, false, foe, false, 8, new Map(), new Map()).x;
 
 test('Catalyst never makes poison weaker, not even on what lives long', () => {
   for (const d of ['bolt', 'cannon'] as const) for (const foe of ['juggernaut', 'ogres', 'swarm'] as const) { const x = gained('catalyst', d, 'poison', foe); assert.ok(x > 1.03, `${d} against ${foe}: x${x.toFixed(2)}`); }

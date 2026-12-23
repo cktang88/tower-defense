@@ -1,7 +1,7 @@
 // One big thing to know each map by (MapData.landmarks), and the walls of the town (MapData.walls). Readable from the farthest zoom: few, large, simple shapes.
 // Where it can, a landmark stands in the gorge: always in the middle of the picture, and it takes no ground from the towers.
 import * as THREE from 'three/webgpu';
-import { canBuild, GORGE, LAYOUTS, type Landmark, type MapData } from '../../sim/map';
+import { canBuild, GORGE, LAYOUTS, WATCH, type Landmark, type MapData } from '../../sim/map';
 import { mulberry32 } from '../../sim/rng';
 import type { BiomeStyle } from './biomes';
 import { GeoBuilder, hex, mixRGB, scaleRGB, trs, type RGB } from './geo';
@@ -133,7 +133,7 @@ const SHAPES: Record<Landmark['kind'], (gb: GeoBuilder, K: Look, M: THREE.Matrix
     spire(gb, K, Q.clone().multiply(trs(0, 0, 0, 0, 0.3, 0)), k * 1.28, 9.7, 4.6, 8, 0.42);
     banner(gb, K, F, 0, 3.3, 0.14, 1.5, 4.2); banner(gb, K, M, -6.2, 6.4, 4.75, 1.2, 3.6);
     for (const x of [-4.3, -0.55, 0.55, 4.3]) torch(gb, K, F, x * 1.02, -2.4, 0.25, 1.25);
-    rubble(gb, K, (x, z) => (x * 0 + z * 0) + M.elements[13] - 6, M.elements[12] + 7.4, M.elements[14] + 5.0, 2.2, 14);
+    rubble(gb, K, (x, z) => (x * 0 + z * 0) + M.elements[13] - 6, M.elements[12] + 6.6, M.elements[14] + 4.4, 1.3, 14);
   },
   /** tower of a windmill; its sails are a mesh of their own (SAILS) */
   mill(gb, K, M0) {
@@ -237,11 +237,12 @@ function watchTower(gb: GeoBuilder, K: Look, L: Layout, x: number, z: number): v
 }
 
 /** the walls of the quarry: benches cut into every slope that is too steep to build on. The ground's own contours, taken in steps, with straight faces between */
+const NEAR = [-1.2, -0.4, 0.4, 1.2];
 function quarryFaces(gb: GeoBuilder, K: Look, L: Layout, map: MapData): void {
   const pale: RGB = K.S.id === 'inferno' ? hex(0xa98a66) : K.S.id === 'frost' ? hex(0x8f959c) : hex(0x9a927e), H = 2.3, D = 1.6, X0 = -60, Z0 = -20, NX = 76, NZ = 72, low = (map.chasm.water ?? 0) - 1.2;
   const h = (i: number, j: number) => { const x = X0 + i * D, z = Z0 + j * D; return L.hAt(x, z) + Math.min(2.4, L.slopeAt(x, z) * 0.7) + (pick(Math.floor(i / 2), Math.floor(j / 2)) - 0.5) * 0.9; }; // blocks were taken out here and there
   const decks: [number, number, number][] = []; for (const d of map.over?.decks ?? []) for (let i = 0; i < d.pts.length; i += 3) decks.push([d.pts[i], d.pts[i + 1], d.half + 1.8]);
-  const on = new Uint8Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + (i + 0.5) * D, z = Z0 + (j + 0.5) * D, y = L.hAt(x, z); on[j * NX + i] = +(L.slopeAt(x, z) > 0.62 && y > low && y < 15 && L.roadDistAt(x, z) > 4.6 && (x / 58) ** 2 + ((z - 38) / 55) ** 2 < 1 && !canBuild(map, x, z) && !decks.some((d) => Math.hypot(d[0] - x, d[1] - z) < d[2])); }
+  const on = new Uint8Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + (i + 0.5) * D, z = Z0 + (j + 0.5) * D, y = L.hAt(x, z); on[j * NX + i] = +(L.slopeAt(x, z) > 0.62 && y > low && y < 15 && L.roadDistAt(x, z) > 4.6 && (x / 58) ** 2 + ((z - 38) / 55) ** 2 < 1 && !NEAR.some((a) => NEAR.some((b) => canBuild(map, x + a, z + b))) && !decks.some((d) => Math.hypot(d[0] - x, d[1] - z) < d[2])); }
   const has = (i: number, j: number) => i >= 0 && j >= 0 && i < NX && j < NZ && !!on[j * NX + i];
   gb.identity();
   type Q = { x: number; z: number; h: number };
@@ -283,7 +284,7 @@ export function* landmarksJob(map: MapData, L: Layout, S: BiomeStyle): Generator
   }
   for (const w of map.walls) { wallRun(gb, K, L, w, 4.2, map); yield; }
   if (LAYOUTS[map.layout]?.name === 'The Quarry') { quarryFaces(gb, K, L, map); yield; }
-  if (LAYOUTS[map.layout]?.name === 'The Descent') { watchTower(gb, K, L, -5.2, 45.5); yield; }
+  if (LAYOUTS[map.layout]?.name === 'The Descent') { watchTower(gb, K, L, WATCH.x, WATCH.z); yield; }
   let leaf: THREE.Material | null = null;
   if (K.leaves.vertexCount) { leaf = foliageMaterial(S, 0.5, false); const g = K.leaves.build(), m = new THREE.Mesh(g, leaf); m.name = 'landmark-leaves'; m.castShadow = m.receiveShadow = true; geos.push(g); objects.push(m); }
   const far = new FarShapes(0.3);

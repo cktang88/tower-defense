@@ -77,7 +77,7 @@ import { towerMarkers, type Marker } from './game/markers';
 import { LEVEL_BY_ID, nextLevel, ringsOf } from './game/levels';
 import { isRoutable } from './sim/refraction';
 import { flags } from './flags';
-import { heightAt, floorAt, overAt, mapAhead, FORTRESS, MAP_HALF, pathPoint, layoutIndex, roadAt } from './sim/map';
+import { heightAt, floorAt, floorOf, overAt, mapAhead, FORTRESS, MAP_HALF, pathPoint, layoutIndex, roadAt } from './sim/map';
 import { heightReach } from './sim/recipe';
 import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
@@ -551,7 +551,7 @@ export class App {
       else if ((k === 'delete' || k === 'backspace') && runeState.slot && st.selected !== null) { runeState.slot = runeState.pick = null; e.preventDefault(); } // with a slot's list open the key is meant for the rune: it must not sell the tower
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }
       else if (k === 'o' && open(g, 'overclock') && st.selected !== null) g.toggleOverclock(st.selected);
-      else if (k === 't' && turnWay(g, st, this.ground.x, this.ground.y, this.ground.z)) { /* the lit road turns */ }
+      else if (k === 't' && turnWay(g, st, this.ground.x, floorOf(g.map, this.ground.x, this.ground.z), this.ground.z)) { /* the lit road turns */ }
       else if (k === 't' && st.selected !== null && (open(g, 'aim') || ['boulder', 'spring', 'wrecker'].includes(g.world.towerById(st.selected)?.recipe.delivery ?? ''))) this.ui.turnAim();
       else if (k === 'u' && open(g, 'upgrade') && st.selected !== null) g.buyLevel(st.selected);
       else if (k === 'p') this.guide.toggle();
@@ -792,9 +792,9 @@ export class App {
     if (from) { const d = drawRoute(w, from, this.towerUnder(), this.groundValid ? this.ground : null); R.preview = d.preview; html = d.html; ok = d.ok; }
     else if (st.screen === 'game' && st.placing !== null && this.groundValid && this.onField) {
       const b = this.game.run.blueprints[st.placing], G = this.ground;
-      const d = b && this.game.canPlace(G.x, G.z) ? ghostRoutes(this.game, b, G.x, G.y, G.z) : null;
+      const d = b && this.game.canPlace(G.x, G.z) ? ghostRoutes(this.game, b, G.x, floorOf(this.game.map, G.x, G.z), G.z) : null;
       if (d) { R.preview = d.preview; html = d.html; }
-      if (b && this.game.canPlace(G.x, G.z)) html += (html ? '<br>' : '') + ghostAir(this.game, b, G.x, G.y, G.z);
+      if (b && this.game.canPlace(G.x, G.z)) html += (html ? '<br>' : '') + ghostAir(this.game, b, G.x, floorOf(this.game.map, G.x, G.z), G.z);
       else if (b) { html = placeLabel(this.game, G.x, G.z); ok = false; }
     } else if (merge) html = merge;
     else if (this.aimed && this.onField) { html = aimLabel(this.game, this.aimed); ok = this.aimed.ok; }
@@ -1084,23 +1084,23 @@ export class App {
     showNoBuild(g.map, this.ground.x, this.ground.z, over && !g.sites && (st.placing !== null || st.moving != null || st.arming === 'smelter'), dt);
     if (st.placing !== null && over) {
       const r = g.run.blueprints[st.placing];
-      const range = g.compile(r).range * heightReach(this.ground.y, r.delivery);
+      const range = g.compile(r).range * heightReach(floorOf(g.map, this.ground.x, this.ground.z), r.delivery);
       const at = g.siteAt(this.ground.x, this.ground.z), gx = at?.[0] ?? this.ground.x, gz = at?.[1] ?? this.ground.z; // a level's building spot takes the tower
-      const gy = at ? heightAt(g.map, gx, gz) : this.ground.y;
+      const gy = floorOf(g.map, gx, gz);
       this.towers.showGhost(r, gx, gy, gz, g.canPlace(gx, gz) && !needWhy(g, st, gx, gz), range);
       this.reach.show(g.map, this.env?.bridges ?? [], g.canPlace(gx, gz) && r.delivery !== 'spring' && r.delivery !== 'wrecker' ? { x: gx, y: gy, z: gz } : null, range, handWays(g, st, gx, gy, gz) ?? undefined);
     } else if (st.moving != null && this.groundValid && w.towerById(st.moving)) {
       const t = w.towerById(st.moving)!, G = this.ground;
-      const free = g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t) && !needWhy(g, st, G.x, G.z), range = t.stats.range * heightReach(G.y, t.recipe.delivery);
-      this.towers.showGhost(t.recipe, G.x, G.y, G.z, free, range);
-      this.reach.show(g.map, this.env?.bridges ?? [], free && t.recipe.delivery !== 'spring' && t.recipe.delivery !== 'wrecker' ? G : null, range, handWays(g, st, G.x, G.y, G.z) ?? undefined);
+      const free = g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t) && !needWhy(g, st, G.x, G.z), range = t.stats.range * heightReach(floorOf(g.map, G.x, G.z), t.recipe.delivery);
+      this.towers.showGhost(t.recipe, G.x, floorOf(g.map, G.x, G.z), G.z, free, range);
+      this.reach.show(g.map, this.env?.bridges ?? [], free && t.recipe.delivery !== 'spring' && t.recipe.delivery !== 'wrecker' ? G : null, range, handWays(g, st, G.x, floorOf(g.map, G.x, G.z), G.z) ?? undefined);
     } else if (st.selected !== null && w.towerById(st.selected)?.recipe.delivery === 'boulder') { // the road of the cradle that is looked at
       const t = w.towerById(st.selected)!, B = w.boulders;
       this.towers.showGhost(null, 0, 0, 0, false, 0);
       this.reach.show(g.map, this.env?.bridges ?? [], t, t.stats.range, { all: B.waysOf(t), on: B.courseOf(t) });
     } else { this.towers.showGhost(null, 0, 0, 0, false, 0); this.reach.show(g.map, [], null); }
     { // the arc of a Spring Plate in the hand, or of the one that is looked at
-      const G = this.ground, at = st.placing !== null && over ? g.siteAt(G.x, G.z) : null, x = at?.[0] ?? G.x, z = at?.[1] ?? G.z, y = at ? heightAt(g.map, x, z) : G.y;
+      const G = this.ground, at = st.placing !== null && over ? g.siteAt(G.x, G.z) : null, x = at?.[0] ?? G.x, z = at?.[1] ?? G.z, y = floorOf(g.map, x, z);
       const held = (st.placing !== null && over && g.canPlace(x, z)) || (st.moving != null && this.groundValid && g.canPlace(x, z, st.moving)) ? handThrow(g, st, x, y, z) : null, t = held || st.placing !== null || st.moving != null || st.selected === null ? undefined : w.towerById(st.selected);
       const own = t?.recipe.delivery === 'spring' ? t : undefined, el = st.placing !== null ? g.run.blueprints[st.placing]?.element : own?.recipe.element ?? (st.moving != null ? w.towerById(st.moving)?.recipe.element : undefined);
       const canHold = (st.placing !== null && over && g.canPlace(x, z)) || (st.moving != null && this.groundValid && g.canPlace(x, z, st.moving)), hung = canHold ? handLine(g, st, x, y, z) : null, crane = t?.recipe.delivery === 'wrecker' ? w.wreckers.lineOf(t) : null;
@@ -1129,7 +1129,7 @@ export class App {
     this.elements.beginFrame(simDt, time);
     perf.time('horde', () => this.horde.update(w, simDt, time));
     this.fx.jolt(this.horde.takeShake()); // heavy footfalls rumble the camera
-    perf.time('towers', () => this.towers.sync(w.towers, simDt, time));
+    this.towers.map = g.map; perf.time('towers', () => this.towers.sync(w.towers, simDt, time));
     this.palisades.update(w, time);
     this.militia.update(w, time, this.engine.camera);
     this.economy.update(w, time);

@@ -143,7 +143,7 @@ test('nova pulses are tagged with their tower: crystal emitter above, ring at th
   const muzzles: Extract<FxEvent, { t: 'muzzle' }>[] = [];
   run(w, 8, (ev) => { for (const e of ev) { if (e.t === 'nova' && e.towerId === t.id) novas.push(e); if (e.t === 'muzzle' && e.towerId === t.id) muzzles.push(e); } });
   assert.ok(novas.length >= 2, `${novas.length} pulses`);
-  for (const e of novas) assert.ok(Math.abs(e.gy! - heightAt(map, t.x, t.z)) < 1e-6 && e.x === t.x && e.z === t.z);
+  for (const e of novas) assert.ok(Math.abs(e.gy! - t.y) < 1e-6 && e.x === t.x && e.z === t.z);
   const crystal = emitterWorld(t);
   for (const m of muzzles) assert.ok(Math.hypot(m.x - crystal.x, m.y - crystal.y, m.z - crystal.z) < 1e-6, 'charge flash at the crystal');
   assert.ok(crystal.y - t.y > 6, 'crystal is on top of the obelisk');

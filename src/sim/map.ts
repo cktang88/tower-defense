@@ -68,7 +68,7 @@ export interface MapData {
   /** chasm shape: z = z0 + sin(x*f1 + phase)*a1 + sin(x*f2)*a2, half-width = w0 + fbm(x*0.08, 3, seed+11)*wVar */
   chasm: ChasmShape;
   landmarks: Landmark[]; walls: [x: number, z: number][][];
-  /** ground taken by landmarks and walls */ blocked: { x: number; z: number; r: number }[];
+  /** ground taken by landmarks and walls */ blocked: { x: number; z: number; r: number }[]; /** what flyers go round: landmarks, the towers of a wall */ tall: { x: number; z: number; r: number }[];
   bridges: { x: number; z: number; halfWidth: number; halfLength: number; angle: number }[];
 }
 
@@ -284,7 +284,7 @@ const QUARRY: Hill[] = [
 
 // The Two Gates: three rifts, one road, and behind a gatehouse two ways that cross each other twice, a street below and a rampart above
 const HOSTS: Pt[][] = [[[-95, 70], [-76, 74], [-52, 84], [-28, 84], [-9, 78]], [[0, 98], [3, 90], [1, 82]], [[95, 70], [76, 74], [52, 84], [28, 84], [9, 78]]];
-const LOW_WAY: Pt[] = [[0, 72], [0, 65], [-11, 58], [-26, 53], [-33, 43, 0], [-29, 31, -1.5], [-16, 26, -3], [0, 27, -3], [15, 27, -1.5], [23, 20, 0], [25, 4], [24, -10], [14, -20, -1.5], [-2, -20, -3], [-18, -21, -1.5], [-28, -29, 0], [-25, -40], [-11, -46], [0, -52], [0, -58], [0, -66]];
+const LOW_WAY: Pt[] = [[0, 72], [0, 65], [-11, 58], [-26, 53], [-33, 43, 0], [-29, 31, -1.5], [-16, 26, -3], [0, 27, -3], [15, 27, -1.5], [23, 20, 0], [25, 4], [24, -10], [14, -19.3, -1.5], [-2, -19.3, -3], [-18, -21, -1.5], [-28, -29, 0], [-25, -40], [-11, -46], [0, -52], [0, -58], [0, -66]];
 const HIGH_WAY: Pt[] = [[0, 72], [0, 65], [11, 58, 0], [30, 56, 2], [39, 47, 4], [31, 38, 6], [19, 38, 7.5], [8, 37, 7.5, 1], [-2, 29, 7.5, 1], [-10, 19, 7.5, 1], [-14, 6, 7.5, 1], [-13, -8, 7.5, 1], [-7, -18, 7.5, 1], [2, -27, 7, 1], [13, -29, 5.5], [25, -33, 3], [26, -42, 1], [14, -48, 0], [0, -52], [0, -58], [0, -66]];
 
 export const LAYOUTS: LayoutDef[] = [
@@ -303,7 +303,7 @@ export const LAYOUTS: LayoutDef[] = [
     name: 'The Two Gates',
     blurb: 'One gate stands open, the other is shut, and after every wave they change over. Build where a tower sees both ways.',
     rev: 2, jitter: 0.2, hpMul: 0.95, sharedRoad: true, deckHalf: 3, gates: true, chasm: { z0: 4, a1: 0, a2: 0.5, w0: 6, wVar: 2, water: -2.2 }, // the moat
-    landmarks: [{ kind: 'gatehouse', x: 0, z: 51.5, r: 5.4 }],
+    landmarks: [{ kind: 'gatehouse', x: 0, z: 51.5, r: 6.6 }],
     walls: [[[-12.6, 63.6], [-22, 68], [-39, 67], [-53, 58], [-60, 41], [-58, 20]], [[12.4, 63.6], [22, 68], [41, 67], [56, 58], [63, 41], [61, 20]], [[-8.4, 53.6], [-4, 52.4]], [[8.6, 53.6], [4, 52.4]]],
     hills: [{ x: -12, z: 42, h: 7, top: 6, foot: 11, squeeze: 0.8 }, { x: 4, z: -8, h: 7, top: 6, foot: 11 }, { x: -9, z: -32, h: 5, top: 5, foot: 9, squeeze: 0.8 }, { x: 38, z: 27, h: 7, top: 5, foot: 9 }],
     roads: HOSTS.map((h) => [...h, ...LOW_WAY]),
@@ -344,7 +344,7 @@ export const LAYOUTS: LayoutDef[] = [
     name: 'The Coil',
     blurb: 'The west road winds up round a mound and leaves over its own head, twice. The other host walks straight in.',
     rev: 2, jitter: 0.3, hpMul: 0.95,
-    chasm: { z0: 8, a1: 3, water: -2.2 }, landmarks: [{ kind: 'mill', x: 39, z: 27, ry: 0.25, r: 4.6 }],
+    chasm: { z0: 8, a1: 3, water: -2.2 }, landmarks: [{ kind: 'mill', x: 39, z: 27, ry: 0.25, r: 6.4 }],
     // the mounds inside the two windings
     hills: [{ x: -38, z: 64, h: 6.5, top: 5, foot: 8 }, { x: -5, z: 63, h: 5, top: 5, foot: 11 }, { x: 25, z: -25, h: 5, top: 4.5, foot: 8 }, { x: -24, z: 10, h: -1, top: 15, foot: 20, squeeze: 0.75 }, { x: 38, z: 7, h: -1, top: 9, foot: 14, squeeze: 0.8 }],
     roads: [
@@ -394,7 +394,7 @@ export const LAYOUTS: LayoutDef[] = [
     name: 'The Braid',
     blurb: 'One road parts round a ravine and closes again. Bar one way and all of them take the other.',
     rev: 2, jitter: 0.4, hpMul: 0.85, sharedRoad: true, deckHalf: 2.75,
-    chasm: { a1: 3, tilt: -0.14 }, landmarks: [{ kind: 'tree', x: 5, z: 37, r: 4.2 }],
+    chasm: { a1: 3, tilt: -0.14 }, landmarks: [{ kind: 'tree', x: 5, z: 37, r: 6.4 }],
     hills: [{ x: -14, z: 41, h: 2, top: 7, foot: 12 }, { x: -52, z: 34, h: 2.5, top: 6, foot: 13 }, { x: -14, z: -7, h: 2, top: 5, foot: 10 }, { x: -48, z: -10, h: 2.5, top: 6, foot: 13 }, { x: 32, z: 17, h: -1, top: 13, foot: 17, squeeze: 0.8 }],
     roads: STRANDS.map((s) => [...s, ...WEST_WAY, ...KNOT]),
     forks: STRANDS.map((s, road) => ({ road, way: [...s, ...EAST_WAY, ...KNOT] })),
@@ -553,7 +553,8 @@ function* mapJob(seed: number, biome: BiomeId, layout: number, roads?: number[])
     heights[k] = h;
   }
   const over = storeys ? raiseStorey(paths, risen, (x, z) => 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + lift(x, z), heights, def.deckHalf ?? DECK_HALF) : null;
-  const map: MapData = { seed, biome, layout, roads, heights, paths, rifts, forks: findForks(paths, rifts), gates: !!def.gates, over, hpMul: def.hpMul, sharedRoad: !!def.sharedRoad, rev: (def.rev ?? 0) + 1, roadMask, chasmZ, chasmHalfWidth, chasm, bridges, landmarks: def.landmarks ?? [], walls: def.walls ?? [], blocked: [...(def.landmarks ?? []).map(({ x, z, r }) => ({ x, z, r })), ...(def.walls ?? []).flatMap(alongWall)] };
+  const map: MapData = { seed, biome, layout, roads, heights, paths, rifts, forks: findForks(paths, rifts), gates: !!def.gates, over, hpMul: def.hpMul, sharedRoad: !!def.sharedRoad, rev: (def.rev ?? 0) + 1, roadMask, chasmZ, chasmHalfWidth, chasm, bridges, landmarks: def.landmarks ?? [], walls: def.walls ?? [], blocked: [...(def.landmarks ?? []).map(({ x, z, r }) => ({ x, z, r })), ...(def.walls ?? []).flatMap((w) => [...alongWall(w), ...w.map(([x, z]) => ({ x, z, r: 4.2 }))]), ...(def.name === 'The Descent' ? [WATCH] : [])],
+    tall: [...(def.landmarks ?? []).filter((l) => l.r > 0).map(({ x, z, r }) => ({ x, z, r: r + 3.4 })), ...(def.walls ?? []).flatMap((w) => w.slice(1).map(([x, z]) => ({ x, z, r: 3.4 })))] };
   for (const p of paths) for (let i = 0; i < p.y.length; i++) if (!p.lvl[i]) p.y[i] = heightAt(map, p.pts[i * 2], p.pts[i * 2 + 1]);
   return map;
 }
@@ -570,14 +571,14 @@ function raiseStorey(paths: Path[], risen: (Float32Array | null)[], base: (x: nu
       let b = a;
       while (b + 1 < n && p.lvl[b + 1]) b++;
       const pts: number[] = [];
-      for (let i = Math.max(0, a - 4); i <= Math.min(n - 1, b + 4); i++) {
-        const px = p.pts[i * 2], pz = p.pts[i * 2 + 1], py = base(px, pz) + rise[i];
-        pts.push(px, pz, py);
+      for (let i = Math.max(0, a - 12); i <= Math.min(n - 1, b + 12); i++) {
+        const px = p.pts[i * 2], pz = p.pts[i * 2 + 1], py = base(px, pz) + rise[i], stone = i >= a - 4 && i <= b + 4; // past its end only the height goes on, falling with the road: no step there
+        if (stone) pts.push(px, pz, py);
         const gx0 = Math.max(0, Math.ceil((px - 9 + MAP_HALF) / CELL)), gx1 = Math.min(GRID, Math.floor((px + 9 + MAP_HALF) / CELL));
         const gz0 = Math.max(0, Math.ceil((pz - 9 + MAP_HALF) / CELL)), gz1 = Math.min(GRID, Math.floor((pz + 9 + MAP_HALF) / CELL));
         for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
           const q = hypot2(gx * CELL - MAP_HALF - px, gz * CELL - MAP_HALF - pz), k = gz * N + gx, v = Math.exp(-1.5 * q);
-          if (q - half < d[k]) { d[k] = q - half; bare[k] = p.lvl[i] ? 1 : 0; }
+          if (stone && q - half < d[k]) { d[k] = q - half; bare[k] = p.lvl[i] ? 1 : 0; }
           w[k] += v; wy[k] += v * py;
         }
       }
@@ -758,8 +759,17 @@ function pathSegPoint(p: Path, s: number, lo: number, hi: number, out: { x: numb
   out.tz = (bz - az) / tl;
 }
 
-/** the ground a wall takes */
+/** the watchtower on the crag of The Descent */
+export const WATCH = { x: -5.2, z: 45.5, r: 4.7 };
+/** the ground a wall takes: its corners have towers */
 const alongWall = (w: [number, number][]): MapData['blocked'] => w.slice(1).flatMap(([x, z], i) => { const [x0, z0] = w[i], n = Math.ceil(hypot2(x - x0, z - z0) / 2); return Array.from({ length: n + 1 }, (_, k) => ({ x: lerp(x0, x, k / n), z: lerp(z0, z, k / n), r: 2.4 })); });
+
+/** how high the floor of a tower at (x, z) lies: on a slope it is built up, so that the hill behind it reaches no higher than its plinth */
+export function floorOf(map: MapData, x: number, z: number): number {
+  const y = heightAt(map, x, z); let up = 0;
+  for (let a = 0; a < 12; a++) up = Math.max(up, heightAt(map, x + Math.cos(a * Math.PI / 6) * 1.5, z + Math.sin(a * Math.PI / 6) * 1.5) - y);
+  return y + clamp(up - 0.5, 0, 1.7);
+}
 
 /** Can a tower stand here? Not on the road, not in the chasm, not on steep ground, inside the board. */
 export function canBuild(map: MapData, x: number, z: number): boolean {
