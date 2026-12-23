@@ -546,6 +546,7 @@ export class App {
       else if (k === 'enter' && holding(st)) this.click(); // what is in hand goes where the cursor is, or in the middle of the view without a mouse
       else if (k === 'enter') this.ui.begin();
       else if (k === 'escape') { if (this.ui.menuOpen) this.ui.toggleMenu(false); else if (this.ui.stone) this.ui.stone = false; else if (st.forge) st.forge = null; else if (holding(st) || st.selected !== null || g.fresh || runeState.satchel) this.cancel(); else if (this.inspector.open) this.inspector.close(); else this.ui.toggleMenu(true); }
+      else if ((k === 'delete' || k === 'backspace') && runeState.slot && st.selected !== null) { runeState.slot = runeState.pick = null; e.preventDefault(); } // with a slot's list open the key is meant for the rune: it must not sell the tower
       else if (k === 'delete' || k === 'backspace') { if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } }
       else if (k === 'o' && open(g, 'overclock') && st.selected !== null) g.toggleOverclock(st.selected);
       else if (k === 't' && turnWay(g, st, this.ground.x, this.ground.y, this.ground.z)) { /* the lit road turns */ }
