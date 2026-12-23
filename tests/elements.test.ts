@@ -1,7 +1,7 @@
 // Element mechanics: one test per rule (docs/design/elements.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heightAt, generateMap, pathPoint } from '../src/sim/map';
+import { heightAt, canBuild, generateMap, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX, ENEMY_TYPES } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
 import { Surface, SURF, SURF_N, VERB, CORPSE_UNIT } from '../src/sim/surface';
@@ -348,4 +348,15 @@ test('every weapon lays its second element too', () => {
     let sick = false; for (let k = 0; k < 20 * 30 && !sick; k++) { w.tick(1 / 30); w.drain(); t.hp = t.maxHp; sick = w.ePoisonT[i] > 0; }
     assert.ok(sick, `${d}: burns but never poisons`);
   }
+});
+
+test('pools of static in a dense crowd: hundreds stand in them, but not hundreds of chains fly, and the harm is the same', () => {
+  const map = generateMap(3, 'barrows', 0), w = new World(map, 3), P = { x: 0, z: 0, tx: 0, tz: 0 }; let t = null as ReturnType<World['placeTower']> | null;
+  for (let k = 0; k < 4000 && !t; k++) { const x = ((k * 37) % 120) - 60, z = ((k * 53) % 120) - 60; if (canBuild(map, x, z)) t = w.placeTower({ delivery: 'cannon', element: 'lightning', mods: ['lingering'], when: 'none', what: 'nova' }, x, z); }
+  t!.disabled = 1e9; pathPoint(map.paths[0], 80, P);
+  for (let k = 0; k < 400; k++) { const i = w.spawn(0, 0, 0, 1e6, 80); w.eX[i] = P.x + ((k * 7) % 20) * 0.2 - 2; w.eZ[i] = P.z + ((k * 13) % 20) * 0.2 - 2; w.eStun[i] = 9; }
+  const add = (w as unknown as { addField(...a: unknown[]): unknown }).addField.bind(w); for (let k = 0; k < 10; k++) add('static', 'lightning', P.x, heightAt(map, P.x, P.z), P.z, 4, 1, t!.id);
+  let arcs = 0, most = 0; for (let k = 0; k < 40; k++) { w.tick(1 / 40); const n = w.events.filter((e) => e.t === 'arc').length; arcs += n; most = Math.max(most, n); w.events.length = 0; }
+  assert.ok(arcs > 0, 'it sparks'); assert.ok(most <= 10 * 4 * 9, `${most} arcs in one step`);
+  assert.ok(Math.abs(t!.damageDealt / 11439 - 1) < 0.1, `${t!.damageDealt.toFixed(0)} damage; a chain for each enemy did 11439`);
 });

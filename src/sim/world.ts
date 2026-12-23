@@ -194,6 +194,8 @@ const ASIDE = 0.3;
 /** bites of a Longshot's familiar: it bakes 4.5 times as slowly and bites 5 times as hard */
 const LONG_BITES = 3;
 const aside = (t: Tower | undefined) => (t?.stats.stick ? HARPOON.status : t?.stats.lone ? ASIDE : 1);
+/** chains of lightning a pool of static sends out at once, at most */
+const STATIC_SPARKS = 4;
 /** pieces World.part() cuts a step into */
 export const STEP_PARTS = 3;
 export class World implements HordeView {
@@ -4579,17 +4581,20 @@ export class World implements HordeView {
           ff.tick = 0.33;
           this.nearAt(f.x, f.y, f.z, f.radius);
           const hits = this.takeQuery(), base = full * packed(hits.length); // burning ground is a crowd's trouble too
+          let sparks = 0;
           for (const i of hits) {
             if (this.aloft(i) && f.kind !== 'static') continue; // ground fields miss flyers, unless gravity dragged them down
             switch (f.kind) {
               case 'burn': if (this.eBurn[i] <= 0 || base * 0.6 > this.eBurnDps[i]) this.led.burnBy[i] = by; this.eBurn[i] = Math.max(this.eBurn[i], 1.5); this.eBurnDps[i] = Math.max(this.eBurnDps[i], base * 0.6); this.eFx[i] |= 1; break;
               case 'ice': this.applyStatus(i, 'frost', base, by, 0.8); break;
               case 'venom': this.applyStatus(i, 'poison', base * 0.6, by); break;
-              case 'static': if (t && this.rnd() < 0.3) this.chainFrom(t, f.x, f.y + 0.5, f.z, -1, 2, base * 0.5, 'lightning', 3); break;
+              case 'static': if (t && this.rnd() < 0.3) sparks++; break;
               case 'arcane': this.hurt(i, base * 0.25, 'arcane', f.towerId, false, 3, true); break;
               case 'gold': this.eGoldMul[i] = Math.min(VERB.bountyCap, this.eGoldMul[i] + 0.1); this.hurt(i, base * 0.15, 'gold', f.towerId, false, 3, true); break;
             }
           }
+          // all sparks of a pool start in its middle and take the same way: a crowd in it makes them stronger, not hundreds
+          for (let k = Math.min(sparks, STATIC_SPARKS); k > 0; k--) this.chainFrom(t!, f.x, f.y + 0.5, f.z, -1, 2, (base * 0.5 * sparks) / Math.min(sparks, STATIC_SPARKS), 'lightning', 3);
           this.dropQuery();
         }
       }
