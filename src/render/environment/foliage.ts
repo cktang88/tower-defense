@@ -1,7 +1,7 @@
 // Trees and bushes: painted leaf cards round dark cores, on trunks with bark. One small picture (made here, no file) holds a
 // spray of broad leaves, a fir bough and bark, so a whole tree is one shape, one material and one texture read a pixel.
 import * as THREE from 'three/webgpu';
-import { attribute, dot, fract, mix, normalViewGeometry, normalWorldGeometry, positionLocal, positionWorld, step, texture, uv, vec3, vertexColor } from 'three/tsl';
+import { attribute, cameraPosition, dot, float, fract, mix, normalViewGeometry, normalWorldGeometry, positionLocal, positionWorld, step, texture, uv, vec3, vertexColor } from 'three/tsl';
 import { mulberry32 } from '../../sim/rng';
 import { GeoBuilder, mixRGB, scaleRGB, type RGB } from './geo';
 import type { BiomeStyle } from './biomes';
@@ -48,12 +48,12 @@ export function* foliageJob(): Generator<void, THREE.DataTexture> {
     if (i % 5 === 4) yield;
   }
   // a bough: trunk at the left, twigs swept toward the tip, needles as slim blades on both sides of each
-  for (let layer = 0; layer < 2; layer++) for (let i = 0; i < 13; i++) for (const side of [-1, 1]) {
-    const f = i / 12, x = CELL * (0.03 + f * 0.83), reach = CELL * (0.4 * (1 - f) ** 0.75 + 0.09) * (layer ? 0.72 : 1) * (0.85 + rnd() * 0.25), a = side * (0.95 - f * 0.45) + (rnd() - 0.5) * 0.12;
+  for (let layer = 0; layer < 2; layer++) for (let i = 0; i < 10; i++) for (const side of [-1, 1]) {
+    const f = i / 9, x = CELL * (0.03 + f * 0.83), reach = CELL * (0.4 * (1 - f) ** 0.75 + 0.09) * (layer ? 0.72 : 1) * (0.72 + rnd() * 0.42), a = side * (0.95 - f * 0.45) + (rnd() - 0.5) * 0.12;
     const k = (layer ? 1.12 : 0.8) * (0.9 + rnd() * 0.2);
     for (let j = 0; j < 7; j++) for (const s2 of [-1, 1]) {
       const q = j / 7, tx = x + Math.cos(a) * reach * q, ty = CELL / 2 + Math.sin(a) * reach * q;
-      leaf(LEAF.BOUGH, tx, ty, a + s2 * 0.5, CELL * 0.085, CELL * 0.0125, [k, k, k], 0.8);
+      leaf(LEAF.BOUGH, tx, ty, a + s2 * 0.5, CELL * 0.1, CELL * 0.011, [k, k, k], 0.8);
     }
     leaf(LEAF.BOUGH, x, CELL / 2, a, reach * 1.08, CELL * 0.014, [k * 0.85, k * 0.8, k * 0.8], 0.6);
     yield;
@@ -86,6 +86,11 @@ export function foliageMaterial(S: BiomeStyle, sway = 0.6, instanced = true): TH
   // the sun comes through the leaves on the far side of the crown, warm and green, so that side is not dead; not through bark (lower half of the picture) or snow
   const e = S.sunElevation, sun = vec3(Math.cos(S.sunAzimuth) * Math.cos(e), Math.sin(e), Math.sin(S.sunAzimuth) * Math.cos(e)), leaf: N = step(uv().y, 0.5);
   (m as N).emissiveNode = (snow ? green.mul(snow.oneMinus()) : green).mul(col(S.sunColor)).mul(vec3(1.15, 1.05, 0.5)).mul(ss(-0.7, 0.3, dot(n, sun)).oneMinus().mul(leaf).mul(S.sunIntensity * (S.hour ? 0.026 : 0.055)));
+  // and a low sun behind it draws the crown's outline: the tips only, so that dark firs stand off dark hills
+  if (S.hour) {
+    const V: N = (cameraPosition as N).sub(P).normalize(), out: N = float(1).sub(dot(n, V).abs()).max(0), to: N = dot(V, vec3(Math.cos(S.sunAzimuth), 0, Math.sin(S.sunAzimuth))).mul(-0.6).add(0.5).clamp(0, 1), tip: N = leaf.mul(ss(0.45, 0.95, fract(uv().x.mul(2))));
+    (m as N).emissiveNode = (m as N).emissiveNode.add(col(S.sunColor).mul(vec3(1.1, 0.8, 0.5)).mul(t.g).mul(out.mul(out).mul(to).mul(tip).mul(S.sunIntensity * 0.036)));
+  }
   // boughs are painted from the trunk (left) to the tip
   const p: N = positionLocal, sw: N = attribute('aSway', 'float');
   m.positionNode = p.add(blown(p, sw, sway, leaf.mul(fract(uv().x.mul(2)).mul(0.8).add(0.2))));

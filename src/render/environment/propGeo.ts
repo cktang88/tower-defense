@@ -27,15 +27,16 @@ export function pineGeo(S: BiomeStyle, seed: number, dead = false): THREE.Buffer
   // whorls of drooping boughs round a dark cone, each a folded card with a painted fir bough
   const lb = new LeafBuilder(); lb.swayPerY = 1 / 8.5;
   lb.color = bark; lb.lathe([[0.28, -0.4], [0.2, 1.2], [0.1, 5]], 6); lb.bark(9);
-  lb.color = scaleRGB(needleA, 0.6); lb.lathe([[0.5, 1.3], [0.3, 3.6], [0.02, 7.2]], 6); lb.solid();
-  const tiers = 10, up = V(0, 1, 0);
+  lb.color = scaleRGB(needleA, 0.6); lb.lathe(S.hour ? [[0.75, 1.5], [0.55, 4], [0.05, 7.6]] : [[0.5, 1.3], [0.3, 3.6], [0.02, 7.2]], 6); lb.solid();
+  // under a low sun, tiers as in the battle paintings: more of them, closer, hanging further, each dark within and pale only at its hem
+  const tiers = S.hour ? 13 : 10, up = V(0, 1, 0), hang = S.hour ? 0.16 : 0;
   for (let i = 0; i < tiers; i++) {
-    const f = i / (tiers - 1), y = 1.75 + f * 5.9 + (rnd() - 0.5) * 0.12, len = 2.25 * (1 - f) ** 0.85 + 0.42, n = Math.round(8 - f * 4), a0 = rnd() * 6.28;
+    const f = i / (tiers - 1), y = 1.75 + f * 5.9 + (rnd() - 0.5) * 0.12, len = 2.25 * (1 - f) ** (S.hour ? 0.68 : 0.85) * (S.hour && i % 2 ? 0.84 : 1) + (S.hour ? 0.34 : 0.42), n = Math.round(8 - f * 4), a0 = rnd() * 6.28;
     for (let k = 0; k < n; k++) {
-      const a = a0 + (k / n) * Math.PI * 2 + (rnd() - 0.5) * 0.4, l = len * (0.82 + rnd() * 0.36), droop = 0.34 - f * 0.55 + rnd() * 0.18;
+      const a = a0 + (k / n) * Math.PI * 2 + (rnd() - 0.5) * 0.4, l = len * (0.82 + rnd() * 0.36), droop = 0.34 - f * (0.55 - hang) + rnd() * 0.18 + hang;
       const u = V(Math.cos(a), -droop, Math.sin(a)).multiplyScalar(l), v = V(-Math.sin(a), (rnd() - 0.5) * 0.3, Math.cos(a)).multiplyScalar(l * 0.62 + 0.25), c = mixRGB(needleA, needleB, 0.2 + f * 0.4 + rnd() * 0.35);
       const from = V(0, y, 0), lit = (p: THREE.Vector3): THREE.Vector3 => V(p.x, 0.75 + f * 0.3, p.z).normalize();
-      lb.card(LEAF.BOUGH, from, u, v, up, l * 0.13, lit, (s0) => scaleRGB(c, 0.6 + 0.72 * s0));
+      lb.card(LEAF.BOUGH, from, u, v, up, l * (S.hour ? 0.24 : 0.13), lit, (s0) => scaleRGB(c, S.hour ? 0.3 + 1.05 * s0 * s0 : 0.6 + 0.72 * s0));
     }
   }
   for (let k = 0; k < 3; k++) { const a = k * 2.1; lb.card(LEAF.BOUGH, V(0, 7.2, 0), V(0, 1.25, 0), V(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.5), up, 0, (p) => V(p.x, 0.8, p.z).normalize(), () => needleB); }
