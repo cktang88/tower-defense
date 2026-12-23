@@ -1,63 +1,38 @@
 {
-  "note": "The same 24 games as run 51225909829, now that the Forge's damage number matches the fight (dcb26e0), Kiln and Ricochet follow their new rules, and so players choose differently.",
+  "note": "The first runes: a run begins with a choice of three satchels (docs/design/satchels.md) against the six runes of today, the same player (WIDE) and the same seeds on both sides, on the game as it is live. PATHS2 off.",
   "modes": [
-    "synergy-plague",
     "synergy-shatter",
+    "synergy-hunters",
     "synergy-rift",
-    "synergy-livewire",
-    "synergy-focus",
-    "synergy-hunters"
+    "synergy-plague"
   ],
   "seeds": [
+    3,
+    11,
     23,
-    29,
-    31,
     37,
-    41,
-    43,
-    47,
-    53
+    5,
+    17
   ],
   "layouts": [
     0,
     1,
-    2,
     3,
     4,
-    5,
     6,
     7
   ],
-  "pair": false,
+  "pair": true,
   "ascension": 0,
   "env": {
-    "TELL": "1"
+    "TELL": "1",
+    "WIDE": "1",
+    "PATHS2": "0"
   },
-  "mixed": true,
-  "only": [
-    "synergy-plague 23",
-    "synergy-plague 31",
-    "synergy-plague 41",
-    "synergy-plague 47",
-    "synergy-shatter 23",
-    "synergy-shatter 31",
-    "synergy-shatter 41",
-    "synergy-shatter 47",
-    "synergy-rift 29",
-    "synergy-rift 37",
-    "synergy-rift 43",
-    "synergy-rift 53",
-    "synergy-livewire 29",
-    "synergy-livewire 37",
-    "synergy-livewire 43",
-    "synergy-livewire 53",
-    "synergy-focus 23",
-    "synergy-focus 31",
-    "synergy-focus 41",
-    "synergy-focus 47",
-    "synergy-hunters 23",
-    "synergy-hunters 31",
-    "synergy-hunters 41",
-    "synergy-hunters 47"
-  ]
+  "variants": {
+    "now": {},
+    "satchel": {
+      "SATCHEL": "1"
+    }
+  }
 }
