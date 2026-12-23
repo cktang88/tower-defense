@@ -60,6 +60,7 @@ import './turn.css';
 import { uiZoom, upright, smallForge } from './scale';
 import './combos.css';
 import './edge.css';
+import './small.css';
 import { EdgeArrows } from './edge';
 import { airIcon, airLine, airTag, flyerLines } from './air';
 import { MOD_JOB, foePic, partTile, towerPic } from './art';
@@ -399,6 +400,7 @@ export class UI {
     const beside = this.state.selected !== null && r.phase === 'build'; // a tower's panel leaves the button that goes on in sight
     this.show('wavepanel', !!wp.html && (this.state.selected === null || beside) && !over && !this.report.holds);
     this.els.wavepanel.classList.toggle('slim', beside); this.els.towerpanel.classList.toggle('above', beside);
+    this.root.classList.toggle('choosing', this.state.selected !== null && !!this.els.towerpanel.querySelector('.tp-ask')); // small.css
     if (beside) this.setLive('wavepanel', BEGIN, {}); else this.setLive('wavepanel', wp.html, wp.live);
 
     // ---------------- abilities
@@ -792,7 +794,7 @@ export class UI {
   applyScale() {
     const z = uiZoom(this.game.meta.settings);
     const st = this.root.style as CSSStyleDeclaration & { zoom: string };
-    st.zoom = String(z); st.setProperty('--z', String(z));
+    st.zoom = String(z); st.setProperty('--z', String(z)); this.root.classList.toggle('phone', z < 0.86);
     const up = upright(); this.turn.classList.toggle('on', up);
     if (up && this.state.screen === 'game' && this.game.run?.phase === 'wave') this.game.paused = true; // nobody is watching the gate
     // keep the zoomed layer exactly screen-sized

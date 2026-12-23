@@ -1,0 +1,20 @@
+/* On a phone the whole interface is drawn at about 0.7 of its size. What is read in the middle of a battle keeps 12 px of the
+   screen all the same (--least, in the interface's own pixels), and there are no key letters: a phone has no keys. */
+#ui.phone { --least: calc(12px / var(--z)); --under84: calc(var(--least) / 0.84); }
+#ui.phone :is(.sock .key, .sock .hk, .btn kbd) { display: none; }
+#ui.phone #wavebox :is(.wn small, .wl2), #ui.phone .orb small, #ui.phone #help .pace, #ui.phone #help .pace b { font-size: var(--least); }
+#ui.phone .sock .cost { font-size: var(--least); }
+#ui.phone #wavepanel { width: 312px; }
+#ui.phone #wavepanel :is(h3, .wp-tab span, i.v, b, .wp-say, .wp-say span, .wp-say i.v, .btn, .btn b, .wp-stone, .gearwarn, .gearwarn b, small, dt, dd, p, .foe b, .foe small) { font-size: var(--under84); }
+#ui.phone #wavepanel .btn { letter-spacing: 0; padding-inline: 4px; }
+#ui.phone :is(.say, .unlock) :is(small, .btn) { font-size: var(--least); }
+/* the panels of a tower and of an enemy: their smallest words are 14 px, so 0.86 of a real pixel each */
+#ui.phone #towerpanel { zoom: calc(0.86 / var(--z)); top: 38px; width: 316px; max-height: calc((100cqh - 158px) * var(--z) / 0.86 - var(--under)); --under: 0px; }
+#ui.phone #towerpanel:has(.tp-ask) { width: 436px; }
+#ui.phone #towerpanel:has(.tp-ask) :is(.tp-head > .art, .tp-ask small) { display: none; }
+/* a path to choose takes the whole side: the notice about it and Begin wave come back when it is chosen or closed */
+#ui.phone.choosing :is(#say, #wavepanel) { display: none !important; }
+#ui.phone #towerpanel:has(.tp-ask) { max-height: calc((100cqh - 66px) * var(--z) / 0.86); }
+#ui.phone #towerpanel :is(.tp-ask, h2) { margin: 0 0 2px; }
+#ui.phone .insp-wrap { zoom: calc(0.86 / var(--z)); top: 38px; width: 316px; }
+#ui.phone .insp-portrait { height: 0; filter: none; } #ui.phone .insp-portrait > :not(.insp-x), #ui.phone .insp-portrait::after { display: none; } #ui.phone .insp-title { margin-top: 0; } #ui.phone .insp-x { top: 2px; } #ui.phone .insp-body { max-height: 206px; } #ui.phone .insp-foot small { font-size: 14px; } /* the enemy itself is in view */

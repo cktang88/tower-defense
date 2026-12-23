@@ -130,7 +130,7 @@ export class Inspector {
     const p = this.nodes.portrait;
     if (this.idx < 0 || !p || !this.el.classList.contains('open')) return null;
     const r = p.getBoundingClientRect();
-    if (r.width < 8) return null;
+    if (r.width < 8 || r.height < 24) return null; // a phone leaves the portrait out (small.css)
     const inset = 6; // inside the ring frame
     return { x: r.x + inset, y: r.y + inset, w: r.width - inset * 2, h: r.height - inset * 2 };
   }
