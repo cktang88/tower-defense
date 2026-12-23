@@ -40,14 +40,15 @@ def mist():
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True); what, *t = sys.argv[1:]; t = tuple(map(int, t)) or None
+    def show(a, n): to8(a).resize((min(W, 1920), min(W, 1920) * 9 // 16), Image.LANCZOS).save(f'{WORK}/{n}.png')
     if what == 'mist': mist()
     if what == 'title':
         import paint_title; st, m = paint_title.paint(f'{WORK}/{RAW}', W, H, t); publish('title', split(st, m), (4, 9, 16, 30)); blurred(st[0][..., :3]); to8(st[-1]).save(f'{WORK}/title.png')
     if what == 'map':
-        import paint_map; f = f'{WORK}/{RAW}-map.exr'; publish('map', [paint_map.paint(f, W, H, t), paint_map.paint(f, W, H, t, True)], (0, 0))
+        import paint_map; f = f'{WORK}/{RAW}-map.exr'; a, b = paint_map.paint(f, W, H, t), paint_map.paint(f, W, H, t, True); show(a, 'map'); show(b, 'map-veil'); publish('map', [a, b], (0, 0))
     if what in ('victory', 'defeat'):
         import paint_ends; publish(what, [paint_ends.paint(f'{WORK}/{RAW}', what, W, H, t)], (0,))
     if what.startswith('battle-'):
-        import paint_battles; a = paint_battles.paint(f'{WORK}/{RAW}', what[7:], W, H, t); publish(what, [a], (0,), f"blur: '{tiny(a)}', ")
+        import paint_battles; a = paint_battles.paint(f'{WORK}/{RAW}', what[7:], W, H, t); show(a, what); publish(what, [a], (0,), f"blur: '{tiny(a)}', ")
     if what.startswith('home-'):
         import paint_homes; n = what[5:]; a, D = paint_homes.paint(f'{WORK}/{RAW}', n, W, H, t); to8(a).resize((960, 540), Image.LANCZOS).save(f'{OUT}/{what}-small.webp', quality=74, method=6); publish(what, paint_homes.peel(a, D, paint_homes.CUTS[n], W), (.35, .8, 1.7))

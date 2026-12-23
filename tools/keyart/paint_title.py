@@ -20,7 +20,10 @@ def paint(prefix, W, H, tiles=None):
     V = View(W, H, 42, RISE); r = 4 if W > 1000 else 2; L = {n: load(prefix, n, tiles) for n in ('lord', 'keep', 'field', 'near')}
     fld = L['field'][0]; y0, y1, x0, x1 = (int(q) for q in (.48 * H, .78 * H, .47 * W, .67 * W)); box = fld[y0:y1, x0:x1]; q = max(1, W // 640) # the smoke's cover is noisier than its colour (only colour is denoised): smooth it where it is thin, leave edges
     def middle(a, n): P = np.pad(a, n, 'edge'); return np.median(np.stack([P[n + j:n + j + a.shape[0], n + i:n + i + a.shape[1]] for j in range(-n, n + 1, max(1, n // 2)) for i in range(-n, n + 1, max(1, n // 2))]), 0)
-    yy, xx = np.mgrid[0:1:box.shape[0] * 1j, 0:1:box.shape[1] * 1j]; k = np.clip(4 * np.minimum(np.minimum(xx, 1 - xx), np.minimum(yy, 1 - yy)), 0, 1); flat = np.stack([middle(middle(box[..., c], 2 * q), q) for c in range(4)], -1); k = (k * np.clip((.97 - flat[..., 3]) * 12, 0, 1))[..., None]; fld[y0:y1, x0:x1] = box + (flat - box) * k
+    yy, xx = np.mgrid[0:1:box.shape[0] * 1j, 0:1:box.shape[1] * 1j]; k = np.clip(4 * np.minimum(np.minimum(xx, 1 - xx), np.minimum(yy, 1 - yy)), 0, 1); flat = np.stack([middle(middle(box[..., c], 2 * q), q) for c in range(4)], -1); solid = box[..., 3] > .995
+    def near_(m, n, f): P = np.pad(m, n, 'edge'); o_ = m.copy(); [f(o_, P[n + j:n + j + m.shape[0], n + i:n + i + m.shape[1]], out=o_) for j in range(-n, n + 1) for i in range(-n, n + 1)]; return o_
+    body = near_(near_(solid, 1, np.logical_and), q, np.logical_or) # thrown bodies and earth are solid: they stay as they were drawn
+    k = (k * np.clip((.97 - flat[..., 3]) * 12, 0, 1) * ~body)[..., None]; fld[y0:y1, x0:x1] = box + (flat - box) * k
     from_mist = {'lord': (900, 4300), 'keep': (380, 1500), 'field': (140, 460), 'near': (7, 160)}; D = {n: a + (b - a) * L[n][1] for n, (a, b) in from_mist.items()}
     dx0, dz0 = (SUN[0] * 2 - 1) * V.t, ((1 - SUN[1] * 2) * H / W + 2 * RISE) * V.t
     def fogcol(k=1.0, warm=1.0):

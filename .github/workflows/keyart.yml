@@ -1,5 +1,5 @@
 # Renders the big paintings (tools/keyart) on free runners: starts only when tools/keyart/job.json changes on main.
-# Everything it needs lies in this repository. The raw tiles come back as artifacts; painting and publishing happen by hand.
+# Everything it needs lies in this repository. The finished files come back as artifacts; a person looks at them before they go into the game.
 name: Paintings
 
 on:
@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.list.outputs.matrix }}
+      pictures: ${{ steps.list.outputs.pictures }}
     steps:
       - uses: actions/checkout@v7
       - id: list
@@ -71,7 +72,41 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tiles-${{ strategy.job-index }}
+          name: tiles-${{ matrix.scene }}-${{ strategy.job-index }}
           path: work/s/*.exr
           if-no-files-found: error
           retention-days: 5
+
+  # air, sky and tone over the tiles, then every width as the page asks for it
+  paint:
+    needs: [list, render]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix: ${{ fromJSON(needs.list.outputs.pictures) }}
+    name: paint ${{ matrix.scene }}
+    env:
+      KEYART: ${{ github.workspace }}/work
+      RAW: s/${{ matrix.prefix }}
+      SIZE: ${{ matrix.w }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -q numpy pillow OpenEXR
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: tiles-${{ matrix.scene }}-*
+          path: work/s
+          merge-multiple: true
+      - run: touch work/start && python tools/keyart/publish.py ${{ matrix.what }} ${{ matrix.nx }} ${{ matrix.ny }}
+      - run: mkdir -p out && cp work/*.png out/ && find public/assets/ui/key -newer work/start -type f -exec cp {} out/ \; && grep "'\?${{ matrix.what }}'\?:" src/ui/paintings.ts > out/${{ matrix.what }}.line
+      - uses: actions/upload-artifact@v7
+        with:
+          name: picture-${{ matrix.what }}
+          path: out
+          retention-days: 14

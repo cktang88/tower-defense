@@ -1,5 +1,5 @@
 {
-  "run": 4,
+  "run": 5,
   "jobs": [
     { "script": "battles", "scenes": ["wings", "hand", "tide", "lean", "drop", "warlord", "fronts", "winter"], "prefix": "W", "w": 960, "samples": 24, "q": 0.5 },
     { "script": "map", "scenes": ["map"], "prefix": "M", "w": 960, "samples": 16, "q": 0.5 }
