@@ -7,6 +7,7 @@ import { hypot2 } from './fmath';
 import { HOMEWARD, critOf } from './recipe';
 import { DELIVERIES, type ElementId } from './components';
 import { VERB } from './surface';
+import { CHUTE, SLIDE, SNOW } from './paths';
 import type { FxEvent, Tower } from './types';
 import type { World } from './world';
 
@@ -158,6 +159,7 @@ export interface Stone {
   through: number; bounce: number; back: boolean; homing: boolean;
   /** which of a release it is; Longshot: the toughest enemy so far, by its health when met */
   nth: number; prey: number;
+  /** metres in all; Snowball: how much it has grown; times it may still turn round, and how much stronger each makes it */ trek: number; fat: number; turns: number[]; home?: number;
   marked: number; crunchT: number; bodies: number; /** Ricochet: where it leapt last, and whether it is in such a leap */ leapt?: number; high?: boolean; hole: boolean; split: number;
 }
 
@@ -255,7 +257,7 @@ export class Boulders {
     const st: Stone = {
       id, mark: id, towerId: t.id, path, s: s0, dir, u: 0, uv: 0, lift: 0, r, r0: r, v: s.speed, x: t.x, y: t.y + ROLL.lip, z: t.z, yaw: 0, state: 0, wait: 0, t: 0,
       sx: t.x, sy: t.y + ROLL.lip, sz: t.z, s0, vy: 0, age: 0, gen, went: 0, dmg, weight: ROLL.weight * s.weight * (1 + 0.25 * s.pierce),
-      element: t.recipe.element, element2: t.recipe.element2, through: s.through, bounce: Math.ceil(s.bounce / 3), back: s.returns, homing: s.homing > 0,
+      element: t.recipe.element, element2: t.recipe.element2, through: s.through, bounce: Math.ceil(s.bounce / 3), back: s.returns || !!s.path.back, turns: gen > 0 ? [] : [...(s.path.back ? [s.path.back] : []), ...(s.returns ? [HOMEWARD] : [])], trek: 0, fat: 1, homing: s.homing > 0,
       nth: 0, prey: 0, marked: 0, crunchT: 0, bodies: 0, hole: false, split: s.split > 0 ? s.splitDepth : 0,
     };
     this.stones.push(st);
@@ -271,7 +273,7 @@ export class Boulders {
     for (let k = 0; k < p.y.length; k++) { const d = (p.pts[k * 2] - x) ** 2 + (p.pts[k * 2 + 1] - z) ** 2 + (Math.abs(p.y[k] - y) > 4 ? 99 : 0); if (d < bd) { bd = d; best = k; } }
     if (best < 0) return;
     const st = this.make(t, c.path, p.cum[best], c.dir, dmg, gen);
-    st.state = 1; st.r = st.r0 *= 0.6; st.weight *= 0.4; st.split = 0; st.back = false;
+    st.state = 1; st.r = st.r0 *= 0.6; st.weight *= 0.4; st.split = 0; st.back = false; st.turns = [];
     this.place(st, p);
   }
 
@@ -316,7 +318,7 @@ export class Boulders {
     const w = this.w, h = this.h, s = t.stats, p = w.map.paths[st.path];
     st.v = rolled(p, st.s, st.dir, st.v, dt, s.accel);
     const step = st.v * dt, g0 = roadY(p, st.s);
-    st.s += st.dir * step; st.went += step;
+    st.s += st.dir * step; st.went += step; st.trek += step;
     // up and down: it leaves the road over a crest, and comes back with a thud
     const g1 = roadY(p, st.s), along = (g1 - g0) / dt;
     st.vy -= ROLL.fall * dt;
@@ -356,7 +358,7 @@ export class Boulders {
     }
     this.place(st, p);
     // it grows: snow on an ice stone, Swell on any
-    const snow = st.element === 'frost' || st.element2 === 'frost' ? Math.min(ROLL.snowMax, 1 + ROLL.snow * st.went) : 1, swell = s.growing > 1 ? Math.min(s.growing, 1 + st.age * 0.3) : 1, big = snow * swell;
+    const snow = st.element === 'frost' || st.element2 === 'frost' ? Math.min(ROLL.snowMax, 1 + ROLL.snow * st.went) : 1, swell = s.growing > 1 ? Math.min(s.growing, 1 + st.age * 0.3) : 1, big = snow * swell * st.fat;
     st.r = Math.min(3.2, st.r0 * Math.sqrt(big));
     st.y = g1 + st.lift + st.r;
     if (!p.lvl[pathSeg(p, st.s)] && w.groundH(st.x, st.z) < CHASM_FLOOR + 8) { st.state = 2; st.vy = 0; this.say('spent', st); return; } // the bridge is gone
@@ -379,8 +381,8 @@ export class Boulders {
     // through your own barricade: it costs the wall some health and the boulder some speed, and planks and dust fly
     const b = this.wall(st.x, st.y, st.z, st.r);
     if (b && b.id !== st.rammed) { st.rammed = b.id; b.hp -= b.maxHp * ROLL.ram; b.hitT = 0.4; st.v *= ROLL.rammed; st.vy += 3; this.say('bump', st); }
-    if (home) this.shed(st, 'spent');
-    else if (st.v < ROLL.spent || st.went > ROLL.worn || over(p, st.s, st.dir)) { if (!this.turn(st)) this.over(st, t); }
+    if (home) { if (!this.turn(st)) this.shed(st, 'spent'); }
+    else if (st.v < (s.path.back && st.turns.length ? SLIDE.tired : ROLL.spent) || st.went > ROLL.worn || over(p, st.s, st.dir)) { if (!this.turn(st)) this.over(st, t); }
   }
 
   /** everything it touches this tick; true when it broke */
@@ -396,10 +398,11 @@ export class Boulders {
       if (w.eBuried[i]) { w.eBuried[i] = 0; h.eTimer[i] = 2.2; } // so much weight reaches down to a burrower and squeezes it out
       const def = ENEMY_TYPES[w.eType[i]], heavy = def.mass >= 6, dx = w.eX[i] - st.x, dz = w.eZ[i] - st.z, side = dx * fz - dz * fx;
       const crit = h.rnd() < s.crit + (s.eliteCrit > 0 && h.isElite(i) ? s.eliteCrit : 0);
-      const pace = Math.max(ROLL.soft, Math.min(ROLL.hard, st.v / 9)) * big;
+      const pace = Math.max(ROLL.soft, Math.min(ROLL.hard, st.v / 9)) * big * (s.path.run ? CHUTE.soft + (CHUTE.hard - CHUTE.soft) * Math.max(0, Math.min(1, (st.trek - CHUTE.weak) / (CHUTE.strong - CHUTE.weak))) : 1);
       // Longshot: the toughest one it has met takes the blow, the others a share
       let share = 1;
       if (rest < 1) { if (st.nth === 0 && w.eMaxHp[i] > st.prey) st.prey = w.eMaxHp[i]; else share = rest; }
+      if (s.path.run || s.path.snow || s.path.back) { t.vast = (pace / 1.2) * (st.gen ? 3 : 1); t.vastT = w.time + 1; }
       const blow = st.dmg * pace * (def.mass >= 8 ? ROLL.giants : 1) * (crit ? critOf(s) : 1), x = w.eX[i], y = w.hitY(i), z = w.eZ[i];
       w.eLastTower[i] = t.id;
       if (st.element === 'arcane') h.eArcN[i] = 99; // one blow of a stone is all it takes
@@ -419,7 +422,8 @@ export class Boulders {
       if (s.chain > 0 && arcs++ < 2) w.chainFrom(t, x, y, z, i, s.chain, blow * share * s.chainFalloff, st.element, st.gen + 1);
       const wh = s.trigger.when;
       if ((wh === 'hit' && h.rnd() < s.trigger.chance) || (wh === 'crit' && crit)) w.fireTrigger(t, x, y, z, st.gen, i);
-      if (!heavy) st.v *= (st.weight * big) / (st.weight * big + def.mass);
+      if (!heavy && s.path.snow) st.fat = Math.min(SNOW.most, st.fat + SNOW.each);
+      else if (!heavy) st.v *= (st.weight * big) / (st.weight * big + def.mass);
       else if (dead) st.v *= 0.6;
       else if (st.through > 0) { st.through--; st.v *= 0.6; }
       else if (st.bounce > 0) { st.bounce--; this.reverse(st, 0.75, i); st.v = Math.max(st.v, ROLL.kick); st.vy += 4; break; }
@@ -436,8 +440,8 @@ export class Boulders {
   private reverse(st: Stone, keep: number, off = -1) { st.went = 0; st.marked = 0; st.leapt = 0; st.rammed = undefined; st.dir = st.dir > 0 ? -1 : 1; st.v *= keep; st.mark = this.next++; if (off >= 0) this.mark[off] = st.mark; }
   /** Boomerang: instead of ending it comes home, once */
   private turn(st: Stone, off = -1): boolean {
-    if (!st.back || st.gen > 0) return false;
-    this.reverse(st, 1, off); st.gen = 1; st.v = Math.max(st.v, ROLL.kick); st.dmg *= HOMEWARD;
+    if (!st.back || !st.turns.length) return false;
+    this.reverse(st, 1, off); st.gen = 1; st.v = Math.max(st.v, st.turns[0] === SLIDE.harder ? SLIDE.kick : ROLL.kick); st.dmg *= st.turns.shift()!; const from = st.home ?? st.s0; st.home = st.s; st.s0 = from; // it ends where it started; after a second turn, where it turned first
     return true;
   }
   /** came to a stop, or to the end of its road */
@@ -477,7 +481,7 @@ export class Boulders {
   }
 
   save() { return this.stones.map((s) => ({ ...s })); }
-  load(all: Stone[]) { this.stones = all.map((s) => ({ ...s })); this.next = 1 + all.reduce((m, s) => Math.max(m, s.id, s.mark), 0); this.mark.fill(0); this.seen.clear(); }
+  load(all: Stone[]) { this.stones = all.map((s) => ({ ...s, trek: s.trek ?? 0, fat: s.fat ?? 1, turns: s.turns ?? (s.back && !s.gen ? [HOMEWARD] : []) })); this.next = 1 + all.reduce((m, s) => Math.max(m, s.id, s.mark), 0); this.mark.fill(0); this.seen.clear(); }
   /** a clean start of a wave: nothing here depends on what was seen before */
   reset() { this.next = 1; this.mark.fill(0); this.seen.clear(); this.stones.length = 0; }
 }

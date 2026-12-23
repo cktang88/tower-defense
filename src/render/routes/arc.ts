@@ -35,20 +35,20 @@ export class ArcRenderer {
 
   /** the line of a Wrecking Ball: the arc of each ball's middle, and on the ground the strip in which it strikes; red where bodies can fall over an edge */
   swing(ground: (x: number, z: number) => number, o: Line, s: TowerStats): void {
-    const key = `${o.key},${o.wide.toFixed(2)},${s.projectiles},${s.size.toFixed(2)},${s.orbit},${o.x.toFixed(1)}`;
+    const key = `${o.key},${o.wide.toFixed(2)},${s.projectiles},${s.size.toFixed(2)},${s.orbit},${o.ring?.r.toFixed(1) ?? ''},${o.x.toFixed(1)}`;
     if (key !== this.was || !this.mesh) {
       this.was = key;
       const p = this.fresh(), L = chainOf(s), r = ballOf(s), n = Math.min(7, s.projectiles), at = { x: 0, y: 0, z: 0 }, low = Math.min(o.wide, Math.acos(1 - WRECK.tall / L)), red = o.edge ? 1 : 0;
       for (let k = 0; k < (s.orbit ? 1 : n); k++) {
         const side = sideOf(k, n), l: THREE.Vector3[] = [];
         for (let i = 0; i <= 36; i++) {
-          if (s.orbit) { const a = (i / 36) * Math.PI * 2; l.push(new THREE.Vector3(o.x + Math.cos(a) * WRECK.ring, o.y + WRECK.clear + r, o.z + Math.sin(a) * WRECK.ring)); } else { ballAt(o, L, r, -o.wide + (2 * o.wide * i) / 36, side, at); l.push(new THREE.Vector3(at.x, at.y, at.z)); }
+          if (s.orbit) { const a = (i / 36) * Math.PI * 2; l.push(new THREE.Vector3((o.ring?.x ?? o.x) + Math.cos(a) * (o.ring?.r ?? WRECK.ring), o.y + WRECK.clear + r, (o.ring?.z ?? o.z) + Math.sin(a) * (o.ring?.r ?? WRECK.ring))); } else { ballAt(o, L, r, -o.wide + (2 * o.wide * i) / 36, side, at); l.push(new THREE.Vector3(at.x, at.y, at.z)); }
         }
         this.tube(p, l, 0.13, 1, 0);
         // a low wall of light round the strip
-        const reach = s.orbit ? 0 : Math.sin(low) * L, R = s.orbit ? WRECK.ring + r : r + 0.35, first = p.pos.length / 3;
+        const reach = s.orbit ? 0 : Math.sin(low) * L, R = s.orbit ? (o.ring?.r ?? WRECK.ring) + r : r + 0.35, first = p.pos.length / 3;
         for (let q = 0; q <= ROUND; q++) for (const h of [0, 1]) {
-          const a = (q / ROUND) * Math.PI * 2, c = Math.cos(a), u = c * R + (Math.abs(c) < 1e-6 ? 0 : Math.sign(c) * reach), v = Math.sin(a) * R + (s.orbit ? 0 : side), x = o.x + o.dx * u - o.dz * v, z = o.z + o.dz * u + o.dx * v, g = ground(x, z);
+          const a = (q / ROUND) * Math.PI * 2, c = Math.cos(a), u = c * R + (Math.abs(c) < 1e-6 ? 0 : Math.sign(c) * reach), v = Math.sin(a) * R + (s.orbit ? 0 : side), x = (o.ring?.x ?? o.x) + o.dx * u - o.dz * v, z = (o.ring?.z ?? o.z) + o.dz * u + o.dx * v, g = ground(x, z);
           p.pos.push(x, near(g, o.y) + 0.08 + h * 0.8, z); p.run.push(0); p.look.push(1, red, h + 1);
           if (q && h) { const j = first + q * 2; p.index.push(j - 2, j, j - 1, j - 1, j, j + 1); }
         }

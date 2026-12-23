@@ -4,6 +4,7 @@
 import { ENEMY_TYPES } from './enemies';
 import { CHASM_FLOOR, LEVEL_GAP, floorAt, heightAt, overAt, pathSeg, type MapData } from './map';
 import { hypot2 } from './fmath';
+import { IDLE, PLOUGH, ROUND } from './paths';
 import { HOMEWARD, critOf, type TowerStats } from './recipe';
 import { DELIVERIES, type ElementId } from './components';
 import { FIELD, flight, leftFrom, spotAt, type Spot } from './spring';
@@ -60,9 +61,9 @@ export const massOf = (s: TowerStats) => WRECK.mass * s.weight * (s.projectiles 
 export const wideOf = (s: TowerStats) => Math.min(1.35, WRECK.wide * (1 + WRECK.ram * s.accel));
 
 /** one line a ball can swing along: `turn` eighths of a circle from straight across the road (0 across, 2 along) */
-export interface Line extends Spot { key: number; turn: number; dx: number; dz: number; /** how far from upright it can swing there */ wide: number; /** it can knock a goblin over an edge */ edge: boolean }
+export interface Line extends Spot { key: number; turn: number; dx: number; dz: number; /** how far from upright it can swing there */ wide: number; /** it can knock a goblin over an edge */ edge: boolean; /** Full Circle: the ring it flies, round the crane itself */ ring?: { x: number; z: number; r: number } }
 /** one ball as it hangs: its lowest point, the line, and where it is on it */
-export interface Ball { /** angle, and its speed */ a: number; v: number; /** passes so far, and whom it struck in this one with when */ pass: number; hit: number[]; at: number[]; /** Swell: how much it has grown, from 1 */ big: number; /** bodies struck in this pass */ n: number; /** Spin-Up: passes in a row that struck somebody */ wind?: number }
+export interface Ball { /** Flywheel: empty swings behind it; Full Circle: how many times as fast it goes */ idle?: number; gear?: number; /** angle, and its speed */ a: number; v: number; /** passes so far, and whom it struck in this one with when */ pass: number; hit: number[]; at: number[]; /** Swell: how much it has grown, from 1 */ big: number; /** bodies struck in this pass */ n: number; /** Spin-Up: passes in a row that struck somebody */ wind?: number }
 /** somebody in the air, and where and when he comes down on others */
 export interface Flung { at: number; i: number; x: number; y: number; z: number; dx: number; dz: number; blow: number; gen: number }
 
@@ -167,7 +168,7 @@ export class Wreckers {
   private look(t: Tower) {
     let built = 0;
     for (const o of this.w.towers) built = (built * 31 + o.x * 7 + o.z * 13) % 1e9;
-    const s = t.stats, key = () => `${t.x},${t.z},${t.way},${built},${s.projectiles},${s.size.toFixed(2)},${s.accel},${s.range.toFixed(1)}`;
+    const s = t.stats, key = () => `${t.x},${t.z},${t.way},${built},${s.projectiles},${s.size.toFixed(2)},${s.accel},${s.range.toFixed(1)},${s.path.round ? 1 : 0}`;
     let e = this.seen.get(t.id);
     if (e && e.key === key()) return e;
     const range = this.w.effectiveRange(t), was = t.way !== undefined && t.way >= 0 ? spotOf(t.way) : null;
@@ -177,6 +178,7 @@ export class Wreckers {
       const kept = this.linesAt(t.id, t.x, t.y, t.z, range + 0.5, s, was).find((c) => c.turn === was.turn);
       if (kept && hypot2(kept.x - t.x, kept.z - t.z) <= range + 0.5) { on = kept; const k = lines.findIndex((c) => c.turn === kept.turn); if (k >= 0) lines[k] = kept; else lines.push(kept); }
     }
+    if (on && s.path.round) on = { ...on, ring: { x: t.x, z: t.z, r: Math.max(ROUND.near, Math.min(ROUND.far, hypot2(on.x - t.x, on.z - t.z))) } };
     t.way = on ? on.key : -1;
     this.seen.set(t.id, (e = { key: key(), lines, on }));
     if (on) t.aimYaw = Math.atan2(on.x - t.x, on.z - t.z);
@@ -223,13 +225,14 @@ export class Wreckers {
   }
   /** Halo: round in a circle; `a` is the way it has gone, `v` how fast it goes */
   private round(t: Tower, b: Ball, w0: number, dt: number) {
-    const full = w0 * 0.8;
-    b.v = Math.min(full, Math.abs(b.v) + full * WRECK.wind * 0.45 * dt);
+    const full = w0 * 0.8 * (t.stats.path.round ? (b.gear ??= 1) : 1);
+    b.v = Math.min(full, Math.abs(b.v) + full * WRECK.wind * (t.stats.path.round ? 1 : 0.45) * dt);
+    if (t.stats.path.round) { t.vast = b.gear! ** 2; t.vastT = this.w.time + 1; }
     b.a += b.v * dt;
-    if (b.a >= Math.PI) { b.a -= Math.PI; this.wound(t, b); this.fatter(t, b); b.pass++; b.n = 0; b.hit.length = b.at.length = 0; }
+    if (b.a >= Math.PI) { b.a -= Math.PI; this.idled(t, b); if (t.stats.path.round) b.gear = Math.min(ROUND.most, (b.gear ?? 1) + ROUND.each); this.wound(t, b); this.fatter(t, b); b.pass++; b.n = 0; b.hit.length = b.at.length = 0; }
   }
   private turned(t: Tower, b: Ball) {
-    this.wound(t, b); this.fatter(t, b); b.pass++; b.n = 0;
+    this.idled(t, b); this.wound(t, b); this.fatter(t, b); b.pass++; b.n = 0;
     for (let k = b.hit.length - 1; k >= 0; k--) if (this.w.time - b.at[k] > WRECK.again) { b.hit.splice(k, 1); b.at.splice(k, 1); }
   }
   /** Seeker: the boom turns, a step to either side along the road, to where most of them are */
@@ -250,6 +253,12 @@ export class Wreckers {
     const s = t.stats, L = chainOf(s), r = ballOf(s) * this.grown(t, b), lead = t.lead ?? 0;
     if (s.orbit) {
       const n = t.balls!.length, a = (b.a + (b.pass % 2) * Math.PI) + (k * 2 * Math.PI) / n, c = Math.cos(a), q = Math.sin(a), R = WRECK.ring;
+      if (o.ring) { // round the crane, over whatever road is there
+        const g = o.ring, x = g.x + g.r * c, z = g.z + g.r * q, f = floorAt(this.w.map, x, z, o.y + 2);
+        out.x = x; out.z = z; out.y = (Math.abs(f - o.y) < 3 ? f : o.y) + WRECK.clear + r + 0.15;
+        if (vel) { vel.x = -q * b.v * g.r; vel.z = c * b.v * g.r; }
+        return true;
+      }
       out.x = o.x + R * c; out.z = o.z + R * q; out.y = o.y + WRECK.clear + r + 0.15;
       if (vel) { vel.x = -q * b.v * R; vel.z = c * b.v * R; }
     } else {
@@ -261,6 +270,8 @@ export class Wreckers {
   }
   /** Swell */
   grown(t: Tower, b: Ball): number { return t.stats.growing > 1 ? 1 + 0.4 * (b.big - 1) : 1; }
+  /** Flywheel: what an empty swing saves, the next one with somebody in its way spends */
+  private idled(t: Tower, b: Ball) { if (t.stats.path.idle) b.idle = b.n > 0 ? 0 : Math.min(IDLE.most, (b.idle ?? 0) + 1); }
   private wound(t: Tower, b: Ball) { if (t.stats.spinup) b.wind = b.n > 0 ? Math.min(WRECK.turns, (b.wind ?? 0) + 1) : 0; }
   private fatter(t: Tower, b: Ball) { b.big = t.stats.growing > 1 ? Math.min(t.stats.growing, b.big + WRECK.swell) : 1; }
 
@@ -287,9 +298,11 @@ export class Wreckers {
       if (def.mass > most) most = def.mass;
       force = Math.max(force, now); struck++;
       // what the body takes out of the swing
+      if (def.mass >= WRECK.heavy) b.gear = 1;
       if (def.mass >= WRECK.heavy) b.big = 1 + (b.big - 1) * WRECK.burst;
       const m = def.mass, M = massOf(s) * (1 + WRECK.lance * s.pierce);
       if (m < WRECK.heavy) b.v *= M / (M + m);
+      else if (s.path.plough) b.v *= PLOUGH.keep;
       else if (s.bounce > 0) { b.v = s.orbit ? b.v * WRECK.spring : -b.v * WRECK.spring; b.pass++; b.n = 0; if (!s.orbit) break; }
       else b.v *= Math.max(s.orbit ? 0.1 : -0.4, (M - m) / (M + m));
     }
@@ -305,7 +318,8 @@ export class Wreckers {
     }
     const x = w.eX[i], y = w.eY[i], z = w.eZ[i];
     const homeward = s.returns && b.pass % 2 === 1 ? 1 + 2 * HOMEWARD : 1;
-    let hit = plain || s.damage * Math.min(WRECK.hard, Math.max(0.3, quick)) * homeward * b.big * (1 + WRECK.rush * s.accel) * (s.beside < 1 && !first ? s.beside : 1) * (heavy && s.bounce > 0 ? 1 + WRECK.kick : 1);
+    let hit = plain || s.damage * Math.min(s.path.round ? ROUND.hard : WRECK.hard, Math.max(0.3, quick)) * homeward * b.big * (1 + WRECK.rush * s.accel) * (s.beside < 1 && !first ? s.beside : 1) * (heavy && s.bounce > 0 ? 1 + WRECK.kick : 1) * (heavy && s.path.plough ? PLOUGH.harder : 1) * (1 + IDLE.each * (b.idle ?? 0));
+    if (b.idle) { t.vast = 1 + IDLE.each * b.idle; t.vastT = w.time + 0.5; }
     w.eLastTower[i] = t.id;
     if (gen === 0 && s.duplicate && h.rnd() < WRECK.twice * s.duplicate) hit *= 2;
     // who stands beside its middle glances off to that side
@@ -334,7 +348,7 @@ export class Wreckers {
   /** knocks i along (dx, dz), or where that would bring it nearer to the gate, to the other side, back up its road, or only up */
   private knock(t: Tower, i: number, dx: number, dz: number, out: number, up: number, by: number): 0 | 1 | 2 {
     const w = this.w, def = ENEMY_TYPES[w.eType[i]], was = w.eS[i];
-    if (def.mass >= WRECK.heavy) { w.fling(i, dx, dz, out * (def.kind === 'boss' || def.kind === 'juggernaut' ? WRECK.lords : WRECK.shove), up, by); return 0; }
+    if (def.mass >= WRECK.heavy) { w.fling(i, dx, dz, out * (def.kind === 'boss' || def.kind === 'juggernaut' ? WRECK.lords : WRECK.shove) * (t.stats.path.plough ? PLOUGH.shove : 1), up, by); return 0; }
     const map = w.map, path = w.ePath[i], p = map.paths[path], k = 1 / Math.sqrt(Math.max(1, def.mass)), left = p.length - was;
     const g = pathSeg(p, was), j = Math.min(p.y.length - 1, g + 1), lx = p.pts[j * 2] - p.pts[g * 2], lz = p.pts[j * 2 + 1] - p.pts[g * 2 + 1], ll = hypot2(lx, lz) || 1, tx = lx / ll, tz = lz / ll;
     const d = hypot2(dx, dz) || 1, on = (dx * tx + dz * tz) / d, sx = dx / d - tx * on, sz = dz / d - tz * on, sl = hypot2(sx, sz) || 1;

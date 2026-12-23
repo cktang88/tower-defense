@@ -218,3 +218,43 @@ on('Extinction Event: the same place, stronger every time, four times at most', 
   const w = world(), t = put(w, 'meteor', ['extinction'], px, pz), c = crowd(w, [[px + 14, pz], [px + 15, pz], [px + 14, pz + 1], [px + 15, pz + 1]]), m: any[] = []; run(w, c, 24, (e) => m.push(...e.filter((x) => x.t === 'meteorWarn')));
   assert.equal(t.anvil.n, 4); assert.ok(m.every((q) => Math.hypot(q.x - m[0].x, q.z - m[0].z) < 0.01)); assert.ok(m[3].radius > 1.3 * m[0].radius);
 });
+
+// ---- Boulder Cradle ----
+const roll = (specs: string[], n = 0) => { const w = world(), t = put(w, 'boulder', specs, px + 8, pz + 6); t.cooldown = 1e6; const c = w.boulders.courseOf(t); const st = w.boulders.make(t, c.path, c.s, c.dir, t.stats.damage, 0); st.state = 1; const ids = Array.from({ length: n }, (_, k) => { const i = marching(w, 1, 'goblin', c.s + c.dir * (4 + k))[0]; w.eSpeed[i] = 0; return i; }); return { w, t, st, ids, hp: (i: number) => 1e6 - w.eHp[i] }; };
+on('Long Chute: the same stone hits far harder after thirty metres', () => {
+  const hit = (trek: number) => { const r = roll(['longchute'], 1); r.st.trek = trek; go(r.w, 1.2); return r.hp(r.ids[0]); }; assert.ok(hit(30) > 3.5 * hit(0), `${hit(30)} against ${hit(0)}`);
+});
+on('Snowball: small enemies make it stronger and do not slow it', () => {
+  const a = roll(['ironbound'], 12), b = roll([], 12); go(a.w, 2); go(b.w, 2); assert.ok(a.st.fat > 1.5 && a.st.fat <= 2.5); assert.ok(a.st.v > b.st.v + 0.3, `${a.st.v} ${b.st.v}`);
+});
+on('Landslide: it rolls back once, more than twice as strong, and then it is gone', () => {
+  const { w, st } = roll(['landslide']), dir = st.dir, d = st.dmg; let turned = 0; go(w, 60, () => { if (st.dir !== dir) turned++; }); assert.ok(turned > 10); assert.ok(Math.abs(st.dmg / d - 2.4) < 0.01); assert.equal(st.turns.length, 0); assert.equal(st.id, -1);
+});
+
+// ---- Spring Plate ----
+const plate = (specs: string[], n = 8, kind = 'goblin') => { const w = world(), t = put(w, 'spring', specs, px + 6, pz + 6); const p = w.plates.platesOf(t)[0]; assert.ok(p, 'there is a plate'); const ids = Array.from({ length: n }, (_, k) => { const i = marching(w, 1, kind, 60)[0]; w.eX[i] = p.x + (k % 3) - 1; w.eZ[i] = p.z + ((k / 3) | 0) - 1; w.eY[i] = p.y; return i; }); return { w, t, p, ids }; };
+on('Long Lever: twice as far, but five at most', () => {
+  const far = (specs: string[]) => { const { w, p, ids } = plate(specs); let up = 0; const from = ids.map((i) => w.eAlive[i]); go(w, 2, () => { up = Math.max(up, ids.filter((i) => w.eAir[i]).length); }); assert.ok(from); return { up, d: Math.max(...ids.map((i) => Math.hypot(w.eX[i] - p.x, w.eZ[i] - p.z))) }; };
+  const a = far(['longlever']), b = far([]); assert.ok(a.up <= 5 && a.up >= 3, `${a.up}`); assert.equal(b.up, 8); assert.ok(a.d > 1.3 * b.d, `${a.d} against ${b.d}`);
+});
+on('Human Cannonballs: every landing is a blast', () => { const { w } = plate(['counterweight']); let n = 0; go(w, 3, (e) => { n += e.filter((x) => x.t === 'explode').length; }); assert.ok(n >= 6, `${n}`); });
+on('Relay: a second plate and a third throw them on, never nearer to the gate, and nobody is held for ever', () => {
+  const { w, ids } = plate(['twinplates']), s0 = Math.max(...ids.map((i) => w.eS[i])); let on2 = 0; go(w, 6, (e) => { on2 += e.filter((x) => x.t === 'spring' && x.at === 'snap' && x.plate === 9).length; }); assert.ok(on2 >= 5, `${on2}`); assert.ok(Math.max(...ids.filter((i) => w.eAlive[i]).map((i) => w.eS[i])) < s0 + 4);
+  const pass = (n: number) => { const v = world(); for (let k = 0; k < n; k++) put(v, 'spring', ['twinplates'], px + 6, pz + 6 + 7 * k); const js = marching(v, 6, 'goblin', 40); let s = 0; while (js.some((j) => v.eAlive[j] && v.eS[j] < 90) && s < 200) { go(v, 1); s++; } return s; };
+  assert.ok(pass(3) < pass(0) * 3 + 15, `${pass(3)} s instead of ${pass(0)}`);
+});
+
+// ---- Wrecking Ball ----
+on('Flywheel: empty swings make the next one up to three times as strong', () => {
+  const w = world(), t = put(w, 'wrecker', ['flywheel'], px + 6, pz + 6); w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 1); go(w, 12); assert.equal(t.balls[0].idle, 3);
+  const o = w.wreckers.lineOf(t), one = (specs: string[], rest: number) => { const v = world(), u = put(v, 'wrecker', specs, px + 6, pz + 6); go(v, rest); const q = v.wreckers.lineOf(u), c = crowd(v, [[q.x, q.z]], 1e6, 'goblin'); run(v, c, 2.6); return c[0].lost; };
+  assert.ok(o); assert.ok(one(['flywheel'], 12) > 1.6 * one([], 12));
+});
+on('Dead Weight: an ogre no longer stops the ball', () => {
+  const least = (specs: string[]) => { const v = world(), u = put(v, 'wrecker', specs, px + 6, pz + 6); go(v, 8); const q = v.wreckers.lineOf(u), c = crowd(v, [[q.x, q.z]]); let hits = 0; run(v, c, 12, (e) => { hits += e.filter((x) => x.t === 'wrecker' && x.at === 'hit').length; }); return { hits, lost: c[0].lost }; };
+  const a = least(['deadweight']), b = least([]); assert.ok(a.hits >= b.hits); assert.ok(a.lost > 1.8 * b.lost, `${a.lost} ${b.lost}`);
+});
+on('Full Circle: the ball goes round the crane, and faster', () => {
+  const w = world(), t = put(w, 'wrecker', ['twinballs'], px + 6, pz + 6), at = { x: 0, y: 0, z: 0 }, seen = new Set<number>(); w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 1); go(w, 30, () => { if (w.wreckers.where(t, 0, at)) { const a = Math.atan2(at.x - t.x, at.z - t.z); seen.add(Math.floor(((a + Math.PI) / Math.PI) * 3.999)); const d = Math.hypot(at.x - t.x, at.z - t.z); assert.ok(d > 5 && d < 10.5); } });
+  assert.equal(seen.size, 8); assert.ok(t.balls[0].gear > 2);
+});

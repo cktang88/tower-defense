@@ -70,6 +70,15 @@ export const MADE: Record<string, (d: DeliveryId) => Scene> = {
   starfall: () => ({ who: [['goblin', 60]], gap: 0.5, secs: 25 }),
   crater: () => ({ who: CROWD, walk: true }),
   extinction: () => ({ who: CROWD, gap: 0.25, each: hold, secs: 25 }),
+  longchute: () => ({ who: CROWD, walk: true }),
+  ironbound: () => ({ who: CROWD, gap: 0.3 }),
+  landslide: () => ({ who: CROWD, walk: true }),
+  longlever: () => ({ who: [['goblin', 8]], walk: true, gap: 3 }),
+  counterweight: () => ({ who: CROWD, walk: true, gap: 0.3 }),
+  twinplates: () => ({ who: CROWD, walk: true }),
+  flywheel: () => ({ who: [['goblin', 20]], walk: true, gap: 13, secs: 120 }),
+  deadweight: () => ({ who: [['ogre', 6]], walk: true, gap: 2 }),
+  twinballs: () => ({ who: [['goblin', 60]], walk: true }),
   whaler: () => ({ who: [['ogre', 2]], gap: 5 }),
 };
 export const PLACE = { MID, near };

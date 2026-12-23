@@ -5,6 +5,7 @@
 import { ENEMY_TYPES } from './enemies';
 import { CHASM_FLOOR, LEVEL_GAP, floorAt, heightAt, overAt, pathPoint, pathSeg, type MapData, type Path } from './map';
 import { hypot2 } from './fmath';
+import { PASS, SHOT } from './paths';
 import { HOMEWARD, SIEGE, critOf, type TowerStats } from './recipe';
 import { DELIVERIES, type ElementId } from './components';
 import type { Tower } from './types';
@@ -200,12 +201,12 @@ export class Plates {
   /** blows still to come: the other plates of a Volley, the second blow of a Boomerang */
   snaps: Snap[] = [];
   /** per enemy: the tower whose throw it is in, the damage its fall deals, bounces left, how often a bonus cast has been passed on */
-  private from: Int32Array; private blow: Float32Array; private hops: Uint8Array; private gen: Uint8Array;
+  private from: Int32Array; private blow: Float32Array; private hops: Uint8Array; private gen: Uint8Array; /** Relay: a second plate waits where it lands */ private on2: Uint8Array;
   private marked = new Map<number, { t: number; hole: boolean }>();
   private seen = new Map<number, { on: Throw | null; ways: readonly Throw[]; plates: Plate[]; throws: Throw[] }>();
   private h: Host;
   constructor(private w: World, max: number) {
-    this.from = new Int32Array(max); this.blow = new Float32Array(max); this.hops = new Uint8Array(max); this.gen = new Uint8Array(max);
+    this.from = new Int32Array(max); this.blow = new Float32Array(max); this.hops = new Uint8Array(max); this.gen = new Uint8Array(max); this.on2 = new Uint8Array(max);
     this.h = w as unknown as Host;
   }
   /** a new enemy in slot i */
@@ -335,6 +336,7 @@ export class Plates {
   private hurl(t: Tower, on: number[], p: Plate, dmg: number, force: number, gen: number) {
     if (!on.length) return;
     const w = this.w, h = this.h, s = t.stats, by = w.led.row(t.id), lift = liftOf(s) * Math.max(1, force);
+    if (s.path.few && on.length > s.path.few) on = [...on].sort((a, b) => w.eS[b] - w.eS[a]).slice(0, s.path.few);
     let all = 0, prey = -1;
     for (const i of on) { all += Math.min(PLATE.lift, ENEMY_TYPES[w.eType[i]].mass); if (prey < 0 || w.eMaxHp[i] > w.eMaxHp[prey]) prey = i; }
     const pull = Math.max(PLATE.least, Math.min(1, lift / all)) * Math.min(1, force), reach = reachOf(s) * pull;
@@ -373,7 +375,7 @@ export class Plates {
       if (!w.eAlive[i]) continue;
       w.eTossS[i] = was;
       const share = s.beside < 1 && i !== prey ? s.beside : 1, blow = dmg * share;
-      this.from[i] = flew ? t.id : 0; this.blow[i] = blow * fell; this.hops[i] = s.bounce > 0 ? Math.min(2, Math.ceil(s.bounce / 8)) : 0; this.gen[i] = gen;
+      this.from[i] = flew ? t.id : 0; this.blow[i] = blow * fell; this.hops[i] = s.bounce > 0 ? Math.min(2, Math.ceil(s.bounce / 8)) : 0; this.gen[i] = gen; this.on2[i] = flew && !heavy && s.path.relay ? PASS.times : 0; if (s.path.relay || s.path.shot) { t.vast = 2.5; t.vastT = w.time + 6; }
       w.hurt(i, blow * PLATE.slam, t.recipe.element, t.id, false, gen);
       if (!flew && w.eAlive[i]) this.fallen(i, t, blow * fell, gen); // it kept its feet: the blow is all it gets
     }
@@ -415,12 +417,27 @@ export class Plates {
     this.h.dropQuery();
     w.events.push({ t: 'spring', at: 'crash', id, plate: 0, x, y, z, r: def.radius * w.eScale[i], yaw: Math.atan2(vx, vz), n, element: el });
     if (s.split > 0) this.splinters(t, i, x, y, z, blow, gen);
+    if (s.path.shot) w.explode(x, y + 0.6, z, SHOT.radius, blow * SHOT.share, el, id, gen + 1, 2, false);
+    if (this.on2[i]) { this.on2[i]--; if (w.eAlive[i] && this.sendOn(i, t, vx, vz, blow, gen)) return; }
     if (w.eAlive[i]) this.fallen(i, t, blow, gen);
     if (w.eAlive[i] && this.hops[i] > 0) { // Ricochet: up again, half as far
       this.hops[i]--; w.eDown[i] = 0; w.eSteady[i] = 0;
       const own = Math.sqrt(Math.max(1, def.mass)), v = hypot2(vx, vz), up = Math.max(6, Math.min(12, v)) / own;
       if (def.mass < 6 && v > 1 && !this.over(x + (vx / v) * 7, y, z + (vz / v) * 7) && w.fling(i, vx, vz, Math.min(7, v * 0.7) * own, up * own, by)) { w.eKick[i] = w.eVy[i]; w.eTurn[i] = 9; w.eTossS[i] = w.eS[i]; this.from[i] = id; this.blow[i] = blow * 0.6; }
     }
+  }
+  /** Relay: the second plate throws it on the way it came, or back up its road if that would help it */
+  private sendOn(i: number, t: Tower, vx: number, vz: number, blow: number, gen: number): boolean {
+    const w = this.w, def = ENEMY_TYPES[w.eType[i]], own = Math.sqrt(Math.max(1, def.mass)), v = hypot2(vx, vz); if (v < 1) return false;
+    const x = w.eX[i], y = w.eY[i], z = w.eZ[i], p = w.map.paths[w.ePath[i]], reach = reachOf(t.stats) * flies(def.mass) * 0.9, high = reach * PLATE.high * 0.8;
+    let dx = vx / v, dz = vz / v; const left = leftFrom(w.map, w.ePath[i], w.eS[i], x, y, z), f = flight(w.map, x, y, z, dx, dz, reach, high);
+    if (!f.gone && leftFrom(w.map, w.ePath[i], w.eS[i], f.x, f.y, f.z) < left) { pathPoint(p, w.eS[i], P); dx = -P.tx; dz = -P.tz; }
+    const up = Math.sqrt(2 * GRAVITY * high), air = (2 * up) / GRAVITY, down = w.eDown[i], steady = w.eSteady[i]; w.eDown[i] = 0; w.eSteady[i] = 0;
+    if (!w.fling(i, dx, dz, (reach / air) * own, up * own, w.led.row(t.id))) { w.eDown[i] = down; w.eSteady[i] = steady; return false; }
+    w.eKick[i] = w.eVy[i]; w.eTurn[i] = 9; w.eTossS[i] = w.eS[i]; this.from[i] = t.id; this.blow[i] = blow * PASS.harder; this.gen[i] = gen;
+    w.events.push({ t: 'spring', at: 'snap', id: t.id, plate: 9, x, y, z, r: PLATE.half * 0.8, yaw: Math.atan2(dx, dz), n: 1, element: t.recipe.element });
+    this.fallen(i, t, blow, gen);
+    return true;
   }
   private over(x: number, y: number, z: number) { return floorAt(this.w.map, x, z, y + 1) < CHASM_FLOOR + 8; }
 
