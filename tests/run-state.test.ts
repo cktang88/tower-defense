@@ -253,3 +253,20 @@ test('a run left on a battlefield that was rebuilt since goes on there: towers o
     assert.equal(w.stats.leaked, leaked, 'nobody is at the gate at once');
   }
 });
+
+test('closing the page and going on changes nothing in the next waves: not whose turn it is to aim, not a tower’s health, not when the last ones start to run', () => {
+  const build = () => {
+    const g = fresh(5); g.world.gold = 1e5; g.world.lives = g.world.maxLives = 1e5;
+    for (let k = 0, n = 0; k < 4000 && n < 5; k++) { const x = ((k * 37) % 120) - 60, z = ((k * 53) % 120) - 60; if (canBuild(g.map, x, z) && g.placeTower({ delivery: n % 2 ? 'harpoon' : 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' } as never, x, z)) n++; }
+    return g;
+  };
+  const wave = (g: G) => { while (g.run.phase === 'draft') g.skipDraft(); g.startWave(); for (let k = 0; k < 20 * 400 && g.run.phase === 'wave'; k++) { g.update(0.05); g.world.events.length = 0; } };
+  const sign = (g: G) => JSON.stringify([g.world.gold, g.world.lives, g.world.time, g.world.towers.map((t) => [t.kills, t.damageDealt])]);
+  const live = build(); wave(live); while (live.run.phase === 'draft') live.skipDraft();
+  for (const t of live.world.towers) live.buyLevel(t.id);
+  assert.ok(live.world.towers[0].level > 1);
+  live.autosave(); const back = new Game(); assert.ok(back.loadSave());
+  for (const t of back.world.towers) assert.equal(t.hp, back.world.towerMaxHp(t), 'whole, as it was');
+  for (let n = 0; n < 3; n++) { wave(live); wave(back); assert.equal(sign(back), sign(live), `wave ${n + 2}`); }
+  const w = live.world as unknown as { host: number; aimScan: number }; w.host = 5000; w.aimScan = 77; live.world.beginWave(5, 9); assert.deepEqual([w.host, w.aimScan], [0, 0]);
+});

@@ -1015,6 +1015,8 @@ export class World implements HordeView {
   }
 
   towerMaxHp(t: Tower) { return Math.round(400 * (1 + 0.5 * (t.level - 1))); }
+  /** what is left of it, for a save: one that levelled up since the last repair has the new level's share too */
+  towerHp(t: Tower): number | undefined { return t.hp === undefined || t.maxHp === undefined || t.wrecked ? t.hp : t.hp + this.towerMaxHp(t) - t.maxHp; }
   wreckTower(t: Tower) {
     t.wrecked = true; t.hp = 0; t.disabled = 1e9; t.overclock = false;
     this.events.push({ t: 'explode', x: t.x, y: t.y + 3, z: t.z, element: 'fire', radius: 4 });
@@ -4558,9 +4560,9 @@ export class World implements HordeView {
    */
   beginWave(seed: number, wave: number) {
     this.rnd = mulberry32(seed * 7919 + wave * 104729 + 13);
-    this.keystoneCarried = false; this.keystonePity = 0; this.leakFrac = 0; this.through = [];
+    this.keystoneCarried = false; this.keystonePity = 0; this.leakFrac = 0; this.through = []; this.aimScan = 0;
     if (this.aliveCount === 0) {
-      this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
+      this.host = this.run = this.big = 0; this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; }
       this.crowd.reset(); this.boulders.reset(); this.plates.reset(); this.wreckers.reset();
       this.surface.reset(this.strata.on); // not saved: a loaded run starts the wave on the same clean ground
