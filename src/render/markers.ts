@@ -7,6 +7,8 @@ import { MEANING, type Marker, type Meaning } from '../game/markers';
 const CAP = 256;
 const ORDER: Meaning[] = ['spec', 'fit', 'level', 'keep', 'eat'];
 export const RING_R = 3.1;
+/** what is kept free round a ring: the ground under it is not flat and crowns are wide */
+export const RING_CLEAR = RING_R + 1;
 export interface Spot { x: number; y: number; z: number; /** height of the tower */ top: number; /** how the ground under the ring lies (lieOn) */ lie?: Lie }
 /** a ring's plane: metres up per metre along x and z, and how far it is raised (or lowered, on a crest) so that it rests on the highest bump under its line */
 export interface Lie { gx: number; gz: number; up: number }

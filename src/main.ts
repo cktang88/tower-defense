@@ -63,9 +63,9 @@ import { enrol, open, firstView } from './game/stages';
 import { OPENING, openingCamera, sightOf } from './render/opening';
 import { AimRenderer } from './render/aim';
 import { drawnX, drawnZ } from './render/horde/place';
-import { lieOn, MarkerRenderer } from './render/markers';
+import { lieOn, MarkerRenderer, RING_CLEAR } from './render/markers';
 import { towerMarkers, type Marker } from './game/markers';
-import { LEVEL_BY_ID } from './game/levels';
+import { LEVEL_BY_ID, ringsOf } from './game/levels';
 import { isRoutable } from './sim/refraction';
 import { flags } from './flags';
 import { heightAt, floorAt, overAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex } from './sim/map';
@@ -299,6 +299,10 @@ export class App {
   private clearBuilt() {
     for (const t of this.game.world.towers) this.env?.clearArea?.(t.x, t.z, 3.2);
     for (const m of this.game.world.smelters) this.env?.clearArea?.(m.x, m.z, 4.5);
+    const l = this.game.level;
+    if (!l) return;
+    const eye = openingCamera(this.game.map, l.look ?? OPENING).position;
+    for (const [x, z] of ringsOf(l)) this.env?.clearArea?.(x, z, RING_CLEAR, eye); // nor in front of a ring, as the battle opens
   }
 
   /** the land for the run that has just begun: there already, or loaded behind the loading screen */

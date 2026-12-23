@@ -5,10 +5,8 @@ would mind. What was repaired on the way is in the commits, not here.
 
 ## Open
 
-1. **A tree can stand in front of a building spot** (The Drop, the lower spot): its sign is seen, half of its ring is not. Where:
-   `src/render/environment`, which could keep crowns away from a level's `sites`.
-2. **On a phone held sideways the smallest words of the battle itself are 10 px** (the key letters on the buttons, which a phone does not need).
-3. **Fire can cover most of the ground** (The Last Shelf, two Siege Orbs and a Gatling, all fire, from wave 2): the road and the foes' feet are gone
+1. **On a phone held sideways the smallest words of the battle itself are 10 px** (the key letters on the buttons, which a phone does not need).
+2. **Fire can cover most of the ground** (The Last Shelf, two Siege Orbs and a Gatling, all fire, from wave 2): the road and the foes' feet are gone
    under flames. Where: `src/render/fx` and `src/render/elements`.
 
 ## Between two runs, after the third loss

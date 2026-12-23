@@ -53,7 +53,8 @@ export interface EnvironmentHandle {
   leave(next?: EnvironmentHandle): void;
   spawnPortals: THREE.Vector3[]; // one per map path spawn, for the game to attach effects
   /** extra: hide decorative props (trees, rocks, ruins, grass...) within r metres, e.g. under a new tower */
-  clearArea(x: number, z: number, r: number): void;
+  /** with `eye`: nothing hides this circle of ground from there either */
+  clearArea(x: number, z: number, r: number, eye?: THREE.Vector3): void;
   /** the stone bridges as drawn: their arched decks stand a little above the sim's flat strip */
   bridges: readonly BridgeSpan[];
   /** bridge damage, indexed like map.bridges: broken > 0 = collapsed centre span, crack 0..1 = 1 - hp/max */
@@ -77,7 +78,7 @@ interface Built {
   spawnPortals: THREE.Vector3[];
   deckSpans: DeckSpan[];
   update: (dt: number, time: number) => void;
-  clearArea: (x: number, z: number, r: number) => void;
+  clearArea: (x: number, z: number, r: number, eye?: THREE.Vector3) => void;
   setBridgeState: (i: number, broken: number, crack: number) => void;
   /** a deck goes see-through (1) where the road below passes, or solid (0) */
   setDeckClear: (deck: number, clear: number) => void;
@@ -108,7 +109,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   const objects: THREE.Object3D[] = [];
   const disposers: (() => void)[] = [];
   const updaters: ((dt: number, t: number) => void)[] = [];
-  const clearers: ((x: number, z: number, r: number) => void)[] = [];
+  const clearers: ((x: number, z: number, r: number, eye?: THREE.Vector3) => void)[] = [];
   const simState: [number, number][] = [];
 
   // terrain
@@ -180,7 +181,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   objects.push(...props.objects);
   disposers.push(() => { props.dispose(); cover.dispose(); });
   updaters.push((dt, t) => { props.update(dt, t); props.see(engine.camera); });
-  clearers.push((x, z, r) => props.clearArea(x, z, r));
+  clearers.push((x, z, r, eye) => props.clearArea(x, z, r, eye));
 
   // the ground, now that what stands on it is known
   let tMat: THREE.Material | null = null, sMat: THREE.Material | null = null;
@@ -248,7 +249,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
     activate() { sky.activate(); place(); sky.field.ground = (x, z) => heightAt(map, x, z); },
     regrow() { props.regrow(); },
     update(dt, t) { for (const u of updaters) u(dt, t); },
-    clearArea(x, z, r) { for (const c of clearers) c(x, z, r); },
+    clearArea(x, z, r, eye) { for (const c of clearers) c(x, z, r, eye); },
     setDeckClear: (i, c) => fade?.(i, c),
     setGate: (k, now) => gates.set(k, now),
     setBridgeState: (i, b, c) => {
@@ -284,7 +285,7 @@ export function* environmentJob(engine: Engine, map: MapData, bake = false): Gen
   };
   let cur = yield* make(map.biome, bake ? 8 : 0), curBiome: BiomeId = map.biome;
   let next: { biome: BiomeId; built: Built } | null = null;
-  const cleared: [number, number, number][] = [];
+  const cleared: [number, number, number, THREE.Vector3?][] = [];
   const bridgeState: [number, number][] = [];
   let shadowFocus: [number, number, number] | null = null, gate = -2;
   // GPU disposal waits: the renderer / post chain may still reference last frame's draws
@@ -319,9 +320,9 @@ export function* environmentJob(engine: Engine, map: MapData, bake = false): Gen
         for (const o of b.objects) if (o.name.startsWith('terrain')) (o as THREE.Mesh).material = m;
       }
     },
-    clearArea(x: number, z: number, r: number) {
-      cleared.push([x, z, r]);
-      cur.clearArea(x, z, r);
+    clearArea(x: number, z: number, r: number, eye?: THREE.Vector3) {
+      cleared.push([x, z, r, eye]);
+      cur.clearArea(x, z, r, eye);
     },
     setBridgeState(i: number, broken: number, crack: number) {
       bridgeState[i] = [broken, crack];
@@ -354,7 +355,7 @@ export function* environmentJob(engine: Engine, map: MapData, bake = false): Gen
       cur.activate();
       handle.terrain = cur.terrain;
       handle.spawnPortals = cur.spawnPortals;
-      for (const [x, z, r] of cleared) cur.clearArea(x, z, r);
+      for (const [x, z, r, eye] of cleared) cur.clearArea(x, z, r, eye);
       bridgeState.forEach((v, i) => v && cur.setBridgeState(i, v[0], v[1]));
       if (shadowFocus) cur.setShadowFocus(...shadowFocus);
     },

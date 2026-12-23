@@ -28,7 +28,8 @@ import { col, envTime, ss, nz, type N } from './tsl';
 export interface PropsResult {
   objects: THREE.Object3D[];
   lights: Lamp[];
-  clearArea(x: number, z: number, r: number): void;
+  /** nothing stands here; with `eye`, nothing hides this circle of ground from there either */
+  clearArea(x: number, z: number, r: number, eye?: THREE.Vector3): void;
   /** the grass takes the colour of the painted ground it stands on: a square of half-size `half` about x, z */
   growOn(g: { look: THREE.Texture; form: THREE.Texture }, half: number, x?: number, z?: number): void;
   /** undo every clearArea */
@@ -633,12 +634,16 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   return {
     objects, lights, drawCalls,
     growOn(g, half, x = 0, z = 0) { lookAt.value = g.look; formAt.value = g.form; square.value.set(x, z, half); },
-    clearArea(x, z, r) {
+    clearArea(x, z, r, eye) {
+      const y = L.hAt(x, z);
       for (const { mesh, list } of registry) {
         let changed = false;
+        const M = cull.matrices(mesh)!, hides = eye && !/^(grass|tufts)/.test(mesh.name) ? shapeOf(mesh).getAttribute('position') : null;
+        const gone = (i: number) => { if (!whole.has(mesh)) whole.set(mesh, M.slice()); M.fill(0, i * 16, i * 16 + 16); changed = true; };
         list.forEach((p, i) => {
+          if (hides && M[i * 16 + 15] && (p.x - x) ** 2 + (p.z - z) ** 2 < 900 && shades(hides, M, i * 16, eye!, x, y, z, r)) { gone(i); return; }
           const w = p.wide ?? 0, c = Math.cos(p.ry), d = -Math.sin(p.ry), t = w ? Math.max(-w, Math.min(w, (x - p.x) * c + (z - p.z) * d)) : 0, R = r + (p.pad ?? 0);
-          if ((p.x + c * t - x) ** 2 + (p.z + d * t - z) ** 2 < R * R) { const M = cull.matrices(mesh)!; if (!whole.has(mesh)) whole.set(mesh, M.slice()); M.fill(0, i * 16, i * 16 + 16); changed = true; }
+          if ((p.x + c * t - x) ** 2 + (p.z + d * t - z) ** 2 < R * R) gone(i);
         });
         if (changed) cull.touch();
       }
@@ -659,6 +664,17 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       for (const l of lights) l.dispose();
     },
   };
+}
+
+/** does a shape, seen from `eye`, cover any of the circle r round x, z (its ground at y)? Each corner is thrown onto that ground along the line of sight */
+function shades(P: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, M: Float32Array, o: number, eye: THREE.Vector3, x: number, y: number, z: number, r: number): boolean {
+  for (let k = 0; k < P.count; k++) {
+    const a = P.getX(k), b = P.getY(k), c = P.getZ(k), vy = M[o + 1] * a + M[o + 5] * b + M[o + 9] * c + M[o + 13];
+    if (vy < y - 0.5 || vy > eye.y - 1) continue; // under the ground
+    const f = (eye.y - y) / (eye.y - vy), vx = M[o] * a + M[o + 4] * b + M[o + 8] * c + M[o + 12], vz = M[o + 2] * a + M[o + 6] * b + M[o + 10] * c + M[o + 14];
+    if ((eye.x + (vx - eye.x) * f - x) ** 2 + (eye.z + (vz - eye.z) * f - z) ** 2 < r * r) return true;
+  }
+  return false;
 }
 
 /** one patch of ground per fire, its corners on the land or on the deck of a bridge; a step up or down gets no light */

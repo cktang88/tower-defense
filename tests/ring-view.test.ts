@@ -1,0 +1,41 @@
+// A level tells the player to build on a glowing ring: no tree, rock or fence may stand in it or hide any of it from the camera
+// the battle opens with. Rays from the ring to the eye against the real shapes, without drawing.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import { LEVELS, ringsOf } from '../src/game/levels';
+import { generateMap, heightAt } from '../src/sim/map';
+import { BIOMES } from '../src/render/environment/biomes';
+import { shapeOf, shownOf, type Scattered } from '../src/render/environment/cull';
+import { landmarksJob } from '../src/render/environment/landmarks';
+import { computeLayout } from '../src/render/environment/layout';
+import { buildProps } from '../src/render/environment/props';
+import { RING_CLEAR, RING_R } from '../src/render/markers';
+import { OPENING, openingCamera } from '../src/render/opening';
+
+for (const l of LEVELS.filter((q) => ringsOf(q).length)) test(`${l.id}: every ring is in full view as the battle opens`, () => {
+  const map = generateMap(l.seed, l.biome, l.layout, l.roads), land = computeLayout(map), props = buildProps(land, map, BIOMES[l.biome], [], false);
+  const cam = openingCamera(map, l.look ?? OPENING), eye = cam.position, probe = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster();
+  const count = () => { props.see(cam); return props.objects.reduce((n, o) => n + ('instanceMatrix' in o ? shownOf(o as Scattered) : 0), 0); }, before = count();
+  for (const [x, z] of ringsOf(l)) props.clearArea(x, z, RING_CLEAR, eye);
+  const after = count();
+  assert.ok(after > before * 0.9, `${before - after} of ${before} pieces of scenery went for the rings`);
+  const job = landmarksJob(map, land, BIOMES[l.biome]); let step = job.next(); while (!step.done) step = job.next();
+  for (const o of step.value.objects) o.updateMatrixWorld(true);
+  const bad: string[] = [];
+  for (const [x, z] of ringsOf(l)) for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2, px = x + RING_R * Math.cos(a), pz = z + RING_R * Math.sin(a), p = new THREE.Vector3(px, heightAt(map, px, pz) + 0.15, pz);
+    ray.set(p, eye.clone().sub(p).normalize()); ray.far = 60;
+    if (ray.intersectObjects(step.value.objects.filter((o) => (o as THREE.Mesh).isMesh)).length) bad.push(`${x},${z}: a landmark`);
+    for (const o of props.objects) {
+      if (!('instanceMatrix' in o) || /^(grass|tufts)/.test(o.name)) continue;
+      const mesh = o as Scattered; probe.geometry = shapeOf(mesh);
+      for (let i = 0; i < shownOf(mesh); i++) {
+        mesh.getMatrixAt(i, probe.matrixWorld); const e = probe.matrixWorld.elements;
+        if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < 900 && ray.intersectObject(probe).length) bad.push(`${x},${z}: ${o.name} at ${e[12].toFixed(1)},${e[14].toFixed(1)}`);
+      }
+    }
+  }
+  props.dispose(); step.value.dispose();
+  assert.deepEqual([...new Set(bad)], []);
+});

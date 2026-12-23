@@ -282,6 +282,11 @@ export const LEVELS: LevelDef[] = [
     gives: ['meteorstorm', 'keystones', 'slots'],
   },
 ];
+/** every place a level marks with a ring: its building spots and the ones its advice points at */
+export const ringsOf = (l: LevelDef): [number, number][] => {
+  const all = [...(l.sites ?? []), ...(l.crystal ? [l.crystal] : []), ...l.hints.flatMap((h) => h.spot ? [h.spot] : [])];
+  return all.filter((a, k) => all.findIndex((b) => b[0] === a[0] && b[1] === a[1]) === k);
+};
 export const LEVEL_BY_ID: Record<string, LevelDef> = Object.fromEntries(LEVELS.map((l) => [l.id, l]));
 /** the long siege opens after this many levels */
 export const SIEGE_AFTER = 4;
