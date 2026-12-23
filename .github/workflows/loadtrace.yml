@@ -43,7 +43,7 @@ jobs:
           node-version: 22
       - run: cp tool/tools/perf/loadtrace.mjs game/tools/perf/ && cd game && npm ci --legacy-peer-deps && npm install --no-save --legacy-peer-deps playwright@1.63.0 && npx playwright install --with-deps --only-shell chromium && npx vite build --minify false --outDir ../dist --emptyOutDir
       - run: |
-          cd game; npx vite preview --outDir ../dist --port 4391 --strictPort > ../preview.log 2>&1 &
+          (cd game && npx vite preview --outDir ../dist --port 4391 --strictPort > ../preview.log 2>&1) &
           sleep 6; mkdir -p out
           for n in 1 2 3; do (cd game && timeout 540 node tools/perf/loadtrace.mjs http://localhost:4391/ --cpu 4 --kbps 20000 --nocard --play --level light --json ../out/$n.json > ../out/$n.txt 2>&1) || true; grep -E "^[0-9]+ s " out/$n.txt || tail -5 out/$n.txt; done
       - uses: actions/upload-artifact@v7
