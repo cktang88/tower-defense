@@ -10,6 +10,17 @@ From the last three opening battles, played by mouse on their own advice, and fr
 1. **"Keep one storm for his ward" is easily missed.** In The Warlord two storms cast at once, before he raises his ward, and too few
    towers lose the battle at 20 lives: one step of his through the gate is the end. The line is there; whoever follows it wins with 20 of 20.
 2. **The Spring Plate says how far it throws, not where to.** *Done:* "Throws back and to the west. Small enemies land 9 m back, Tusk Brutes 4 m back."
+
+## Between two runs, after the third loss
+
+Seen as a player with two short runs behind them who has just lost at wave 8, and set beside Slay the Spire, Balatro and Hades.
+Slay the Spire adds the score of a lost run to a bar that opens new cards and relics. Balatro shows in its collection what is still to
+be opened and how. In Hades a death leads home, where what the run brought is spent at once. In all three the next run is a different one.
+Drawn with `/tools/ui/preview.html?s=defeat&save=third`. Biggest gap first; all five are repaired.
+
+1. **The best news was hidden.** A gift (a new Master, a new rune) stood behind a small "Open gift", on a page of statistics, and a new
+   Master could be played only by way of the main menu and the Foundry. *Now* the gifts lie open on the first page with what they do, and a new Master is one click from the next run.
+2. **Nothing said "further than last time".** Wave 8 looked the same after a best of 7 and after a best of 15. *Now* the wave and the kills stand beside your best.
 3. **Nothing near to aim for.** As soon as something was won, the closest goals moved to Details, and nothing said what Essence buys.
    *Now* the two nearest goals with their prizes are always there, and Essence that pays for a Keepsake says so.
 4. **"Try again" was the same run again:** the same waves and the same cards. *Now* it is the same battlefield with a new horde and new cards,
