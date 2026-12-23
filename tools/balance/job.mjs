@@ -16,6 +16,8 @@ const variants = job.variants ?? { '': {} };
 if (what === 'list') {
   const maps = job.layouts?.length ? job.layouts : ['']; // every seed on every map, or with `pair` the first seed on the first map, the second on the second...
   const include = Object.entries(variants).flatMap(([variant, env]) => job.modes.flatMap((mode) => job.seeds.flatMap((seed, k) => (job.pair ? [maps[(k + (env._shift ?? 0)) % maps.length]] : maps).map((layout) => ({ mode, seed, layout: String(layout), variant })))));
+  // `mixed`: the plans take turns, and each plan meets the maps on other seeds than the plan before it
+  if (job.mixed) include.splice(0, include.length, ...Object.keys(variants).flatMap((variant) => job.seeds.flatMap((seed, k) => job.modes.map((mode, m) => ({ mode, seed, layout: String(maps[(k + m) % maps.length]), variant })))));
   if (job.only) include.splice(0, include.length, ...include.filter((r) => job.only.includes(`${r.mode} ${r.seed}`))); // just these games again: "synergy-rift 23"
   if (job.github && process.env.GITHUB_OUTPUT) include.splice(0, include.length, ...job.github.flatMap((v) => include.filter((r) => r.variant === v))); // in this order; the other variants are played on other machines (machine.sh)
   const first = Object.keys(variants)[0]; for (let k = include.length - 1; k >= 0; k--) if ((include[k].mode.startsWith('agree-') || include[k].mode === 'check') && (include[k].variant !== first || (include[k].mode === 'check' && include[k].seed !== job.seeds[0]))) include.splice(k, 1); // does the trial agree with the real wave: no variants

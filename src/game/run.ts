@@ -6,6 +6,7 @@ import {
 } from '../sim/components';
 import type { World } from '../sim/world';
 import { INERT } from '../sim/inert';
+import { PUSH } from '../sim/waves';
 import { mulberry32, shuffle } from '../sim/rng';
 
 // ---------------------------------------------------------------------------------------------
@@ -36,8 +37,8 @@ export const RELICS: RelicDef[] = [
   { id: 'overgrowth', name: 'Overgrowth', icon: '❖', rarity: 3, blurb: '+1 modifier slot on every tower.', apply: (w) => { w.bonuses.extraSlots += 1; } },
   { id: 'eye', name: 'Eye of the Storm', icon: '✷', rarity: 1, blurb: '+12% critical hit chance on every tower.', apply: (w) => { w.bonuses.critBonus += 0.12; } },
   { id: 'bloodmoon', name: 'Bloodmoon Pact', icon: '☾', rarity: 2, blurb: '+30% damage on every tower, ×1.5 Essence, but enemies have 25% more health.', apply: (w) => { w.relics.bloodmoon = true; w.bonuses.damageMul *= 1.3; } },
-  { id: 'glasscannon', name: 'Glass Foundry', icon: '◇', rarity: 2, blurb: '+40% damage on every tower, but the Heart holds 30 fewer lives.', apply: (w) => { w.bonuses.damageMul *= 1.4; w.maxLives -= 30; w.lives = Math.min(w.lives, w.maxLives); } },
-  { id: 'heartstone', name: 'Heartstone Mortar', icon: '♥', rarity: 0, blurb: '+30 lives now, and the Heart can hold 20 more.', apply: (w) => { w.maxLives += 20; w.lives = Math.min(w.maxLives, w.lives + 30); } },
+  { id: 'glasscannon', name: 'Glass Foundry', icon: '◇', rarity: 2, blurb: '+40% damage on every tower, but the Heart holds 30 fewer lives.', apply: (w) => { w.bonuses.damageMul *= 1.4; w.maxLives -= PUSH.on ? 20 : 30; w.lives = Math.min(w.lives, w.maxLives); } },
+  { id: 'heartstone', name: 'Heartstone Mortar', icon: '♥', rarity: 0, blurb: '+30 lives now, and the Heart can hold 20 more.', apply: (w) => { w.maxLives += PUSH.on ? 15 : 20; w.lives = Math.min(w.maxLives, w.lives + (PUSH.on ? 20 : 30)); } },
 ];
 export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r])) as Record<string, RelicDef>;
 

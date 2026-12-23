@@ -10,7 +10,7 @@ import { ACT_ONE, FEAT, GOALS, midRunGift, withTally, type Tally } from './goals
 import { World, STEP_PARTS } from '../sim/world';
 import { blockText, towerName } from './circuit-text';
 import { generateMap, heightAt, floorAt, canBuild, LAYOUTS, type MapData, type BiomeId } from '../sim/map';
-import { planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipHorde, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, LANE_THEMES, type WavePlan } from '../sim/waves';
+import { PUSH, planWave, refreshLanes, provoke, nextMenace, menaceCards, menaceReroll,  equipHorde, launchWave, adaptResistances, TOTAL_WAVES, WAVES_PER_ACT, LANE_THEMES, type WavePlan } from '../sim/waves';
 import { STRATA } from '../sim/strata';
 import { recipeCost, compileRecipe } from '../sim/recipe';
 import { ELEMENT_WORD, TRAITS } from '../sim/surface';
@@ -70,6 +70,7 @@ export interface RunState {
   log: { t: number; text: string; kind: 'info' | 'good' | 'bad' | 'epic' }[];
   /** the step of Danger, and the hardships it brings (danger.ts) */
   danger: number; hard: string[];
+  /** begun with the harder horde and the smaller Heart: a run under way when they came keeps what it had */ harder: boolean;
   daily: string | null; // daily rite date key
   cores: Record<string, number>; // harvested elite cores in the satchel
   road: string | null; // branching road chosen for the current act
@@ -209,16 +210,16 @@ export class Game {
       blueprints: slow ? startRack(prog(this.meta).steps!) : defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, sworn: 0, menace: 0, menacePay: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed, 0, this.map.rifts, this.map.sharedRoad), waveTime: 0, callEarlyBonus: 0, owed: [], spoilWave: 0, log: [],
-      danger, hard: opts.hard ?? hardshipsAt(danger), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
+      danger, harder: PUSH.on, hard: opts.hard ?? hardshipsAt(danger), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
       laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0,
       master: lo.master, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
       level: null, steps: [], opened: [], free: [], cast: false, bought: false, handed: [],
     };
     this.met = {}; this.metAt = -99; this.knew = [...prog(this.meta).found]; this.found = null; this.first = null; this.firstWave = -1; this.newCombos = []; this.slowFor = 0;
     if (level) this.setLevel(level, opts.help ?? 0);
-    else { if (!opts.idle) siegeSteps(this, 1); this.applyLoadout(); }
+    else { if (!opts.idle) siegeSteps(this, 1); if (this.run.harder && !gentle(this)) this.world.lives = this.world.maxLives = PUSH.lives; this.applyLoadout(); }
     const ad = runRules(this.run);
-    this.world.diff = { hp: ad.hp * this.map.hpMul, speed: ad.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
+    this.world.diff = { hp: ad.hp * this.landHp(), speed: ad.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
     this.world.gold = Math.round(this.world.gold * ad.startGold);
     this.run.plan = this.planFor(1, seed);
     if (this.run.keystoneFinds > 0 && !opts.idle) this.offerKeystone(); // a world to look at offers nothing: it would use up a won Keystone's promise to come first
@@ -268,10 +269,12 @@ export class Game {
   }
 
   /** wave plan with the run's Danger applied */
+  /** the horde's health on this battlefield */
+  private landHp() { return this.map.hpMul * (this.run.harder ? PUSH.maps[this.map.layout] ?? 1 : 1); }
   planFor(n: number, seed: number, greed = 0) {
     if (this.level) return levelPlan(this.level, n);
     const first = gentle(this), roads = first ? Math.min(this.map.rifts, firstRoads(n)) : this.map.rifts;
-    const plan = planWave(n, seed, greed, roads, this.map.sharedRoad, undefined, first);
+    const plan = planWave(n, seed, greed, roads, this.map.sharedRoad, undefined, first || !this.run?.harder);
     if (first && n < 4) { for (const gr of plan.groups) if (ENEMY_TYPES[ENEMY_INDEX[gr.kind]].flying) gr.kind = 'goblin'; refreshLanes(plan); }
     const rules = runRules(this.run ?? { hard: [], keepsakes: [] }, dangerRamp(n));
     const bounty = (this.run?.bounty ?? 0) + (this.run?.road === 'bones' && n > 0 ? 3 : 0) + rules.bounty;
@@ -332,7 +335,7 @@ export class Game {
     this.world.relics.greed = r.greed;
     {
       const ad = runRules(r, dangerRamp(n));
-      this.world.diff = { hp: ad.hp * this.map.hpMul * (r.road === 'blood' ? 1.25 : 1), speed: ad.speed * (r.road === 'ember' ? 1.2 : 1), leak: ad.leak, adapt: ad.adapt };
+      this.world.diff = { hp: ad.hp * this.landHp() * (r.road === 'blood' ? 1.25 : 1), speed: ad.speed * (r.road === 'ember' ? 1.2 : 1), leak: ad.leak, adapt: ad.adapt };
     }
     this.waveFrom = { lives: this.world.lives, leaked: this.world.stats.leaked };
     this.noteTowers();
@@ -616,7 +619,7 @@ export class Game {
   private takeRoad(id: string) {
     const r = this.run, w = this.world;
     r.road = id;
-    if (id === 'forge') w.lives = Math.max(1, w.lives - 15);
+    if (id === 'forge') w.lives = Math.max(1, w.lives - (PUSH.on ? 10 : 15));
     if (id === 'hollow') {
       const rnd = mulberry32(r.seed + r.spoilWave * 313);
       for (let k = 0; k < 2; k++) {
@@ -634,7 +637,7 @@ export class Game {
     const r = this.run, w = this.world;
     switch (id) {
       case 'altar': {
-        w.lives = Math.max(1, w.lives - 20);
+        w.lives = Math.max(1, w.lives - (PUSH.on ? 15 : 20));
         const pool = RELICS.filter((x) => x.rarity >= 2 && !r.relics.includes(x.id));
         const rel = pool[Math.floor(mulberry32(r.seed + r.spoilWave * 77)() * pool.length)];
         if (rel) { r.relics.push(rel.id); rel.apply(w); w.recompileAll(); this.toast(`The altar drinks deep. Relic: ${rel.name}`, 'epic'); }
@@ -1277,7 +1280,7 @@ export class Game {
         barricades: w.barricades.map((b) => ({ x: b.x, y: b.y, z: b.z, hp: b.maxHp })),
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
         posts: w.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
-        stats: w.stats, danger: r.danger, hard: r.hard, daily: r.daily, cores: r.cores, road: r.road,
+        stats: w.stats, danger: r.danger, hard: r.hard, harder: r.harder, daily: r.daily, cores: r.cores, road: r.road,
         bounty: r.bounty, greed: r.greed, sworn: r.sworn, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken,
         master: r.master, keepsakes: r.keepsakes, deed: r.deed, free: r.free,
@@ -1335,6 +1338,7 @@ export class Game {
       r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0; r.sworn = s.sworn ?? 0; r.gearSeen = s.gearSeen ?? false; r.menace = s.menace ?? 0; r.menacePay = s.menacePay ?? 0;
       r.deed = { ...newDeeds(), ...(s.deed ?? {}) };
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
+      r.harder = !!s.harder;
       r.laws = s.laws ?? []; r.banned = s.banned ?? []; r.keystoneFinds = s.keystoneFinds ?? 0; r.keystoneOffer = s.keystoneOffer ?? null;
       r.keystonesTaken = s.keystonesTaken ?? 0;
       w.laws = [...r.laws];

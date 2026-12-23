@@ -1,5 +1,5 @@
 {
-  "note": "The next strength of the harder horde above plus, with the final RUNES2: does the planning player win 50 to 60% of it?",
+  "note": "The harder horde as it is to go live: strong, a Heart of 70 lives, a slower first Warlord, flocks that arrive over half a minute, a softer Braid, RUNES2 and the four relics.",
   "modes": [
     "synergy-plague",
     "synergy-shatter",
@@ -28,14 +28,14 @@
     6,
     7
   ],
-  "pair": true,
+  "pair": false,
   "ascension": 0,
   "env": {
     "TELL": "1"
   },
   "variants": {
-    "strong": {
-      "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1.25,\"hp\":[1,1.35,1.7],\"march\":[1,1.05,1.12],\"boss\":[1,1.9,2.1],\"early\":3}",
+    "live": {
+      "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1.25,\"hp\":[1,1.35,1.7],\"march\":[1,1.05,1.12],\"boss\":[0.85,1.9,2.1],\"early\":3,\"lord\":[0.75,1,1],\"spread\":true,\"lives\":70,\"maps\":{\"7\":0.85}}",
       "CENSER": "1",
       "PYRE": "1",
       "TWINS": "1",
@@ -43,7 +43,5 @@
       "RUNES2": "1"
     }
   },
-  "github": [
-    "strong"
-  ]
+  "mixed": true
 }

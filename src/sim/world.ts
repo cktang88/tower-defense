@@ -493,7 +493,7 @@ export class World implements HordeView {
     this.eStun[i] = 0;
     this.eTimer[i] = this.rnd() * 3;
     this.eAffixT[i] = this.eTimer[i];
-    this.eSpeed[i] = def.speed * (affix & AFFIX.hasted ? 1.6 : 1) * (0.9 + this.rnd() * 0.2) * this.diff.speed * (def.flying ? 1 : this.march);
+    this.eSpeed[i] = def.speed * (affix & AFFIX.hasted ? 1.6 : 1) * (0.9 + this.rnd() * 0.2) * this.diff.speed * (def.flying ? 1 : this.march) * (def.kind === 'boss' ? this.lordMarch : 1);
     this.eArmor[i] = armorShare(def, (affix & AFFIX.champion) !== 0);
     this.eHeld[i] = 0;
     this.eFx[i] = 0;
@@ -1411,6 +1411,8 @@ export class World implements HordeView {
   }
   /** pace of the wave's walkers (WavePlan.march) */
   march = 1;
+  /** and of its Warlords, on top */
+  lordMarch = 1;
   /** share of the next hit that a shield-wall lets through; hurt() takes it and sets it back to 1 */
   private cover = 1;
   /** the share a bystander takes of the next hit (Longshot); hurt() takes it and sets it back to 1 */

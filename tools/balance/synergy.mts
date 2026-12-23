@@ -249,7 +249,7 @@ export class Planner {
   arena(set: Copy[], hard = this.hard, change?: (w: World) => void, seed = 7): number {
     const g = this.g, plan = g.run.plan, w = new World(g.map, seed + g.run.wave) as any;
     w.gold = g.world.gold; w.lives = w.maxLives = 1e9;
-    Object.assign(w.relics, g.world.relics); Object.assign(w.bonuses, g.world.bonuses); w.laws = [...g.world.laws]; w.surface.setBiome(g.map, g.biome); w.waveNo = g.run.wave + 1;
+    Object.assign(w.relics, g.world.relics); Object.assign(w.bonuses, g.world.bonuses); w.laws = [...g.world.laws]; w.surface.setBiome(g.map, g.biome); w.waveNo = g.run.wave + 1; w.march = plan.march ?? 1; w.lordMarch = plan.lord ?? 1;
     change?.(w);
     const ts: Tower[] = set.map((c) => { const t = w.placeTower(c.recipe, c.x, c.z); t.level = c.level; t.specs = c.specs; t.cores = c.cores; if (c.targetMode) t.targetMode = c.targetMode; return t; });
     set.forEach((c, k) => { if (c.link !== undefined) ts[k].link = c.link >= 0 ? ts[c.link].id : -1; });
@@ -346,8 +346,8 @@ export class Planner {
     if (c.kind === 'relic') return (RELIC[c.id] ?? 0.9) - 0.7 + (this.plan.relics?.includes(c.id) ? 0.4 : 0);
     if (c.kind === 'gold') return 0.3; if (c.kind === 'integrity') return w.lives < w.maxLives * 0.45 ? 0.8 : 0.1;
     if (c.kind === 'ability') return 0.2;
-    if (c.kind === 'road') return c.id === 'forge' ? (process.env.NOFORGE || w.lives < 80 ? 0.6 : 2) : c.id === 'ember' ? 0.8 : c.id === 'hollow' ? 0.7 : c.id === 'bones' ? 1 : 0.5;
-    if (c.kind === 'event') return c.id === 'tithe' ? (w.gold < 250 && w.towers.length > 3 ? 1.2 : 0.1) : c.id === 'altar' ? (w.lives > 75 && !process.env.NOALTAR ? 0.5 : 0) : 0.1;
+    if (c.kind === 'road') return c.id === 'forge' ? (process.env.NOFORGE || w.lives < w.maxLives * 0.8 ? 0.6 : 2) : c.id === 'ember' ? 0.8 : c.id === 'hollow' ? 0.7 : c.id === 'bones' ? 1 : 0.5;
+    if (c.kind === 'event') return c.id === 'tithe' ? (w.gold < 250 && w.towers.length > 3 ? 1.2 : 0.1) : c.id === 'altar' ? (w.lives > w.maxLives * 0.75 && !process.env.NOALTAR ? 0.5 : 0) : 0.1;
     return 0;
   }
   draft() {
