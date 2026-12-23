@@ -203,6 +203,8 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 @container ui (max-height: 860px) or (max-width: 1100px) { #towerpanel { top: 50px; } }
 /* the console spans most of a narrow screen: the war council sits above the mana orb */
 @container ui (max-width: 1640px) { #wavepanel { bottom: 138px; } #towerpanel { max-height: calc(100cqh - 190px - var(--under)); } }
+/* taller, it starts 50 px lower: it must still end above Begin wave (1600 x 900) */
+@container ui (max-width: 1640px) and (min-height: 860.1px) { #towerpanel { max-height: calc(100cqh - 240px - var(--under)); } }
 @container ui (max-height: 620px) { #towerpanel { zoom: 0.84; top: 58px; max-height: calc((100cqh - 178px) / 0.84 - var(--under)); } #wavepanel { zoom: 0.84; bottom: 148px; } #wavepanel :is([data-act=wavetab], [data-act=wavemore]) { min-height: 34px; } }
 
 /* between waves a tower's panel ends above Begin wave, which stays where it always is */

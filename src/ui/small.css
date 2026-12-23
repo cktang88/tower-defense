@@ -9,12 +9,26 @@
 #ui.phone #wavepanel .btn { letter-spacing: 0; padding-inline: 4px; }
 #ui.phone :is(.say, .unlock) :is(small, .btn) { font-size: var(--least); }
 /* the panels of a tower and of an enemy: their smallest words are 14 px, so 0.86 of a real pixel each */
-#ui.phone #towerpanel { zoom: calc(0.86 / var(--z)); top: 38px; width: 316px; max-height: calc((100cqh - 158px) * var(--z) / 0.86 - var(--under)); --under: 0px; }
-#ui.phone #towerpanel:has(.tp-ask) { width: 436px; }
-#ui.phone #towerpanel:has(.tp-ask) :is(.tp-head > .art, .tp-ask small) { display: none; }
+#ui.phone #towerpanel { zoom: calc(0.86 / var(--z)); top: 38px; }
+#ui.phone #towerpanel .tp-ask small { display: none; }
 /* a path to choose takes the whole side: the notice about it and Begin wave come back when it is chosen or closed */
 #ui.phone.choosing :is(#say, #wavepanel) { display: none !important; }
 #ui.phone #towerpanel:has(.tp-ask) { max-height: calc((100cqh - 66px) * var(--z) / 0.86); }
 #ui.phone #towerpanel :is(.tp-ask, h2) { margin: 0 0 2px; }
+/* An open tower panel takes the whole side: Begin wave would lie over its paying button and the mana orb over Move, so Begin wave comes back when it closes.
+   Its slots stand in one row; the button that puts a rune in stands beside the list, not under it. */
+#ui.phone #towerpanel { z-index: 3; width: 436px; max-height: calc((100cqh - 190px) * var(--z) / 0.86); }
+#ui.phone:has(#towerpanel:not(.hidden)) #wavepanel { display: none; }
+#ui.phone:has(#towerpanel:not(.hidden)) #stack { translate: -180px 0; }
+#ui.phone #towerpanel .tp-head { display: block; } #ui.phone #towerpanel .tp-head > .art { display: none; }
+#ui.phone #towerpanel .tp-bars { grid-template-columns: repeat(3, auto minmax(12px, 1fr) auto); gap: 3px 5px; }
+#ui.phone #towerpanel .tp-socks { flex-wrap: nowrap; gap: 0; justify-content: space-between; } #ui.phone #towerpanel .tp-socks.many { flex-wrap: wrap; }
+#ui.phone .tp-socks.two:not(.many) > div:nth-child(2) { order: 0; width: auto; }
+#ui.phone .tp-socks > div > span { gap: 5px; padding-inline: 2px; } #ui.phone #towerpanel .so { width: 38px; height: 38px; } #ui.phone #towerpanel .so .art { width: 36px; height: 36px; }
+#ui.phone #towerpanel:not(:has(.pk-head)) .tp-acts { display: flex; flex-wrap: wrap; gap: 2px; } #ui.phone #towerpanel .tp-acts .up { flex: 1 0 auto; width: auto; white-space: nowrap; } #ui.phone .tp-acts .row { display: flex; gap: 2px; width: auto; margin: 0; } #ui.phone #towerpanel .tp-acts .btn { letter-spacing: 0; min-height: 40px; min-width: 0; padding-inline: 1px; font-size: 14px; } #ui.phone #towerpanel .tp-acts .small { border-width: 9px; padding-inline: 0; } #ui.phone #towerpanel .tp-acts .coin { margin: 0 1px 0 0; }
+#ui.phone .tp-body:has(> .pk-head) { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) 176px; column-gap: 8px; }
+#ui.phone .pk-head { grid-area: 1 / 1 / 2 / 3; } #ui.phone .pk-list { grid-area: 2 / 1 / 5 / 2; } #ui.phone .pk-in { grid-area: 2 / 2 / 3 / 3; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 8px; margin: 0; } #ui.phone .pk-in .art { width: 34px; height: 34px; } #ui.phone .pk-in .art .gi { width: 28px; height: 28px; } #ui.phone .pk-in .btn { grid-column: 1 / 3; min-height: 34px; } #ui.phone .pk-in b { font-size: 16px; }
+#ui.phone .pk-note { grid-area: 3 / 2 / 4 / 3; overflow: hidden; } #ui.phone .pk-foot { grid-area: 4 / 2 / 5 / 3; border: 0; padding: 0; } #ui.phone .pk-foot .btn { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 6px; font-size: 15px; letter-spacing: 0; line-height: 1.1; white-space: normal; padding-inline: 4px; } #ui.phone .pk-foot .btn .pr { margin: 0; }
+#ui.phone #towerpanel:has(.tp-ask) .tp-bars > :nth-child(n + 10) { display: none; } /* its heat: the spells below stay free */
 #ui.phone .insp-wrap { zoom: calc(0.86 / var(--z)); top: 38px; width: 316px; }
 #ui.phone .insp-portrait { height: 0; filter: none; } #ui.phone .insp-portrait > :not(.insp-x), #ui.phone .insp-portrait::after { display: none; } #ui.phone .insp-title { margin-top: 0; } #ui.phone .insp-x { top: 2px; } #ui.phone .insp-body { max-height: 206px; } #ui.phone .insp-foot small { font-size: 14px; } /* the enemy itself is in view */

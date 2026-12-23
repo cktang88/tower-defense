@@ -19,3 +19,15 @@ test('the words of the battle are 12 px or more on a phone', () => {
   for (const [w, h] of [[844, 390], [932, 430], [667, 375], [740, 360]]) assert.ok(fitZoom(1, w, h) < 0.86, `${w} x ${h}`);
   assert.ok(fitZoom(1, 1024, 600) >= 0.86);
 });
+
+test('Begin wave never lies over the button that puts a rune in', () => {
+  // phone: it goes while a tower's panel is open, and the panel stands over the mana orb
+  assert.match(css('small'), /#ui\.phone:has\(#towerpanel:not\(\.hidden\)\) #wavepanel \{ display: none; \}/);
+  assert.match(css('small'), /#ui\.phone #towerpanel \{ z-index: \d/);
+  // a window up to 1640 px wide: where the panel starts and how high it may be must add up to less than where Begin wave starts
+  const n = (re: RegExp, from: string) => Number(re.exec(from)?.[1]);
+  const st = css('style'), under = n(/#towerpanel\.above \{ --under: (\d+)px/, st), wave = n(/max-width: 1640px\) \{ #wavepanel \{ bottom: (\d+)px/, st);
+  const low = n(/\(max-height: 860px\)[^{]*\{ #towerpanel \{ top: (\d+)px/, st), tall = n(/#towerpanel \{ position: absolute; right: 10px; top: (\d+)px/, css('panels'));
+  const lowMax = n(/#wavepanel \{ bottom: 138px; \} #towerpanel \{ max-height: calc\(100cqh - (\d+)px/, st), tallMax = n(/min-height: 860\.1px\) \{ #towerpanel \{ max-height: calc\(100cqh - (\d+)px/, st);
+  for (const [top, less] of [[low, lowMax], [tall, tallMax]]) assert.ok(less + under - top >= wave + 58, `panel ends ${less + under - top} px above the edge, Begin wave reaches ${wave + 58}`);
+});
