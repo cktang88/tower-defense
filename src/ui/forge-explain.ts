@@ -128,7 +128,7 @@ const DELIVERY_LINE: Record<DeliveryId, PartLine> = {
   meteor: { line: 'Drops a meteor on the biggest crowd; half as strong on an enemy alone', kws: ['area'] },
   harpoon:{ line: 'Strikes the toughest enemy with one huge blow, stops it and opens its armour', kws: ['armor', 'harpoon'] },
   boulder:{ line: 'Sends a huge boulder down the road that hits every enemy in its way and breaks on a heavy enemy', kws: ['area', 'knockback'] },
-  wrecker: { line: 'Swings an iron ball over the road along the line you choose; enemies knocked away damage others where they land', kws: ['area', 'knockback'] },
+  wrecker: { line: 'Swings an iron ball over the road along the line you choose; whoever it throws also hits others where they land', kws: ['area', 'knockback'] },
   spring: { line: 'Lays a plate on the road that throws whoever stands on it high and far, the way you turn it; ogres only hop', kws: ['area', 'knockback'] },
   prism:  { line: 'Never fires: bends the shots of towers routed into it', kws: ['refract', 'route'] },
 };
