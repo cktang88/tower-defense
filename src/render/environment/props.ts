@@ -304,6 +304,9 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     for (let a = 0; a < 7; a++) occupied.push({ x: cx + (a - 3) * 4.4, z: cz, r: 7.5 }); // no bushes or graves on the rock
   }
 
+  // nothing tall right before a high road: from the camera it would stand on it
+  for (const d of map.over?.decks ?? []) for (let i = 0; i < d.pts.length; i += 9) occupied.push({ x: d.pts[i], z: d.pts[i + 1] + d.half + 3.4, r: 2.6 });
+
   // ---------- The Two Gates: what is left of the town inside the walls
   if (map.walls.length) {
     const r1 = mulberry32(seed * 57 + 3);
@@ -317,10 +320,10 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   // ---------- The Quarry: cranes at the rim that reach over the edge, cut blocks on the floor and the benches, spoil below the walls
   if (LAYOUTS[map.layout]?.name === 'The Quarry') {
     const r3 = mulberry32(seed * 77 + 9), clear = (x: number, z: number, d: number) => L.roadDistAt(x, z) > d && inBoard(x, z) && !nearChasm(x, z);
-    for (const [x0, z0] of [[-19, 22], [35, 74], [-35, 78], [34, 28]]) { // the nearest place to it where one can stand, the boom towards the pit
+    for (const [x0, z0] of [[-19, 22], [35, 74], [-35, 78], [34, 28], [-40, 40], [44, 50]]) { // the nearest place to it where one can stand, the boom towards the pit
       let b: [number, number] | null = null;
       for (let r = 0; r <= 9 && !b; r += 1.5) for (let a = 0; a < 10 && !b; a++) { const x = x0 + Math.cos(a * 0.628) * r, z = z0 + Math.sin(a * 0.628) * r; if (clear(x, z, 8.5) && L.slopeAt(x, z) < 0.35 && L.hAt(x, z) > 9 && free(x, z, 3)) b = [x, z]; }
-      if (b) { cranes.push(at(b[0], b[1], 1, { ry: Math.atan2(-b[0], 54 - b[1]) + (r3() - 0.5) * 0.3, pad: 0.8 })); occupied.push({ x: b[0], z: b[1], r: 4 }); }
+      if (b) { cranes.push(at(b[0], b[1], 1.6, { ry: Math.atan2(-b[0], 54 - b[1]) + (r3() - 0.5) * 0.3, pad: 0.8 })); occupied.push({ x: b[0], z: b[1], r: 5 }); }
     }
     for (let k = 0; k < 400 && blocks.length < 16; k++) {
       const a = r3() * Math.PI * 2, r = 6 + r3() * 34, x = Math.cos(a) * r * 1.3, z = 54 + Math.sin(a) * r;

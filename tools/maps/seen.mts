@@ -1,5 +1,5 @@
 // How much of the enemies the player sees on a battlefield: a real wave is drawn with and without the land (ground, trees, bridges), and
-// the enemies' pixels are counted in both. Bridges stay shut here; in the game they open over those who walk below while nobody is on top.
+// the enemies' pixels are counted in both. Bridges stay shut here unless OPEN=1; in the game they open over those who walk below while nobody is on top.
 //   LAYOUT=6 node --import tsx tools/maps/seen.mts [seconds=45,75,105]        one line per moment and zoom (62, 120), looking at the thickest crowd
 import { installGlobals, fakeCanvas } from '../lightrender/env.mts';
 installGlobals();
@@ -15,6 +15,7 @@ const crowd = h.group as { visible: boolean }, land = scene.children.filter((o) 
 const shoot = async () => { renderer.setRenderTarget(rt); renderer.render(scene, camera); return (await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H)) as Uint8Array; };
 const count = async () => { crowd.visible = true; const a = await shoot(); crowd.visible = false; const b = await shoot(); crowd.visible = true; let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 6) n++; return n; };
 const { heightAt } = await import('../../src/sim/map.ts');
+if (process.env.OPEN) for (let i = 0; i < 4; i++) (s as any).env?.setDeckClear(i, 1);
 let now = times[0];
 for (const t of times) {
   if (t > now) { for (let k = 0; k < (t - now) * 30; k++) { s.game.update(1 / 30); w.drain(); } now = t; }

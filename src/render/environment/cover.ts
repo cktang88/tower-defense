@@ -3,7 +3,7 @@
 // One small picture of the whole map (about 40 cm a pixel) that the painting (terrain.ts) sharpens with the scans' own height.
 // Nothing here is a random cloud.
 import * as THREE from 'three/webgpu';
-import { GRID, CELL, MAP_HALF, FORTRESS, type MapData } from '../../sim/map';
+import { GRID, CELL, LAYOUTS, MAP_HALF, FORTRESS, type MapData } from '../../sim/map';
 import { clamp, fbm, smoothstep } from '../../sim/rng';
 import type { Layout } from './layout';
 
@@ -103,6 +103,12 @@ export function* coverJob(L: Layout, map: MapData): Generator<void, Cover> {
       D[o + STONES] = 255 * clamp(grid(foot, x, z) * 1.25, 0, 1);
       D[o + LUSH] = 255 * smoothstep(0.1, 1.3, cav);
     }
+  }
+  // the floor of The Quarry is broken stone, not meadow
+  if (LAYOUTS[map.layout]?.name === 'The Quarry') for (let j = 0; j < COVER_N; j++) for (let i = 0; i < COVER_N; i++) {
+    const x = (i + 0.5) * K - MAP_HALF, z = (j + 0.5) * K - MAP_HALF, d = Math.hypot(x / 50, (z - 42) / 50), o = (j * COVER_N + i) * 4; if (d > 1.05) continue;
+    const pit = 1 - smoothstep(0.86, 1.05, d + (fbm(x * 0.06, z * 0.06, map.seed + 5, 3) - 0.5) * 0.25);
+    D[o + STONES] = Math.max(D[o + STONES], 255 * pit * (0.72 + 0.28 * fbm(x * 0.15, z * 0.15, map.seed + 6, 2))); D[o + LUSH] *= 1 - pit;
   }
   // The sun breaks through the clouds in broad clearings, mostly over the roads and the fort, where the play is; the land beyond
   // the map lies at CLOUDED throughout, so nothing shows where the two meet. Worked out on the coarse grid: it is soft anyway

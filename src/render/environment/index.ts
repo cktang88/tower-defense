@@ -64,7 +64,7 @@ export interface EnvironmentHandle {
   /** where a road passes under each deck, in the order of setDeckClear */
   readonly deckSpans: readonly DeckSpan[];
   /** which way round the fork its gate shuts (World.gate) */
-  setGate(shut: number): void;
+  setGate(shut: number, asks?: boolean): void;
   /** swap the ground for the plain one (render/health.ts) */
   plainGround(): void;
   /** fit the sun's shadow map to a square of half-size `radius` m around (x, z); call each frame with the
@@ -82,7 +82,7 @@ interface Built {
   setBridgeState: (i: number, broken: number, crack: number) => void;
   /** a deck goes see-through (1) where the road below passes, or solid (0) */
   setDeckClear: (deck: number, clear: number) => void;
-  setGate: (shut: number, now?: boolean) => void;
+  setGate: (shut: number, now?: boolean, asks?: boolean) => void;
   setShadowFocus: (x: number, z: number, r: number) => void;
   dispose: () => void;
   activate: () => void;
@@ -162,7 +162,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   disposers.push(() => marks.dispose());
   const gates = buildGates(map, S, map.seed);
   objects.push(...gates.objects);
-  updaters.push((dt) => gates.update(dt));
+  let asks = false; updaters.push((dt) => gates.update(dt, asks));
   disposers.push(() => gates.dispose());
 
   // spawn gates (3 real lights) + props (remaining light budget)
@@ -251,7 +251,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
     update(dt, t) { for (const u of updaters) u(dt, t); },
     clearArea(x, z, r, eye) { for (const c of clearers) c(x, z, r, eye); },
     setDeckClear: (i, c) => fade?.(i, c),
-    setGate: (k, now) => gates.set(k, now),
+    setGate: (k, now, call) => { asks = !!call; gates.set(k, now); },
     setBridgeState: (i, b, c) => {
       // several sim bridges can share one rendered span: show the worst state among them
       simState[i] = [b, c];
@@ -287,7 +287,7 @@ export function* environmentJob(engine: Engine, map: MapData, bake = false): Gen
   let next: { biome: BiomeId; built: Built } | null = null;
   const cleared: [number, number, number, THREE.Vector3?][] = [];
   const bridgeState: [number, number][] = [];
-  let shadowFocus: [number, number, number] | null = null, gate = -2;
+  let shadowFocus: [number, number, number] | null = null, gate = -2, called = false;
   // GPU disposal waits: the renderer / post chain may still reference last frame's draws
   const later = (f: () => void) => { const t = setTimeout(f, 3000) as unknown as { unref?: () => void }; t.unref?.(); };
   let gone = false;
@@ -330,7 +330,7 @@ export function* environmentJob(engine: Engine, map: MapData, bake = false): Gen
     },
     /** a deck goes see-through (1) where the road below passes, or solid (0) */
     setDeckClear(deck: number, clear: number) { cur.setDeckClear(deck, clear); },
-    setGate(k: number) { if (k !== gate) { cur.setGate(k, gate === -2); gate = k; } },
+    setGate(k: number, asks = false) { if (k !== gate || asks !== called) { cur.setGate(k, gate === -2, asks); gate = k; called = asks; } },
     setShadowFocus(x: number, z: number, r: number) {
       shadowFocus = [x, z, r];
       cur.setShadowFocus(x, z, r);

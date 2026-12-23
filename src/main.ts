@@ -1033,7 +1033,7 @@ export class App {
     }
     this.updateAim(over);
     this.updateDecks(real);
-    this.env?.setGate(this.game.world.gate);
+    this.env?.setGate(this.game.world.gate, this.game.world.gate >= 0 && this.game.run?.phase === 'build' && this.ui.state.screen === 'game');
     const hov = this.towerUnder()?.id ?? null;
     if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
     this.updateRouting();

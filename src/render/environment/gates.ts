@@ -1,7 +1,7 @@
 // The two gates of a map whose ways are shut in turn (MapData.gates): a pair of pillars across each way, two heavy leaves between them.
 // No lintel, so the tallest foe walks through and nothing hides the road. World.gate says which one is shut; the leaves swing over.
 import * as THREE from 'three/webgpu';
-import { attribute, uniform } from 'three/tsl';
+import { attribute, uniform, vec3 } from 'three/tsl';
 import { heightAt, type MapData, pathPoint, pathSeg } from '../../sim/map';
 import { mulberry32 } from '../../sim/rng';
 import type { BiomeStyle } from './biomes';
@@ -21,7 +21,7 @@ export function gateSpot(map: MapData, k: number): { x: number; y: number; z: nu
 /** a click here means the gates */
 export const nearGate = (map: MapData, x: number, z: number): boolean => !!map.forks[0]?.routes.some((k) => { const g = gateSpot(map, k)!; return Math.hypot(g.x - x, g.z - z) < HALF + 1.4; });
 
-export interface GateParts { objects: THREE.Object3D[]; /** which way is shut: 0, 1, or -1 for neither; `now`: without the swing */ set(shut: number, now?: boolean): void; update(dt: number): void; dispose(): void }
+export interface GateParts { objects: THREE.Object3D[]; /** which way is shut: 0, 1, or -1 for neither; `now`: without the swing */ set(shut: number, now?: boolean): void; /** `asks`: it can be swung now */ update(dt: number, asks?: boolean): void; dispose(): void }
 
 export function buildGates(map: MapData, S: BiomeStyle, seed: number): GateParts {
   const f = map.forks[0];
@@ -39,12 +39,14 @@ export function buildGates(map: MapData, S: BiomeStyle, seed: number): GateParts
   for (let i = 0; i < 7; i++) { const w = W / 7; lb.color = scaleRGB(wood, 0.72 + rnd() * 0.5); lb.setMatrix(trs(w * (i + 0.5), 0.22 + TALL / 2 + (rnd() - 0.5) * 0.06, 0)); lb.box(w / 2 - 0.012, TALL / 2, 0.1, 0.02, 0.015, rnd); lb.color = iron; lb.setMatrix(trs(w * (i + 0.5), 0.2 + TALL, 0)); lb.lathe([[0.09, 0], [0.07, 0.12], [0, 0.55]], 4, undefined, true); }
   for (const y of [0.9, 3.2]) { lb.color = iron; lb.setMatrix(trs(W / 2, y, 0)); lb.box(W / 2, 0.13, 0.15, 0.02, 0.01, rnd); }
   lb.color = scaleRGB(wood, 0.6); lb.setMatrix(trs(W / 2, 2.05, 0, 0, 0, Math.atan2(2, W))); lb.box(Math.hypot(W, 2) / 2 - 0.1, 0.12, 0.14, 0.02, 0.01, rnd);
+  const call = uniform(0), leafMat = propMaterial(S, { grain: 1, coverage: S.snow > 0 ? 0.3 : 0.4 });
+  leafMat.emissiveNode = vec3(1.0, 0.5, 0.12).mul(call); // the shut gate glows and fades while it can be swung
   const pg = pb.identity().build(), lg = lb.identity().build(), mat = propMaterial(S, { grain: 1, coverage: S.snow > 0 ? 0.3 : 0.4 });
   const objects: THREE.Object3D[] = [], leaves: { mesh: THREE.Mesh; way: number; side: number }[] = [];
   f.routes.forEach((k, way) => {
     const at = gateSpot(map, k)!, g = new THREE.Group(); g.position.set(at.x, at.y, at.z); g.rotation.y = Math.atan2(at.tx, at.tz); g.name = 'gate'; // +z is where they are going
     const pillars = new THREE.Mesh(pg, mat); pillars.name = 'gate-pillars'; pillars.castShadow = pillars.receiveShadow = true; g.add(pillars);
-    for (const side of [-1, 1]) { const m = new THREE.Mesh(lg, mat); m.name = 'gate-leaf'; m.castShadow = m.receiveShadow = true; m.position.x = side * HALF; g.add(m); leaves.push({ mesh: m, way, side }); }
+    for (const side of [-1, 1]) { const m = new THREE.Mesh(lg, leafMat); m.name = 'gate-leaf'; m.castShadow = m.receiveShadow = true; m.position.x = side * HALF; g.add(m); leaves.push({ mesh: m, way, side }); }
     objects.push(g);
   });
   // lanterns along both ways: those of the open one burn
@@ -61,14 +63,14 @@ export function buildGates(map: MapData, S: BiomeStyle, seed: number): GateParts
     m.emissiveNode = (attribute('aEmissive', 'vec3') as unknown as N).mul(glow); mesh.name = 'gate-lamps'; objects.push(mesh);
     return { g, m, glow };
   });
-  let shut = -1; const open = f.routes.map(() => 1);
+  let shut = -1, t = 0; const open = f.routes.map(() => 1);
   // open: folded back along the way they go, a little past square
   const pose = () => { for (const l of leaves) { const o = open[l.way], e = o * o * (3 - 2 * o) * 1.72; l.mesh.rotation.y = l.side < 0 ? -e : Math.PI + e; } lamps.forEach((l, w) => { l.glow.value = open[w] ** 2; }); };
   pose();
   return {
     objects,
     set(k, now) { shut = k; if (now) { open.forEach((_, w) => { open[w] = w === k ? 0 : 1; }); pose(); } },
-    update(dt) { let moved = false; open.forEach((o, w) => { const to = w === shut ? 0 : 1; if (o !== to) { open[w] = to > o ? Math.min(to, o + dt / 1.1) : Math.max(to, o - dt / 1.1); moved = true; } }); if (moved) pose(); },
-    dispose() { for (const l of lamps) { l.g.dispose(); l.m.dispose(); } pg.dispose(); lg.dispose(); mat.dispose(); },
+    update(dt, asks) { t += dt; const to = asks ? 0.1 + 0.1 * Math.sin(t * 2.6) : 0; call.value += (to - call.value) * Math.min(1, dt * 6); let moved = false; open.forEach((o, w) => { const to = w === shut ? 0 : 1; if (o !== to) { open[w] = to > o ? Math.min(to, o + dt / 1.1) : Math.max(to, o - dt / 1.1); moved = true; } }); if (moved) pose(); },
+    dispose() { for (const l of lamps) { l.g.dispose(); l.m.dispose(); } pg.dispose(); lg.dispose(); mat.dispose(); leafMat.dispose(); },
   };
 }

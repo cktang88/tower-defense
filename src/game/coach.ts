@@ -6,7 +6,7 @@ import type { Recipe } from '../sim/components';
 import { firstRoads, gentle, open, powerOpen, specTier } from './stages';
 import type { ComboId } from '../sim/combos';
 import type { Meta } from './run';
-import { prog } from './meta';
+import { mapRecord, prog } from './meta';
 import { WAVES_PER_ACT } from '../sim/waves';
 import type { LevelDef, LevelHint } from './levels';
 import { powerState, type PowerId } from './powers';
@@ -27,6 +27,9 @@ export function coach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Reci
   if (onlyHarpoon(g, h)) return { text: 'The <b>Harpoon Gun</b> is for one tough enemy. A crowd needs another tower.', at: '[data-act="bp"]' };
   if (g.level) return levelCoach(g, h, g.level);
   const lone = lonely(g, h); if (lone) return lone;
+  // the first time on a map with gates: said before a wave, until they have been swung once
+  if (w.gate >= 0 && r.phase === 'build' && r.wave >= 1 && r.wave < 5 && w.towers.length && h.placing === null && !h.arming && h.routing === null && !mapRecord(g.meta, g.map.layout) && w.gold >= g.gateCost() && (r.swung || once(g, 'gate')))
+    return { text: r.swung ? 'Now they come the <b>other way</b>. Swinging back is free.' : `<b>Swing the gate</b> for ${g.gateCost()} gold, and the horde takes the other way.`, at: r.swung ? undefined : '.rl-gate' };
   if (h.routing !== null || !learning(g.meta) || r.wave > 6) return null;
   const build = r.phase === 'build', wave = r.phase === 'wave', won = (id: string) => prog(g.meta).campaign?.[id] !== undefined; // what a level taught is not taught again
   // a spell that is ready in a fight is gone in seconds: it comes before everything else
