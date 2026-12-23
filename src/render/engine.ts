@@ -5,6 +5,7 @@ import * as rollshade from 'rollshade';
 import { flags } from '../flags';
 import { health } from './health';
 import { solidShadows } from './shadowcut';
+import { freeVaos } from './vaos';
 import { PostStack, POST_QUALITY, BLOOM_OPTS } from './post/stack';
 import type { BiomeId, MapData } from '../sim/map';
 
@@ -67,6 +68,7 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
   container.appendChild(renderer.domElement);
   health.attach(renderer);
   await renderer.init();
+  freeVaos(renderer);
   health.ready(renderer);
 
   const scene = new THREE.Scene();
