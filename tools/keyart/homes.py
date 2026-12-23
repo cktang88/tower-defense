@@ -80,11 +80,19 @@ def tuskhold():
         x = (i / 169 - .5) * 78; y = 58 - .012 * x * x + r.normal(0, .15); 
         if abs(x - 1) < 4.2: continue
         H = r.uniform(5.2, 7.2); R = r.uniform(.2, .3); L.prism(x, y, z(x, y) - .5, R, R * .85, H, 7, 0, r.uniform(0, 1)); L.prism(x, y, z(x, y) - .5 + H, R * .85, .02, r.uniform(.8, 1.4), 7, 0, 0, False)
-    for s in (-1, 1): # gate towers
-        for a, b in ((-1.5, -1.5), (1.5, -1.5), (1.5, 1.5), (-1.5, 1.5)): L.prism(1 + s * 6.4 + a, 58 + b, 1, .26, .2, 13.5, 7)
-        for q in range(9): L.box(1 + s * 6.4, 56.4 + q * .42, 10, 4, .38, .16, r.normal(0, .02))
-        for q in range(11): L.box(1 + s * 6.4 - 2 + q * .4, 56.3, 10, .3, .1, 1.5 + r.normal(0, .15))
-        L.prism(1 + s * 6.4, 58, 14, 3.4, .1, 3.2, 4, 0, .785, False)
+    def log(a, b, R=.17, k=8): # one round timber from a to b, a little thinner at the top
+        a, b = np.array(a, float), np.array(b, float); d = (b - a) / np.linalg.norm(b - a); s = np.cross(d, (.31, .9, .2)); s /= np.linalg.norm(s); t = np.cross(d, s); g = np.arange(k) / k * 6.2832; v = [c + (s * math.cos(e) + t * math.sin(e)) * R * q for c, q in ((a, 1), (b, .88)) for e in g]
+        L.put(v, [(m, (m + 1) % k, k + (m + 1) % k, k + m) for m in range(k)] + [(o, o + q + 2, o + q + 1) if o == 0 else (o, o + q + 1, o + q + 2) for o in (0, k) for q in range(k - 2)], 0)
+    TOWERS = [(1 + s * 6.4, 58) for s in (-1, 1)]; e = lambda a=.09: r.normal(0, a)
+    for X_, Y_ in TOWERS: # gate towers: lashed trunks, a breastwork of logs, a roof of hides over a fire
+        c = [(X_ + a, Y_ + b) for a, b in ((-1.5, -1.5), (1.5, -1.5), (1.5, 1.5), (-1.5, 1.5))]
+        for q, (a, b) in enumerate(c):
+            log((a * 1.0 + (a - X_) * .35, b + (b - Y_) * .35, 0), (a + e(), b + e(), 13.6 + r.uniform(-.2, .5)), .27); a2, b2 = c[(q + 1) % 4]
+            for lo, hi in ((1.5, 5.4), (5.4, 9.4)): log((a + (a - X_) * .2, b + (b - Y_) * .2, lo), (a2, b2, hi), .12); log((a + e(), b, hi + e()), (a2 + e(), b2, hi + e()), .15)
+        for q in range(15): log((X_ - 2.3 + q * .33, Y_ - 2.5 + e(), 9.75 + e(.03)), (X_ - 2.3 + q * .33, Y_ + 2.4 + e(), 9.75), .17)
+        for q in range(4): log((X_ - 2.4 + e(.15), Y_ - 2.2, 10.05 + q * .31), (X_ + 2.4 + e(.15), Y_ - 2.2 + e(.04), 10.05 + q * .31 + e(.03)), .17); [log((X_ + s * 2.1, Y_ - 2.4, 10.1 + q * .31), (X_ + s * 2.1, Y_ + 2.3, 10.1 + q * .31 + e(.03)), .16) for s in (-1, 1)]
+        for q in range(13): L.prism(X_ - 2.2 + q * .37 + e(.05), Y_ - 2.5, 9.9, .13, .02, 1.9 + r.uniform(-.3, .8), 6, 0, 0, False)
+        fire(X_, Y_ - 1.2, 11.2, 1.3, int(X_) + 9, 900); L.prism(X_, Y_ - 1.2, 10.4, .3, .8, .8, 9)
     for x, y, H in ((-7.6, 17, 7.8), (8.2, 23, 8.6)): # carved trunks with a skull and a fire bowl
         for q in range(7): R = .62 - .035 * q; L.prism(x, y, z(x, y) - .4 + q * H / 7, R * (1.0 if q % 2 else 1.18), R * 1.05, H / 7 * .86, 9, 0, q * .5); L.prism(x, y, z(x, y) - .4 + (q + .86) * H / 7, R * .8, R * .8, H / 7 * .14, 9)
         for s in (-1, 1): [L.box(x + s * (.8 + j * .26), y, z(x, y) + H * .72 - j * .05 + abs(j - 3) * -.03, .22, .06, 1.2 - j * .11, 0) for j in range(7)]
@@ -98,10 +106,13 @@ def tuskhold():
         obj(grid(180, 60, tent, 'tent', [hide.m]), (x, y, z(x, y) - .2)); B = Build()
         for q in range(8): a = q / 8 * 6.283; B.put([(math.cos(a) * R * .3 + dx, math.sin(a) * R * .3 + dy, H * .68) for dx, dy in ((-.06, 0), (.06, 0), (0, .06))] + [(-math.cos(a) * .7 + dx * .6, -math.sin(a) * .7 + dy * .6, H * 1.22) for dx, dy in ((-.06, 0), (.06, 0), (0, .06))], [(0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)], 0)
         B.box(0, -R * .99, .1, 1.1, .16, 1.7, 0, 1); obj(B.mesh('poles', [w, emit_mat('door', (1, .42, .12), 5)]), (x, y, z(x, y) - .2), -.25 * np.sign(x)); lamp((x * .93, y - R - .5, z(x, y) + 1), (1, .45, .15), 60, .3)
+    for k, (X_, Y_) in enumerate(TOWERS):
+        def roof(u, v, k=k): a = u * 6.2832; q = np.abs(np.sin(a * 3 + k)); R = 3.5 * (1 - v) ** .85 * (.80 + .20 * q) + .05; edge = ss(.12, 0, v) * .55 * fbm(np.cos(a) * 3 + k, np.sin(a) * 3, v, 5, k); return np.cos(a) * R, np.sin(a) * R, 3.2 * v - edge - .25 * q * (1 - v) + .5 * np.sin(v * 3.1)
+        obj(grid(150, 40, roof, 'roof', [hide.m]), (X_, Y_, 13.5), .4 * k)
     for x, y, k in ((-1.5, 22, 2.4), (10.5, 14, 1.0), (-13, 13.5, .9), (3, 36, 1.6)): fire(x, y, z(x, y) - .1, k, int(x * 3) % 30, 420)
     for i in range(90): x = (-1) ** i * r.uniform(19, 80); y = r.uniform(18, 130) if abs(x) > 26 else r.uniform(60, 130); obj(pine(i % 6, False, (.016, .024, .018), .7, 26, 1.25), (x, y, z(min(max(x, -40), 40), min(y, 60)) - .5), r.uniform(0, 6), r.uniform(7, 15))
-    a = r.random((60, 2)); y = 10.5 + 42 * a[:, 0]; x = (a[:, 1] - .5) * 2 * np.minimum(13, y * .5); crowd(['orc-0', 'orc-1', 'orc-2', 'orc-3', 'orc-4', 'orc-5', 'orc-6'], [(p, q) for p, q in zip(x, y) if math.hypot(p + 1.5, q - 22) > 3 and not (abs(p) < 4.2 and q < 17)], lambda x, y: math.atan2(22 - y, -1.5 - x) + math.pi / 2, {'orc': 2.7}, z, 5)
-    for x, y, a in ((12.5, 27, -.6), (-12, 30, .5), (4, 52, 0)): obj(model('ogre-0', tint=.9, sat=.8, glow=1), (x, y, z(x, y) - .1), a, 5.2)
+    a = r.random((60, 2)); y = 10.5 + 42 * a[:, 0]; x = (a[:, 1] - .5) * 2 * np.minimum(13, y * .5); crowd(['orc-0', 'orc-1', 'orc-2', 'orc-3', 'orc-4', 'orc-5', 'orc-6'], [(p, q) for p, q in zip(x, y) if math.hypot(p + 1.5, q - 22) > 3 and not (abs(p) < 4.2 and q < 17) and math.hypot(p + 3.7, q - 11) > 2.8], lambda x, y: r.normal(0, .35) - .02 * x if r.random() < .42 else math.atan2(22 - y, -1.5 - x) + math.pi / 2, {'orc': 2.7}, z, 5)
+    for x, y, a in ((12.5, 27, -.6), (-12, 30, .5), (4, 52, 0), (-3.7, 10.8, .36)): obj(model('ogre-0', tint=.9, sat=.8, glow=1), (x, y, z(x, y) - .1), a, 5.2)
     crowd(['shaman-0'], [(-5.6, 14.5), (5.0, 17)], lambda x, y: math.atan2(22 - y, -x) + math.pi / 2, {'shaman': 2.6}, z, 6)
 
 
@@ -132,8 +143,8 @@ def barrow():
 def hellgate():
     sun((-.5, .75, .5), (1, .80, .56), 4.2, 2)
     def h(x, y): return .35 * (fbm(x * .10, y * .10, 0, 6, 2) - .5) + .9 * ss(7, 26, np.abs(x)) * ridged(x * .11, y * .11, 0, 6, 5) + .02 * y
-    z = lambda x, y: float(h(np.array(float(x)), np.array(float(y)))); N = Nodes('glass'); P = N.n('NewGeometry', out=0); W = N.n('VectorMath', {0: P, 1: N.scale(N.noise(P, .5, 5, out=1), 2.6)}, operation='ADD'); cr = N.n('TexVoronoi', {'Vector': W, 'Scale': .20}, out=0, feature='DISTANCE_TO_EDGE'); f = N.noise(P, 4, 8, .62); live = N.ramp(N.noise(P, .09, 4), .47, .58); glow_ = N.mul(N.ramp(cr, .020, .0), live)
-    ground('glass', h, N.bsdf(N.mix(f, (.022, .020, .021), (.075, .066, .062)), N.ramp(N.noise(P, .4, 6), .42, .58, .10, .62), bump=N.add(N.ramp(cr, 0, .12), N.mul(f, .4)), bump_k=.8, dist=.2, spec=.7, emit=(1, .40, .09), emit_k=N.mul(glow_, 16))); peaks((.12, .10, .095), .0, .7, 190, 41)
+    z = lambda x, y: float(h(np.array(float(x)), np.array(float(y)))); N = Nodes('glass'); P = N.n('NewGeometry', out=0); W = N.n('VectorMath', {0: P, 1: N.scale(N.noise(P, .5, 5, out=1), 2.6)}, operation='ADD'); cr = N.n('TexVoronoi', {'Vector': W, 'Scale': .26}, out=0, feature='DISTANCE_TO_EDGE'); f = N.noise(P, 4, 8, .62); live = N.ramp(N.noise(P, .09, 4), .47, .58); glow_ = N.mul(N.ramp(cr, .012, .0), live)
+    ground('glass', h, N.bsdf(N.mix(f, (.014, .013, .014), (.055, .050, .049)), N.ramp(N.noise(P, .4, 6), .42, .58, .55, .92), bump=N.add(N.ramp(cr, 0, .12), N.mul(f, .4)), bump_k=.8, dist=.2, spec=.3, emit=(1, .30, .05), emit_k=N.mul(glow_, 14))); peaks((.12, .10, .095), .0, .7, 190, 41)
     st = masonry_mat('cathedral', (.17, .15, .135), 1.4, .2); B = Build(); r = np.random.default_rng(7)
     for s in (-1, 1): # what is left of a cathedral: piers and pointed arches marching to the gate, spires around it
         for i in range(6):
@@ -146,7 +157,7 @@ def hellgate():
     for k in range(9): a = (k - 4) * .33; x, y = math.sin(a) * 40, 112 + 14 * math.cos(a) * -.6; H = 30 + 14 * math.cos(a * 1.6) + r.uniform(-4, 4); B.prism(x, y, -1, 4.2, 3.6, H * .5, 8); spire(B, x, y, H * .5 - 1, 3.6, H * .75, 8)
     for i in range(130): x, y = (-1) ** i * r.uniform(6, 22), r.uniform(8, 90); B.box(x, y, z(x, y) - .4, *r.uniform(.3, 1.7, 3), r.uniform(0, 3), 0, r.uniform(.6, 1))
     obj(B.mesh('ruin', [st, st, st, st, st]))
-    N = Nodes('wound'); P = N.n('TexCoord', out=3); s = N.n('SeparateXYZ', {0: P}, out=None); e = N.n('CombineXYZ', {0: N.mul(s.outputs[0], .105), 1: N.mul(s.outputs[2], .056), 2: 0.0}); warp = N.math('SUBTRACT', N.noise(P, .16, 9, .66), .5); rad = N.add(N.n('VectorMath', {0: e}, out=1, operation='LENGTH'), N.mul(warp, .62)); q = N.noise(N.n('VectorMath', {0: P, 1: (.30, .3, .07)}, operation='MULTIPLY'), 1.0, 9, .68); body = N.ramp(rad, 1.0, .82); c = N.mix(N.ramp(rad, .95, .25), (1, .26, .04), (1, .66, .28)); N.t.links.new(N.n('MixShader', {0: body, 1: N.n('BsdfTransparent'), 2: N.n('Emission', {'Color': c, 'Strength': N.mul(N.ramp(q, .30, .68, 1.0, 4.6), N.ramp(rad, 1.0, .55, .7, 1.2))})}), N.out.inputs[0]); obj(grid(2, 2, lambda u, v: ((u - .5) * 40, u * 0, (v - .5) * 64), 'wound', [N.m]), (0, 98, 24)); lamp((0, 86, 18), (1, .55, .22), 90000, 9); lamp((-7, 20, 11), (1, .86, .70), 5200, 3)
+    N = Nodes('wound'); P = N.n('TexCoord', out=3); s = N.n('SeparateXYZ', {0: P}, out=None); e = N.n('CombineXYZ', {0: N.mul(s.outputs[0], .105), 1: N.mul(s.outputs[2], .078), 2: 0.0}); warp = N.math('SUBTRACT', N.noise(P, .16, 9, .66), .5); rad = N.add(N.n('VectorMath', {0: e}, out=1, operation='LENGTH'), N.mul(warp, .62)); q = N.noise(N.n('VectorMath', {0: P, 1: (.30, .3, .07)}, operation='MULTIPLY'), 1.0, 9, .68); body = N.ramp(rad, 1.0, .82); c = N.mix(N.ramp(rad, .95, .25), (1, .26, .04), (1, .66, .28)); N.t.links.new(N.n('MixShader', {0: body, 1: N.n('BsdfTransparent'), 2: N.n('Emission', {'Color': c, 'Strength': N.mul(N.ramp(q, .30, .68, 1.0, 4.6), N.ramp(rad, 1.0, .55, .7, 1.2))})}), N.out.inputs[0]); obj(grid(2, 2, lambda u, v: ((u - .5) * 40, u * 0, (v - .5) * 64), 'wound', [N.m]), (0, 98, 5)); lamp((0, 86, 7), (1, .55, .22), 90000, 9); lamp((-7, 20, 11), (1, .86, .70), 5200, 3)
     obj(model('boss-0', glow=2, jaw=.15), (0, 40, z(0, 40) - .1), .08, 11.5)
     for i in range(34): x, y, Z = r.uniform(-20, 20), r.uniform(14, 90), r.uniform(4, 26); obj(model('imp-0', tint=1.0, glow=2), (x, y, max(Z, 5)), r.normal(0, .7), 2.0, tilt=(.2, r.normal(0, .3)))
     a = r.random((26, 2)); y = 12 + 60 * a[:, 0]; x = (a[:, 1] - .5) * 16; [obj(model('imp-0', tint=1.0, glow=2), (p, q, z(p, q) + r.uniform(.4, 2.5)), r.normal(0, .3), 1.8) for p, q in zip(x, y) if abs(p) > 4 or q < 30]
@@ -156,7 +167,7 @@ def anvilwrack():
     sun((.75, .7, .30), (1, .66, .38), 3.6, 1.0)
     def h(x, y): c = 2.6 * np.sin(y * .05) + 5.5; return .4 * (fbm(x * .12, y * .12, 0, 6, 2) - .5) + .10 * fbm(x * 2, y * 2, 0, 5, 3) - .9 * ss(2.7, 1.9, np.abs(x - c)) + .015 * y
     z = lambda x, y: float(h(np.array(float(x)), np.array(float(y)))); ground('slag', h, mud('slag', (.018, .017, .017), (.075, .062, .052), .7)); peaks((.10, .095, .095), .2, .55, 260, 51); r = np.random.default_rng(8)
-    N = Nodes('metal'); P = N.n('NewGeometry', out=0); n = N.noise(N.n('VectorMath', {0: P, 1: (1, .5, 1)}, operation='MULTIPLY'), 1.1, 8, .6); k = N.ramp(n, .44, .60); N.bsdf(N.mix(k, (.03, .012, .006), (.05, .04, .04)), .7, bump=n, bump_k=.8, dist=.1, emit=N.mix(k, (1, .52, .16), (.8, .10, .015)), emit_k=N.ramp(n, .40, .62, 13, .7)); obj(grid(24, 500, lambda u, v: (2.6 * np.sin((5 + v * 105) * .05) + 5.5 + (u - .5) * 5, 5 + v * 105, u * 0 - .42 + .015 * (5 + v * 105)), 'run', [N.m]))
+    N = Nodes('metal'); P = N.n('NewGeometry', out=0); n = N.noise(N.n('VectorMath', {0: P, 1: (1, .5, 1)}, operation='MULTIPLY'), 1.1, 8, .6); W = N.n('VectorMath', {0: P, 1: N.scale(N.noise(P, .9, 5, out=1), 1.3)}, operation='ADD'); cr = N.n('TexVoronoi', {'Vector': W, 'Scale': .46}, out=0, feature='DISTANCE_TO_EDGE'); heat = N.add(N.mul(N.ramp(cr, .12, .02), N.ramp(n, .62, .38, .35, 1)), N.mul(N.ramp(n, .47, .36), .8)); N.bsdf((.016, .013, .012), .85, bump=N.add(N.ramp(cr, 0, .2), N.mul(N.noise(P, 5, 8), .4)), bump_k=1, dist=.2, emit=N.mix(N.ramp(heat, .25, 1.0), (.75, .045, .006), (1, .50, .15)), emit_k=N.ramp(heat, .08, 1.0, .05, 10)); obj(grid(24, 500, lambda u, v: (2.6 * np.sin((5 + v * 105) * .05) + 5.5 + (u - .5) * 5, 5 + v * 105, u * 0 - .42 + .015 * (5 + v * 105)), 'run', [N.m]))
     for y in range(8, 105, 8): lamp((2.6 * math.sin(y * .05) + 5.5, y, .6), (1, .42, .12), 260, .8)
     st, iron = masonry_mat('works', (.11, .098, .088), 1.1, .4), Nodes('iron'); P = iron.n('TexCoord', out=3); q = iron.noise(P, 1.4, 9, .66); iron.bsdf(iron.mix(iron.ramp(q, .42, .62), (.045, .046, .05), (.12, .05, .022)), iron.ramp(q, .4, .6, .38, .85), iron.ramp(q, .5, .62, .9, .1), bump=q, bump_k=.6, dist=.05); hot = emit_mat('mouth', (1, .45, .12), 14); mats = [st, iron.m, wood(), hot, emit_mat('w', (1, .6, .25), 7)]
     B = Build()
