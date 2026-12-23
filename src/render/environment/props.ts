@@ -8,7 +8,7 @@ import {
   float, vec2, vec3, vec4, uv, mix, sin, cos, length, instanceIndex, hash, instancedBufferAttribute, attribute, positionLocal,
   vertexColor, cameraPosition, varying, cameraViewMatrix, texture, uniform, dot,
 } from 'three/tsl';
-import { canBuild, FORTRESS, GORGE, MAP_HALF, LAYOUTS, roadAt, type MapData, overEdge } from '../../sim/map';
+import { canBuild, FORTRESS, GORGE, MAP_HALF, LAYOUTS, roadAt, type MapData, overAt, overEdge } from '../../sim/map';
 import { mulberry32, fbm } from '../../sim/rng';
 import { runNow } from '../../perf/scheduler';
 import type { Layout } from './layout';
@@ -403,7 +403,11 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   for (const [i, p] of [...ruins, ...homes.slice(0, 3), ...graves, ...stones.filter((_, k) => k % 7 === 0)].entries()) pathToRoad(cover, L, p.x, p.z, seed + i);
 
   // ---------- trees
-  const treeAccept = (minD: number) => (x: number, z: number): Inst | null => {
+  // Woods, not an orchard: they stand close in groups with open ground between, big trees inside, small ones along the edge, and next to
+  // none alone. Oaks keep to groves of their own; towards the sides of the board the woods close up.
+  const woodAt = (x: number, z: number): number => density(x, z, 0.027, 5) + 0.09 * ss01(62, 90, edgeness(x, z)), oaksAt = (x: number, z: number): number => density(x, z, 0.03, 61);
+  const WOODS = map.layout === 0 || map.layout === 2; // Three Roads and The Quarry first; the other six keep the even scatter until these are approved
+  const scattered = (minD: number) => (x: number, z: number): Inst | null => {
     if (!okGround(x, z, minD, 0.9)) return null;
     // forests on the outer ring + noise groves; sparse inside the playfield
     const grove = density(x, z, 0.035, 5);
@@ -413,32 +417,39 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     if (rnd() > prob) return null;
     return at(x, z, 0.62 + rnd() * 0.3 + edge * 0.08, { tilt: (rnd() - 0.5) * 0.08 });
   };
+  const treeAccept = (minD: number, kind: 'fir' | 'oak' | 'edge', tall = 8.8, wide = 4.4) => !WOODS ? scattered(minD) : (x: number, z: number): Inst | null => {
+    const w = woodAt(x, z), deep = ss01(0.58, 0.68, w), oak = oaksAt(x, z) > 0.56, chance = rnd();
+    if (chance > (kind === 'edge' ? (w > 0.525 && w < 0.6 ? 0.5 : 0.015) : w > 0.58 ? (oak === (kind === 'oak') ? 0.95 : 0.03) : 0.008) || !okGround(x, z, minD, 0.9)) return null;
+    const p = at(x, z, (kind === 'edge' ? 0.62 + rnd() * 0.3 : 0.56 + deep * 0.26 + rnd() * 0.22), { tilt: (rnd() - 0.5) * 0.08 });
+    return hidesRoad(map, L, p, tall * p.s, wide * p.s, kind === 'fir') ? null : p;
+  };
+  const shrubs = treeAccept(6.5, 'edge', 1.5, 1.3);
   if (S.id === 'barrows') {
     yield;
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, yield* pickN(300, 30000, treeAccept(10), 1.8));
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, yield* pickN(300, 30000, treeAccept(10, 'fir', 8.6, 2.95), WOODS ? 1.15 : 1.8));
     yield;
-    addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, yield* pickN(70, 9000, treeAccept(9), 2.6));
+    addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, yield* pickN(70, 9000, treeAccept(9, 'oak'), WOODS ? 1.9 : 2.6));
     yield;
-    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 5000, treeAccept(8), 2.2));
+    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 5000, treeAccept(8, 'edge'), 2.2));
     yield;
-    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, yield* pickN(160, 12000, (x, z) => (L.roadDistAt(x, z) < 9 && rnd() < 0.7 ? null : treeAccept(6.5)(x, z)), 1.0));
+    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, yield* pickN(160, 12000, (x, z) => (L.roadDistAt(x, z) < 9 && rnd() < 0.7 ? null : shrubs(x, z)), 1.0));
   } else if (S.id === 'frost') {
     // conifers and snowy dead trees only (no broadleaf canopies in the frost biome)
     yield;
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, yield* pickN(420, 30000, treeAccept(10), 1.8));
+    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, yield* pickN(420, 30000, treeAccept(10, 'fir', 8.6, 2.95), WOODS ? 1.15 : 1.8));
     yield;
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(70, 5000, treeAccept(8), 2.0));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(70, 5000, treeAccept(8, 'edge'), 2.0));
     yield;
-    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 5000, treeAccept(8), 2.2));
+    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 5000, treeAccept(8, 'edge'), 2.2));
     yield;
     addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, yield* pickN(30, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
   } else {
     yield;
-    addFamily('bleached-trees', G.deadTreeGeo(S, seed + 12, true), matWood, yield* pickN(140, 14000, treeAccept(8), 2.2));
+    addFamily('bleached-trees', G.deadTreeGeo(S, seed + 12, true), matWood, yield* pickN(140, 14000, treeAccept(8, 'edge'), 2.2));
     yield;
     addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matObsidian, yield* pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
     yield;
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(90, 6000, treeAccept(8), 2.0));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(90, 6000, treeAccept(8, 'edge'), 2.0));
   }
 
   // ---------- rocks
@@ -674,6 +685,21 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       for (const l of lights) l.dispose();
     },
   };
+}
+
+/** From the play camera's height, turned any way: does a tree stand between the eye and anyone on a road, the upper storey too? */
+export function hidesRoad(map: MapData, L: Layout, p: { x: number; y: number; z: number }, H: number, wide: number, fir: boolean): boolean {
+  if (L.roadDistAt(p.x, p.z) > 34 && overEdge(map, p.x, p.z) > 34) return false;
+  const DOWN = Math.tan(0.98);
+  for (let a = 0; a < 24; a++) { const c = Math.cos(a * Math.PI / 12), d = Math.sin(a * Math.PI / 12); for (let k = 1; k <= 4; k++) {
+    const half = fir ? wide * (1 - k / 4) : k < 2 ? 0.2 : wide * 0.75;
+    for (let t = 0; t < 30; t += 0.7) { // down the line of sight that passes this height of the tree
+      const x = p.x + c * t, z = p.z + d * t, y = p.y + H * k / 4 - t * DOWN, g = L.hAt(x, z), o = overAt(map, x, z);
+      if (o === o && y > o && y < o + 2) return true;
+      if (y < g + 2) { if (y > g - 1.5 && L.roadDistAt(x, z) < 2.6 + half) return true; break; }
+    }
+  } }
+  return false;
 }
 
 /** does a shape, seen from `eye`, cover any of the circle r round x, z (its ground at y)? Each corner is thrown onto that ground along the line of sight */
