@@ -199,10 +199,14 @@ export interface GroundIn {
   deck?: boolean;
 }
 
+/** 1 on flat land, 0 on a bank, read at the corners: the terrain's pixels have no texture to spare */
+const onFlat = (): N => TSL.varying(landFlat(positionWorld.x, positionWorld.z));
+
 /** Lay the element layers over a ground material's colour, roughness, emissive and world-space normal. */
 export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: N; normal: N } {
   const P: N = positionWorld, xz: N = P.xz, T: N = elementTime;
   const pix: N = length(fwidth(xz)).max(1e-3);
+  const level: N = o.deck ? null : onFlat();
   const M: N = Fn(() => {
     // assigned, not `toVar(input)`: that is built where it is first read, which would be inside the branch below, and
     // every pixel outside the branch would then be black
@@ -222,7 +226,7 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
       const g = xz.add(warp).add(MAP_HALF).div((MAP_HALF * 2) / SURF_N).toVar();
       const A: N = smoothGrid(texA, g).toVar(), B: N = smoothGrid(texB, g).toVar();
       const fray = mid.x.sub(0.5).mul(0.3).add(mid.w.sub(0.5).mul(0.12)).toVar();
-      const up = ss(0.35, 0.65, nrm.y).mul(o.deck ? 1 : landFlat(xz.x, xz.y)).toVar(); // none on banks
+      const up = ss(0.35, 0.65, nrm.y).mul(o.deck ? 1 : level).toVar(); // none on banks
       const ragged = (v: N): N => v.add(fray.mul(ss(0.02, 0.2, v)));
       const mask = (v: N): N => ss(0.17, 0.27, ragged(v)).mul(up);
       const V = cameraPosition.sub(P).normalize().toVar();
@@ -324,7 +328,7 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
 /** the plain ground's version (render/health.ts): each element as a flat tint, so what lies where can still be read */
 export function plainElements(color: N, up: N): { color: N; emissive: N } {
   const st = positionWorld.xz.add(MAP_HALF).div(MAP_HALF * 2), A: N = texture(texA, st), B: N = texture(texB, st);
-  const on = groundLive.mul(ss(0.35, 0.65, up)).mul(landFlat(positionWorld.x, positionWorld.z)).mul(positionWorld.y.greaterThan(CHASM_FLOOR + 8).select(1, 0));
+  const on = groundLive.mul(ss(0.35, 0.65, up)).mul(onFlat()).mul(positionWorld.y.greaterThan(CHASM_FLOOR + 8).select(1, 0));
   const m = (v: N): N => ss(0.15, 0.45, v).mul(on);
   let c = mix(color, c3(0x2a2420), m(B.x).mul(0.8));
   c = mix(c, c3(0x5d6a12), m(A.w).mul(0.75)); c = mix(c, c3(0x1c3a4c), m(A.z).mul(0.8)); c = mix(c, c3(0x215671), m(A.y).mul(0.75)); c = mix(c, c3(0x4a4460), m(B.w).mul(0.5));
