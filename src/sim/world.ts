@@ -2,7 +2,7 @@
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID, CATACLYSM_HIT } from './specs';
-import { NO_PATH, PATHS, giantStage, AGAIN, AMBUSH, BARBS, CARRION, GUARD, KEG, ROCK, ROW, CHOIR, CLOSE, CRAWL, DAISY, FIELD40, PULL, QUAKE, CLOUD, CROSSED, LANCE, LEAP, TIE, WINCH, WIRE, FASTEST, GIANT, HOARD, PIT, RAIN, STORM, SWEEP, STORE, CHORD, CROWN, WHITE, AFAR, TOLLS, VULTURE, WALLS } from './paths';
+import { NO_PATH, PATHS, giantStage, AGAIN, AMBUSH, BARBS, CARRION, GUARD, KEG, ROCK, ROW, CHOIR, CLOSE, CRAWL, DAISY, FIELD40, PULL, QUAKE, CLOUD, CROSSED, LANCE, LEAP, TIE, WINCH, WIRE, FASTEST, GIANT, HOARD, PIT, RAIN, STORM, SWEEP, STORE, CHORD, CROWN, WHITE, AFAR, TOLLS, TOUGH, VULTURE, WALLS } from './paths';
 import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
@@ -1441,14 +1441,14 @@ export class World implements HordeView {
   private qPool: number[][] = [];
   private qDepth = 0;
 
-  private nearestExcept(x: number, y: number, z: number, r: number, skip: Int32Array | null, skipN: number, also = -1): number {
+  private nearestExcept(x: number, y: number, z: number, r: number, skip: Int32Array | null, skipN: number, also = -1, /** the farthest instead */ far = false): number {
     this.nearAt(x, y, z, r);
     let best = -1, bd = 1e9;
     outer: for (const i of this.query) {
       if (i === also) continue;
       if (skip) for (let k = 0; k < Math.min(skipN, skip.length); k++) if (skip[k] === i) continue outer;
       const d = (this.eX[i] - x) ** 2 + (this.eZ[i] - z) ** 2;
-      if (d < bd) { bd = d; best = i; }
+      if (far ? best < 0 || d > bd : d < bd) { bd = d; best = i; }
     }
     return best;
   }
@@ -1566,7 +1566,7 @@ export class World implements HordeView {
     }
     const counts = this.lump || (dot && element === 'poison' && tower && !tower.stats.lone ? PLAGUE_COUNTS : 1);
     this.lump = 0;
-    const reach = tower && !burst ? this.spread(tower, (amount * counts) / beside) * (raw ? 1 : this.fed(tower, i)) : 1;
+    const reach = tower && !burst ? this.spread(tower, (amount * counts) / beside) * (raw ? 1 : this.bell ? this.tolled(tower, i) : this.fed(tower, i)) : 1;
     let dmg = amount * reach;
     const geared = this.eTrait[i] === k + 1, aimed = amount < hp ? amount : hp;
     L.aimed(by, aimed);
@@ -2352,7 +2352,7 @@ export class World implements HordeView {
     this.eDmgAcc[i] = 0;
     this.events.push({ t: 'death', x, y, z, type: this.eType[i], element, scale: this.eScale[i], fell });
     let bell: Tower | null = null; // a death counts for one Cataclysm Engine, the one that is nearest to its meteor
-    if (!this.whole) for (const m of this.mourners) if ((x - m.x) ** 2 + (z - m.z) ** 2 < this.effectiveRange(m) ** 2) { if (m.stats.path.tolls && (!bell || (m.tolls ?? 0) > (bell.tolls ?? 0))) bell = m; if (m.stats.path.carrion) this.rise(m, x, y, z); }
+    if (!this.whole) for (const m of this.mourners) if ((x - m.x) ** 2 + (z - m.z) ** 2 < this.effectiveRange(m) ** 2) { if (m.stats.path.tolls && (!bell || (m.tollT ?? 0) - (m.tolls ?? 0) < (bell.tollT ?? 0) - (bell.tolls ?? 0))) bell = m; if (m.stats.path.carrion) this.rise(m, x, y, z); }
     if (bell) this.toll(bell);
     this.eAlive[i] = 0;
     this.aliveCount--;
@@ -2679,7 +2679,7 @@ export class World implements HordeView {
       const s = t.stats;
       const range = this.effectiveRange(t);
       if (t.recipe.delivery === 'prism') { this.updateLens(t, dt, range); continue; }
-      if (s.path.tolls || s.path.carrion) this.mourners.push(t);
+      if (s.path.tolls || s.path.carrion) this.mourners.push(t); if (t.tollT) t.tollT = Math.max(0, t.tollT - dt);
       if (s.path.wire) this.liveWires(t, dt);
       if (s.path.cloud) this.storm(t, dt, range);
       const pace = this.pace(t, dt, range); if (t.force) t.force *= pace * (t.vastT! > this.time ? t.vast! : 1);
@@ -3330,9 +3330,14 @@ export class World implements HordeView {
   private litByOther(i: number, me: number) { const l = this.lit; return this.eBurn[i] > 0 && ((this.led.burnBy[i] !== me) || (l.a[i] !== me && l.at[i] > this.time) || (l.b[i] !== me && l.bt[i] > this.time)); }
   /** what a path adds to one hit: distance flown, ailments on the foe, the stream behind the shot */
   private atRock(i: number, by: number) { for (const r of this.rocks) if (r.towerId === by && r.left > ROCK.free && (this.eX[i] - r.x) ** 2 + (this.eZ[i] - r.z) ** 2 < 25) return true; return false; }
+  /** the meteor of a Cataclysm Engine is falling: nothing else of the tower's adds to it, and a crowd weapon's does little to whoever is big */
+  private bell = false;
+  private tolled(t: Tower, i: number): number { return ENEMY_TYPES[this.eType[i]].mass >= 6 && !GIANT.single.includes(t.recipe.delivery) ? TOUGH : 1; }
   private fed(t: Tower, i: number): number {
     const s = t.stats;
-    return (s.path.alone && !GIANT.single.includes(t.recipe.delivery) && ENEMY_TYPES[this.eType[i]].mass < 6 ? (1 + GIANT.harder * giantStage(t.grown)) / (1 + GIANT.big * giantStage(t.grown)) : 1) * (s.path.guard && ENEMY_TYPES[this.eType[i]].mass < 6 ? GUARD.harder : 1) * (s.path.barbs ? 1 + (BARBS.each * this.harpoonsIn(i)) / s.stack : 1) * (s.path.vulture && (this.litByOther(i, this.led.row(t.id)) || (this.eFrozen[i] > 0 && this.led.iceBy[i] !== this.led.row(t.id))) ? VULTURE.harder : 1) * (s.path.rock && this.rocks.length && this.eStun[i] > 0 && this.atRock(i, t.id) ? ROCK.harder : 1) * (s.path.pull ? Math.min(PULL.most, 1 + PULL.close * Math.max(0, 1 - hypot2(this.eX[i] - t.x, this.eZ[i] - t.z) / s.range)) : 1) * (s.path.winch && this.winched.has(this.eSerial[i]) ? WINCH.harder : 1) * (s.path.pit && this.eMire[i] > this.time && ENEMY_TYPES[this.eType[i]].mass < 6 ? PIT.harder : 1) * this.extra * (s.far ? 1 + (s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z)) / s.stack : 1) * (s.ail ? 1 + (s.ail * this.afflictions(i)) / s.stack : 1) * (s.streak ? 1 + (s.streak * (t.stream ?? 0)) / s.stack : 1);
+    const more = (s.path.ambush && t.saved! > 0 && t.firing > 0 ? AMBUSH.harder : 1) * (s.path.alone && !GIANT.single.includes(t.recipe.delivery) && ENEMY_TYPES[this.eType[i]].mass < 6 ? (1 + GIANT.harder * giantStage(t.grown)) / (1 + GIANT.big * giantStage(t.grown)) : 1) * (s.path.guard && ENEMY_TYPES[this.eType[i]].mass < 6 ? GUARD.harder : 1) * (s.path.barbs ? 1 + (BARBS.each * this.harpoonsIn(i)) / s.stack : 1) * (s.path.vulture && (this.litByOther(i, this.led.row(t.id)) || (this.eFrozen[i] > 0 && this.led.iceBy[i] !== this.led.row(t.id))) ? VULTURE.harder : s.path.vulture ? VULTURE.else : 1) * (s.path.rock && this.rocks.length && this.eStun[i] > 0 && this.atRock(i, t.id) ? ROCK.harder : 1) * (s.path.pull ? Math.min(PULL.most, 1 + PULL.close * Math.max(0, 1 - hypot2(this.eX[i] - t.x, this.eZ[i] - t.z) / s.range)) : 1) * (s.path.winch && this.winched.has(this.eSerial[i]) ? WINCH.harder : 1) * (s.path.pit && this.eMire[i] > this.time && ENEMY_TYPES[this.eType[i]].mass < 6 ? PIT.harder : 1) * (s.far ? 1 + (s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z)) / s.stack : 1) * (s.ail ? 1 + (s.ail * this.afflictions(i)) / s.stack : 1) * (s.streak ? 1 + (s.streak * (t.stream ?? 0)) / s.stack : 1);
+    // a weapon made for crowds gains little from its paths on whoever is big
+    return (more > 1 && PATHS.on && ENEMY_TYPES[this.eType[i]].mass >= 6 && !GIANT.single.includes(t.recipe.delivery) ? 1 + (more - 1) * TOUGH : more) * this.extra;
   }
   private shotFired(t: Tower, gen: number, tip?: { x: number; y: number; z: number; dx: number; dy: number; dz: number }) {
     t.firing = 1;
@@ -4205,7 +4210,7 @@ export class World implements HordeView {
     let cx = x, cy = y, cz = z;
     const coil = t.recipe.delivery === 'arc';
     for (let j = 0; j < jumps + bonus && vn < cap; j++) {
-      const nxt = this.nearestExcept(cx, cy, cz, (volt ? (wire ? VERB.wireHop : VERB.hop) : 7.5) * (coil ? t.stats.path.leap ?? 1 : 1), visited, vn);
+      const nxt = this.nearestExcept(cx, cy, cz, (volt ? (wire ? VERB.wireHop : VERB.hop) : 7.5) * (coil ? t.stats.path.leap ?? 1 : 1), visited, vn, -1, coil && !!t.stats.path.leap);
       if (nxt < 0) break;
       const span = coil && t.stats.path.leap ? 1 + hypot2(this.eX[nxt] - cx, this.eZ[nxt] - cz) / LEAP.metres : 1;
       visited[vn++] = nxt;
@@ -4744,10 +4749,10 @@ export class World implements HordeView {
         this.hurt(i, boss ? this.eMaxHp[i] * m.share / amp : Math.max(0, this.eMaxHp[i] * m.share - dmg), m.element, m.towerId, false, m.gen);
       }
       this.spareBoss = !!m.share;
-      this.slam = stone; this.whole = !!m.toll; this.extra = m.bomb ? RAIN.harder : 1;
-      const e2 = stone ? t!.recipe.element2 : undefined, hits = this.explode(m.x, y, m.z, m.radius, dmg, m.element, m.towerId, m.gen, 4, crit, e2 !== undefined);
+      this.slam = stone; this.whole = this.bell = !!m.toll; this.extra = m.bomb ? RAIN.harder : 1;
+      const e2 = stone ? t!.recipe.element2 : undefined, hits = this.explode(m.x, y, m.z, m.radius, dmg, m.element, m.towerId, m.gen, m.toll ? 0 : 4, crit, e2 !== undefined); // the meteor of a Cataclysm Engine pushes nobody: it would break every statue, and all the ice had held would count as its own
       if (e2) for (const i of hits) if (this.eAlive[i]) this.applyStatus(i, e2, dmg * 0.5 * packed(hits.length) * this.pack * (1 - 0.45 * clamp(hypot2(this.eX[i] - m.x, this.eZ[i] - m.z) / m.radius, 0, 1)), this.led.row(t!.id)); // as thin as the blast itself
-      this.slam = 0; this.whole = false; if (stone === 1 && t!.stats.path.rock) this.setRock(t!, m.x, m.z, y); this.extra = 1;
+      this.slam = 0; this.whole = this.bell = false; if (stone === 1 && t!.stats.path.rock) this.setRock(t!, m.x, m.z, y); this.extra = 1;
       if (t && t.stats.split > 0 && m.gen === 0 && !m.share) this.again(t, this.sole, dmg * packed(1), m.element);
       if (stone && this.craters.length < 40) this.craters.unshift({ x: m.x, y, z: m.z, radius: m.radius * SLAM.crater, left: SLAM.stay * stone, tick: 0.25, dps: (whole * SLAM.burn * (t!.recipe.mods.includes('explosive') ? SLAM.embers : 1)) / SLAM.stay, element: m.element, towerId: m.towerId });
       this.spareBoss = false;
@@ -4775,10 +4780,10 @@ export class World implements HordeView {
   // =====================================================================
   /** Cataclysm Engine: a death in reach of `t` */
   private toll(t: Tower) {
-    if ((t.tolls = (t.tolls ?? 0) + 1) < TOLLS.deaths) return;
-    t.tolls = 0;
+    if ((t.tolls = Math.min(TOLLS.deaths, (t.tolls ?? 0) + 1)) < TOLLS.deaths || (t.tollT ?? 0) > 0) return;
+    t.tolls = 0; t.tollT = TOLLS.wait;
     const i = GIANT.single.includes(t.recipe.delivery) ? this.strongest() : this.thickest(), s = t.stats, one = s.damage * s.rate * (t.recipe.delivery === 'beam' ? 0.1 : s.projectiles);
-    if (i >= 0) this.meteor(t, this.eX[i], this.eZ[i], TOLLS.radius, one * TOLLS.worth * (TOLLS.by[t.recipe.delivery] ?? 1), 1); if (i >= 0) { this.pending[this.pending.length - 1].toll = true; for (let k = this.events.length - 1; k >= 0 && k > this.events.length - 4; k--) { const e = this.events[k]; if (e.t === 'meteorWarn') { e.toll = true; break; } } }
+    if (i >= 0) this.meteor(t, this.eX[i], this.eZ[i], GIANT.single.includes(t.recipe.delivery) ? TOLLS.narrow : TOLLS.radius, one * TOLLS.worth * (TOLLS.by[t.recipe.delivery] ?? 1), 1); if (i >= 0) { this.pending[this.pending.length - 1].toll = true; for (let k = this.events.length - 1; k >= 0 && k > this.events.length - 4; k--) { const e = this.events[k]; if (e.t === 'meteorWarn') { e.toll = true; break; } } }
   }
   /** the enemy with the most health on the map, or -1 */
   private strongest(): number { let b = -1; for (let i = 0; i < this.eCount; i++) if (this.eAlive[i] && !this.eBuried[i] && (b < 0 || this.eHp[i] > this.eHp[b])) b = i; return b; }
@@ -4798,7 +4803,7 @@ export class World implements HordeView {
     const s = t.stats;
     if (!s.cataclysmEvery || t.shotCounter % s.cataclysmEvery) return;
     if (i < 0) i = this.pickTarget(t, this.effectiveRange(t));
-    if (i >= 0) this.meteor(t, this.eX[i], this.eZ[i], Math.max(4, s.aoe * 1.5), hit * CATACLYSM_HIT * (s.path.tolls ? TOLLS.small[t.recipe.delivery] ?? 1 : 1), 1);
+    if (i >= 0) this.meteor(t, this.eX[i], this.eZ[i], Math.max(4, s.aoe * 1.5), hit * CATACLYSM_HIT, 1);
   }
   /** what a beam counts as a shot: each quarter second it burns */
   private beamShot(t: Tower, i: number, hit: number) {
@@ -4983,7 +4988,7 @@ export class World implements HordeView {
       const i = hits[(from + ((k * hits.length) / n | 0)) % hits.length]; if (!this.eAlive[i]) continue;
       this.events.push({ t: 'arc', x0: c.x + (this.eX[i] - c.x) * 0.3, y0: c.y + CLOUD.high, z0: c.z + (this.eZ[i] - c.z) * 0.3, x1: this.eX[i], y1: this.hitY(i), z1: this.eZ[i], element: t.recipe.element, hop: 0 });
       this.eLastTower[i] = t.id; this.applyStatus(i, t.recipe.element, t.stats.damage, this.led.row(t.id));
-      this.hurt(i, t.stats.damage * full * steady(t), t.recipe.element, t.id, false, 1);
+      this.extra = CLOUD.harder; this.hurt(i, t.stats.damage * full * steady(t), t.recipe.element, t.id, false, 1); this.extra = 1;
     }
     this.dropQuery();
   }
@@ -5251,7 +5256,7 @@ export class World implements HordeView {
       dice: this.rnd.at?.(), aimScan: this.aimScan, time: this.time, spawnClock: this.spawnClock, goldLooted: this.goldLooted, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
       towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, beamKept: t.beamKept, beamKeptAt: t.beamKeptAt, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
-        joltAt: t.joltAt, bank: t.bank, charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, saved: t.saved, grown: t.grown, tolls: t.tolls, shells: t.shells, risen: t.risen, anvil: t.anvil && { ...t.anvil }, lanceT: t.lanceT, lanceSum: t.lanceSum, dark: t.dark, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, balls: t.balls?.map((b) => ({ ...b, hit: [], at: [] })), lead: t.lead, stream: t.stream, dealt: t.dealt, prey: t.prey?.filter((q) => row.has(q)).map(first), stray: t.stray, lensTarget: t.lensTarget })),
+        joltAt: t.joltAt, bank: t.bank, charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, saved: t.saved, grown: t.grown, tolls: t.tolls, tollT: t.tollT, shells: t.shells, risen: t.risen, anvil: t.anvil && { ...t.anvil }, lanceT: t.lanceT, lanceSum: t.lanceSum, dark: t.dark, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, balls: t.balls?.map((b) => ({ ...b, hit: [], at: [] })), lead: t.lead, stream: t.stream, dealt: t.dealt, prey: t.prey?.filter((q) => row.has(q)).map(first), stray: t.stray, lensTarget: t.lensTarget })),
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
       barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,
       // at most 1500 shots in flight, which keeps the save well inside the localStorage quota

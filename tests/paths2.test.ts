@@ -1,11 +1,11 @@
 // The second set of tower paths (src/sim/paths.ts): each does what its card says, in the situation it is for.
-import { test } from 'node:test';
+import { HOARD, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { World } from '../src/sim/world';
-import { generateMap } from '../src/sim/map';
-import { ENEMY_INDEX } from '../src/sim/enemies';
-import { SPECS, SIGNATURE_SPECS, specsForTier } from '../src/sim/specs';
-import { AMBUSH, FASTEST, GIANT, NEW_PATHS, PATHS, STORM, TOLLS } from '../src/sim/paths';
+import { HOARD, World } from '../src/sim/world';
+import { HOARD, generateMap } from '../src/sim/map';
+import { HOARD, ENEMY_INDEX } from '../src/sim/enemies';
+import { HOARD, SPECS, SIGNATURE_SPECS, specsForTier } from '../src/sim/specs';
+import { HOARD, AMBUSH, FASTEST, GIANT, NEW_PATHS, PATHS, STORM, TOLLS } from '../src/sim/paths';
 import type { DeliveryId, ElementId, ModId } from '../src/sim/components';
 
 const map = generateMap(5, 'barrows', 0), K = 60, px = map.paths[0].pts[K * 2], pz = map.paths[0].pts[K * 2 + 1];
@@ -34,15 +34,15 @@ on('Lookout reaches further and leaves alone who is close', () => {
   run(w, [near, far], 4); assert.equal(near.lost, 0); assert.ok(far.lost > 0);
   const w2 = world(), u = put(w2, 'arc', ['sharpshooter'], px, pz), a = crowd(w2, [[px + 7, pz]]); run(w2, a, 4); assert.equal(a[0].lost, 0, 'a Tesla too'); assert.ok(u);
 });
-on('Close Quarters: more than twice as many shots with somebody at its feet', () => {
+on('Close Quarters: twice as many shots with somebody at its feet', () => {
   const shots = (d: number) => { const w = world(), t = put(w, 'bolt', ['barrage'], px, pz), c = crowd(w, [[px + d, pz]]); run(w, c, 6); return t.shotCounter; };
-  const r = shots(3) / shots(9); assert.ok(r > 2.1 && r < 2.5, r.toFixed(2));
+  const r = shots(3) / shots(9); assert.ok(r > 1.9 && r < 2.2, r.toFixed(2));
 });
-on('Vulture: twice the damage where another tower lit the fire, not where its own did', () => {
-  const lost = (specs: string[], burnt: boolean, own: ElementId = 'gold') => { const w = world(), t = put(w, 'bolt', specs, px, pz, own), c = crowd(w, [[px + 8, pz]]); let dealt = 0;
+on('Vulture: half again the damage where another tower lit the fire, less everywhere else, and little of it on somebody big', () => {
+  const lost = (specs: string[], burnt: boolean, own: ElementId = 'gold', kind = 'goblin') => { const w = world(), t = put(w, 'bolt', specs, px, pz, own), c = crowd(w, [[px + 8, pz]], 1e6, kind); let dealt = 0;
     for (let k = 0; k < 4; k++) { if (burnt) { w.eBurn[c[0].i] = 3; w.eBurnDps[c[0].i] = 1e-6; w.led.burnBy[c[0].i] = w.led.row(999); } run(w, c, 1); } dealt = t.damageDealt; return dealt; };
-  const r = lost(['ruin'], true) / lost(['ruin'], false); assert.ok(r > 1.85 && r < 2.3, r.toFixed(2));
-  const self = lost(['ruin'], false, 'fire') / lost([], false, 'fire'); assert.ok(Math.abs(self - 1) < 0.15, self.toFixed(2));
+  const none = lost([], false), r = lost(['ruin'], true) / none, s = lost(['ruin'], false) / none, big = lost(['ruin'], true, 'gold', 'juggernaut') / lost([], false, 'gold', 'juggernaut'); assert.ok(r > 1.4 && r < 1.7, r.toFixed(2)); assert.ok(s > 0.6 && s < 0.8, s.toFixed(2)); assert.ok(big > 1.02 && big < 1.3, big.toFixed(2));
+  const self = lost(['ruin'], false, 'fire') / lost([], false, 'fire'); assert.ok(self > 0.6 && self < 0.85, self.toFixed(2));
 });
 on('Ambush: ten quiet seconds are ten seconds at triple speed', () => {
   const w = world(), t = put(w, 'bolt', ['tempest'], px, pz); run(w, [], 20); assert.ok(Math.abs(t.saved - AMBUSH.most) < 0.1);
@@ -98,11 +98,11 @@ on('Cluster Shells: five bombs along fifteen metres of road', () => {
   const w = world(); put(w, 'cannon', ['clustershell'], px + 8, pz + 6); const c = crowd(w, [[px, pz]]); const lobs: any[] = []; run(w, c, 5, (e) => lobs.push(...e.filter((x) => x.t === 'lob' && x.delay > 0.3 && x.delay < 0.7)));
   assert.ok(lobs.length >= 5); const far = Math.hypot(lobs[0].x - lobs[4].x, lobs[0].z - lobs[4].z); assert.ok(far > 9 && far < 16, far.toFixed(1)); assert.ok(c[0].lost > 0);
 });
-on('The Big One: keeps its shells until the crowd is held, then all of them at once, more than twice as strong', () => {
+on('The Big One: keeps its shells until the crowd is held, then all of them at once', () => {
   const w = world(), t = put(w, 'cannon', ['siegebreaker'], px, pz), at = Array.from({ length: 8 }, (_, k) => [px + 11 + (k % 3), pz + (k >> 1)] as [number, number]), c = crowd(w, at, 1e6, 'goblin');
   run(w, c, 9.5); assert.equal(t.shotCounter, 0); assert.ok(t.shells >= 3); const n = t.shells; let shots = 0;
   for (let k = 0; k < 10; k++) { for (const p of c) w.eStun[p.i] = 1; run(w, c, 1 / 30); shots = Math.max(shots, w.projectiles.filter((p: any) => p.kind === 'orb').length); } assert.equal(shots, n);
-  assert.ok(Math.abs(w.projectiles[0].damage / t.stats.damage - 2.5) < 0.01);
+  assert.ok(Math.abs(w.projectiles[0].damage / t.stats.damage - HOARD.stuck) < 0.01);
 });
 
 // ---- Focus Lens ----
@@ -158,7 +158,7 @@ on('Whaler: half of what one of the two suffers, the other suffers too, and smal
 on('Undertow: every third pulse brings small enemies nearer, and the near ones are hit harder', () => {
   const w = world(), t = put(w, 'nova', ['widepulse'], px, pz), i = marching(w, 1, 'goblin', 60)[0]; w.eSpeed[i] = 0; w.eX[i] = px + 7; w.eZ[i] = pz; const at: number[] = [];
   let was = 7; go(w, 6, () => { const d = Math.hypot(w.eX[i] - t.x, w.eZ[i] - t.z); at.push(was - d); was = d; }); assert.ok(Math.max(...at) > 0.05, 'dragged');
-  const lost = (d: number) => { const v = world(); put(v, 'nova', ['widepulse'], px, pz); const c = crowd(v, [[px + d, pz]]); run(v, c, 4); return c[0].lost; }; assert.ok(lost(2) > 1.8 * lost(8));
+  const lost = (d: number) => { const v = world(); put(v, 'nova', ['widepulse'], px, pz); const c = crowd(v, [[px + d, pz]], 1e6, 'goblin'); run(v, c, 4); return c[0].lost; }; assert.ok(lost(2) > 1.8 * lost(8));
 });
 on('Undertow: three together do not hold a goblin for ever', () => {
   const pass = (n: number) => { const v = world(); for (let k = 0; k < n; k++) put(v, 'nova', ['widepulse'], px + 6, pz + 6 + 4 * k); const j = marching(v, 1, 'goblin', 40)[0]; let s = 0; while (v.eAlive[j] && v.eS[j] < 90 && s < 200) { go(v, 1); s++; } return s; };
@@ -310,4 +310,9 @@ on('Whaler: two in one chain who die of each other are two dead, not three', () 
   w.kill = (i: number, ...r: any[]) => { kill(i, ...r); if (i === b) w.hurt(a, 1e6, 'fire', 0, false, 9); }; // its death is a blast that reaches the other
   w.hurt(a, 1e6, 'gold', 0, false, 0);
   assert.deepEqual([w.eAlive[a], w.eAlive[b], w.eAlive[c]], [0, 0, 1]); assert.equal(w.aliveCount, 1); assert.equal(w.stats.kills, 2);
+});
+on('Cataclysm Engine: one meteor in ten seconds, however many die, and it breaks no statue', () => {
+  const w = world(), t = put(w, 'nova', ['cataclysm'], px, pz); t.stats.rate = 1e-6; t.stats.range = 30; let warned = 0;
+  for (let s = 0; s < 19; s++) { const i = marching(w, 60, 'goblin', 60, 0.2); w.tick(1 / 30); for (const j of i.slice(0, 55)) w.hurt(j, 1e9, 'gold', 0, false, 9); go(w, 1); for (const e of w.drain().events) if (e.t === 'meteorWarn') { warned++; assert.ok(e.toll); } }
+  assert.ok(warned <= 2, `${warned} meteors`); assert.ok((t.tolls ?? 0) <= 50);
 });
