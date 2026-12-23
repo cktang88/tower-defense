@@ -404,3 +404,10 @@ test('an endless run can be gone on with from the moment it begins', () => {
   const g = fresh(5); at(g, 21); g.world.spawnQueue.length = 1; allIn(g); clear(g); assert.equal(g.run.phase, 'victory'); assert.ok(!g.hasSave());
   g.continueEndless(); const b = new Game(); assert.ok(b.loadSave()); assert.deepEqual([b.run.wave, b.run.endless], [21, true]);
 });
+
+test('with thousands of shots in the air a ring of shards is fewer and as much harder', () => {
+  const g = fresh(5), w = g.world as any; w.gold = 1e6; let t: any = null;
+  for (let k = 0; k < 4000 && !t; k++) t = g.placeTower({ delivery: 'bolt', element: 'poison', mods: [], when: 'none', what: 'nova' } as never, ((k * 37) % 120) - 60, ((k * 53) % 120) - 60);
+  const ring = () => { const n = w.projectiles.length; w.ringShards(0, 9, 0, 10, 8, 'fire', t.id, 1); const now = w.projectiles.slice(n); return [now.length, now.reduce((s: number, p: any) => s + p.damage, 0)]; };
+  assert.deepEqual(ring(), [10, 80]); while (w.projectiles.length < 3500) w.newProj(t, 0, 9, 0, 0, 0, 0, 0); assert.deepEqual(ring(), [3, 80]);
+});

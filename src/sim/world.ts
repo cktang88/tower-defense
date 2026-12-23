@@ -44,6 +44,8 @@ const SWEEP_SIDE = 0.8;
 const MAX_FIELDS = 400;
 /** Fracture: pieces of pieces in one step, more than any battle but the thickest has */
 export const BREAKS = 600;
+/** shots in the air from which rings of shards are drawn together: far more than a siege has, short of the thickest of a horde */
+export const MANY_SHOTS = 3000;
 const MAX_FAMILIARS = 500;
 /** how much of poison at work counts towards that: it is meant to grow and pass from one to the next, but not without end */
 const PLAGUE_COUNTS = 0.5;
@@ -4628,6 +4630,7 @@ export class World implements HordeView {
   private ringShards(x: number, y: number, z: number, n: number, dmg: number, element: ElementId, towerId: number, gen: number, skim = false) {
     const t = this.towerById(towerId);
     if (!t) return;
+    if (this.projectiles.length > MANY_SHOTS && n > 3) { const few = Math.ceil(n / 4); dmg *= n / few; n = few; } // thousands in the air already: fewer and as much harder
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
       const p = this.newProj(t, x, y, z, Math.sin(a) * 22, 1.5, Math.cos(a) * 22, gen);
