@@ -379,13 +379,19 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   for (let k = 0; k < nGraves; k++) {
     const c = landmark(6, 22, 3);
     if (!c) continue;
-    occupied.push({ x: c.x, z: c.z, r: 3 });
-    graves.push(at(c.x, c.z, 0.9 + rnd() * 0.3, { ry: rnd() * 0.6 }));
+    const g = at(c.x, c.z, 0.9 + rnd() * 0.3, { ry: rnd() * 0.6 });
+    // nobody digs on a slope: the nearest level place, or none
+    const level = (x: number, z: number): boolean => { const h = L.hAt(x, z); for (let i = 0; i < 8; i++) if (Math.abs(L.hAt(x + Math.cos(i * 0.785) * 2.6, z + Math.sin(i * 0.785) * 2.6) - h) > 0.35) return false; return true; };
+    for (let i = 0; i < 160; i++) {
+      const r = Math.sqrt(i), x = c.x + Math.cos(i * 2.4) * r, z = c.z + Math.sin(i * 2.4) * r;
+      if (i && (L.roadDistAt(x, z) < 6 || !okGround(x, z, 6, 0.35) || !free(x, z, 3)) || !level(x, z)) continue;
+      occupied.push({ x, z, r: 3 }); graves.push({ ...g, x, z, y: g.y + L.hAt(x, z) - L.hAt(c.x, c.z) }); break;
+    }
   }
   yield;
   addFamily('ruin-walls', G.ruinWallGeo(S, seed + 30), matStone, ruins);
   yield;
-  addFamily('cut-blocks', G.cutBlocksGeo(S, seed + 36), matStone, blocks);
+  for (let k = 0; k < 3; k++) addFamily(`cut-blocks-${k}`, G.cutBlocksGeo(S, seed + 36 + k * 50, k), matStone, blocks.filter((_, i) => i % 3 === k)); // no two neighbours alike
   yield;
   addFamily('cranes', G.craneGeo(S, seed + 37), matWoodStill, cranes);
   yield;
@@ -397,7 +403,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   yield;
   addFamily('standing-stones', G.standingStoneGeo(S, seed + 32), matStone, stones);
   yield;
-  addFamily('graves', G.gravesGeo(S, seed + 33), matStone, graves);
+  for (let k = 0; k < 3; k++) addFamily(`graves-${k}`, G.gravesGeo(S, seed + 33 + k * 50), matStone, graves.filter((_, i) => i % 3 === k));
 
   // people come to these places: a footpath leads to each from the nearest road
   for (const [i, p] of [...ruins, ...homes.slice(0, 3), ...graves, ...stones.filter((_, k) => k % 7 === 0)].entries()) pathToRoad(cover, L, p.x, p.z, seed + i);

@@ -181,3 +181,14 @@ the rim, far from everything, still reaches both ramps; the floor sees everybody
 and are carried by a deck. `MapData.over` holds that second surface; it is null on flat maps, and every check is skipped there.
 `floorAt(map, x, z, y)` is the one answer to "what is under this", `World.nearAt` finds foes without stone in between, and
 `World.canHit(tower, foe)` is the sight rule. `tools/maps/sketch.mts` draws the sketches.
+
+## Faults and cost, by maths
+
+- `node --import tsx tools/maps/audit.mts [maps] [lands] [seeds]` lists what is wrong on a map: feet off the road, ways through walls or
+  under ground, flyers in hills or towers, building places that hang, sink or lie in scenery, shots that hit their own hill.
+  `tests/map-faults.test.ts` keeps the eight maps free of them.
+- Ground, mountain rim and far woods are one draw each, but only their rows in view are drawn (`src/render/environment/rows.ts`). Whatever
+  is added to them must lie in rows from north to south, or the rows save nothing.
+- From 88 m on, scenery uses its coarse shape, a blade of grass is one triangle, and what is no higher than 1.3 m casts no shadow.
+- Triangles of a whole empty map, shadows included: 0.48 to 0.63 million at zoom 62 and 0.47 to 0.60 at 120, in 138 to 159 draws
+  (`LR_LAYOUT=<map> DRAWS=20 node --import tsx tools/perf/pixelbench.mts 62/0.98/0/0/20` lists the dearest).

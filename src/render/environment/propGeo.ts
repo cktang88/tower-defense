@@ -316,10 +316,10 @@ export function watchtowerGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry
 }
 
 /** Dressed blocks as they left the quarry: a stack on sleepers, one split, wedges still in it. About 4 x 2.6 m, 2.4 m high. */
-export function cutBlocksGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
+export function cutBlocksGeo(S: BiomeStyle, seed: number, taken = 0): THREE.BufferGeometry {
   const rnd = mulberry32(seed), gb = new GeoBuilder(), stone = hex(S.id === 'inferno' ? 0xc79a78 : S.id === 'frost' ? 0x8e929c : 0xa39a86), wood = hex(0x4a3626);
   for (const x of [-1.3, 0, 1.3]) { gb.color = scaleRGB(wood, 0.8 + rnd() * 0.4); gb.setMatrix(trs(x, 0.02, 0, 0, (rnd() - 0.5) * 0.1, 0)); gb.box(0.12, 0.14, 1.35, 0.03, 0.02, rnd); }
-  for (const [x, y, z, a, b] of [[-0.95, 0.6, -0.55, 0.9, 0.5], [0.95, 0.6, -0.5, 0.92, 0.52], [-0.9, 0.6, 0.6, 0.95, 0.5], [1.0, 0.58, 0.62, 0.8, 0.5], [-0.2, 1.5, -0.3, 0.95, 0.55], [0.3, 1.48, 0.75, 0.7, 0.42], [3.1, 0.3, 0.4, 0.8, 0.5], [2.9, 0.28, -0.9, 0.45, 0.4]]) {
+  for (const [x, y, z, a, b] of [[-0.95, 0.6, -0.55, 0.9, 0.5], [0.95, 0.6, -0.5, 0.92, 0.52], [-0.9, 0.6, 0.6, 0.95, 0.5], [1.0, 0.58, 0.62, 0.8, 0.5], [-0.2, 1.5, -0.3, 0.95, 0.55], [0.3, 1.48, 0.75, 0.7, 0.42], [3.1, 0.3, 0.4, 0.8, 0.5], [2.9, 0.28, -0.9, 0.45, 0.4]].slice(0, 8 - taken * 2)) {
     gb.color = scaleRGB(stone, 0.78 + rnd() * 0.32); gb.setMatrix(trs(x, y, z, 0, (rnd() - 0.5) * 0.18, 0)); gb.box(a, 0.44, b, 0.05, 0.025, rnd);
   }
   return gb.identity().build();
@@ -413,19 +413,20 @@ export function gravesGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const gb = new GeoBuilder();
   const stone = hex(S.id === 'inferno' ? 0xa68166 : S.id === 'frost' ? 0x959aa6 : 0xaaa494);
   for (let i = 0; i < 6; i++) {
-    const gx = (i % 3) * 1.6 - 1.6 + (rnd() - 0.5) * 0.4, gz = Math.floor(i / 3) * 2.0 - 1 + (rnd() - 0.5) * 0.4;
+    if (rnd() < 0.2) continue; // never dug, or gone
+    const gx = (i % 3) * 1.6 - 1.6 + (rnd() - 0.5) * 0.7, gz = Math.floor(i / 3) * 2.0 - 1 + (rnd() - 0.5) * 0.7;
     const lean = (rnd() - 0.5) * 0.35, lean2 = (rnd() - 0.5) * 0.2;
     gb.color = scaleRGB(stone, 0.7 + rnd() * 0.35);
-    const kind = rnd();
+    const kind = rnd(), foot = trs(gx, 0, gz, lean, (rnd() - 0.5) * 0.4, lean2), up = (y: number, rx = 0) => foot.clone().multiply(trs(0, y, 0, rx)); // all of a stone leans as one
     if (kind < 0.55) {
-      gb.setMatrix(trs(gx, 0.45, gz, lean, (rnd() - 0.5) * 0.3, lean2));
+      gb.setMatrix(up(0.45));
       gb.box(0.36, 0.55, 0.1, 0.05, 0.015, rnd);
-      gb.setMatrix(trs(gx, 0.98, gz, lean + Math.PI / 2, (rnd() - 0.5) * 0.3, lean2));
+      gb.setMatrix(up(0.98, Math.PI / 2));
       gb.lathe([[0.36, -0.1], [0.36, 0.1]], 8, undefined, true);
     } else if (kind < 0.85) {
-      gb.setMatrix(trs(gx, 0.6, gz, lean, (rnd() - 0.5) * 0.4, lean2));
+      gb.setMatrix(up(0.6));
       gb.box(0.07, 0.75, 0.07, 0.02, 0, rnd);
-      gb.setMatrix(trs(gx, 0.95, gz, lean, (rnd() - 0.5) * 0.4, lean2));
+      gb.setMatrix(up(0.95));
       gb.box(0.32, 0.06, 0.07, 0.02, 0, rnd);
     } else {
       // sunken slab
@@ -434,8 +435,8 @@ export function gravesGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
     }
     // grave mound
     gb.color = hex(S.id === 'frost' ? 0xd8dee8 : S.id === 'inferno' ? 0x70513e : 0x3e3424);
-    gb.setMatrix(trs(gx, -0.05, gz + 0.8, 0, 0, 0, [0.45, 0.2, 0.75]));
-    gb.blob(1, 0, 0.1, rnd, 1);
+    gb.setMatrix(trs(gx, -0.05, gz + 0.8, 0, 0, 0, [0.42, 0.17, 0.8]));
+    gb.blob(1, 1, 0.1, rnd, 1, false);
   }
   return gb.identity().build();
 }
