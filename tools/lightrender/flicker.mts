@@ -37,6 +37,7 @@ for (let i = 0; i < FOES; i++) { const n = i % map.paths.length; w.spawn(ENEMY_T
 const horde: any = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome);
 const towers: any = new TowerRenderer(engine); let t = 10;
 for (let i = 0; i < 30; i++) { t += 1 / 40; horde.update(w, 1 / 40, t); towers.sync(w.towers, 1 / 40, t); }
+{ const { markInk, INK } = await import('../../src/render/post/ink.ts'); markInk(horde.group, INK.enemy); markInk(towers.group, INK.structure); markInk(fortress.group, INK.structure); } // as main.ts does: outlines, and what may have moved
 say('foes and towers');
 for (const v of engine.fx?.post?.waveData ?? []) v.w = 0;
 if (process.env.LIST) { const seen = new Map<string, number>(); scene.traverse((o: any) => { if (o.isMesh) { let p = o, s = ''; while (p && p !== scene) { s = `${p.name || p.type}/${s}`; p = p.parent; } s = s.replace(/\d+/g, '#'); seen.set(s, (seen.get(s) ?? 0) + 1); } }); for (const [s, n] of seen) console.log(n, s); }

@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, vertexColor, normalWorld, uniform, float, vec3, mix, sin, cos, positionLocal, normalView,
-  positionViewDirection, mx_noise_float, smoothstep, max, abs, atan, fract, length, step, pow, frontFacing,
+  positionViewDirection, fwidth, mx_noise_float, smoothstep, max, abs, atan, fract, length, step, pow, frontFacing,
   texture, vec2, normalLocal, transformNormalToView, dFdx, dFdy, renderGroup } from 'three/tsl';
 import { ss } from '../fx/tslutil';
 import { assetUrl } from './kit';
@@ -119,7 +119,9 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
     return texture(dTex, vec2(u, fract(uvp.y))).grad(dFdx(uvp).mul(vec2(1 / 3, 1)), dFdy(uvp).mul(vec2(1 / 3, 1)));
   };
   const sX = samp(vec2(dq.z, dq.y)), sY = samp(vec2(dq.x, dq.z)), sZ = samp(vec2(dq.x, dq.y));
-  const dK = uDetail.mul(float(1).sub(aMat.z.min(1)));
+  // from afar, where a pixel is wider than a chisel mark, grain and mirrors only glitter: metal goes dull and stone smooth (nothing changes up to zoom 70 or so)
+  const afar = smoothstep(0.05, 0.075, length(fwidth(p)).mul(0.7)).mul(step(0.001, sOutline));
+  const dK = uDetail.mul(afar.mul(0.75).oneMinus()).mul(float(1).sub(aMat.z.min(1)));
   const dLum = sX.x.mul(wT.x).add(sY.x.mul(wT.y)).add(sZ.x.mul(wT.z)).sub(0.5).mul(2.2).mul(dK);
   const tX = sX.yz.mul(2).sub(1), tY = sY.yz.mul(2).sub(1), tZ = sZ.yz.mul(2).sub(1);
   const pert = vec3(0, tX.y, tX.x).mul(wT.x).add(vec3(tY.x, 0, tY.y).mul(wT.y)).add(vec3(tZ.x, tZ.y, 0).mul(wT.z));
@@ -130,7 +132,7 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const metalled = mix(desat, uFinish.xyz.mul(vLum.mul(2).add(0.75).min(1.4)), finK.mul(0.9));
   const albedo = metalled.mul(grime).mul(soot).mul(float(1).sub(crack.mul(0.85))).mul(float(1).sub(scorch)).mul(float(1).add(dLum));
   m.colorNode = albedo;
-  m.roughnessNode = aMat.x.add(n2.mul(0.06)).sub(dLum.mul(0.25)).clamp(0.2, 1);
+  m.roughnessNode = aMat.x.add(n2.mul(0.06)).sub(dLum.mul(0.25)).clamp(mix(0.2, 0.7, afar), 1);
   m.metalnessNode = aMat.y.mul(float(1).sub(finK.mul(0.45))); // a worn finish shows its own colour, not only the sky's
   // emissive: runes/crystals pulse softly; firing flashes; disabled sputters
   const pulse = float(0.82).add(sin(uTime.mul(2.4).add(p.y.mul(1.6)).add(sPhase)).mul(0.18));

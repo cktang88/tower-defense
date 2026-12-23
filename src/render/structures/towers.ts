@@ -8,6 +8,7 @@ import { ELEMENTS } from '../../sim/components';
 import { designTower, designKey, designCached, designCount, designJob, trimDesigns, recipeKey, type TowerDesign, type ParentId, type AnimSpec } from './design';
 import { structureMaterial, ghostMaterial, uGhostValid, uTime, newState, makeRing, type StructState } from './materials';
 import { SpritePool } from './particles';
+import { markQuick } from '../post/ink';
 import { loadKit } from './kit';
 import { hashStr } from './geo';
 import { jobs, PRI } from '../../perf/scheduler';
@@ -243,6 +244,7 @@ export class TowerRenderer {
     this.smoke.drag = 0.97;
     this.smoke.windX = 0.7;
     this.smoke.alpha = 0.7;
+    markQuick(this.halos.sprite, false); // stands where its tower stands
     this.group.add(this.halos.sprite, this.sparks.sprite, this.smoke.sprite, this.selRing.mesh, this.hovRing.mesh, this.rangeRing.mesh, this.ghostRing.mesh);
     this.selRing.mesh.visible = this.hovRing.mesh.visible = this.rangeRing.mesh.visible = this.ghostRing.mesh.visible = false;
   }

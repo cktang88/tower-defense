@@ -11,16 +11,16 @@
 // rollshade's feel effects keep running: its post object holds their uniforms, and its pipelines are swapped for ours.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, float, vec2, vec3, vec4, uv, uniform, mix, max, min, smoothstep, clamp, dot, pow, step, length, normalize, exp, select,
+  Fn, If, float, vec2, vec3, vec4, uv, uniform, mix, max, min, smoothstep, clamp, dot, pow, step, length, normalize, exp, abs, select,
   pass, mrt, output, rtt, renderOutput, perspectiveDepthToViewZ
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import type { FXSystem } from 'rollshade';
 import type { BiomeId, MapData } from '../../sim/map';
-import { maskBlend, maskNode, patchFragmentNodeMRT } from './ink';
+import { INK, maskBlend, maskNode, patchFragmentNodeMRT } from './ink';
 import { contact, type Contact } from './contact';
-import { ACTOR, steady, type Steady } from './steady';
+import { ACTOR, BUILT, steady, type Steady } from './steady';
 import { GRADES, type GradeStyle } from './grade';
 
 type N = any;
@@ -48,7 +48,7 @@ export class PostStack {
   private near: Contact | null = null; private still!: Steady; private canSteady = true; private aoOn = true;
   private u = {
     near: uniform(0.5), far: uniform(900), pixel: uniform(new THREE.Vector2(1 / 1280, 1 / 720)),
-    inkPx: uniform(1), fog: uniform(new THREE.Color(0x9a9488)),
+    inkPx: uniform(1), inkFar: uniform(0), fog: uniform(new THREE.Color(0x9a9488)),
     // grade
     lift: uniform(new THREE.Color()), gamma: uniform(1), gain: uniform(new THREE.Vector3(1, 1, 1)), contrast: uniform(0.2),
     bgSat: uniform(0.8), bgGain: uniform(0.9), actorSat: uniform(1.1), actorGain: uniform(1.08),
@@ -139,13 +139,17 @@ export class PostStack {
       c.assign(mix(c, mix(vec3(l2), u.fog.mul(l2.mul(0.6).add(0.4)), 0.65), h));
 
       // ---- ink: dark silhouette on the outside of actors (and where an actor overlaps a farther one)
+      const who: N = m.r.toVar(); // whose pixel, its outline counted in
       const taps: { at: N; m: N }[] = [[1, 0.4], [-0.4, 1], [-1, -0.4], [0.4, -1]].map(([ox, oy]) => {
         const at: N = st.add(u.pixel.mul(vec2(ox, oy)).mul(u.inkPx)).toVar();
-        return { at, m: smoothstep(0.02, 0.25, read(mask, at).r).toVar() };
+        const ink: N = read(mask, at).r.toVar(); who.assign(max(who, ink));
+        return { at, m: smoothstep(0.02, 0.25, ink).toVar() };
       });
       If(taps[0].m.add(taps[1].m).add(taps[2].m).add(taps[3].m).greaterThan(0.01), () => {
-        const edge: N = float(0).toVar(), far: N = dist.sub(dist.mul(0.008).add(0.12)).toVar();
-        for (const t of taps) edge.assign(max(edge, t.m.mul(max(actor.oneMinus(), step(perspectiveDepthToViewZ(readDepth(t.at), u.near, u.far).negate(), far)))));
+        const edge: N = float(0).toVar(), sum: N = float(0).toVar(), far: N = dist.sub(dist.mul(0.008).add(0.12)).toVar();
+        for (const t of taps) { const e: N = t.m.mul(max(actor.oneMinus(), step(perspectiveDepthToViewZ(readDepth(t.at), u.near, u.far).negate(), far))).toVar(); edge.assign(max(edge, e)); sum.addAssign(e); }
+        // from afar a line of full strength flips whole pixels on and off as the camera creeps: there it is as dark as the share of it that falls in the pixel
+        edge.assign(mix(edge, min(sum.mul(0.42), 1), u.inkFar));
         c.assign(mix(c, vec3(0.004, 0.0035, 0.005), edge.mul(0.82).mul(D.ink)));
       });
 
@@ -164,7 +168,7 @@ export class PostStack {
       const t: N = clamp(renderOutput(vec4(c, 1), curve, space).rgb, 0, 1).toVar();
       const g: N = pow(t.add(u.lift.mul(t.oneMinus().pow(2))).mul(u.gain).max(vec3(0)), vec3(float(1).div(u.gamma))).toVar();
       // gentle S-curve around mid grey; black floor stays at ~#0A0A0C
-      return vec4((mix as N)(t, (mix as N)(g, g.mul(g).mul(vec3(3).sub(g.mul(2))), u.contrast), D.grade), max(actor.mul(ACTOR), m.b));
+      return vec4((mix as N)(t, (mix as N)(g, g.mul(g).mul(vec3(3).sub(g.mul(2))), u.contrast), D.grade), max(select(abs(who.sub(INK.structure)).lessThan(0.05), float(BUILT), actor.mul(ACTOR)), m.b));
     })();
     const pl = new THREE.RenderPipeline(renderer);
     pl.outputColorTransform = false;
@@ -209,6 +213,7 @@ export class PostStack {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     u.pixel.value.set(1 / Math.max(1, size.x), 1 / Math.max(1, size.y));
     this.near?.update(cam, size.x, size.y); this.still.update(cam, size.x, size.y, this.passed);
+    u.inkFar.value = this.still.away(cam);
     u.inkPx.value = Math.min(2.2, Math.max(1, size.y / 820));
     u.waves.value = this.feel?.waveData.some((v: THREE.Vector4) => v.w !== 0) ? 1 : 0;
     const f = this.scene.fog as THREE.FogExp2 | null;
