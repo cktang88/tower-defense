@@ -108,9 +108,8 @@ export interface Row { m: ModId; d: DeliveryId; e: ElementId; level: number; com
 /** what works through kills is tried on enemies that do die */
 const DIES = (m: ModId, d: DeliveryId) => m === 'shatter' || (m === 'duplicate' && d === 'summon');
 export function gain(m: ModId, d: DeliveryId, e: ElementId, level: number, company: boolean, foe: Foe, near: boolean, seeds: number, hard: Map<string, number>, base: Map<string, Result[]>, second = true): Row {
-  // a Focus Lens and a Sky Anchor do not lay their second element: they wound instead
-  const pair = second ? CONTRACTS[m].second?.[e] : undefined, wounds = pair && (d === 'beam' || d === 'meteor'), e2 = wounds ? undefined : pair;
-  const rest: ModId[] = [...(company ? COMPANY(d, m) : []), ...(wounds ? ['serrated' as const] : [])], b: Build = { d, e, e2, mods: rest, level }, dies = DIES(m, d), key = [d, e, e2, level, rest, foe, near, dies].join();
+  const e2 = second ? CONTRACTS[m].second?.[e] : undefined;
+  const rest: ModId[] = company ? COMPANY(d, m) : [], b: Build = { d, e, e2, mods: rest, level }, dies = DIES(m, d), key = [d, e, e2, level, rest, foe, near, dies].join();
   if (!hard.has(key)) hard.set(key, toughness(b, foe, near, dies));
   const hp = hard.get(key)!;
   if (!base.has(key)) base.set(key, Array.from({ length: seeds }, (_, k) => fight(b, foe, hp, 11 + k, near)));

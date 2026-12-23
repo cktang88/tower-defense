@@ -4228,7 +4228,8 @@ export class World implements HordeView {
       }
       this.spareBoss = !!m.share;
       this.slam = stone;
-      this.explode(m.x, y, m.z, m.radius, dmg, m.element, m.towerId, m.gen, 4, crit);
+      const e2 = stone ? t!.recipe.element2 : undefined, hits = this.explode(m.x, y, m.z, m.radius, dmg, m.element, m.towerId, m.gen, 4, crit, e2 !== undefined);
+      if (e2) for (const i of hits) if (this.eAlive[i]) this.applyStatus(i, e2, dmg * 0.5 * packed(hits.length) * this.pack * (1 - 0.45 * clamp(hypot2(this.eX[i] - m.x, this.eZ[i] - m.z) / m.radius, 0, 1)), this.led.row(t!.id)); // as thin as the blast itself
       this.slam = 0;
       if (t && t.stats.split > 0 && m.gen === 0 && !m.share) this.again(t, this.sole, dmg * packed(1), m.element);
       if (stone && this.craters.length < 40) this.craters.unshift({ x: m.x, y, z: m.z, radius: m.radius * SLAM.crater, left: SLAM.stay * stone, tick: 0.25, dps: (whole * SLAM.burn * (t!.recipe.mods.includes('explosive') ? SLAM.embers : 1)) / SLAM.stay, element: m.element, towerId: m.towerId });
@@ -4359,7 +4360,7 @@ export class World implements HordeView {
     this.beams.push({ x0: lp.x, y0: lp.y, z0: lp.z, x1: ex, y1: ey, z1: ez, width: w, element: t.recipe.element, intensity: (0.6 + Math.min(3, t.beamRamp) * 0.3) * glow, src: 0 });
     this.hurt(target, dps * dt * ramp, t.recipe.element, t.id, false, 0, true);
     if (tick) {
-      if (this.eAlive[target]) this.applyStatus(target, t.recipe.element, dps * 0.25 * ramp, this.led.row(t.id));
+      if (this.eAlive[target]) this.shine(target, t, dps * 0.25 * ramp);
       this.beamAfflict(target, t, dps * 0.25 * ramp);
       if (s.aoe > 0) this.explode(tx, ty, tz, s.aoe * 0.6, dps * 0.25 * CROWD.splash, t.recipe.element, t.id, 1, s.knockback * 0.3, false);
       if (s.chain > 0) this.chainFrom(t, tx, ty, tz, target, s.chain, dps * 0.25 * 0.6, t.recipe.element, 0);
@@ -4387,13 +4388,19 @@ export class World implements HordeView {
         } else this.beams.push({ x0: tx, y0: ty, z0: tz, x1: fx, y1: fy, z1: fz, width: w * 0.6, element: t.recipe.element, intensity: 0.7 * glow, src: 2 });
         const part = n <= volley ? 1 : 0.5; // a Volley's beams are whole ones that never build up, a Fracture's are halves
         this.hurt(j, dps * dt * part, t.recipe.element, t.id, false, 1, true);
-        if (tick && this.eAlive[j]) this.applyStatus(j, t.recipe.element, dps * 0.25 * part * ASIDE, this.led.row(t.id));
+        if (tick && this.eAlive[j]) this.shine(j, t, dps * 0.25 * part * ASIDE);
         if (tick) this.beamAfflict(j, t, dps * 0.25 * part);
       }
       this.dropQuery();
     }
   }
 
+  /** what a quarter-second of a beam leaves on an enemy: its element, and a second one at half strength */
+  private shine(i: number, t: Tower, hit: number) {
+    const by = this.led.row(t.id), e2 = t.recipe.element2;
+    this.applyStatus(i, t.recipe.element, hit, by);
+    if (e2 && this.eAlive[i]) this.applyStatus(i, e2, hit * 0.5, by);
+  }
   private lineDamage(t: Tower, x0: number, z0: number, x1: number, z1: number, width: number, dmg: number, tick: boolean, dt: number) {
     const len = hypot2(x1 - x0, z1 - z0) || 1;
     const dx = (x1 - x0) / len, dz = (z1 - z0) / len;
@@ -4412,7 +4419,7 @@ export class World implements HordeView {
         this.hurt(i, dmg * (t.stats.orbit ? 1 : Math.pow(Math.max(0.9, t.stats.keep), passed)), t.recipe.element, t.id, false, 0, true);
         passed++;
         if (tick && this.eAlive[i]) {
-          this.applyStatus(i, t.recipe.element, dmg * 4, this.led.row(t.id));
+          this.shine(i, t, dmg * 4);
           this.beamAfflict(i, t, (dmg / dt) * 0.25);
           if (t.stats.knockback > 0) this.knock(i, dz, -dx, t.stats.knockback * 0.4, this.led.row(t.id));
         }

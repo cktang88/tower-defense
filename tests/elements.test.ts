@@ -339,3 +339,13 @@ test('gravity: a body thrown at something too heavy to move hits it three times 
   const res = 1 - (ENEMY_TYPES[ENEMY_INDEX.ogre].resist.gravity ?? 0);
   assert.ok(Math.abs(lost('ogre') / lost('orc') - VERB.crushHeavy * res) < 0.1);
 });
+
+test('every weapon lays its second element too', () => {
+  for (const d of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'harpoon'] as const) {
+    const map = generateMap(3), w = new World(map, 3), p = { x: 0, z: 0, tx: 0, tz: 0 }; pathPoint(map.paths[0], 90, p);
+    const t = w.placeTower({ delivery: d, element: 'fire', element2: 'poison', mods: [], when: 'none', what: 'nova' }, p.x - p.tz * 6, p.z + p.tx * 6)!;
+    const i = w.spawn(ENEMY_INDEX.juggernaut, 0, 0, 1, 90); w.eHp[i] = w.eMaxHp[i] = 1e7; w.eSpeed[i] = 0;
+    let sick = false; for (let k = 0; k < 20 * 30 && !sick; k++) { w.tick(1 / 30); w.drain(); t.hp = t.maxHp; sick = w.ePoisonT[i] > 0; }
+    assert.ok(sick, `${d}: burns but never poisons`);
+  }
+});
