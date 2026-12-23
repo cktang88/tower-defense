@@ -1,7 +1,6 @@
 // The bottom bar's powers: one set of states for all of them, the line above the bar that says what is in hand, their
 // tooltips, and the label at the cursor while aiming. What is allowed comes from game/powers.ts; this only shows it.
 // The markup never changes during a run: classes, numbers and prices are live values, so a redraw cannot swallow a click.
-import './powerbar.css';
 import type { Game } from '../game/game';
 import type { ElementId } from '../sim/components';
 import { POWER, POWERS, powerState, smelterPlan, roadNews, buildWhy, type Aim, type PowerId } from '../game/powers';

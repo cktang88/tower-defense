@@ -52,10 +52,9 @@ import { CameraRig, TILT, wheelZoom } from './render/camera';
 import { newerBuild, reloadTo } from './build';
 import { Game } from './game/game';
 import { UI } from './ui/ui';
-import { Inspector, hideHomeland, homelandOpen } from './ui/inspector';
+import type { Inspector } from './ui/inspector';
+import { hideHomeland, homelandOpen, homelandPicture, noInspector, screensHere } from './ui/late';
 import { InspectView } from './render/inspect-view';
-import { homelandFile } from './ui/homeland';
-import { homelandOf } from './game/lore';
 import { pickEnemy, pickTower, notableEnemies, type Ray } from './game/inspect';
 import { STEP } from './game/clock';
 import { steadySounds } from './game/steady-sounds';
@@ -98,7 +97,7 @@ export class App {
   engine!: Engine;
   game = new Game();
   ui!: UI;
-  inspector!: Inspector;
+  inspector: Inspector | typeof noInspector = noInspector;
   inspectView!: InspectView;
   /** for tools/perf */
   readonly jobs = jobs;
@@ -187,7 +186,7 @@ export class App {
     await load(bootSteps(this, this.renderers(), flags.skipMenu), this.screen, CODE_SHARE);
     this.bindInput();
     this.busy = false;
-    if (flags.skipMenu) this.beginRun({ seed: this.nextSeed });
+    if (flags.skipMenu) { await this.ui.fetchScreens(); this.beginRun({ seed: this.nextSeed }); }
     else {
       this.ui.state.screen = 'menu'; this.game.paused = false; this.rig.dist = this.rig.wantDist = 150;
       void newerBuild().then((v) => { if (v) { this.ui.newBuild = v; this.ui.render(); } }); // offered on the title screen only
@@ -227,13 +226,9 @@ export class App {
     },
     () => {
     this.ui = new UI(this.game, document.getElementById('ui')!);
-    this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
     this.guide = new RouteGuide(this.engine.scene, this.ui.root, (m) => (this.quick ? null : this.warmer.warm(m)));
     this.reach = new ReachRenderer(this.engine.scene); this.arc = new ArcRenderer(this.engine.scene);
     this.heatmap = new Heatmap(this.engine.scene, (m) => (this.quick ? null : this.warmer.warm(m)));
-    this.inspector = new Inspector(this.game, document.getElementById('ui')!);
-    this.inspector.onBook = (id) => this.ui.guide(id);
-    this.inspector.picked = () => { const id = this.ui.state.selected, t = id === null ? undefined : this.game.world.towerById(id); return t && t.recipe.delivery !== 'prism' ? t : null; };
     this.inspectView = new InspectView(this.engine);
     this.inspectView.wears(...this.horde.worn, this.elements.marks.pool.mesh, this.elements.statues.pool.mesh);
     if (flags.fast) this.inspectView.prewarm = false;
@@ -245,20 +240,26 @@ export class App {
         await this.warmer.warm(m); await this.inspectView.ensureWarm(m);
       };
     }
-    this.inspector.onJump = (x, z) => { this.rig.glide = { x, z }; };
-    this.inspector.onRift = (path) => {
-      const paths = this.game.map.paths, p = pathPoint(paths[path] ?? paths[0], 4, { x: 0, z: 0, tx: 0, tz: 0 });
-      this.inspector.follow = false;
-      this.rig.glide = { x: p.x, z: p.z };
-      this.rig.wantDist = Math.min(this.rig.wantDist, 60);
+    this.ui.onScreens = (screens) => { // they come in after the title (ui/late.ts)
+      this.ui.fx.onSting = (k) => this.sfx.uiSting(k); // reward reveals and picks (ui/reward.ts)
+      this.inspector = new screens.Inspector(this.game, document.getElementById('ui')!);
+      this.inspector.onBook = (id) => this.ui.guide(id);
+      this.inspector.picked = () => { const id = this.ui.state.selected, t = id === null ? undefined : this.game.world.towerById(id); return t && t.recipe.delivery !== 'prism' ? t : null; };
+      this.inspector.onJump = (x, z) => { this.rig.glide = { x, z }; };
+      this.inspector.onRift = (path) => {
+        const paths = this.game.map.paths, p = pathPoint(paths[path] ?? paths[0], 4, { x: 0, z: 0, tx: 0, tz: 0 });
+        this.inspector.follow = false;
+        this.rig.glide = { x: p.x, z: p.z };
+        this.rig.wantDist = Math.min(this.rig.wantDist, 60);
+      };
+      this.ui.report.onTower = (id) => {
+        const t = this.game.world.towerById(id); if (!t) return;
+        drop(this.ui.state); this.ui.state.selected = id;
+        this.rig.glide = { x: t.x, z: t.z }; this.rig.wantDist = Math.min(this.rig.wantDist, 60);
+      };
     };
     this.ui.onGlide = (x, z) => { this.rig.glide = { x, z }; };
     this.ui.onOutcome = (o) => { if (o.did === 'refused') { if (o.why) this.sfx.play('resist'); } else if (o.did === 'cast') this.sfx.play('cataclysm'); else if (o.did === 'absorbed') this.sfx.play('levelup'); else if (o.did === 'built') this.sfx.play('build'); };
-    this.ui.report.onTower = (id) => {
-      const t = this.game.world.towerById(id); if (!t) return;
-      drop(this.ui.state); this.ui.state.selected = id;
-      this.rig.glide = { x: t.x, z: t.z }; this.rig.wantDist = Math.min(this.rig.wantDist, 60);
-    };
     this.ui.onStart = (o) => this.openRun(o);
     this.quality = new Quality({ engine: this.engine, horde: this.horde, fx: this.fx }, flags.fast ? 'high' : this.wanted);
     this.ui.onQuality = (q) => this.quality.set(q);
@@ -287,6 +288,7 @@ export class App {
   }
 
   beginRun(o: { continue?: boolean; seed?: number; daily?: string; layout?: number; land?: number; level?: string; help?: number }) {
+    if (!screensHere()) { this.ui.bring(() => this.beginRun(o)); return; }
     const g = this.game;
     this.inspector.close(false);
     if (o.continue && g.loadSave()) { /* loaded */ } else g.newRun(o.seed ?? (flags.seed || undefined), { level: o.level, help: o.help, startWave: flags.wave || undefined, danger: o.daily ? 0 : dangerPick(g.meta), daily: o.daily, layout: o.daily ? undefined : o.layout ?? flags.layout, land: o.land });
@@ -847,7 +849,7 @@ export class App {
     const st = this.ui.state, w = this.game.world;
     st.selected = null; st.grafting = null; closeSatchel(this.game);
     this.inspector.inspect(i);
-    this.inspectView.setBackdrop(homelandFile(homelandOf(ENEMY_TYPES[w.eType[i]].kind).id));
+    this.inspectView.setBackdrop(homelandPicture(ENEMY_TYPES[w.eType[i]].kind));
     if (jump) { this.rig.glide = { x: w.eX[i], z: w.eZ[i] }; this.rig.wantDist = Math.min(this.rig.wantDist, 58); }
     this.ui.render();
   }
@@ -1194,7 +1196,8 @@ export class App {
     this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.closeUpMesh(this.inspector.type))));
     g.blend.end();
     if (++this.frames === 3) {
-      window.__ready = true;
+      const ready = () => { window.__ready = true; }; // for the tools: from here on beginRun() starts at once
+      if (screensHere()) ready(); else void this.ui.fetchScreens().then(ready, ready);
       void this.screen.close();
       perf.reset();
       if (!this.settled) { this.settled = true; afterTitle(this); setTimeout(() => void this.ui.book.load().catch(() => {}), 2500); /* the Field Guide */ this.music(); setTimeout(() => this.sfx.music.prepare(), 1500); } else warmHidden(this);

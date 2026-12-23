@@ -1,6 +1,5 @@
 // Refraction Circuits in the interface: the route block on the tower panel, the words for a refused route, the line
 // and label shown while a route is being drawn, and the first-use hint. Rules live in src/sim/refraction.ts.
-import './circuit.css';
 import type { World } from '../sim/world';
 import type { Tower } from '../sim/types';
 import type { Recipe, ElementId } from '../sim/components';

@@ -4,13 +4,14 @@
 import type { Game } from '../game/game';
 import type { Meta } from '../game/run';
 import { partCategory } from '../game/run';
-import { MASTER_BY_ID, KEEPSAKE_BY_ID, prog, rewardInfo, standings, titleOf, wear, type Recap } from '../game/meta';
+import { MASTER_BY_ID, KEEPSAKE_BY_ID, prog, rewardInfo, standings, wear, type Recap } from '../game/meta';
 import {
   GOAL_BY_ID, GOALS, NUMERAL, TITLES, BANNERS, FINISHES, PAGES, giftChoices, goalText, isLadder, isTool, markText, openGift, owned, rewardKey, rewardOf, standing,
   type Goal, type Reward, type Standing,
 } from '../game/goals';
 import { CORE_BY_ID } from '../sim/cores';
 import { gloss } from './glossary';
+import { goalState, type Fold } from './screen-state';
 import { partTile, foePic, towerPic } from './art';
 import { aimHow, aimNow, aimOf, aims, nextAim } from '../game/aims';
 import { everything } from '../game/stages';
@@ -19,8 +20,7 @@ import type { EnemyKind } from '../sim/enemies';
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-type Fold = '' | 'more' | 'feats' | 'done' | 'looks';
-export const goalState = { sel: '', fold: '' as Fold, /** the gift opened on this end screen */ got: '' };
+export { goalState };
 
 // ------------------------------------------------------------------------------------------------ pictures
 function goalPic(g: Goal): string {
@@ -176,8 +176,6 @@ export function goalPlaqueHTML(g: Game, now: number): string {
 }
 
 // ------------------------------------------------------------------------------------------------ codex and clicks
-export const titleHTML = (m: Meta) => { const t = titleOf(m); return t ? `<small class="gm-title">${esc(t)}</small>` : ''; };
-
 const looksSeen = (m: Meta) => { const p = prog(m), n = !!p.newLooks?.length; delete p.newLooks; return n; };
 /** the player has looked at the wall: nothing on it is new any more */
 export function goalsSeen(m: Meta) { const p = prog(m), n = goalState.fold === 'looks' && looksSeen(m); if (!p.unseen.length) return n; p.unseen = []; return true; }

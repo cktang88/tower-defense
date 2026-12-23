@@ -8,6 +8,8 @@ import { type LevelDef, LEVELS, LEVEL_BY_ID, NEXT, SIEGE_AFTER, bell, levelOpen,
 import { STEPS, everything, met, type StepId } from '../game/stages';
 import { towerPic } from './art';
 import { mistMask, painting } from './painting';
+import { campaign } from './screen-state';
+import { roadSoFar } from './title';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -16,12 +18,9 @@ export const PINS: Record<string, [number, number]> = { light: [10.3, 73.7], win
 /** the painted road from the place before to each place, x y in percent (the same file, ROAD): it shows through the fog as a dotted trail */
 const TRAIL: Record<string, string> = { wings: '10.3 73.7 11.1 72.5 12.1 70.6 15.0 67.4 16.1 65.6 16.6 65.8 17.3 64.7 18.6 61.4 19.5 59.0 19.8 57.8 20.3 57.3 21.2 57.0', shelf: '21.2 57.0 21.9 56.5 22.3 56.0 23.1 57.7 24.1 59.1 24.9 60.1 25.6 61.6 26.7 62.4 28.2 62.9 29.6 63.2 30.9 62.5 32.2 62.6', hand: '32.2 62.6 33.2 62.1 34.1 62.5 35.0 60.9 35.9 57.6 36.9 56.4 38.0 55.6 38.9 53.6 40.0 50.9 40.7 49.9 41.7 49.3 42.9 48.8', siege: '42.9 48.8 43.9 48.8 45.1 49.4 45.8 51.2 47.1 52.4 49.1 53.9 49.5 56.0 49.4 58.5 51.3 60.0 53.7 61.1 53.9 60.5 54.8 60.3', tide: '54.8 60.3 55.5 60.0 55.9 58.7 56.2 57.3 57.2 57.0 58.3 57.0 59.2 56.0 60.1 54.7 61.2 53.4 61.7 52.8 62.4 52.4 63.2 52.3', lean: '63.2 52.3 64.0 51.6 65.7 50.5 66.9 49.9 68.2 50.7 69.5 51.3 70.1 51.1 69.5 50.7 70.2 50.4 71.6 49.6 72.5 49.2 72.8 48.7', winter: '72.8 48.7 72.9 47.8 72.5 47.0 71.6 45.4 70.3 43.8 68.8 42.3 68.3 39.2 67.6 36.8 66.0 35.5 64.9 34.1 64.5 33.1 64.5 32.4', fronts: '64.5 32.4 64.8 31.9 65.2 31.0 65.7 30.5 68.3 32.1 70.2 32.6 70.8 31.5 72.7 32.7 74.5 34.6 76.6 35.0 78.0 35.5 79.1 36.1', drop: '79.1 36.1 79.7 37.0 80.6 37.8 81.5 38.6 82.0 39.9 82.6 41.3 83.7 42.6 85.2 44.9 85.6 47.7 85.9 49.3 86.5 50.3 86.6 53.1', warlord: '86.6 53.1 87.0 54.9 88.8 53.0 90.8 53.4 93.3 48.6 94.6 45.4 94.3 42.7 93.6 40.3 93.1 38.7 91.9 36.6 90.9 34.8 90.1 33.6' };
 export const SIEGE_ID = 'siege';
-export const campaign: { at: string; /** the question before everything opens */ sure: boolean } = { at: '', sure: false };
 
 /** the pin the map opens on: the next battle, but the first siege as soon as it is won, and the siege again once all ten are */
 export const nextStop = (m: Meta): string => { const l = nextLevel(m); return !l || !everything(m) && siegeOpen(m) && !prog(m).sieges && LEVELS.indexOf(l) >= SIEGE_AFTER ? SIEGE_ID : l.id; };
-/** how far along the road: said on the title and over the map */
-export const roadSoFar = (m: Meta): string => `${LEVELS.filter((l) => wonWith(m, l.id) !== undefined).length} of ${LEVELS.length} battles won`;
 const siegeOpen = (m: Meta) => met(m, 'siege');
 const stopOpen = (m: Meta, id: string) => (id === SIEGE_ID ? siegeOpen(m) : levelOpen(m, LEVELS.findIndex((l) => l.id === id)));
 const STOPS = [...LEVELS.slice(0, SIEGE_AFTER).map((l) => l.id), SIEGE_ID, ...LEVELS.slice(SIEGE_AFTER).map((l) => l.id)];

@@ -12,14 +12,14 @@ class El {
   style: any = { setProperty() {} };
   classList = { add() {}, remove() {}, toggle() {}, contains: () => true };
   appendChild(e: El) { this.kids.push(e); return e; }
-  append(...e: El[]) { this.kids.push(...e); } prepend() {} remove() {} setAttribute() {} addEventListener() {} focus() {}
+  append(...e: El[]) { this.kids.push(...e); } prepend() {} insertBefore() {} remove() {} setAttribute() {} addEventListener() {} focus() {}
   contains() { return false; } closest() { return null; } getContext() { return new Proxy({}, { get: () => () => ({}) }); }
   getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
   querySelector(): El | null { return null; }
   querySelectorAll(q: string) { return q === '[data-v]' ? [...this.innerHTML.matchAll(/data-v="([^"]+)"/g)].map((m) => Object.assign(new El(), { dataset: { v: m[1] } })) : []; }
 }
 G.localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
-G.document ??= { baseURI: 'http://localhost/', createElement: () => new El(), createElementNS: () => new El(), body: new El(), documentElement: new El(), activeElement: null, addEventListener() {}, querySelector: () => null };
+G.document ??= { baseURI: 'http://localhost/', createElement: () => new El(), createElementNS: () => new El(), body: new El(), documentElement: new El(), activeElement: null, addEventListener() {}, querySelector: () => null, getElementById: () => null };
 G.window ??= G; G.addEventListener ??= () => {}; G.innerWidth ??= 1280; G.innerHeight ??= 720; G.devicePixelRatio ??= 1;
 G.matchMedia ??= () => ({ matches: false, addEventListener() {} }); G.requestAnimationFrame ??= () => 0;
 
@@ -28,9 +28,9 @@ const { UI } = await import('../src/ui/ui');
 const { barTip, barTipHTML, TIP_KEYS } = await import('../src/ui/bartips');
 
 const words = (s: string) => s.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).length;
-function markup(g: InstanceType<typeof Game>) {
+async function markup(g: InstanceType<typeof Game>) {
   const root = new El(), ui = new UI(g, root as unknown as HTMLElement);
-  ui.state.screen = 'game'; ui.render();
+  await ui.fetchScreens(); ui.state.screen = 'game'; ui.render();
   return { ui, html: markupOf(ui, root) };
 }
 const roots = new WeakMap<object, El>();
@@ -41,11 +41,11 @@ function markupOf(ui: object, r?: El) {
   return all.filter((e) => !['modal', 'tip', 'towerpanel'].includes(e.id)).map((e) => e.innerHTML).join('\n');
 }
 
-test('every button in the battle view has a tooltip with a sentence', () => {
+test('every button in the battle view has a tooltip with a sentence', async () => {
   const g = new Game(); g.newRun(3); g.meta.runs = 5; g.world.gold = 5000;
-  const build = markup(g).html;
+  const build = (await markup(g)).html;
   g.startWave(); g.world.spawnQueue.length = 0;
-  const wave = markup(g).html, u = markup(g).ui; u.toggleMenu(true); u.render();
+  const wave = (await markup(g)).html, u = (await markup(g)).ui; u.toggleMenu(true); u.render();
   const menu = markupOf(u);
   const seen = new Set<string>();
   for (const m of (build + wave + menu).matchAll(/<(button|div|span)[^>]*\sdata-act="([^"]*)"[^>]*>/g)) {
@@ -85,10 +85,10 @@ test('resting the mouse on a tower works when no won rune is waiting', async () 
   assert.equal(hoverFit(g, g.world.towers[0]), '');
 });
 
-test('what a path would do to the bars is gone once nothing under the cursor offers it: the next tower is not judged by it', () => {
+test('what a path would do to the bars is gone once nothing under the cursor offers it: the next tower is not judged by it', async () => {
   const g = new Game(); g.newRun(3, { layout: 2 }); g.world.gold = 1e4;
   const ui = new UI(g, new El() as any) as any, t = g.placeTower(g.run.blueprints[0], 6, -39)!;
-  ui.state.screen = 'game'; ui.state.selected = t.id;
+  await ui.fetchScreens(); ui.state.screen = 'game'; ui.state.selected = t.id;
   const was = G.document.elementFromPoint, shown: string[] = [];
   try {
     ui.showTry = (to: string) => { ui.tried = to; shown.push(to); };

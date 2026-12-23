@@ -12,7 +12,9 @@ import {
 } from '../game/meta';
 import { saveMeta } from '../game/run';
 import { glossed } from './glossary';
-import { goalsTabHTML, goalTip, handleGoalAct, goalsSeen, titleHTML } from './goals';
+import { goalsTabHTML, goalTip, handleGoalAct, goalsSeen } from './goals';
+import { metaState, type FoundryTab } from './screen-state';
+import { titleHTML } from './title';
 import { defaultBlueprints } from '../game/game';
 import { OLD_START, SATCHELS } from '../game/satchels';
 import type { ModId } from '../sim/components';
@@ -25,8 +27,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const stripGlyph = (t: string) => t.replace(/^[^\p{L}\p{N}'"(]+/u, '');
 const RAR = ['Common', 'Rare', 'Epic', 'Legendary'];
 
-export type FoundryTab = 'masters' | 'keepsakes' | 'runes' | 'goals';
-export const metaState = { foundryTab: 'masters' as FoundryTab, /** what is open on each tab */ at: {} as Partial<Record<FoundryTab, string>> };
+export { metaState };
 
 // ================================================================================== Keystones
 const ksCard = (k: Core, i: number): RewardCard => ({
@@ -62,14 +63,6 @@ export function chronicleHTML(g: Game): string {
   if (!r) return '';
   const rows = r.log.slice(-14).reverse().map((e) => `<div class="mt-log ${e.kind}"><small>W${e.t}</small> ${esc(stripGlyph(e.text))}</div>`).join('');
   return `<div class="pop slab">${rows || '<i class="lore">Nothing yet.</i>'}</div>`;
-}
-
-// ================================================================================== menu
-export function menuLoadoutHTML(g: Game): string {
-  const p = prog(g.meta), m = MASTER_BY_ID[p.master] ?? MASTERS[0];
-  const danger = dangerPick(g.meta);
-  const ks = p.equipped.map((k) => KEEPSAKE_BY_ID[k]?.name).filter(Boolean).join(', ');
-  return `<div class="mt-loadout" data-act="screen" data-arg="foundry" title="Change in The Foundry">${icon(m.ico)} <span><b style="color:${m.color}">${esc(m.name)}</b>${titleHTML(g.meta)}${danger ? ` · Danger ${danger}` : ''}${ks ? ` · ${esc(ks)}` : ''}</span></div>`;
 }
 
 // ================================================================================== the Foundry

@@ -4,8 +4,6 @@
    This sheet only lays them out, sets type and swaps bitmaps for states. Palette: docs/research/art-bible.md. */
 @import './skin.css';
 @import './hud.css';
-@import './panels.css';
-@import './forge.css';
 
 @font-face { font-family: 'Alegreya Sans'; font-weight: 100 600; src: url('/assets/ui/fonts/AlegreyaSans-Medium.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Alegreya Sans'; font-weight: 700 900; src: url('/assets/ui/fonts/AlegreyaSans-ExtraBold.woff2') format('woff2'); font-display: swap; }
@@ -162,6 +160,9 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 #menu .col .btn.primary { width: 100%; min-height: 72px; margin-bottom: 8px; justify-content: center; font-size: 28px; color: #fff; border: 18px solid transparent; border-image: var(--btn-primary) var(--btn-slice) fill / 18px stretch; padding: 0; }
 #menu .col .btn.primary:hover, #menu .col .btn.primary:focus-visible { border-image-source: var(--btn-primary-hover); background: none; } #menu .col .btn.primary .gi { width: 36px; height: 36px; }
 #menu .col .btn small { font: 600 16px 'Alegreya Sans'; color: var(--txt2); margin-left: 10px; }
+.mt-loadout { min-height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--txt2); cursor: pointer; margin: -2px 0 2px; }
+.mt-loadout .gi { width: 20px; height: 20px; }
+.gm-title { margin-left: 6px; font-style: italic; font-size: 14px; color: #ffd98a; }
 #menu .mt-loadout { padding: 0 0 0 18px; }
 #menu .foot { color: var(--txt2); font-size: 15px; margin-top: 16px; text-shadow: 0 1px 3px #000; max-width: 440px; }
 @container ui (max-height: 620px) { #menu .logo { font-size: 60px; } #menu .sub { font-size: 16px; margin: 6px 0; max-width: 520px; } #menu .col .btn { min-height: 33px; font-size: 18px; } #menu .col .btn .gi { width: 24px; height: 24px; } #menu .col .btn.primary { min-height: 52px; font-size: 22px; margin-bottom: 4px; } #menu .foot { margin-top: 5px; } }
@@ -199,39 +200,7 @@ i.coin.big { width: 1.3em; height: 1.3em; }
 
 #dmg { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 
-/* ---------------------------------------------------------------- small screens (the HUD's own rules are in hud.css) */
-@container ui (max-height: 860px) or (max-width: 1100px) { #towerpanel { top: 50px; } }
-/* the console spans most of a narrow screen: the war council sits above the mana orb */
-@container ui (max-width: 1640px) { #wavepanel { bottom: 138px; } #towerpanel { max-height: calc(100cqh - 190px - var(--under)); } }
-/* taller, it starts 50 px lower: it must still end above Begin wave (1600 x 900) */
-@container ui (max-width: 1640px) and (min-height: 860.1px) { #towerpanel { max-height: calc(100cqh - 240px - var(--under)); } }
-@container ui (max-height: 620px) { #towerpanel { zoom: 0.84; top: 58px; max-height: calc((100cqh - 178px) / 0.84 - var(--under)); } #wavepanel { zoom: 0.84; bottom: 148px; } #wavepanel :is([data-act=wavetab], [data-act=wavemore]) { min-height: 34px; } }
-
-/* between waves a tower's panel ends above Begin wave, which stays where it always is */
-#towerpanel { --under: 0px; } #towerpanel.above { --under: 59px; }
-#ui #wavepanel.slim { border-image-source: none; /* `border-image: none` comes out of the build empty */ border-color: transparent; background: none; box-shadow: none; filter: none; pointer-events: none; } #wavepanel.slim .btn { pointer-events: auto; } #wavepanel.slim::before, #wavepanel.slim::after { display: none; }
-/* a path to choose: wide enough that all three show whole */
-#towerpanel:has(.tp-ask) { width: 452px; }
-/* between waves Begin wave stands below it: the third path must still show whole */
-@container ui (max-height: 760px) { #towerpanel.above:has(.tp-ask) .tp-head { display: block; } #towerpanel.above:has(.tp-ask) .tp-head > .art { display: none; } #towerpanel.above:has(.tp-ask) .tp-bars { grid-template-columns: repeat(3, auto minmax(12px, 1fr) auto); gap: 3px 5px; } }
-@container ui (max-height: 620px) { #towerpanel:has(.tp-ask) { width: 428px; } #towerpanel:has(.tp-ask, .tp-body.open) .tp-head { display: block; } #towerpanel:has(.tp-ask, .tp-body.open) .tp-head > .art { display: none; }
-  #towerpanel:has(.tp-ask, .tp-body.open) .tp-bars { grid-template-columns: repeat(3, auto minmax(12px, 1fr) auto); gap: 3px 5px; }
-  .spec-card { grid-template-columns: 34px 1fr; padding: 1px 8px 2px 4px; margin-bottom: 2px; } .spec-card .sp-ico, .spec-card.sig .sp-ico { width: 34px; height: 34px; margin: 0; } .spec-card .sp-ico .gi { width: 28px; height: 28px; } .spec-card.sig .sp-ico .gi { width: 20px; height: 20px; } .spec-pick { margin: 0; }
-  #wavepanel .ts-go .btn { min-width: 0; padding-inline: 6px; letter-spacing: 0; }
-  #towerpanel:has(.tp-ask) .tp-acts .btn { min-height: 34px; } #towerpanel.above { --under: 50px; } }
-.tp-acts.one { display: flex; gap: 6px; } .tp-acts.one .up { flex: 1; } .tp-acts.one .row { margin: 0; width: 92px; }
-
-/* run start: the picture is the button */
-.mapscreen { width: 1220px; }
-.mapgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px 12px; margin-top: 8px; }
-.mapcard { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 6px; text-align: left; font-family: inherit; color: var(--txt); background: var(--ink); border: 2px solid #8a8d90; border-radius: 6px; overflow: hidden; cursor: inherit; transition: transform 0.12s; }
-.mapcard:hover, .mapcard:focus-visible { border-color: var(--goldel); box-shadow: 0 0 0 2px var(--goldel); outline: none; transform: translateY(-3px); }
-.mapimg { display: grid; place-items: center; width: 100%; height: 200px; background: var(--map) center 45% / cover no-repeat; }
-.mapcard:last-child { grid-column: span 2; }
-.mapimg.random { background: radial-gradient(#0b0d10 30%, #0b0d1055 75%), linear-gradient(100deg, #3c4a2c, #4a3d2c 50%, #2c3c4a); }
-.mapimg.random .gi { width: 96px; height: 96px; }
-.mapcard b { margin: 6px 10px 0; font: 700 17px/1.15 'Cinzel'; color: var(--gold-hi); }
-.mapcard span { margin: 1px 10px 0; font-size: 15px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mapcard .mapbest { position: absolute; top: 6px; left: 6px; padding: 1px 8px 2px; font: 700 14px 'Alegreya Sans'; color: #fff; background: #0b0d10e0; border-radius: 4px; } .mapcard .mapbest.won { color: #ffdc86; }
-.mapcard em { position: absolute; top: 168px; right: 6px; padding: 1px 8px 2px; font: 700 14px 'Alegreya Sans'; color: #fff; background: #0b0d10e0; border-radius: 4px; }
-
+/* a click waits for a part of the game to arrive, or it did not come (ui.ts, bring): one line at the foot of any screen */
+#ui.fetching, #ui.fetching * { cursor: progress !important; }
+#word { position: absolute; left: 50%; bottom: 24px; z-index: 70; translate: -50% 0; max-width: 80%; padding: 8px 18px; font-size: 18px; font-weight: 700; color: var(--txt); background: var(--slab); border-radius: 6px; box-shadow: 0 0 0 2px var(--edge); pointer-events: none; }
+#word:empty { display: none; } #word.bad { box-shadow: 0 0 0 2px #e5483a; }

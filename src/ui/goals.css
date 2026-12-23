@@ -63,7 +63,7 @@
 
 /* looks to wear */
 .gm-wear { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 10px; } .gm-wear button { border: 0; padding: 4px; background: #0005; cursor: pointer; color: #f3e6cc; } .gm-wear .txt { padding: 4px 10px; font: 700 15px 'Alegreya Sans', sans-serif; }
-.gm-wear .on { background: #7a4a14; box-shadow: 0 0 0 2px #ffcf6a; } .gm-title { margin-left: 6px; font-style: italic; font-size: 14px; color: #ffd98a; }
+.gm-wear .on { background: #7a4a14; box-shadow: 0 0 0 2px #ffcf6a; }
 
 /* a run: one small plaque */
 .gm-plaque { display: flex; align-items: center; gap: 12px; padding: 4px 22px 4px 8px; background: linear-gradient(90deg, #2b2018f2, #2b2018f2 70%, #2b201800); box-shadow: inset 0 1px 0 #c89a4a, inset 0 -1px 0 #c89a4a; animation: gm-in .45s cubic-bezier(.2, 1.4, .5, 1); }

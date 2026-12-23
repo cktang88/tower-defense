@@ -29,6 +29,7 @@ game.newRun(3);
 if (q.get('wave')) { game.newRun(3, { startWave: Number(q.get('wave')) + 1 }); }
 if (q.get('news')) { const { give } = await import('../../src/game/stages'); give(game, q.get('news')!.split(',') as never); }
 const ui = new UI(game, document.getElementById('ui')!);
+await ui.fetchScreens(); // the game fetches them once its title stands
 Object.assign(window, { game, ui });
 if (q.get('at')) ui.fx.manual = true; // deterministic reveal: posed by ui.fx.seek() below
 if (s !== 'evo') ui.fx.evolution = () => {}; // test builds would trigger it
@@ -103,7 +104,7 @@ else {
   if (s === 'keystone') { r.wave = 5; r.phase = 'build'; r.keystoneFinds = 1; r.keystoneOffer = (q.get('ks') ?? 'splinter,echo,hydralaw').split(','); }
   if (s === 'road') { r.wave = 7; r.phase = 'draft'; r.draft = (await import('../../src/game/run')).rollRoads(3, 7); }
   if (s === 'inspect' || s === 'homeland') {
-    const { Inspector, showHomeland } = await import('../../src/ui/inspector');
+    const { Inspector, showHomeland } = await import('../../src/ui/screens');
     const { ENEMY_INDEX } = await import('../../src/sim/enemies');
     const kind = (q.get('kind') ?? 'boss') as keyof typeof ENEMY_INDEX;
     game.newRun(3, { startWave: 7 }); build(10); w.gold = 3456; game.startWave(); run(40);

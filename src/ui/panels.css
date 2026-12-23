@@ -1,25 +1,20 @@
 /* War council (the coming wave) and the tower plate. */
-.k-goblin { --kx: 0; --ky: 0; } .k-orc { --kx: 1; --ky: 0; } .k-skeleton { --kx: 2; --ky: 0; } .k-imp { --kx: 3; --ky: 0; } .k-ogre { --kx: 4; --ky: 0; }
-.k-burrower { --kx: 0; --ky: 1; } .k-shaman { --kx: 1; --ky: 1; } .k-boss { --kx: 2; --ky: 1; } .k-wraith { --kx: 3; --ky: 1; } .k-juggernaut { --kx: 4; --ky: 1; }
-.fp { display: block; flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--foes) calc(var(--kx) * 25%) calc(var(--ky) * 100%) / 500% 200% no-repeat, radial-gradient(circle at 50% 35%, var(--f, #a8412f), var(--f2, #3f110c) 80%); box-shadow: 0 0 0 2px #2a1408, 0 0 0 3px #c8a25a; }
-.fp.k-imp, .fp.k-orc { --f: #4a6a9a; --f2: #18283f; } .fp.k-shaman { --f: #8a4aa0; --f2: #331042; } .fp.k-ogre, .fp.k-juggernaut { --f: #b04a20; --f2: #451404; } .fp.k-boss { --f: #e07a1c; --f2: #5f1204; }
-
 /* ---------------------------------------------------------------- war council: dark ink on pale parchment */
 #wavepanel { position: absolute; right: 8px; bottom: 6px; width: 336px; padding: 0; border-width: 26px; border-image-width: 30px; }
 .wp-head { display: flex; align-items: baseline; gap: 8px; padding-bottom: 6px; margin-bottom: 6px; background: var(--divider) center bottom / 100% 7px no-repeat; }
 .wp-head h3 { font-size: 19px; letter-spacing: 0.02em; line-height: 1.05; flex: 1; }
 .wp-head span { font-size: 16px; font-weight: 700; color: var(--ink2); white-space: nowrap; }
 .wp-tab { width: 100%; margin: 0; padding: 0; background: none; border: 0; font: inherit; color: inherit; display: flex; align-items: center; gap: 8px; text-align: left; min-height: 30px; }
-.wp-tab b { font: 700 19px 'Cinzel'; color: #430c04; } .wp-tab > span { flex: 1; font-size: 17px; font-weight: 700; } .wp-tab i.v { width: 24px; font-style: normal; text-align: center; font-size: 17px; }
+.wp-tab b { font: 700 19px 'Cinzel'; } .wp-tab > span { flex: 1; font-size: 17px; font-weight: 700; } .wp-tab i.v { width: 24px; font-style: normal; text-align: center; font-size: 17px; }
 /* who is coming, worst first */
 .foes-list { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px 2px; margin: 0 0 7px; }
 .foe { display: flex; flex-direction: column; align-items: center; line-height: 1; min-width: 0; }
-.foe b { font-size: 18px; font-weight: 800; color: #20130a; margin-top: 4px; font-variant-numeric: lining-nums tabular-nums; } .foe small { font-size: 14px; color: var(--ink2); white-space: nowrap; }
+.foe b { font-size: 18px; font-weight: 800; margin-top: 4px; font-variant-numeric: lining-nums tabular-nums; } .foe small { font-size: 14px; color: var(--ink2); white-space: nowrap; }
 .foe.big .fp { box-shadow: 0 0 0 2px #2a1408, 0 0 0 5px #b3161c; } /* bosses, juggernauts, ogres: a heavy red ring */
 /* one bar a road, as long as its host */
 .lanes { margin: 0; font-size: 16px; line-height: 1.15; }
 .lane { display: grid; grid-template-columns: 76px 1fr 40px auto; gap: 0 7px; align-items: center; padding: 2px 0; }
-.lane > b { font-weight: 800; color: #3a1c08; white-space: nowrap; } .lane > b i { display: inline-block; width: 18px; height: 18px; margin-right: 4px; border-radius: 50%; background: var(--rc, #a32a1a); box-shadow: 0 0 0 1.5px #2c1a0c; text-align: center; font: 700 13px/18px 'Alegreya Sans'; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 2px #000; }
+.lane > b { font-weight: 800; white-space: nowrap; } .lane > b i { display: inline-block; width: 18px; height: 18px; margin-right: 4px; border-radius: 50%; background: var(--rc, #a32a1a); box-shadow: 0 0 0 1.5px #2c1a0c; text-align: center; font: 700 13px/18px 'Alegreya Sans'; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 2px #000; }
 .lane.road-lit { background: #fff9; box-shadow: 0 0 0 3px #fff9, 0 0 0 5px var(--rc); border-radius: 2px; }
 .lane .host { height: 12px; border-radius: 2px; background: #b89f72; box-shadow: inset 0 0 0 1px #6b4a24; overflow: hidden; } .lane .host i { display: block; height: 100%; background: linear-gradient(#fff3, #0003), var(--rc, #a32a1a); }
 .lane .cnt { text-align: right; font-weight: 800; font-variant-numeric: lining-nums tabular-nums; }
@@ -38,8 +33,7 @@
 .greed { display: grid; grid-template-columns: auto auto 1fr; gap: 0 10px; align-items: center; margin: 7px 0 0; font-size: 16px; font-weight: 700; color: var(--inkbrown); }
 .greed .step { display: inline-flex; align-items: center; gap: 4px; } .greed .step b { min-width: 20px; text-align: center; font-size: 20px; font-weight: 800; color: #20130a; }
 .greed .step .btn { width: 34px; font-size: 18px; } .greed small { font-size: 15px; font-weight: 500; line-height: 1.1; }
-.parch .btn { color: var(--txt); }
-.wp-early { width: 100%; min-height: 40px; margin-top: 6px; font-size: 16px; } #wavepanel .wp-early b { margin-left: 6px; color: var(--gold-hi); white-space: nowrap; }
+.wp-early { width: 100%; margin-top: 6px; } #wavepanel .wp-early b { margin-left: 6px; color: var(--gold-hi); white-space: nowrap; }
 #wavepanel .btn.primary { width: 100%; min-height: 46px; font-size: 18px; margin-top: 7px; }
 
 /* ---------------------------------------------------------------- tower plate: header, scrolling middle, buttons that never leave */

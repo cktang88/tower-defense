@@ -1,4 +1,3 @@
-import { bagsFly, firstRunesHTML } from './first-runes';
 import { reloadTo } from '../build';
 import { drop, takeMove, takePower, takeRoute, takeTower, tidy, holding, type Hand, type Outcome } from '../game/hand';
 import { powerState, type PowerId } from '../game/powers';
@@ -10,18 +9,19 @@ import { type QualityId } from '../perf/governor';
 import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
-import { goalPlaqueHTML, goalState } from './goals';
+import { campaign, goalState, metaState, settingsState } from './screen-state';
+import {
+  campaignHTML, chronicleHTML, dangerHTML, doingHTML, endHTML, firstRunesHTML, goHTML, wavePanelHTML, forgeAct, forgeHTML, forgeKey, foundryHTML, goalPlaqueHTML, handleMetaAct, keystoneModalHTML, levelEndHTML, loadScreens, metaTipHTML,
+  noFx, noReport, onSlide, openForge, previewRecipe, rewardCardsHTML, screensHere, settingsHTML, showHomeland, spendTab, stepStop, toggleDoing, unchanged, type Screens,
+} from './late';
+import { menuLoadoutHTML, roadSoFar } from './title';
 import { strayClick } from './twice';
 import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, settleSlot, satchelCount, satchelHTML, socketRowHTML, swapsIn, trayHTML } from './runes';
-import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct, metaState, spendTab } from './meta';
-import { goHTML, wavePanelHTML } from './wave';
-import './coach.css';
 import { coach, type Hint } from '../game/coach';
 import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type Step, type StepId, unlockAll, unlockEverything, named, news } from '../game/stages';
 import { LEVELS, nextLevel, wonWith } from '../game/levels';
 import { livePainting, titlePainting } from './painting';
 import { changePictures } from './gallery';
-import { campaign, campaignHTML, levelEndHTML, roadSoFar, stepStop } from './campaign';
 import { SPEC_BY_ID, SPEC_LEVELS, specsForTier } from '../sim/specs';
 import { MAP_LAYOUTS, type Game } from '../game/game';
 import {
@@ -29,20 +29,14 @@ import {
   type Recipe, type ElementId, type ModId,
 } from '../sim/components';
 import { describeRecipe, payloadIndices } from '../sim/recipe';
-import { forgeAct, forgeHTML, forgeKey, openForge, previewRecipe, unchanged, type ForgeState } from './forge';
+import type { ForgeState } from './forge';
 import './air.css';
-import { endHTML } from './end';
-import './end.css';
-import './danger.css';
-import './goals.css';
 import { WordTips } from './gloss-tip';
 import { forgeTip, gloss, glossed } from './glossary';
-import { showHomeland } from './inspector';
-import { rewardCardsHTML, RewardFX, type RewardCard, type Tier } from './reward';
+import type { RewardCard, RewardFX, Tier } from './reward';
 import { partLine, rateText, inertReason, whenInertReason, KEYWORDS, together } from './forge-explain';
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
 import { chooseDanger, mapRecord, prog } from '../game/meta';
-import { dangerHTML } from './danger';
 import { dailySeed, EVENTS, ROADS, saveMeta } from '../game/run';
 import { roadName } from '../sim/map';
 import { RELIC_BY_ID, EVOLUTIONS, evolutionOf, partInfo, partKey, metaCost, CAT_LABEL, partCategory } from '../game/run';
@@ -55,21 +49,17 @@ import { fine } from './scale';
 import { newsDue, newsHTML, newsRead } from './news';
 import { ASSET_ROOT } from './assets';
 import { Guide } from './guide';
-import './collection.css';
-import './settings.css';
-import { settingsHTML, settingsState, onSlide } from './settings';
 import { speak, inForceHTML, type Voice } from './voice';
 import './voice.css';
 import './turn.css';
 import { wayWords } from '../sim/spring';
 import { uiZoom, upright, smallForge } from './scale';
-import './combos.css';
 import './edge.css';
 import './small.css';
 import { EdgeArrows } from './edge';
 import { airIcon, airLine, airTag, flyerLines } from './air';
 import { MOD_JOB, foePic, partTile, towerPic } from './art';
-import { Summary, doingHTML, toggleDoing } from './summary';
+import type { Summary } from './summary';
 import { AIR_WORD, partAir, recipeAir } from '../sim/air';
 import { jobTag } from './jobs';
 
@@ -114,6 +104,9 @@ const fmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n
 /** paper DPS; beams read start → fully ramped on one foe */
 const dpsText = (s: { dps: number; rampMax: number }) => (s.rampMax > 1 ? `${fmt(s.dps)}→${fmt(s.dps * s.rampMax)}` : fmt(s.dps));
 
+
+/** what the title does by itself, before the other screens are here */
+const TITLE_ONLY = ['book', 'reload', 'news-read'];
 
 export interface UIState extends Hand {
   forge: ForgeState | null;
@@ -183,11 +176,11 @@ export class UI {
   }
 
   /** reward-screen juice: reveals, hover tilt, the pick, particles (ui/reward.ts) */
-  fx: RewardFX;
+  fx: RewardFX | typeof noFx = noFx;
   /** words that explain themselves: ui/glossary.ts marks them, ui/gloss-tip.ts shows them */
   private words: WordTips;
   /** what every tower did: the popup after a wave and the heatmap (ui/summary.ts) */
-  report: Summary;
+  report: Summary | typeof noReport = noReport;
   /** where unseen enemies are (ui/edge.ts); main.ts gives it the camera */
   edge: EdgeArrows;
   /** the hint on screen: main.ts marks its spot or tower on the ground */
@@ -224,8 +217,8 @@ export class UI {
       (STACKED.includes(id) ? stack : root).appendChild(el);
       this.els[id] = el;
     }
-    this.report = new Summary(game, root);
     this.ring.id = 'coachring'; this.ring.className = 'hidden'; root.appendChild(this.ring);
+    this.word.id = 'word'; this.word.setAttribute('role', 'status'); root.appendChild(this.word);
     this.turn.id = 'turn'; this.turn.innerHTML = '<div><i></i><h2><span class="hand">Turn your phone sideways</span><span class="wide">Make the window wider</span></h2>The battlefield needs the room.</div>'; root.appendChild(this.turn);
     this.applyScale();
     window.addEventListener('resize', () => this.applyScale());
@@ -244,17 +237,42 @@ export class UI {
       e.stopPropagation();
       if (n.tagName !== 'BUTTON') { e.preventDefault(); n.click(); }
     });
-    for (const ev of ['input', 'change'] as const) root.addEventListener(ev, (e) => onSlide(e, this.game.meta));
+    for (const ev of ['input', 'change'] as const) root.addEventListener(ev, (e) => { if (screensHere()) onSlide(e, this.game.meta); });
     root.addEventListener('mousemove', (e) => this.onHover(e));
-    this.book = new Guide(root, () => this.game); this.book.onFail = () => this.game.toast('The Field Guide could not be loaded. Check the connection', 'bad');
-    this.book.onHome = (id) => showHomeland(id, this.game);
+    this.book = new Guide(root, () => this.game); this.book.onFail = () => this.lost('The Field Guide could not be loaded. Check the connection and try again');
+    this.book.onHome = (id) => this.bring(() => showHomeland(id, this.game));
     this.words = new WordTips(root, () => this.game, (id) => this.guide(id));
     root.addEventListener('mouseleave', () => this.tipFor(null, 0, 0));
     root.addEventListener('focusin', (e) => { const n = (e.target as HTMLElement).closest<HTMLElement>('[data-tip^="bar:"]'); if (n?.matches(':focus-visible')) { const b = n.getBoundingClientRect(); this.tipFor(n, b.left, b.top, true); } });
     root.addEventListener('focusout', () => this.tipFor(null, 0, 0));
-    this.fx = new RewardFX(root);
-    this.fx.settings = () => game.meta.settings; bagsFly(root, (k) => this.fx.onSting?.(k));
     game.on(() => this.render());
+  }
+  /** the screens are here: main.ts hangs its own things on them */
+  onScreens: (s: Screens) => void = () => {};
+  private wish: (() => void) | null = null;
+  /** a line at the foot of the screen for what a part still to be downloaded is doing: notices (toast) show only in a battle */
+  private word = document.createElement('div');
+  private wordTimer = 0;
+  private lost(text: string): void {
+    this.word.textContent = text; this.word.className = 'bad';
+    clearTimeout(this.wordTimer); this.wordTimer = window.setTimeout(() => { this.word.textContent = ''; }, 8000);
+  }
+  private waiting(on: boolean): void { this.root.classList.toggle('fetching', on); clearTimeout(this.wordTimer); this.word.className = ''; this.word.textContent = on ? 'Fetching the rest of the Foundry…' : ''; }
+  /** the screens that are a download of their own (late.ts), quietly */
+  fetchScreens(): Promise<void> {
+    return loadScreens().then((s) => {
+      if (this.report !== noReport) return;
+      this.report = new s.Summary(this.game, this.root); this.root.insertBefore(document.getElementById('report')!, this.ring); // under the hints, the tooltips and the messages
+      this.fx = new s.RewardFX(this.root); this.fx.settings = () => this.game.meta.settings; s.bagsFly(this.root, (k) => this.fx.onSting?.(k));
+      this.onScreens(s);
+    });
+  }
+  /** do this once the screens are here: at once, or after the download. The last thing asked for counts, and a download that fails is told */
+  bring(then: () => void): void {
+    if (this.report !== noReport) { then(); return; }
+    this.wish = then; this.waiting(true);
+    const mine = () => { const w = this.wish === then; if (w) { this.wish = null; this.waiting(false); } return w; };
+    this.fetchScreens().then(() => { if (mine()) then(); }, () => { if (mine()) this.lost('This part of the game could not be loaded. Check the connection and try again'); });
   }
 
   /** what the mouse button went down on, until it comes up; `late`: something waited for that */
@@ -586,6 +604,8 @@ export class UI {
     const act = el.dataset.act!, arg = el.dataset.arg ?? '';
     const g = this.game, st = this.state, r0 = g.run?.blueprints ?? [];
     e.stopPropagation();
+    if (this.report === noReport && !TITLE_ONLY.includes(act) && !(act === 'screen' && ['news', 'menu'].includes(arg))) { this.bring(() => this.onClick(e)); return; }
+    if (this.wish) { this.wish = null; this.waiting(false); } // something else was clicked meanwhile
     if (this.report.act(act, arg)) { this.render(); return; }
     switch (act) {
       case 'doing': toggleDoing(); break;
@@ -684,7 +704,7 @@ export class UI {
 
   /** the Field Guide lies over whatever is on the screen and changes none of it */
   book!: Guide;
-  guide(id = '') { this.tipFor(null, 0, 0); this.words.close(); this.book.show(id); }
+  guide(id = '') { this.tipFor(null, 0, 0); this.words.close(); this.bring(() => this.book.show(id)); /* its little pictures wear the styles of the screens */ }
   /** the page about a thing of the interface, if there is one */
   pageAt(el: Element | null): string | undefined { const n = el?.closest<HTMLElement>('[data-tip]'); return n ? this.book.pageOf(n.dataset.tip!) : undefined; }
   /** the screen a page was opened from: its close button and Esc go back there */
@@ -946,7 +966,7 @@ export class UI {
     if (kind === 'slot' && f?.open) { const m = f.recipe.mods[Number(id)]; if (m) html = this.partTipHTML('mod:' + m, Number(id)); }
     if (kind === 'evo') { const v = EVOLUTIONS.find((x) => x.id === id); if (v) html = tt(icon('evolution'), v.name, 3, 'Evolution · discovered combination', esc(v.blurb), '+25% damage while the recipe keeps matching.'); }
     if (kind === 'calls') html = `<div class="tt-type" style="margin:0">Also</div><div class="tt-body">${id.split('|').map((x) => `<div>${esc(x)}</div>`).join('')}</div>`;
-    if (!html) html = metaTipHTML(this.game, kind, id, tt);
+    if (!html && screensHere()) html = metaTipHTML(this.game, kind, id, tt);
     if (kind === 'ts') html = this.report.tip(Number(id), tt);
     if (kind === 'relic') { const p = RELIC_BY_ID[id]; html = tt(icon('r-' + id), p.name, p.rarity, `Relic · ${RAR_NAME[p.rarity]}`, esc(p.blurb)); }
     if (kind === 'bar') { const t = barTip(this.game, id); if (t) html = barTipHTML(t); }

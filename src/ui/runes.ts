@@ -1,6 +1,5 @@
 // One way to put things into towers: the sockets on the tower panel and their list of what you own, the "Fit it now?"
 // tray after a win, and the satchel. The rules and prices are src/game/fitting.ts; clicks come back through runeAct().
-import './runes.css';
 import type { Game } from '../game/game';
 import { open as met } from '../game/stages';
 import type { Tower } from '../sim/types';

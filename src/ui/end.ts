@@ -7,7 +7,8 @@ import { LADDER } from '../game/danger';
 import { ALL_ELEMENTS, MODS, type ElementId } from '../sim/components';
 import { ELEMENT_WORD } from '../sim/surface';
 import { ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
-import { LAYOUT_NAMES, roadName } from '../sim/map';
+import { LAYOUT_NAMES } from '../sim/map';
+import { whoGotThrough } from '../game/through';
 import { reportFor, type TowerRow } from '../game/towerstats';
 import { spendTab } from './meta';
 import { MASTER_BY_ID, dangerOpen, dangerPick, keepsakeInReach, prog, rewardInfo } from '../game/meta';
@@ -26,16 +27,7 @@ const big = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `
 const pc = (x: number) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 100)}%`);
 const ELC: Record<ElementId, string> = { fire: '#ff8a3a', frost: '#7fd8ff', lightning: '#a8b8ff', gravity: '#a88aff', poison: '#8ce03c', arcane: '#d98bff', gold: '#ffc93c' };
 
-/** who got through in the last wave, the dearest kinds first, and the road most of them took (empty when it was no one road) */
-export function whoGotThrough(g: Game): { foes: { kind: EnemyKind; name: string; n: number; lives: number }[]; road: string } {
-  const by = new Map<number, { n: number; lives: number }>(), roads = new Map<number, number>(); let all = 0;
-  for (const q of g.world.through) {
-    const b = by.get(q.type) ?? { n: 0, lives: 0 }; b.n += q.n; b.lives += q.lives; by.set(q.type, b);
-    roads.set(q.path, (roads.get(q.path) ?? 0) + q.lives); all += q.lives;
-  }
-  const top = [...roads].sort((a, b) => b[1] - a[1])[0], path = top && top[1] > all * 0.6 ? g.map.paths[top[0]] : undefined;
-  return { foes: [...by].map(([t, b]) => ({ kind: ENEMY_TYPES[t].kind, name: ENEMY_TYPES[t].name, ...b })).sort((a, b) => b.lives - a.lives || b.n - a.n).slice(0, 3), road: path && g.map.rifts > 1 ? roadName(path) : '' };
-}
+export { whoGotThrough };
 
 const KIND: Partial<Record<Reward['kind'], [string, string]>> = { part: ['rune', 'runes'], keystone: ['Keystone', 'Keystones'], master: ['Master', 'Masters'], keepsake: ['Keepsake', 'Keepsakes'], rule: ['new rule', 'new rules'], title: ['title', 'titles'], banner: ['banner', 'banners'], finish: ['tower metal', 'tower metals'], page: ['Codex page', 'Codex pages'], essence: ['Essence prize', 'Essence prizes'] };
 /** the best thing first: what changes the next run most */

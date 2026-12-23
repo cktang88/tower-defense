@@ -7,7 +7,7 @@ import { PAINTINGS } from './paintings';
 import './homeland.css';
 import type { Game } from '../game/game';
 import { ENEMY_TYPES, type EnemyKind } from '../sim/enemies';
-import { LORE, HOMELANDS, HOMELAND_ORDER, type HomelandId } from '../game/lore';
+import { LORE, HOMELANDS, HOMELAND_ORDER, homelandOf, type HomelandId } from '../game/lore';
 import { prog, noteHomeland } from '../game/meta';
 import { saveMeta } from '../game/run';
 
@@ -21,6 +21,8 @@ const layer = (id: string, i: number) => { const n = `home-${id}` as PaintingNam
 /** small flat picture for the Codex and the Lore tab */
 /** the file of the small painting, for a loader; homelandThumb is the same for a style sheet */
 export const homelandFile = (id: string) => `${ASSET_ROOT}assets/ui/key/home-${id}-small.webp`;
+/** where this kind comes from, behind its portrait */
+export const homelandPicture = (k: EnemyKind) => homelandFile(homelandOf(k).id);
 export const homelandThumb = (id: string) => `url('${homelandFile(id)}')`;
 
 /** what drifts through the air: colour, count, fall (+) or rise (-) and sideways drift in screen heights per second */

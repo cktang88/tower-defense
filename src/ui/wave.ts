@@ -1,8 +1,7 @@
 // The wave panel: one sentence, the faces, and Begin wave. How many walk each road, their gear, menace and greed sit
 // behind the sentence: hover it or click it. At most one warning is said out loud, and only one the player can act on.
 import { todoHTML } from './voice';
-import { whoGotThrough } from './end';
-import './wave.css';
+import { whoGotThrough } from '../game/through';
 import type { Game } from '../game/game';
 import { gentle, open } from '../game/stages';
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';

@@ -159,7 +159,8 @@ test('a click builds shaders for the monster and what it wears, never for the ba
 
 test('the painting behind the portrait is asked for by its file name, not in the words of a style sheet', async () => {
   const { readFileSync, existsSync } = await import('node:fs');
-  assert.match(readFileSync('src/main.ts', 'utf8'), /setBackdrop\(homelandFile\(/);
+  assert.match(readFileSync('src/main.ts', 'utf8'), /setBackdrop\(homelandPicture\(/);
+  assert.match(readFileSync('src/ui/homeland.ts', 'utf8'), /homelandPicture = .*homelandFile\(/);
   const { homelandOf } = await import('../src/game/lore'), { ENEMY_TYPES } = await import('../src/sim/enemies');
   for (const t of ENEMY_TYPES) assert.ok(existsSync(`public/assets/ui/key/home-${homelandOf(t.kind).id}-small.webp`), t.kind);
 });

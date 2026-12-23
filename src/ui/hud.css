@@ -133,3 +133,10 @@ button.chip { background: none; cursor: var(--cursor-act); }
   .sock.bp { width: 64px; height: 68px; } .sock.bp .tw { width: 54px; height: 54px; margin-left: -27px; }
   #blueprints { gap: 4px; } #stack { top: 80px; }
 }
+
+/* ---------------------------------------------------------------- enemies in a round window, also in the Field Guide */
+.k-goblin { --kx: 0; --ky: 0; } .k-orc { --kx: 1; --ky: 0; } .k-skeleton { --kx: 2; --ky: 0; } .k-imp { --kx: 3; --ky: 0; } .k-ogre { --kx: 4; --ky: 0; }
+.k-burrower { --kx: 0; --ky: 1; } .k-shaman { --kx: 1; --ky: 1; } .k-boss { --kx: 2; --ky: 1; } .k-wraith { --kx: 3; --ky: 1; } .k-juggernaut { --kx: 4; --ky: 1; }
+.fp { display: block; flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--foes) calc(var(--kx) * 25%) calc(var(--ky) * 100%) / 500% 200% no-repeat, radial-gradient(circle at 50% 35%, var(--f, #a8412f), var(--f2, #3f110c) 80%); box-shadow: 0 0 0 2px #2a1408, 0 0 0 3px #c8a25a; }
+.fp.k-imp, .fp.k-orc { --f: #4a6a9a; --f2: #18283f; } .fp.k-shaman { --f: #8a4aa0; --f2: #331042; } .fp.k-ogre, .fp.k-juggernaut { --f: #b04a20; --f2: #451404; } .fp.k-boss { --f: #e07a1c; --f2: #5f1204; }
+.parch .btn { color: var(--txt); }

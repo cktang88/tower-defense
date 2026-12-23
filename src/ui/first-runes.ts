@@ -6,7 +6,6 @@ import type { ModId } from '../sim/components';
 import { partInfo } from '../game/run';
 import type { DraftCard } from '../game/run';
 import { MOD_JOB } from './art';
-import './first-runes.css';
 
 const BAGS = [['leather', 'Leather satchel'], ['pouch', 'Mage’s pouch'], ['box', 'Iron-bound box']] as const;
 const name = (m: string) => partInfo(`mod:${m}`)!.name;

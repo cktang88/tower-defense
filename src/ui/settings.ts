@@ -4,11 +4,9 @@ import { saveMeta, type Meta } from '../game/run';
 import { everything } from '../game/stages';
 import { allRewards } from '../game/meta';
 import { PAUSE_KEY } from './inspector';
+import { settingsState } from './screen-state';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
-
-/** erasing asks once more, on the same screen */
-export const settingsState = { erase: false };
 
 const row = (name: string, control: string, note = '', wide = false) => `<div class="su-row${wide ? ' wide' : ''}"><div class="su-name"><b>${name}</b>${note ? `<small>${note}</small>` : ''}</div><div class="su-pick">${control}</div></div>`;
 /** a brass knob on a notched rail: every notch is a button with its word above it */
