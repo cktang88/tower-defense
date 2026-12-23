@@ -83,7 +83,7 @@ const king = (): Form => {
     return [d, mat];
   };
   return {
-    lo: [-9, -0.5, -7.5], hi: [9, 43.5, 9], step: 0.17, tris: 11500,
+    lo: [-9, -0.5, -7.5], hi: [9, 43.5, 9], step: 0.17, tris: 11000,
     f(x, y, z) {
       if (hypot(x / 9.5, (z - 0.4) / 8.6) > 1.05) return 1;
       let [d] = parts(x, y, z); if (d > 0.9) return d;
@@ -128,7 +128,7 @@ const sword = (): Form => {
   };
   const sp = (x: number, y: number, z: number): P => [(x - y * LEAN) * 0.93, y, (z + y * BACK) * 0.98];
   return {
-    lo: [-11.5, -17, -11], hi: [22, 38.8, 11], step: 0.18, tris: 10500,
+    lo: [-11.5, -17, -11], hi: [22, 38.8, 11], step: 0.18, tris: 8000,
     f(x, y, z) { const [X, Y, Z] = sp(x, y, z); let d = y < 3 ? rock(x, y, z) : max(1, abs(X) - 9); if (y > -6 && abs(Z) < 3 && abs(X) < 8.6) { d = min(d, Y < 25 ? steel(X, Y, Z) : 9, Y > 22 ? bronze(X, Y, Z) : 9, Y > 26 && Y < 35 ? leather(X, Y, Z) : 9); } return d; },
     m(x, y, z) {
       const [X, Y, Z] = sp(x, y, z), s = Y < 25 && Y > -6 ? steel(X, Y, Z) : 9, b = Y > 22 ? bronze(X, Y, Z) : 9, l = Y > 26 && Y < 35 ? leather(X, Y, Z) : 9, r = y < 3 ? rock(x, y, z) : 9, q = min(s, b, l, r);

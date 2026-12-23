@@ -30,6 +30,7 @@ test('every landmark stands, in at most three draws, and lets go of what it made
     await new Promise((r) => setTimeout(r, 0));
     let n = 0, sum = 0; for (const o of parts.objects) o.traverse((q) => { const g = (q as THREE.Mesh).geometry; if (!g || q.name === 'landmark-far') return; n++; sum += tris(g); assert.ok([...(g.getAttribute('position').array as Float32Array)].every(Number.isFinite), LAYOUTS[l].name); });
     assert.ok(n <= 3 && sum < 45000, `${LAYOUTS[l].name}: ${n} draws, ${sum} triangles`);
+    if (map.landmarks.some((q) => q.kind === 'colossus' || q.kind === 'sword')) assert.ok(sum > 9000 && sum <= 12000, `${LAYOUTS[l].name}: the figure with all that stands round it has ${sum} triangles`);
     if (process.env.SHOW) console.log(LAYOUTS[l].name, n, sum);
     parts.dispose();
   }

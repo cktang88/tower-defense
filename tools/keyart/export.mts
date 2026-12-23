@@ -69,12 +69,15 @@ function merged(name: string, root: InstanceType<typeof THREE.Object3D>) {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], mat: number[] = [], ecol: number[] = [], v = new THREE.Vector3(), nm = new THREE.Matrix3();
   root.traverse((o) => {
     const m = o as InstanceType<typeof THREE.Mesh>; if (!m.isMesh || !m.visible) return;
-    const g = m.geometry, p = g.getAttribute('position'), c = floats(g, 'color', 3), a = floats(g, 'mat', 4), e = floats(g, 'ecol', 4); if (!p || !c) return;
+    const g = m.geometry, p = g.getAttribute('position'), c = floats(g, 'color', 3), a = floats(g, 'mat', 4), e = floats(g, 'ecol', 4), glow = floats(g, 'aEmissive', 3), kinds = floats(g, 'aKind', 1); if (!p || !c) return;
     nm.getNormalMatrix(m.matrixWorld);
     for (const i of indices(g)) {
       v.fromBufferAttribute(p as never, i).applyMatrix4(m.matrixWorld); pos.push(v.x, v.y, v.z);
       v.fromBufferAttribute(g.getAttribute('normal') as never, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
-      col.push(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]); mat.push(...(a ? [a[i * 4], a[i * 4 + 1], a[i * 4 + 2]] : [0.85, 0, 0])); ecol.push(...(e ? [e[i * 4], e[i * 4 + 1], e[i * 4 + 2]] : [0, 0, 0]));
+      col.push(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]); 
+      const k = kinds ? kinds[i] : 0, G = glow ? Math.max(glow[i * 3], glow[i * 3 + 1], glow[i * 3 + 2]) : 0; // a landmark says what it is made of (carved.ts): 2 steel, 3 bronze
+      mat.push(...(a ? [a[i * 4], a[i * 4 + 1], a[i * 4 + 2]] : k === 2 || k === 3 ? [0.45, 0.85, 0] : [0.85, 0, G > 0 ? 1 : 0]));
+      ecol.push(...(e ? [e[i * 4], e[i * 4 + 1], e[i * 4 + 2]] : G > 0 ? [glow![i * 3] / G, glow![i * 3 + 1] / G, glow![i * 3 + 2] / G] : [0, 0, 0]));
     }
   });
   const f = (a: number[]) => new Float32Array(a), n = pos.length / 3;
@@ -94,10 +97,13 @@ for (const id of KIT_IDS) { const b = new GeoBuilder(5); b.aoBase = -999; if (!k
 // the big things each map is known by, as the game builds them: they face the viewer, their foot at 0
 const { landmarksJob } = await import('../../src/render/environment/landmarks.ts');
 const { BIOMES } = await import('../../src/render/environment/biomes.ts');
-for (const kind of ['colossus', 'skeleton', 'mill', 'sword', 'tree']) {
+const { provideCarving } = await import('../../src/render/environment/carved.ts');
+for (const n of ['king', 'sword', 'skull'] as const) { const b = fs.readFileSync(path.join(ROOT, `public/assets/models/env/landmark-${n}.bin`)); provideCarving(n, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); }
+for (const kind of ['colossus', 'skeleton', 'mill', 'sword', 'tree', 'gatehouse']) {
   const job = landmarksJob({ seed: 7, layout: 0, landmarks: [{ kind, x: 0, z: 0, r: 0 }], walls: [] } as never, { hAt: () => 0 } as never, BIOMES.barrows);
   let r = job.next(); while (!r.done) r = job.next();
-  const o = new THREE.Object3D(); for (const q of r.value.objects) if (q.name !== 'landmark-leaves') o.add(q); merged(`lm-${kind}`, o);
+  await new Promise((ok) => setTimeout(ok, 0)); // the carved figure joins its landmark a moment later
+  const o = new THREE.Object3D(); for (const q of r.value.objects) if (q.name !== 'landmark-leaves' && q.name !== 'landmark-far') o.add(q); merged(`lm-${kind}`, o);
 }
 fs.writeFileSync(path.join(out, 'models.json'), JSON.stringify(index));
 console.log(Object.entries(index).map(([k, v]) => `${k}:${(v as { n: number }).n}`).join(' '));
