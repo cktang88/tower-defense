@@ -55,8 +55,8 @@ test('the Boulder Cradle: a crowd weapon like the Siege Orb, and next to nothing
   const orb = bare('cannon', 'swarm', 18), stone = bare('boulder', 'swarm', 27), lens = perGold(LENS, 'boss', 15); // three boulders
   // its own place: rows of three marching down a whole road
   const rows = (d: DeliveryId, hp: number) => (1000 * march(d, hp)) / goldOf({ r: { delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, level: 1 });
-  // ahead of an orb while they fall to it, level with one when they are tough (damage 215 to 170 on 23 December)
-  for (const [hp, least] of [[250, 1.1], [1000, 0.85]]) { const o = rows('cannon', hp), s = rows('boulder', hp); assert.ok(s > least * o && s < 2.2 * o, `${s.toFixed(0)} against ${o.toFixed(0)} in rows of ${hp} health`); }
+  // ahead of an orb while they fall to it, still level with one when they are tough (at damage 190 it is 1.03 of an orb)
+  for (const [hp, least] of [[250, 1.1], [1000, 1]]) { const o = rows('cannon', hp), s = rows('boulder', hp); assert.ok(s > least * o && s < 2.2 * o, `${s.toFixed(0)} against ${o.toFixed(0)} in rows of ${hp} health`); }
   assert.ok(stone > 0.6 * orb && stone < 1.6 * orb, `${stone.toFixed(0)} against ${orb.toFixed(0)} in a crowd`);
   for (const mods of [['longshot', 'accelerate', 'overcharge'], ['longshot', 'hex', 'giant'], ['multishot', 'multishot', 'serrated'], ['longshot', 'longshot', 'return']] as ModId[][]) for (const spec of ['longchute', 'sharpshooter']) {
     const v = perGold(B('boulder', 'arcane', mods, [spec]), 'boss', 27);

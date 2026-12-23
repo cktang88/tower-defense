@@ -126,4 +126,4 @@ Cost: *sim* and *drawing* with 2,000 enemies on the road. "Contacts" are found t
 | Siege Orb | 2,746 | 3,316 | 6,852 | 5,794 | crowds anywhere in its range |
 | Wrecking Ball | 2,510 | 2,407 | 6,959 | 2,600 | the narrow place: level with an orb there with a good set, less than half of one on open road |
 | Spring Plate | 2,096 | 2,197 | 4,249 | 4,152 | ogres on open road, and tough ones beside a drop |
-| Boulder Cradle | 4,134 | 3,265 | 7,665 | 3,995 | long rows and roads by a drop; level with an orb on open road, and against tough rows (damage 215 to 170) |
+| Boulder Cradle | 4,586 | 3,594 | 7,741 | 4,539 | long rows, tough ones too, and roads by a drop; a little ahead of an orb on open road (damage 215 to 190) |
