@@ -1,14 +1,14 @@
 """Air, sky and tone for the homelands, and their three layers: paint_homes.py <render-prefix> <name> <W> <H> <preview.png> [nx ny]"""
 from paint import *
 from clouds import march
-from homes import CUTS, EYE
+from places import CUTS, EYE
 # sky: top, horizon, cloud light, cloud shade, cover, sun direction · air: cool, warm, where the warm light stands (x, z), density low and everywhere, height of the low mist · exposure
 L = {
     'warrens': dict(air=('#4f7a5c', '#d9e8c4', (.06, .16), .010, .0045, 5), warm_r=5, exp=2.3, gain=(.98, 1.02, .94)),
     'tuskhold': dict(sky=('#2f5068', '#e0a070', '#ffc890', '#5a6c80', .56, (-.75, .8, .16)), air=('#8094aa', '#f0b080', (-.55, .02), .0050, .0012, 7), warm_r=1.6, exp=1.55, gain=(1.02, 1, .97)),
     'barrow': dict(sky=('#0e2030', '#4a7088', '#a8c8dc', '#1c3040', .55, (-.35, 1, .42)), air=('#4a6c84', '#9cc4d8', (0, .05), .0075, .0016, 6), warm_r=3, exp=1.9, gain=(.97, 1, 1.04)),
-    'hellgate': dict(sky=('#7a6a5c', '#ffd9a0', '#ffe2b4', '#8c7058', .60, (0, 1, .22)), air=('#b09a84', '#ffcf8c', (0, .18), .0040, .0018, 8), warm_r=2.6, exp=1.35, gain=(1.02, 1, .95)),
-    'anvilwrack': dict(sky=('#4c6470', '#e8a868', '#ffc88c', '#4c4a4c', .72, (.75, .7, .30)), air=('#7c8488', '#f0b070', (.5, .10), .0060, .0020, 9), warm_r=1.7, exp=1.6, gain=(1.02, 1, .96)),
+    'hellgate': dict(sky=('#56788a', '#ffd9a0', '#ffe2b4', '#8c7058', .60, (0, 1, .22)), air=('#93a4aa', '#ffc27a', (0, .18), .0040, .0018, 8), warm_r=2.6, exp=1.35, gain=(1.02, 1, .95)),
+    'anvilwrack': dict(sky=('#4c6470', '#e8a868', '#ffc88c', '#4c4a4c', .72, (.75, .7, .30)), air=('#6c8694', '#f0b070', (.5, .10), .0060, .0020, 9), warm_r=1.7, exp=1.6, gain=(1.02, 1, .96)),
 }
 SMOKE = {'anvilwrack': [(-24, 62, 43), (-15, 78, 51), (-3, 92, 57), (16, 82, 49), (26, 64, 39), (37, 86, 45)], 'tuskhold': [(-1.5, 22, 2), (10.5, 14, 1), (3, 36, 1.5), (-7.6, 17, 8.5), (8.2, 23, 9.5)]}
 

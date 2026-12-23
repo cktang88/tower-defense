@@ -19,7 +19,7 @@ def snag(seed, kept={}):
 def make(which, W, H):
     s = reset(); r = np.random.default_rng(3); win = which == 'victory'; c, k = SKY[which]; bg = s.world.node_tree.nodes['Background'].inputs; bg[0].default_value = (*c, 1); bg[1].default_value = k
     camera((0, 0, 0), (0, 100, 0), 46, W, H, shift=(0, -.03 * H / W)); V = math.tan(math.radians(23)) # the horizon a good third down: the lower half belongs to the words
-    if win: sun((-.09, 1, .215), (1, .64, .32), 7, 1.0); sun((-.8, -1, .55), (1, .74, .46), 4.2, 6); sun((-1, -.6, .8), (.5, .66, .85), .8, 15)
+    if win: sun((-.09, 1, .215), (1, .62, .30), 6, 1.0); sun((-.8, -1, .55), (1, .74, .46), 4.2, 6); sun((-1, -.6, .8), (.5, .66, .85), .8, 15)
     else: sun((-.8, -.3, .8), (.40, .58, .80), .75, 15); sun((.7, .8, .35), (.45, .62, .85), 1.6, 6) # storm light on the edges
     FX, FY, FZ, FS = (-62, 600, 2, .82) if win else (-86, 340, -2, .92)
     def h(x, y):
@@ -27,7 +27,7 @@ def make(which, W, H):
         if not win: f = f + 3.4 * ss(9, 1.5, np.hypot(x * .8, y - 31)) * (.75 + .5 * ridged(x * .25, y * .25, 0, 5, 9)) # the heap he stands on
         return f + ss(.38, .75, np.abs(x / y)) * ss(60, 260, y) * (60 if win else 40) * ridged(x * .006, y * .006, 3, 7, 12)
     z = lambda x, y: float(h(np.array(float(x)), np.array(float(y)))); gu = lambda n: max(60, int(n * Q)); N = Nodes('mud'); P = N.n('NewGeometry', out=0); wet, fine = N.noise(P, .30, 5), N.noise(P, 3, 9, .66); g1 = N.n('SeparateColor', {0: N.image('Ground103_n.png', False, N.scale(P, .25), True)}, out=2); a = .55 if not win else .62
-    mud = N.bsdf(N.mix(fine, (.012, .010, .009), (.05, .039, .03)), N.ramp(wet, .45, .58, a * .5, .9), bump=N.mul(N.add(N.mul(fine, .8), g1), N.ramp(wet, .43, .57, .10, 1.0)), bump_k=1, dist=.25, spec=.5)
+    mud = N.bsdf(N.mix(fine, (.012, .010, .009), (.05, .039, .03)), N.ramp(wet, .45, .58, a * (.5 if not win else 1.05), .9), bump=N.mul(N.add(N.mul(fine, .8), g1), N.ramp(wet, .43, .57, .10, 1.0)), bump_k=1, dist=.25, spec=.5 if not win else .22)
     obj(grid(gu(1700), gu(1500), lambda u, v: (lambda y: ((u - .5) * 2 * .75 * y, y, h((u - .5) * 2 * .75 * y, y)))(6 * (900 / 6) ** v), 'land', [mud]))
     fortress.RUIN[0] = 0.0 if win else .62; obj(fortress.foundry(win=14 if win else 3, fire=20), (FX, FY, FZ), .06, FS); fortress.RUIN[0] = 0.0
     lamp((FX, FY - 26 * FS, FZ + 27 * FS), (1, .36, .09), 140000, 3)
