@@ -53,6 +53,8 @@ import { Game } from './game/game';
 import { UI } from './ui/ui';
 import { Inspector, hideHomeland, homelandOpen } from './ui/inspector';
 import { InspectView } from './render/inspect-view';
+import { homelandThumb } from './ui/homeland';
+import { homelandOf } from './game/lore';
 import { pickEnemy, pickTower, notableEnemies, type Ray } from './game/inspect';
 import { STEP } from './game/clock';
 import type { CraneGhost } from './render/fx/wrecker';
@@ -95,6 +97,8 @@ export class App {
   ui!: UI;
   inspector!: Inspector;
   inspectView!: InspectView;
+  /** for tools/perf */
+  readonly jobs = jobs;
   env: EnvironmentHandle | null = null;
   horde!: HordeRenderer;
   towers!: TowerRenderer;
@@ -226,7 +230,16 @@ export class App {
     this.inspector.onBook = (id) => this.ui.guide(id);
     this.inspector.picked = () => { const id = this.ui.state.selected, t = id === null ? undefined : this.game.world.towerById(id); return t && t.recipe.delivery !== 'prism' ? t : null; };
     this.inspectView = new InspectView(this.engine);
-    if (flags.fast) this.inspectView.prewarm = false; else this.horde.warm = (m) => this.inspectView.warm(m);
+    this.inspectView.wears(...this.horde.worn, this.elements.marks.pool.mesh, this.elements.statues.pool.mesh);
+    if (flags.fast) this.inspectView.prewarm = false;
+    else {
+      this.inspectView.canMark = (o) => { if (this.warmer.isWritten(o)) return true; if (!this.warmer.isReady(o)) void this.warmer.warm(o); return false; };
+      // a close-up model comes in small steps, each in its own frame: three pictures, its shader for the battle, its shader for the portrait
+      this.horde.warm = async (m, maps) => {
+        for (const t of maps) await jobs.add('close-up: picture', () => this.warmer.upload(t), { priority: PRI.now }).done;
+        await this.warmer.warm(m); await this.inspectView.ensureWarm(m);
+      };
+    }
     this.inspector.onJump = (x, z) => { this.rig.glide = { x, z }; };
     this.inspector.onRift = (path) => {
       const paths = this.game.map.paths, p = pathPoint(paths[path] ?? paths[0], 4, { x: 0, z: 0, tx: 0, tz: 0 });
@@ -803,6 +816,7 @@ export class App {
     const st = this.ui.state, w = this.game.world;
     st.selected = null; st.grafting = null; closeSatchel(this.game);
     this.inspector.inspect(i);
+    this.inspectView.setBackdrop(homelandThumb(homelandOf(ENEMY_TYPES[w.eType[i]].kind).id));
     if (jump) { this.rig.glide = { x: w.eX[i], z: w.eZ[i] }; this.rig.wantDist = Math.min(this.rig.wantDist, 58); }
     this.ui.render();
   }
@@ -815,9 +829,14 @@ export class App {
     this.inspectFoe(list[at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length], true);
   }
 
-  /** behind the title screen: the scene's shaders for the portrait lens (each monster's own follow when it is loaded) */
-  async warmCloseUps() { await this.inspectView.ensureWarm(this.engine.scene); }
-  async warmCloseUp(t: number) { const m = this.horde.fullMesh(t); if (m) await this.inspectView.ensureWarm(m); }
+  /** the pointer rests on a monster: its close-up is fetched and built before the click */
+  private foresee(): void {
+    if (this.quick || this.frames % 12 || !this.onField || this.ui.state.screen !== 'game' || holding(this.ui.state) || this.inspector.open) return;
+    const i = this.pickFoe(), t = i < 0 ? -1 : this.game.world.eType[i];
+    if (t >= 0 && t === this.foreseen) this.horde.prepareCloseUp(t);
+    this.foreseen = t;
+  }
+  private foreseen = -1;
 
   /** per frame: live panel, marker, follow camera and portrait aim */
   /** the first frame has been shown */
@@ -1057,6 +1076,7 @@ export class App {
     const hov = this.towerUnder()?.id ?? null;
     if (hov !== this.hover) { this.hover = hov; this.towers.setHover(hov); }
     this.updateRouting();
+    this.foresee();
     this.updateMarkers(real);
     this.updateGuide(real);
     this.updateHeat(real);
@@ -1131,7 +1151,7 @@ export class App {
     this.sleeper.frame(this.settled && !this.quick);
     perf.time('render', () => this.engine.render());
     if (!this.quick) health.frame(this.engine);
-    this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.fullMesh(this.inspector.type))));
+    this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.closeUpMesh(this.inspector.type))));
     g.blend.end();
     if (++this.frames === 3) {
       window.__ready = true;

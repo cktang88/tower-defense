@@ -177,11 +177,10 @@ export function wantKind(app: App, t: number, priority: number): Task | null {
   if (had && app.horde.gaveUp(t)) return null;
   const task = jobs.add(`monster: ${app.horde.kindName(t)}`, () => app.horde.kindJob(t, app.quick || !app.settled ? undefined : (m) => app.warmer.warm(m)), { priority });
   kindTasks.set(t, task);
-  // its afterimage and its portrait are seen later than the monster itself
+  // its afterimage is seen later than the monster itself
   if (!app.quick) void task.done.then(() => {
     const ghost = app.elements.ghosts.mesh(t);
     if (ghost) jobs.add(`shader: afterimage of a ${app.horde.kindName(t)}`, () => app.warmer.warm(ghost), { priority: PRI.idle, when: 'calm', lane: 'gpu' });
-    jobs.add(`portrait: ${app.horde.kindName(t)}`, () => app.warmCloseUp(t), { priority: PRI.idle + 2, when: 'calm', lane: 'gpu' });
   });
   return task;
 }
@@ -198,7 +197,7 @@ export function afterTitle(app: App): void {
     jobs.add('picture of clouds', puffJob, { priority: PRI.soon, lane: 'gpu' }); // in slices, before the first shader wants it in one go
     warmHidden(app);
     spellShaders(app);
-    jobs.add('portrait lens', () => app.warmCloseUps(), { priority: PRI.idle + 1, when: 'calm', lane: 'gpu' });
+    jobs.add('portrait lens', () => app.inspectView.warmWorn(), { priority: PRI.idle + 1, when: 'calm', lane: 'gpu' });
   }
   preloadArt();
 }
@@ -257,6 +256,8 @@ export function planAhead(app: App): void {
     for (const t of [ENEMY_INDEX.goblin, ...(r.plan.boss ? [ENEMY_INDEX.wraith] : [])]) wantKind(app, t, PRI.soon);
     for (let k = 1; k <= KINDS_AHEAD; k++) jobs.add('look ahead', () => { if (planned === r.plan) for (const t of kindsOf(app, k)) wantKind(app, t, k === 1 ? PRI.soon : PRI.normal + k); }, { priority: PRI.soon });
     reserve(app);
+    // the close-up models a click is most likely to ask for: the wave's three commonest kinds, in the quiet before it
+    if (!app.quick && app.engine.quality !== 'low') for (const t of kindsOf(app, 0).slice(0, 3)) jobs.add(`close-up: ${app.horde.kindName(t)}`, () => { if (planned === r.plan) app.horde.prepareCloseUp(t); }, { priority: PRI.idle + 2, when: 'calm' });
   }
   // the next act's land
   const env = app.env, left = WAVES_PER_ACT - (r.wave % WAVES_PER_ACT), act = Math.floor(r.wave / WAVES_PER_ACT);

@@ -85,8 +85,8 @@ export class HordeRenderer {
   private closeUps = new Map<number, { pool: InstPool; maps: HeroMaps } | null>();
   private skinGeo: THREE.BufferGeometry[] = []; private skinH: number[] = []; private skinJ: string[][] = [];
   private closeUpSlot = -1;
-  /** build a mesh's shaders before it is first drawn (InspectView.warm), so swapping a close-up in never stalls a frame */
-  warm: ((mesh: THREE.Mesh) => Promise<unknown>) | null = null;
+  /** send a close-up's pictures and build its shaders before it is first drawn, so swapping it in never stalls a frame */
+  warm: ((mesh: THREE.Mesh, maps: THREE.Texture[]) => Promise<unknown>) | null = null;
   /** head joint of each sculpted type: face centre in bind space, texel column and animation texels */
   private heads: (HeadJoint | null)[] = [];
   /** where the inspected unit's head was drawn this frame and the yaw it was drawn at (null: not drawn, or burrowed) */
@@ -286,8 +286,8 @@ export class HordeRenderer {
       this.useKind(t, md, makeAnimTexture(ta.rows, ta.width, new Uint16Array(clips)));
       if (warm) for (const p of this.skin[t]) yield warm(p.mesh);
       // the zoomed-out picture of it, never during a wave: until then its far mesh is drawn
-      // the first one seen close casts a shadow, and that shader is built in the frame that needs it: do that now
-      if (this.shadows && warm) jobs.add(`shadow shader: ${kind}`, () => { this.primed.set(this.skin[t][0], 6); }, { when: 'calm', priority: PRI.soon });
+      // the first one seen close casts a shadow, and that shader is built in the frame that needs it: do that now. The title screen's too, loaded without `warm`
+      if (this.shadows && (warm || this.warm)) jobs.add(`shadow shader: ${kind}`, () => { this.primed.set(this.skin[t][0], 6); }, { when: 'calm', priority: PRI.soon });
       jobs.add(`far picture: ${kind}`, () => this.far.bake(this.engine.renderer), { when: 'calm', priority: PRI.soon });
     } catch (e) {
       this.kindJobs.delete(t); this.manifest = null; this.failures.set(t, (this.failures.get(t) ?? 0) + 1); // asked again before the next wave that needs it
@@ -308,10 +308,19 @@ export class HordeRenderer {
   setCloseUp(slot: number, type = -1): void {
     if (slot !== this.closeUpSlot) this.closeUpHead = null; // the last monster's head must not aim this one's portrait
     this.closeUpSlot = slot;
-    if (slot < 0 || !this.skin[type]?.length || this.closeUps.has(type) || typeof createImageBitmap !== 'function') return;
+    if (slot >= 0) this.prepareCloseUp(type);
+  }
+  /** fetch and build a kind's close-up model ahead of need (the pointer rests on one of them) */
+  prepareCloseUp(type: number): void {
+    if (!this.skin[type]?.length || this.closeUps.has(type) || typeof createImageBitmap !== 'function') return;
     this.closeUps.set(type, null);
     loadHeroModel(ENEMY_TYPES[type].kind).then((m) => this.useCloseUp(type, m)).catch((e) => console.warn('[horde] close-up model unavailable:', e));
   }
+
+  /** the close-up mesh of a type once it is loaded and ready to draw */
+  closeUpMesh(type: number): THREE.Mesh | null { return this.closeUps.get(type)?.pool.mesh ?? null; }
+  /** what belongs in a portrait besides the body. Not the flames and vapours: the lens stands in the middle of them and would see nothing else */
+  get worn(): THREE.Object3D[] { return [this.shield.mesh]; }
 
   /** the full-detail mesh of a type, before it has drawn anything (null: procedural) */
   fullMesh(type: number): THREE.Mesh | null { return this.skin[type]?.[0]?.mesh ?? null; }
@@ -330,12 +339,13 @@ export class HordeRenderer {
     pool.mesh.castShadow = pool.mesh.receiveShadow = this.shadows;
     pool.mesh.name = `horde-${d.kind}-closeup`;
     if (spec.ghost) pool.mesh.renderOrder = 2;
-    const install = (): void => { pool.commit(); this.group.add(pool.mesh); this.closeUps.set(type, { pool, maps: m.maps }); };
-    if (this.warm) this.warm(pool.mesh).catch(() => {}).then(install); else install();
+    const asked = this.closeUps.has(type); // thrown out again while its shaders were being built: let it go
+    const install = (): void => { if (asked && !this.closeUps.has(type)) { this.freeCloseUp({ pool, maps: m.maps }); return; } pool.commit(); this.group.add(pool.mesh); this.closeUps.set(type, { pool, maps: m.maps }); if (this.shadows && this.warm && this.closeUpSlot < 0) this.primed.set(pool, 6); };
+    if (this.warm) this.warm(pool.mesh, [m.maps.color, m.maps.normal, m.maps.orm]).catch(() => {}).then(install); else install();
   }
 
   private freeCloseUp(c: { pool: InstPool; maps: HeroMaps }): void {
-    this.group.remove(c.pool.mesh);
+    this.group.remove(c.pool.mesh); this.primed.delete(c.pool);
     (c.pool.mesh.material as THREE.Material).dispose(); c.pool.mesh.geometry.dispose();
     c.maps.color.dispose(); c.maps.normal.dispose(); c.maps.orm.dispose();
   }

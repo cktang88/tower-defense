@@ -131,3 +131,28 @@ test('spawning, burrowing, tumbling, shoved, dying, gone: the camera never snaps
     run('gone', 30, 0);
   });
 });
+
+test('a click builds shaders for the monster and what it wears, never for the battlefield, and draws nothing until they are there', async () => {
+  const scene = new THREE.Scene(), land = new THREE.Mesh(), body = new THREE.Mesh(), flames = new THREE.Mesh(), sun = new THREE.DirectionalLight();
+  scene.add(land, body, flames, sun);
+  const built: unknown[] = [], drawn: unknown[][] = [];
+  const nothing = () => null;
+  const renderer: any = new Proxy({
+    compileAsync: async (o: unknown) => { built.push(o); },
+    render: (root: THREE.Object3D, cam: THREE.Camera) => { if (root !== scene) return; const seen: unknown[] = []; scene.traverseVisible((o) => { if (o.layers.test(cam.layers)) seen.push(o); }); drawn.push(seen); },
+    getClearColor: (c: unknown) => c, getSize: (v: unknown) => v, getPixelRatio: () => 1, toneMapping: THREE.NoToneMapping, outputColorSpace: THREE.SRGBColorSpace,
+  }, { get: (t: any, k) => t[k] ?? nothing });
+  const view = new InspectView({ scene, camera: new THREE.PerspectiveCamera(), renderer } as never);
+  view.wears(flames);
+  const rect = { x: 0, y: 0, w: 300, h: 140 };
+  assert.equal(view.render(rect, null), false, 'no model yet: the stand-in stays');
+  assert.equal(view.render(rect, body), false, 'its shader is on its way');
+  await view.ensureWarm(body);
+  assert.equal(view.render(rect, body), true);
+  assert.ok(drawn[0].includes(body) && drawn[0].includes(sun) && !drawn[0].includes(land) && !drawn[0].includes(flames), 'the flames wait for theirs');
+  await view.warmWorn();
+  view.render(rect, body); view.render(rect, body);
+  assert.ok(drawn[1].includes(flames) && !drawn[1].includes(land));
+  assert.deepEqual(new Set(built), new Set([body, flames]));
+  assert.equal(body.layers.mask, 1, 'the battle view keeps its own layers');
+});

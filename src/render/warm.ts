@@ -72,6 +72,7 @@ export class Warmer {
       ctxs.get = (target: object | null, mrt: unknown = null, depth = 0, ...rest: unknown[]) => {
         if (this.forced) return this.forced;
         if (target && target === this.engine.post?.scenePass?.renderTarget) depth = this.depth ??= depth;
+        else if (target && depth > 0 && (target as THREE.RenderTarget).texture?.name === 'ShadowMap') depth = this.shadowDepth(target, depth); // the crowd's shadow shaders too; nothing is drawn inside a shadow map
         const c = get.call(ctxs, target, mrt, depth, ...rest);
         if (target) this.contexts.set(target, c);
         return c;
@@ -82,6 +83,9 @@ export class Warmer {
       pipes.getForRender = (ro: unknown, promises: Promise<unknown>[] | null = null) => get.call(pipes, ro, promises && this.sink ? this.sink : promises);
     }
   }
+
+  private depths = new WeakMap<object, number>();
+  private shadowDepth(map: object, depth: number): number { const had = this.depths.get(map); if (had === undefined) this.depths.set(map, depth); return had ?? depth; }
 
   /** Write one object's shaders for the main view and hand them to the graphics driver, without waiting for it: that is the array's promises. */
   write(obj: THREE.Object3D): Promise<Promise<unknown>[]> {

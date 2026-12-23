@@ -1,12 +1,18 @@
-// Monster inspector visuals: the live close-up portrait (a second camera on the same scene, rendered small into a
-// render target and blitted into a scissored rectangle of the canvas under the inspector's portrait frame) and
+// Monster inspector visuals: the live close-up portrait (a second camera that sees only the monster and what clings to it,
+// before a painting of its homeland; rendered small into a render target and blitted into a scissored rectangle of the canvas under the inspector's portrait frame) and
 // the selection marker (a turning ground ring and a chevron over the head).
 import * as THREE from 'three/webgpu';
-import { texture, uv, vec4, float, time, sin, length, smoothstep, uniform, renderOutput } from 'three/tsl';
+import { texture, uv, vec2, vec4, float, time, sin, length, smoothstep, uniform, renderOutput } from 'three/tsl';
 import { hem, ss, PAD } from './fx/tslutil';
 import type { Engine } from './engine';
 
 export interface Focus { x: number; y: number; z: number; yaw: number; h: number; r: number; lift: number; type?: number }
+/** the render layer the portrait camera sees */
+export const PORTRAIT = 6;
+const CLEAR = new THREE.Color();
+const blank = (): THREE.Texture => { const t = new THREE.DataTexture(new Uint8Array([26, 20, 16, 255]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+const nextFrame = (): Promise<void> => new Promise((go) => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(go, 0)); else go(); });
+
 export interface Rect { x: number; y: number; w: number; h: number }
 
 /** Where each walking monster's face is, per ENEMY_TYPES index: head centre height, forward reach and head radius over
@@ -55,11 +61,14 @@ export class InspectView {
   private lights: THREE.DirectionalLight[] = [];
   private lightScan = 0;
   readonly marker = new THREE.Group();
+  /** the marks' shaders are written (render/warm.ts); until then they wait, a few frames at most */
+  canMark: (o: THREE.Object3D) => boolean = () => true;
   private ring: THREE.Mesh;
   private chevron: THREE.Mesh;
   private markColor = uniform(new THREE.Color(0xf2d27a));
 
   constructor(private engine: Engine) {
+    this.portraitCam.layers.set(PORTRAIT);
     // ---- selection marker: double ring with turning ticks (no depth write) ----
     const ringMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     const p = uv().sub(0.5).mul(2 * PAD); // the ring runs at the full radius: a little more room around it
@@ -89,7 +98,7 @@ export class InspectView {
 
   /** show the marker on a unit (null hides it); tone: 0 common, 1 elite, 2 boss, 3 fallen */
   mark(f: Focus | null, tone = 0, groundY = 0) {
-    this.marker.visible = !!f;
+    this.marker.visible = !!f && this.marker.children.every(this.canMark);
     if (!f) return;
     this.markColor.value.set([0xe8dcc0, 0xf2c14e, 0xff5a3a, 0x8a7f70][tone] ?? 0xe8dcc0);
     const s = Math.max(0.9, f.r * 1.6);
@@ -127,7 +136,7 @@ export class InspectView {
     if (head) p.near = Math.max(0.1, Math.min(p.near, Math.hypot(head.x - p.px, head.y - p.py, head.z - p.pz) - f.h * 0.16));
     const c = this.portraitCam;
     c.position.set(p.px, p.py, p.pz);
-    c.near = p.near; c.far = p.dist + 120;
+    c.near = p.near; c.far = p.dist + Math.max(f.h, f.r * 2) * 1.6; // what its neighbours wear stays out
     c.lookAt(p.tx, p.ty, p.tz);
     c.setViewOffset(100, 100, 2, 5, 100, 100); // face a little left of the vitals, and up: the afflictions run along the bottom
     c.updateMatrixWorld();
@@ -139,37 +148,49 @@ export class InspectView {
     return this.rt;
   }
 
-  /**
-   * Build shaders ahead of drawing, a little per frame: for the portrait lens (whole scene by default), and for a single
-   * mesh also for the main view. Without this the first click on a monster would stall while they compile.
-   */
-  async warm(obj: THREE.Object3D = this.engine.scene): Promise<void> {
-    const { renderer: r, scene, camera, post } = this.engine, whole = obj === scene, vis = obj.visible;
-    const rt0 = r.getRenderTarget(), mrt0 = r.getMRT();
-    // the draw list is gathered before compileAsync first yields: the state only has to hold until then
-    obj.visible = true;
-    r.setRenderTarget(this.target(this.rt?.width ?? 360, this.rt?.height ?? 160)); r.setMRT(null);
-    const first = r.compileAsync(obj, this.portraitCam, scene);
-    let second: Promise<unknown> = Promise.resolve();
-    if (!whole) {
-      const pass = post?.scenePass;
-      r.setRenderTarget(pass?.renderTarget ?? null); r.setMRT(pass?.getMRT?.() ?? null);
-      second = r.compileAsync(obj, camera, scene);
-    }
-    r.setRenderTarget(rt0); r.setMRT(mrt0); obj.visible = vis;
-    await Promise.all([first, second]);
+  /** what clings to a body besides itself (ice, wards, signs): in the portrait too, each once its shader for it is ready */
+  private worn: THREE.Object3D[] = [];
+  wears(...list: (THREE.Object3D | null | undefined)[]): void { for (const o of list) if (o) { o.layers.enable(PORTRAIT); this.worn.push(o); } }
+
+  /** the lights shine on the portrait's layer as well */
+  private scanLights(): void {
+    this.lightScan = 90;
+    this.lights.length = 0;
+    this.engine.scene.traverse((o) => {
+      if (!(o as THREE.Light).isLight) return;
+      o.layers.enable(PORTRAIT);
+      if ((o as THREE.Light).castShadow && (o as THREE.DirectionalLight).shadow) this.lights.push(o as THREE.DirectionalLight);
+    });
   }
-  /** meshes and scenes whose portrait shaders are ready or on their way */
+
+  /** Build the shader one mesh needs for the portrait lens. It draws the monster and what it wears, never the battlefield: that
+   *  took a second copy of every shader in the game, and the whole scene again every other frame. */
+  private async warm(obj: THREE.Object3D): Promise<void> {
+    const { renderer: r, scene } = this.engine, vis = obj.visible, mask = obj.layers.mask, cull = obj.frustumCulled;
+    const rt0 = r.getRenderTarget(), mrt0 = r.getMRT();
+    this.scanLights();
+    // the draw list is gathered before compileAsync first yields: the state only has to hold until then
+    obj.visible = true; obj.frustumCulled = false; obj.layers.enable(PORTRAIT);
+    r.setRenderTarget(this.target(this.rt?.width ?? 360, this.rt?.height ?? 160)); r.setMRT(null);
+    const job = r.compileAsync(obj, this.portraitCam, scene);
+    r.setRenderTarget(rt0); r.setMRT(mrt0); obj.visible = vis; obj.layers.mask = mask; obj.frustumCulled = cull;
+    await job;
+  }
+  /** meshes whose portrait shaders are ready (true) or on their way (false) */
   private warmed = new WeakMap<THREE.Object3D, boolean>();
   /** false: compile on first draw instead (fast mode, where software frames are too slow to spread the work over) */
   prewarm = true;
-  /** same work as `warm`, remembered so the first inspection does not repeat it */
-  async ensureWarm(o: THREE.Object3D): Promise<void> {
-    if (this.warmed.has(o)) return;
+  /** one shader at a time, with a frame in between */
+  private turn: Promise<unknown> = Promise.resolve();
+  ensureWarm(o: THREE.Object3D): Promise<void> {
+    if (this.warmed.has(o)) return this.turn.then(() => {});
     this.warmed.set(o, false);
-    await this.warm(o).catch(() => {});
-    this.warmed.set(o, true);
+    const job = this.turn.then(() => nextFrame()).then(() => this.warm(o)).catch(() => {}).then(() => { this.warmed.set(o, true); });
+    this.turn = job;
+    return job;
   }
+  /** everything a monster may wear, in quiet moments */
+  async warmWorn(): Promise<void> { for (const o of this.worn) await this.ensureWarm(o); }
   /** ready to draw? starts the work if nobody has */
   private isWarm(o: THREE.Object3D): boolean {
     const w = this.warmed.get(o);
@@ -177,14 +198,33 @@ export class InspectView {
     return w === true;
   }
 
+  /** the painted land behind the monster: its own home (a small picture, softened by its mipmaps) */
+  private backdrop = texture(blank());
+  private backdropOf = '';
+  private backdrops = new Map<string, THREE.Texture>();
+  setBackdrop(url: string): void {
+    if (url === this.backdropOf) return;
+    this.backdropOf = url;
+    let t = this.backdrops.get(url);
+    if (!t) {
+      this.backdrops.set(url, t = blank());
+      const at = t;
+      new THREE.TextureLoader().load(url, (got) => {
+        got.flipY = false; got.colorSpace = THREE.SRGBColorSpace; got.generateMipmaps = true; got.minFilter = THREE.LinearMipmapLinearFilter;
+        this.backdrops.set(url, got); at.dispose();
+        if (this.backdropOf === url) this.backdrop.value = got;
+      });
+    }
+    this.backdrop.value = t;
+  }
+
   /**
-   * After the main frame: re-render the portrait (every other frame, low resolution) and blit it under `rect`
-   * (CSS px, top-left origin). `rect` null skips all work.
+   * After the main frame: draw the portrait (every other frame, low resolution) and blit it under `rect`
+   * (CSS px, top-left origin). `rect` or `body` null skips all work: the stand-in glyph covers the moment a kind's model takes.
    */
   render(rect: Rect | null, body: THREE.Object3D | null = null, opacity = 1): boolean {
-    if (!rect || rect.w < 8 || rect.h < 8) return false;
-    // the stand-in glyph covers the moment this takes: the scene once, then each kind's own mesh
-    if (this.prewarm) { const a = this.isWarm(this.engine.scene), b = !body || this.isWarm(body); if (!a || !b) return false; }
+    if (!rect || !body || rect.w < 8 || rect.h < 8) return false;
+    if (this.prewarm && !this.isWarm(body)) return false;
     const r = this.engine.renderer;
     const dpr = Math.min(1.5, r.getPixelRatio());
     const W = Math.min(640, Math.round(rect.w * dpr)), H = Math.min(400, Math.round(rect.h * dpr));
@@ -194,30 +234,34 @@ export class InspectView {
       const q = uv();
       // soft vignette so the image melts into the frame
       const v = ss(0.75, 0.32, length(q.sub(0.5)));
-      const lit = texture(rt.texture, q).rgb.mul(v.mul(0.5).add(0.5)).mul(this.fade).mul(1.12);
+      const drawn = texture(rt.texture, q);
+      const land = this.backdrop.sample(q.mul(vec2(0.8, 0.62)).add(vec2(0.1, 0.16))).bias(float(1.5)).rgb.mul(0.45);
+      const lit = drawn.rgb.add(land.mul(float(1).sub(drawn.a.clamp(0, 1)))).mul(v.mul(0.5).add(0.5)).mul(this.fade).mul(1.12);
       // tone mapping and sRGB happen here: the renderer's own output pass would squash its full-screen buffer into the rect
       m.fragmentNode = renderOutput(vec4(lit, 1), r.toneMapping, r.outputColorSpace);
       this.quad = new THREE.QuadMesh(m);
     }
     this.fade.value = opacity;
-    this.portraitCam.aspect = rect.w / rect.h;
-    this.portraitCam.updateProjectionMatrix();
+    if (this.portraitCam.aspect !== rect.w / rect.h) { this.portraitCam.aspect = rect.w / rect.h; this.portraitCam.updateProjectionMatrix(); }
     const scene = this.engine.scene;
     if ((this.frame++ & 1) === 0) {
+      if (--this.lightScan <= 0) this.scanLights();
       // reuse this frame's shadow maps: the portrait must not pay for a second shadow pass
-      if (--this.lightScan <= 0) {
-        this.lightScan = 90;
-        this.lights.length = 0;
-        scene.traverse((o) => { if ((o as THREE.Light).isLight && (o as THREE.Light).castShadow && (o as THREE.DirectionalLight).shadow) this.lights.push(o as THREE.DirectionalLight); });
-      }
       const auto = this.lights.map((l) => l.shadow.autoUpdate);
       for (const l of this.lights) l.shadow.autoUpdate = false;
-      const markerVis = this.marker.visible;
-      this.marker.visible = false;
+      const late = this.prewarm ? this.worn.filter((o) => o.visible && o.layers.mask !== 0 && !this.isWarm(o)) : [];
+      for (const o of late) o.visible = false;
+      const mask = body.layers.mask;
+      body.layers.enable(PORTRAIT);
+      const ca = r.getClearAlpha(), cc = r.getClearColor(CLEAR);
+      const [cr, cg, cb] = [cc.r, cc.g, cc.b];
+      r.setClearColor(0x000000, 0);
       r.setRenderTarget(rt);
       r.render(scene, this.portraitCam);
       r.setRenderTarget(null);
-      this.marker.visible = markerVis;
+      r.setClearColor(new THREE.Color(cr, cg, cb), ca);
+      body.layers.mask = mask;
+      for (const o of late) o.visible = true;
       this.lights.forEach((l, k) => { l.shadow.autoUpdate = auto[k]; });
     }
     const ac = r.autoClear, tm = r.toneMapping, cs = r.outputColorSpace;

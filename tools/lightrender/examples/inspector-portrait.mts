@@ -18,6 +18,7 @@ export default async (THREE: typeof T) => {
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
   const engine = { scene, camera, quality: 'low' } as any;
   const view = new InspectView(engine);
+  view.portraitCam.layers.enableAll(); // framing only: the crowd and the ground belong in this picture
   view.portraitCam.aspect = Number(process.env.ASPECT ?? 2.25);
   const horde = new HordeRenderer(engine, { assets: false });
   const { loadHordeAssetsNode } = await import('../../horde/assets-node.mts');

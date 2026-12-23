@@ -551,7 +551,7 @@ export class UI {
       <p class="lore" style="text-align:center">The land breaks. Three roads lead on, and each binds you to an oath for the whole act. ${more}</p>
       ${html}</div>`;
     return `<div class="panel rw-panel" data-screen><h1>Reward for Wave ${r.spoilWave}</h1>
-      <p class="lore" style="text-align:center">Choose one. ${more}${r.adapted ? `<span style="color:#ff8a7a">The horde now wears gear against ${ELEMENT_WORD[r.adapted]}: a second element is the answer.</span>` : ''}</p>
+      <p class="lore" style="text-align:center">Choose one. ${r.draft!.some((c) => c.kind === 'part') ? 'A rune is yours for the whole run: each tower you put it in costs gold, but it is never used up. ' : ''}${more}${r.adapted ? `<span style="color:#ff8a7a">The horde now wears gear against ${ELEMENT_WORD[r.adapted]}: a second element is the answer.</span>` : ''}</p>
       ${html}
       <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll <i class="coin"></i>${g.rerollCost()}</button><button class="btn" data-act="skipdraft">Take gold instead</button>${open(g, 'report') && g.world.led.waves.length ? '<button class="btn" data-act="rp-open">Report</button>' : ''}</div></div>`;
   }
