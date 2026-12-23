@@ -229,3 +229,17 @@ test('a new plate finds the row of a Volley there also when nobody has asked for
   }
   assert.ok(tried > 3);
 });
+
+test('a plate that found no room looks again when another one gives up its place', () => {
+  const map = generateMap(5, 'barrows', 0); let again = 0;
+  for (let k = 0; k < 4000 && again < 3; k++) {
+    const x = ((k * 37) % 150) - 75, z = ((k * 53) % 140) - 60; if (!canBuild(map, x, z)) continue;
+    const w = new World(map, 5), a = w.placeTower(R(), x, z), b = w.placeTower(R(), x + 4, z), full = b.stats; b.stats = { ...full, range: 0.5 };
+    for (let r = 4; r < 14 && !(a.way! >= 0); r += 0.25) { a.way = -1; a.stats = { ...a.stats, range: r }; w.plates.platesOf(a); } // it reaches one place and no more
+    if (a.way! < 0) continue;
+    const spot = a.way; a.way = -1; b.way = spot; b.stats = full; w.plates.platesOf(a); if (a.way !== -1 || b.way !== spot) continue; // the other one lies there
+    b.stats = { ...full, range: 0.5 }; w.plates.platesOf(a); again++;
+    assert.equal(b.way, -1); assert.equal(a.way, spot, `tower at ${x}, ${z}`);
+  }
+  assert.ok(again > 0);
+});

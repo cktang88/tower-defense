@@ -252,7 +252,7 @@ export class Plates {
     if (this.laid !== this.lie() || !this.seen.has(t.id)) {
       const all = this.w.towers.filter((o) => o.recipe.delivery === 'spring' || o === t).sort((a, b) => a.id - b.id), on = new Map<number, ReturnType<Plates['main']>>();
       this.seen.clear();
-      for (const o of all) on.set(o.id, this.main(o));
+      for (let k = 0, was = NaN; k < 6; k++) { const now = all.reduce((h, o) => (Math.imul(h, 31) + (o.way ?? -2)) | 0, 7); if (now === was) break; was = now; for (const o of all) on.set(o.id, this.main(o)); } // one that gave up its place leaves it to those before it
       for (const o of all) {
         const m = on.get(o.id)!;
         this.seen.set(o.id, { ...m, ...(m.on ? layPlates(this.w.map, m.on, o.stats, (x, y, z) => this.taken(o.id, x, y, z, true)) : { plates: [], throws: [] }) });
