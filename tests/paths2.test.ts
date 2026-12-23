@@ -297,3 +297,10 @@ on('White Light: one shot burns, chills and poisons, whichever gun fired it, and
   assert.ok(r.w.eBurnDps[i] > 0); assert.ok(r.w.ePoison[i] > 0 || r.w.eDose[i] > 0); assert.ok(cold > 0); assert.ok(r.L.lensTarget >= 0, 'it still sees them');
 });
 test('a harpoon that a Prism bends hurts whom the Prism aims at', () => { const was = PATHS.on; PATHS.on = false; try { const r = circuit([], [['harpoon', -8, 0]], [[px + 9, pz]]); run(r.w, r.c, 12); assert.ok(r.c[0].lost > 2 * r.g[0].stats.damage, `${r.c[0].lost}`); } finally { PATHS.on = was; } });
+on('the renderer hears of a bounce, an air burst, a stage and a hoard', () => {
+  const heard = new Set<string>(), hear = (e: any[]) => { for (const x of e) heard.add(x.t); };
+  { const w = world(), c = crowd(w, [[px + 10, pz], [px + 15, pz + 9]]), t = put(w, 'bolt', ['ricochet'], px, pz); put(w, 'prism', [], px + 14, pz + 2); t.stats.range = 12; t.stats.pierce = 0; run(w, c, 4, hear); }
+  { const w = world(), c = crowd(w, [[px + 14, pz]]); put(w, 'cannon', ['clustershell', 'apotheosis'], px, pz); run(w, c, 14, hear); }
+  { const w = world(), c = crowd(w, [[px + 14, pz]]); put(w, 'cannon', ['siegebreaker'], px, pz); run(w, c, 40, hear); }
+  for (const t of ['ricochet', 'airburst', 'grow', 'hoard']) assert.ok(heard.has(t), t);
+});
