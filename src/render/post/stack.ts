@@ -46,7 +46,7 @@ const BLOOM_OPTS = { bloom: 'scene' as const, strength: 0.55, radius: 0.35, thre
 export { BLOOM_OPTS };
 /** at an hour of the paintings: only what shines by itself, and wider */
 /** the ceiling for added light. lamp: the brightest a pixel counts for in the glow; haze: the most the glow adds; from, full: how much light round a place makes it hold back; lit: what is dimmer stays as it is; top: how bright a large place gets (its luminance, with the exposure in it) */
-const GLARE = { lamp: 2.5, haze: 0.6, from: 0.12, full: 0.55, lit: 0.65, top: 0.52 };
+const GLARE = { lamp: 7, haze: 1.1, from: 0.12, full: 0.55, lit: 0.65, top: 0.52 };
 const HOUR_GLOW = { strength: 0.8, radius: 0.6, threshold: 1.1 };
 
 const luma = (c: N) => dot(c, vec3(0.2126, 0.7152, 0.0722));
