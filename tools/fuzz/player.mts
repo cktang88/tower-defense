@@ -115,7 +115,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
     let act = pick(names);
     if (g.run.phase === 'wave' && rnd() < 0.55) act = 'time';
     if (g.run.phase === 'draft' && rnd() < 0.5) act = 'cards';
-    const had = stones(g), bad: string[] = [];
+    const had = stones(g), wave = g.run.wave, bad: string[] = [];
     try { acts[act](); } catch (e) { errors.push(`step ${s} ${act}: ${(e as Error).stack}`); break; }
     const w = g.world, now = stones(g);
     if (!(w.gold >= 0)) bad.push(`gold ${w.gold}`);
@@ -127,7 +127,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
     if (act !== 'offer' && sum(now) !== sum(had)) bad.push(`Keystones ${JSON.stringify(had)} became ${JSON.stringify(now)}`);
     if (new Set(w.towers.map((t) => t.id)).size !== w.towers.length) bad.push('two towers share an id');
     if (bad.length) errors.push(`step ${s} ${act}: ${bad.slice(0, 3).join('; ')}`);
-    if (act === 'wave' || act === 'early') { if (g.run.phase === 'wave' && g.run.waveTime === 0) began = sign(g); }
+    if (g.run.phase === 'wave' && (act === 'wave' || act === 'early') && g.run.wave !== wave) began = sign(g);
     else if (g.run.phase === 'wave' && began && close() < 0.08 && reloads) { // closed in the middle of a wave: it begins again, with stones and bodies wherever they were
       const kept = { ...store }, b = quiet(new Game()); if (!b.loadSave()) { errors.push(`step ${s}: the save does not load in a wave`); break; }
       if (b.run.phase === 'build') b.startWave();

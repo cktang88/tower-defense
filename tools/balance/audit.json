@@ -1,6 +1,13 @@
 {
- "note": "The Boulder Cradle, now that it is in the game, for docs/design/rune-audit.md. The other weapons: \"run out/<weapon>.json <weapon> 1,5,9 4\", then \"report\".",
+ "note": "Bug hunt on the three road weapons, saves in the middle of waves and the rebuilt maps: random play on each map, with and without closing the page.",
  "runs": [
-  "tools/balance/contracts.mts run out/boulder.json boulder 1,5,9 4"
+  "tools/fuzz/player.mts 6 260 40 1 0",
+  "tools/fuzz/player.mts 6 260 50 0 1",
+  "tools/fuzz/player.mts 6 260 60 1 2",
+  "tools/fuzz/player.mts 6 260 70 0 3",
+  "tools/fuzz/player.mts 6 260 80 1 4",
+  "tools/fuzz/player.mts 6 260 90 0 5",
+  "tools/fuzz/player.mts 6 260 100 1 6",
+  "tools/fuzz/player.mts 6 260 110 0 7"
  ]
 }
