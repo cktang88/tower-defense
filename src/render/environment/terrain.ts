@@ -187,7 +187,7 @@ const PAVED: Partial<Record<BiomeStyle['id'], { cobble: number; road: number; ro
 
 /** under a low sun that rakes along the road its stones are darker still: foes are seen from their shaded side then */
 function paved(S: BiomeStyle): Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'> {
-  const p = PAVED[S.id] ?? S, k = !S.hour ? 1 : S.id === 'barrows' ? 0.52 : 0.5, dim = (c: number): number => { if (k === 1) return c; const q = new THREE.Color(c).multiplyScalar(k), l = (q.r + q.g + q.b) / 3; return q.lerp(S.lava ? new THREE.Color(l * 0.78, l, l * 1.3) : S.snow > 0 ? new THREE.Color(l * 0.98, l, l * 1.02) : new THREE.Color(l * 0.88, l, l * 1.14), 0.8).getHex(); }; // earth and grey stone: warm light on brown stones made a red road
+  const p = PAVED[S.id] ?? S, k = !S.hour ? 1 : S.id === 'barrows' ? 0.55 : 0.5, dim = (c: number): number => { if (k === 1) return c; const q = new THREE.Color(c).multiplyScalar(k), l = (q.r + q.g + q.b) / 3; return q.lerp(S.lava ? new THREE.Color(l * 0.78, l, l * 1.3) : S.snow > 0 ? new THREE.Color(l * 0.98, l, l * 1.02) : new THREE.Color(l * 0.94, l, l * 1.05), 0.8).getHex(); }; // earth and grey stone: warm light on brown stones made a red road
   return { cobble: dim(p.cobble), road: dim(p.road), roadDark: dim(p.roadDark), roadEdge: dim(p.roadEdge ?? p.cobble) };
 }
 
@@ -617,7 +617,7 @@ export function buildTerrainMaterial(style: BiomeStyle, seed: number, hubs: Hub[
 }
 
 /** The baked ground (terrainBake.ts): two pictures of the whole map, light, and whatever the elements have put on it. `x`, `z`: its middle */
-export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: number, x = 0, z = 0): THREE.MeshLambertNodeMaterial {
+export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: number, x = 0, z = 0, rich = true): THREE.MeshLambertNodeMaterial {
   const m = new THREE.MeshLambertNodeMaterial();
   m.name = 'terrain-baked';
   const S = style, P: N = positionWorld, xz: N = P.xz, at: N = xz.sub(vec2(x, z)).div(half * 2).add(0.5), SS = SETS[S.id] ?? SETS.barrows;
@@ -640,7 +640,7 @@ export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: numb
     });
     If(face.greaterThan(0.01), () => {
       const size = SS.rock[1], at: N = abs(n.x).div(abs(n.x).add(abs(n.z)).add(1e-3)), side: N = ss(0.4, 0.6, at).toVar(), k: N = float(0).toVar();
-      const beds: N = ss(0.6, 0.3, up).mul(S.hour ? 0.88 : 0.7).add(S.hour ? 0.12 : 0.3).toVar(); // the scan lies in beds: right on a cliff, wood grain on a slope
+      const beds: N = ss(0.6, 0.3, up).mul(S.hour ? 0.95 : 0.7).add(S.hour ? 0.05 : 0.3).toVar(); // the scan lies in beds: right on a cliff, wood grain on a slope
       If(side.lessThan(0.99), () => {
         const r: N = (texture(b.grain.rock, vec2(P.x, P.y.negate()).div(size)) as N).grad(vec2(dx.x, dx.y.negate()).div(size), vec2(dy.x, dy.y.negate()).div(size)).toVar();
         k.addAssign(r.z.mul(side.oneMinus())); bump.addAssign(vec3(r.x.mul(2).sub(1), r.y.mul(2).sub(1), 0).mul(side.oneMinus().mul(face).mul(beds)));
@@ -649,12 +649,14 @@ export function buildBakedMaterial(style: BiomeStyle, b: BakedGround, half: numb
         const r: N = (texture(b.grain.rock, vec2(P.z, P.y.negate()).div(size)) as N).grad(vec2(dx.z, dx.y.negate()).div(size), vec2(dy.z, dy.y.negate()).div(size)).toVar();
         k.addAssign(r.z.mul(side)); bump.addAssign(vec3(0, r.y.mul(2).sub(1), r.x.mul(2).sub(1)).mul(side.mul(face).mul(beds)));
       });
-      // on a slope that is no cliff the same scan is laid on from above, and once more, larger, from the side: cracks, and ledges that run across the slope
-      const lies: N = ss(0.32, 0.5, up).mul(face).mul(B.z.mul(2).min(1)).toVar();
+      // on a slope that is no cliff the same scan is laid on much larger, from the side: a few wide cracks, and ledges that run across it. Fine lines there would shimmer; far off, and on Low, there is none
+      const lies: N = ss(0.32, 0.5, up).mul(wall).mul(rich ? ss(0.3, 0.9, near) : 0).mul(B.z.mul(2).min(1)).toVar();
       If(lies.greaterThan(0.01), () => {
-        const big = size * 2.7, a: N = (texture(b.grain.rock, xz.div(size)) as N).grad(dx.xz.div(size), dy.xz.div(size)).toVar(), east: N = side.greaterThan(0.5), l: N = (texture(b.grain.rock, select(east, P.zy, P.xy).div(big)) as N).grad(select(east, dx.zy, dx.xy).div(big), select(east, dy.zy, dy.xy).div(big)).toVar();
-        c.mulAssign(mix(float(1), a.z.mul(l.z).mul(6.25).pow(1.3), lies.mul(0.85)));
-        bump.addAssign(vec3(a.x.mul(2).sub(1), l.y.mul(2).sub(1).mul(-0.8), a.y.mul(-2).add(1)).mul(lies.mul(0.8)));
+        const big = size * 4.6, east: N = side.greaterThan(0.5), l: N = (texture(b.grain.rock, select(east, P.zy, P.xy).div(big)) as N).grad(select(east, dx.zy, dx.xy).div(big), select(east, dy.zy, dy.xy).div(big)).toVar();
+        c.mulAssign(mix(float(1), l.z.mul(2.5), lies.mul(0.85)));
+        // moss, or what else grows there, on the ledges that face up
+        if (!(S.snow > 0) && !S.lava) c.assign(mix(c, col(S.moss).mul(l.z.mul(1.6).add(0.5)), ss(0.5, 0.66, l.w).mul(ss(0.5, 0.75, up)).mul(lies).mul(0.6)));
+        bump.addAssign(vec3(0, l.y.mul(2).sub(1).mul(-0.9), 0).mul(lies));
       });
       c.mulAssign(mix(float(1), k.mul(2.5).pow(S.hour ? 1.4 : 1), face.mul(beds).mul(0.8)));
     });

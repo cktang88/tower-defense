@@ -201,7 +201,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
       disposers.push(() => { for (const b of baked) b.dispose(); grain.dispose(); });
       baked.push(yield* bakeGround(engine, { ...common, grain, cover, geo: tGeo, half: MAP_HALF, size: 4096 * k, ...only }));
       baked.push(yield* bakeGround(engine, { ...common, grain, geo: skirtGeo, half: SKIRT_HALF, size: only ? 512 : 2048 * k }));
-      tMat = buildBakedMaterial(S, baked[0], only?.half ?? MAP_HALF, only?.x, only?.z); sMat = buildBakedMaterial(S, baked[1], SKIRT_HALF);
+      tMat = buildBakedMaterial(S, baked[0], only?.half ?? MAP_HALF, only?.x, only?.z, shadows); sMat = buildBakedMaterial(S, baked[1], SKIRT_HALF, 0, 0, shadows);
       props.growOn(baked[0], only?.half ?? MAP_HALF, only?.x, only?.z);
     } catch (e) {
       console.warn('[terrain] could not be baked, so it is drawn live', e);
