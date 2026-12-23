@@ -370,13 +370,15 @@ export class Planner {
     const set = (mods: ModId[]): Copy[] => sites.map((q) => ({ recipe: { ...q.bare!, mods: mods.filter((m) => !INERT[m]?.[q.bare!.delivery]).sort((a, b) => Number(a === 'split') - Number(b === 'split')) }, x: q.spot!.x, z: q.spot!.z, way: q.spot!.way, level: 5, targetMode: q.r.target }));
     this.hard = 1; this.tune(set([]));
     const worth = cards.map((c) => this.judge(set(c.id.split('+') as ModId[]))), best = worth.indexOf(Math.max(...worth)), got = cards[best].id.split('+') as ModId[];
+    const own = g.ownRunes().map((m) => ({ m, v: this.judge(set([...got, m])) + (this.wish(`mod:${m}`) > 0 ? 0.02 : 0) })).sort((a, b) => b.v - a.v); // one of its own as a fourth
+    if (own.length) { g.pickOwn(own[0].m); got.push(own[0].m); }
     for (const r of this.plan.roles) { // which of them goes first into which weapon
       const q = sites.find((s) => s.r === r), k = q ? sites.indexOf(q) : -1, bare = set([]);
       const alone = new Map(got.map((m) => [m, k < 0 ? r.mods.includes(m) ? 1 : 0 : this.sure(bare.map((c, i) => (i === k ? { ...c, recipe: { ...c.recipe, mods: INERT[m]?.[c.recipe.delivery] ? [] : [m] } } : c)))]));
       this.runes.set(r, [...got].sort((a, b) => alone.get(b)! - alone.get(a)!));
     }
     this.hard = 1; const say = (id: string) => id.split('+').map((m) => runeName(m as ModId)).join(', ');
-    tell(() => `Takes the satchel with ${say(cards[best].id)}, out of ${cards.map((c, i) => `${say(c.id)} (${worth[i].toFixed(2)})`).join('; ')}. The number is the share of a hard first wave its two main weapons stop with it.`);
+    tell(() => `Takes the satchel with ${say(cards[best].id)}, out of ${cards.map((c, i) => `${say(c.id)} (${worth[i].toFixed(2)})`).join('; ')}. The number is the share of a hard first wave its two main weapons stop with it.${own.length ? ` Adds ${runeName(own[0].m)} of its own, out of ${own.map((o) => `${runeName(o.m)} (${o.v.toFixed(2)})`).join(', ')}.` : ''}`);
     g.chooseDraft(best);
   }
   private wish(id: string): number { // how much the plan wants a part, 0 when it has no use for it

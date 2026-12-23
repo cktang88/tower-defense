@@ -105,6 +105,7 @@ Pack RPG Expansion was the first choice but kenney.nl was unreachable from the b
 | [Metal 053 C](https://ambientcg.com/a/Metal053C), [Metal 038](https://ambientcg.com/a/Metal038) | ambientCG | CC0 1.0 | hammered iron plate, frames, buttons, rails |
 | [Metal 055 A](https://ambientcg.com/a/Metal055A) | ambientCG | CC0 1.0 | bronze streaks and grime |
 | [Leather 037](https://ambientcg.com/a/Leather037) | ambientCG | CC0 1.0 | card backing |
+| [Leather 026](https://ambientcg.com/a/Leather026), [Fabric 026](https://ambientcg.com/a/Fabric026), [Metal 035](https://ambientcg.com/a/Metal035), [Wood 049](https://ambientcg.com/a/Wood049) | ambientCG | CC0 1.0 | the three bags of the first choice (`tools/ui/satchels.mts`), with Metal 053 C and Rock 030 |
 | [Rock 030](https://ambientcg.com/a/Rock030) | ambientCG | CC0 1.0 | hotbar console, socket wells |
 | [Paper 005](https://ambientcg.com/a/Paper005) | ambientCG | CC0 1.0 | burnt parchment |
 | [Fabric 026](https://ambientcg.com/a/Fabric026) | ambientCG | CC0 1.0 | wave banner cloth |

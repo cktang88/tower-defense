@@ -46,6 +46,7 @@ const asc = Number(process.argv[4] || 0);
 const layout = process.argv[5] !== undefined ? Number(process.argv[5]) : undefined;
 const g = new Game();
 if (process.env.FRESH) { (await import('../../src/game/stages')).enrol(g.meta, false); const { LEVELS, SIEGE_AFTER, winLevel } = await import('../../src/game/levels'); for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(g.meta, l, 12); } // FRESH=1: a first siege after the four battles before it, tools opening one at a time (use with novice)
+for (const part of (process.env.BOUGHT || '').split(',').filter(Boolean)) g.meta.unlocked.push(part); // BOUGHT=mod:giant,mod:hex: runes this player has bought in the Foundry
 g.newRun(seed, { danger: asc, ascension: asc, layout, ...(process.env.HARD !== undefined && { hard: process.env.HARD.split(',').filter(Boolean) }) } as object); // ascension: for the older versions of the game this bot also plays
 g.toast = () => {};
 if (process.env.LIVES) { g.world.maxLives += Number(process.env.LIVES); g.world.lives += Number(process.env.LIVES); }

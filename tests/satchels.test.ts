@@ -7,7 +7,7 @@ const store: Record<string, string> = {};
 const { SATCHELS, TRIOS, OLD_START, BIG_THREE, SURE_RUNES, rollSatchels } = await import('../src/game/satchels');
 const { Game } = await import('../src/game/game');
 const { INERT } = await import('../src/sim/inert');
-const { ALL_DELIVERIES } = await import('../src/sim/components');
+const { ALL_DELIVERIES, ALL_MODS } = await import('../src/sim/components');
 const { SEALED_PARTS } = await import('../src/game/meta');
 const { enrol } = await import('../src/game/stages');
 const { STARTER_PARTS } = await import('../src/game/run');
@@ -85,4 +85,35 @@ test('the first rewards always show a new rune that works on a weapon at hand', 
 test('a new player and a level begin as before', () => {
   wipe(); SATCHELS.on = true; const g = new Game(); enrol(g.meta, false); g.newRun(5, { layout: 0 });
   assert.deepEqual([g.run.phase, g.run.satchel], ['build', false]); SATCHELS.on = false;
+});
+
+const buy = (...m: string[]) => { wipe(); SATCHELS.on = true; const g = new Game(); g.meta.unlocked.push(...m.map((x) => `mod:${x}`)); return g; };
+const offered = (g: InstanceType<typeof Game>) => g.run.draft!.map((c) => (c as { id: string }).id.split('+'));
+
+test('bought runes are not simply there: one of them goes into the satchel, the last one taken lies ready', () => {
+  const g = buy('giant', 'hex', 'spinup'); g.newRun(5, { layout: 0 });
+  assert.deepEqual(mods(g), []); assert.ok(g.run.own && g.ownRunes().includes(g.run.own)); assert.equal(g.ownRunes().length, 3, 'a few bought runes can all be added');
+  const other = g.ownRunes().find((m) => m !== g.run.own)!; assert.ok(other); g.pickOwn('vortex'); assert.notEqual(g.run.own, 'vortex', 'not bought'); g.pickOwn(other); assert.equal(g.run.own, other);
+  const h = new Game(); h.meta.unlocked = g.meta.unlocked; assert.ok(h.loadSave()); assert.equal(h.run.own, other, 'the choice survives saving');
+  const want = [...offered(g)[2], other].sort(); g.chooseDraft(2); assert.deepEqual(mods(g), want); assert.equal(g.run.own, null); assert.deepEqual(g.ownRunes(), []);
+  for (let seed = 1; seed <= 20; seed++) { g.newRun(seed, { layout: 0 }); assert.equal(g.run.own, other, `seed ${seed}`); }
+});
+
+test('whatever was bought: three satchels, always one to add, never one that lies in a satchel too', () => {
+  const all = ALL_MODS.filter((m) => !OLD_START.includes(m));
+  for (const set of [...all.map((m) => [m]), all, all.slice(0, 5), all.slice(-4)]) {
+    const g = buy(...set);
+    for (let seed = 1; seed <= 4; seed++) {
+      g.newRun(seed, { layout: 0 }); const lie = offered(g).flat();
+      assert.equal(g.run.draft!.length, 3); if (g.run.banned.length) continue;
+      assert.ok(g.run.own, `${set} seed ${seed}`); assert.ok(g.ownRunes().every((m) => !lie.includes(m)));
+      assert.ok(offered(g).some((t) => TRIOS.some((x) => x.crowd && x.mods.join() === t.join())), 'one for the crowd');
+    }
+  }
+});
+
+test('bought runes come up in rewards more often; in the daily siege they count for nothing', () => {
+  const often = (g: any) => { let n = 0; for (let seed = 1; seed <= 120; seed++) { g.newRun(seed, { layout: 0 }); g.chooseDraft(0); g.run.unlocked.delete('mod:homing'); for (const w of [1, 3, 4]) { g.run.spoilWave = w; n += +g.rollSpoils(0).some((c: any) => c.id === 'mod:homing'); } } return n; };
+  const plain = often(buy()), more = often(buy('homing')); assert.ok(more > 1.7 * plain, `${more} against ${plain}`);
+  const g = buy('homing', 'giant'); g.newRun(77, { layout: 0, daily: '2026-12-23' }); assert.deepEqual([g.run.own, g.ownRunes()], [null, []]);
 });

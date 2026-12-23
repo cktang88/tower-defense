@@ -27,7 +27,7 @@ import { LEVEL_BY_ID, levelPlan, winLevel, type LevelDef } from './levels';
 import { PLAIN_RELICS, closedParts, firstRoads, gentle, give, everything, noticeSteps, open, siegeOver, siegeSteps, startParts, startRack, type StepId } from './stages';
 import type { PowerId } from './powers';
 import { needWhy } from './hand';
-import { OLD_START, RUNE_SHARE, SATCHELS, SURE_RUNES, rollRune, rollSatchels } from './satchels';
+import { OLD_START, OWN_OFTEN, RUNE_SHARE, SATCHELS, SURE_RUNES, enoughTrios, rollRune, rollSatchels } from './satchels';
 import { INERT } from '../sim/inert';
 import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
 import {
@@ -76,6 +76,7 @@ export interface RunState {
   danger: number; hard: string[];
   /** begun with the harder horde and the smaller Heart: a run under way when they came keeps what it had */ harder: boolean;
   /** begun with a satchel of three runes instead of the six old ones: its rewards show more runes */ satchel: boolean;
+  /** the bought rune that will go into the satchel as a fourth, while the choice is open */ own: ModId | null;
   daily: string | null; // daily rite date key
   cores: Record<string, number>; // harvested elite cores in the satchel
   road: string | null; // branching road chosen for the current act
@@ -220,14 +221,14 @@ export class Game {
       blueprints: slow ? startRack(prog(this.meta).steps!) : defaultBlueprints().filter((b) => this.recipeUnlocked(b, new Set(this.meta.unlocked))),
       mana: 40, draft: null, rerolls: 0, greed: 0, sworn: 0, menace: 0, menacePay: 0, adapted: null, essence: 0, elitesKilled: 0, endless: false,
       plan: planWave(1, seed, 0, this.map.rifts, this.map.sharedRoad), waveTime: 0, callEarlyBonus: 0, owed: [], spoilWave: 0, log: [],
-      danger, harder: PUSH.on, satchel: SATCHELS.on && !slow && !level, hard: opts.hard ?? hardshipsAt(danger), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
+      danger, harder: PUSH.on, satchel: SATCHELS.on && !slow && !level, own: null, hard: opts.hard ?? hardshipsAt(danger), daily: opts.daily ?? null, cores: {}, bounty: 0, road: null,
       laws: [], banned: [], keystoneFinds: 0, keystoneOffer: null, keystonesTaken: 0,
       master: lo.master, keepsakes: lo.keepsakes, recap: null, deed: newDeeds(), news: [],
       level: null, steps: [], opened: [], free: [], cast: false, bought: false, handed: [],
     };
     this.met = {}; this.metAt = -99; this.knew = [...prog(this.meta).found]; this.found = null; this.first = null; this.firstWave = -1; this.newCombos = []; this.slowFor = 0;
     if (level) this.setLevel(level, opts.help ?? 0);
-    else { if (!opts.idle) siegeSteps(this, 1); if (this.run.harder && !gentle(this)) this.world.lives = this.world.maxLives = PUSH.lives; if (this.run.satchel) for (const m of OLD_START) this.run.unlocked.delete(partKey('mod', m)); this.applyLoadout(); }
+    else { if (!opts.idle) siegeSteps(this, 1); if (this.run.harder && !gentle(this)) this.world.lives = this.world.maxLives = PUSH.lives; if (this.run.satchel) for (const m of ALL_MODS) this.run.unlocked.delete(partKey('mod', m)); this.applyLoadout(); }
     const ad = runRules(this.run);
     this.world.diff = { hp: ad.hp * this.landHp(), speed: ad.speed, leak: ad.leak, adapt: ad.adapt }; // long, coverable roads get sturdier hosts
     this.world.gold = Math.round(this.world.gold * ad.startGold);
@@ -636,7 +637,7 @@ export class Game {
         }
         this.fresh = c.id; this.toast(`New rune${c.also ? 's' : ''}: ${won.map((k) => partInfo(k)?.name ?? k).join(' and ')}`, 'good', 0); break;
       }
-      case 'satchel': for (const m of c.id.split('+')) { const k = partKey('mod', m as ModId); r.unlocked.add(k); this.unseen.add(k); } this.toast(`Your first runes: ${c.id.split('+').map((m) => partInfo(`mod:${m}`)?.name ?? m).join(', ')}`, 'good', 0); break;
+      case 'satchel': if (r.own) { this.meta.ownRune = r.own; saveMeta(this.meta); } for (const m of r.own ? [...c.id.split('+'), r.own] : c.id.split('+')) { const k = partKey('mod', m as ModId); r.unlocked.add(k); this.unseen.add(k); } this.toast(`Your first runes: ${[...c.id.split('+'), ...(r.own ? [r.own] : [])].map((m) => partInfo(`mod:${m}`)?.name ?? m).join(', ')}`, 'good', 0); r.own = null; break;
       case 'relic': r.relics.push(c.id); RELIC_BY_ID[c.id].apply(this.world); this.world.recompileAll(); this.toast(`Relic: ${RELIC_BY_ID[c.id].name}`, 'epic', 0); break;
       case 'gold': this.earn(c.amount); break;
       case 'integrity': this.world.maxLives += 10; this.world.lives = Math.min(this.world.maxLives, this.world.lives + c.amount); break;
@@ -702,19 +703,34 @@ export class Game {
   }
   /** the three satchels a run begins with (satchels.ts). The daily siege has the same for everyone: only weapons and runes that all players have */
   private offerSatchels() {
-    const r = this.run, all = r.daily ? new Set(STARTER_PARTS) : r.unlocked;
+    const r = this.run, all = r.daily ? new Set(STARTER_PARTS) : r.unlocked, own = this.boughtRunes();
+    const ready = own.find((m) => m === this.meta.ownRune) ?? own[0], first = ready ? [ready, ...own.filter((m) => m !== ready)] : [];
     const may = (m: ModId) => { const k = partKey('mod', m); return !r.banned.includes(k) && (r.daily ? !SEALED_PARTS.includes(k) : partKnown(this.meta, k) && !r.unlocked.has(k)); };
-    const list = rollSatchels(r.seed, new Set(ALL_DELIVERIES.filter((d) => all.has(partKey('delivery', d)) && !r.banned.includes(partKey('delivery', d)))), may);
-    if (!list.length) { for (const m of OLD_START) if (!r.banned.includes(partKey('mod', m))) r.unlocked.add(partKey('mod', m)); return; } // forbidden down to nothing: then as it always was
-    r.phase = 'draft'; r.draft = list.map((t) => ({ kind: 'satchel' as const, id: t.mods.join('+') }));
+    const guns = new Set(ALL_DELIVERIES.filter((d) => all.has(partKey('delivery', d)) && !r.banned.includes(partKey('delivery', d))));
+    // what the player owns stays out of the satchels as far as there is enough without it, so that all of it can be added; the one that lies ready always does
+    let out = first.length; while (out > 1 && !enoughTrios(guns, (m) => may(m) && !first.slice(0, out).includes(m))) out--;
+    const list = rollSatchels(r.seed, guns, (m) => may(m) && !first.slice(0, out).includes(m));
+    if (!list.length) { for (const m of [...OLD_START, ...own]) if (!r.banned.includes(partKey('mod', m))) r.unlocked.add(partKey('mod', m)); return; } // forbidden down to nothing: then as it always was
+    r.phase = 'draft'; r.draft = list.map((t) => ({ kind: 'satchel' as const, id: t.mods.join('+') })); r.own = ready ?? null;
   }
+  /** runes bought in the Foundry that this run may use. The daily siege is the same for everyone, so there they count for nothing */
+  private boughtRunes(): ModId[] {
+    const r = this.run; if (!r.satchel || r.daily) return [];
+    return ALL_MODS.filter((m) => { const k = partKey('mod', m); return !OLD_START.includes(m) && this.meta.unlocked.includes(k) && partKnown(this.meta, k) && !r.banned.includes(k); });
+  }
+  /** the player's own runes that can go into the satchel as a fourth: all they bought but what lies in one of the three anyway */
+  ownRunes(): ModId[] {
+    const there = new Set((this.run.draft ?? []).flatMap((c) => (c.kind === 'satchel' ? c.id.split('+') : [])));
+    return there.size ? this.boughtRunes().filter((m) => !there.has(m)) : [];
+  }
+  pickOwn(m: string) { const k = this.ownRunes().find((x) => x === m); if (!k || k === this.run.own) return; this.run.own = k; this.autosave(); this.emit(); }
   /** a run that began with three runes is shown more of them: always after the first waves, later four times in five */
   private showRune(cards: DraftCard[], rerolls: number, hidden: Set<string>) {
     const r = this.run, sure = r.spoilWave <= SURE_RUNES, rnd = mulberry32(r.seed * 31 + r.spoilWave * 71 + rerolls * 13);
-    const owned = new Set(ALL_DELIVERIES.filter((d) => r.unlocked.has(partKey('delivery', d)))), near = new Set([...r.blueprints.map((b) => b.delivery), ...this.world.towers.map((t) => t.recipe.delivery)]);
+    const bought = this.boughtRunes(), owned = new Set(ALL_DELIVERIES.filter((d) => r.unlocked.has(partKey('delivery', d)))), near = new Set([...r.blueprints.map((b) => b.delivery), ...this.world.towers.map((t) => t.recipe.delivery)]);
     const useful = (c: DraftCard) => c.kind === 'part' && c.id.startsWith('mod:') && [...owned].some((d) => !INERT[c.id.slice(4) as ModId]?.[d]);
     if (cards.some(useful) || !sure && rnd() >= RUNE_SHARE) return;
-    const m = rollRune(r.seed, r.spoilWave, rerolls, (x) => !hidden.has(partKey('mod', x)), owned, near, ALL_MODS);
+    const m = rollRune(r.seed, r.spoilWave, rerolls, (x) => !hidden.has(partKey('mod', x)), owned, near, ALL_MODS, (x) => bought.includes(x));
     if (m) cards[Math.floor(rnd() * cards.length)] = { kind: 'part', id: partKey('mod', m) };
   }
   /** a draft that never offers Law-banned runes or runes still sealed in the Foundry */
@@ -725,7 +741,8 @@ export class Game {
     for (const k of SEALED_PARTS) if (!partKnown(this.meta, k)) hidden.add(k);
     for (const k of closedParts(this)) hidden.add(k);
     const extra = runRules(r).cards + menaceCards(r.menacePay);
-    let cards = rollDraft(r.seed, r.spoilWave, hidden, r.relics, rerolls, extra, spoilOf(r.spoilWave));
+    const own = this.boughtRunes().map((m) => partKey('mod', m)), often = own.length ? { has: (k: string) => own.includes(k), times: OWN_OFTEN } : undefined;
+    let cards = rollDraft(r.seed, r.spoilWave, hidden, r.relics, rerolls, extra, spoilOf(r.spoilWave), often);
     if (!open(this, 'crossroads')) { // a first siege: no bargains, and before runes only relics that explain themselves
       const fits = (c: DraftCard) => c.kind !== 'event' && c.kind !== 'ability' && (c.kind !== 'relic' || open(this, 'modifier') || PLAIN_RELICS.includes(c.id));
       const key = (c: DraftCard) => c.kind + ('id' in c ? c.id : ''), want = cards.length, out: DraftCard[] = [];
@@ -1351,7 +1368,7 @@ export class Game {
         barricades: w.barricades.map((b) => ({ x: b.x, y: b.y, z: b.z, hp: b.maxHp })),
         smelters: w.smelters.map((m) => ({ x: m.x, z: m.z, paid: m.paid })),
         posts: w.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, hp: p.soldiers[0].maxHp, dmg: p.dmg })),
-        stats: w.stats, danger: r.danger, hard: r.hard, harder: r.harder, satchel: r.satchel, daily: r.daily, cores: r.cores, road: r.road,
+        stats: w.stats, danger: r.danger, hard: r.hard, harder: r.harder, satchel: r.satchel, own: r.own, daily: r.daily, cores: r.cores, road: r.road,
         bounty: r.bounty, greed: r.greed, sworn: r.sworn, menace: r.menace, menacePay: r.menacePay, hitStop: this.hitStop, world: w.snapshot(),
         laws: r.laws, banned: r.banned, keystoneFinds: r.keystoneFinds, keystoneOffer: r.keystoneOffer, keystonesTaken: r.keystonesTaken,
         master: r.master, keepsakes: r.keepsakes, deed: r.deed, free: r.free,
@@ -1415,7 +1432,7 @@ export class Game {
       r.bounty = s.bounty ?? 0; r.greed = s.greed ?? 0; r.sworn = s.sworn ?? 0; r.gearSeen = s.gearSeen ?? false; r.menace = s.menace ?? 0; r.menacePay = s.menacePay ?? 0;
       r.deed = { ...newDeeds(), ...(s.deed ?? {}) };
       for (const id of r.relics) RELIC_BY_ID[id]?.apply(w);
-      r.harder = !!s.harder; r.satchel = !!s.satchel; // an older run keeps its six runes and its rewards
+      r.harder = !!s.harder; r.satchel = !!s.satchel; r.own = r.satchel && ALL_MODS.includes(s.own) ? s.own : null; // an older run keeps its six runes and its rewards
       r.laws = s.laws ?? []; r.banned = s.banned ?? []; r.keystoneFinds = s.keystoneFinds ?? 0; r.keystoneOffer = s.keystoneOffer ?? null;
       r.keystonesTaken = s.keystonesTaken ?? 0;
       w.laws = [...r.laws];

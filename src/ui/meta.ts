@@ -14,6 +14,8 @@ import { saveMeta } from '../game/run';
 import { glossed } from './glossary';
 import { goalsTabHTML, goalTip, handleGoalAct, goalsSeen, titleHTML } from './goals';
 import { defaultBlueprints } from '../game/game';
+import { OLD_START, SATCHELS } from '../game/satchels';
+import type { ModId } from '../sim/components';
 import { describeRecipe } from '../sim/recipe';
 import { partTile, towerPic } from './art';
 import { rewardCardsHTML, type RewardCard, type Tier } from './reward';
@@ -74,6 +76,11 @@ export function menuLoadoutHTML(g: Game): string {
 interface Ware { id: string; name: string; pic: string; field?: string; sub: string; body: string; state: 'on' | 'own' | 'buy' | 'locked'; act?: string; button?: string; poor?: boolean; mark?: string }
 const art = (ico: string, colour: string) => `<span class="art" style="--f:color-mix(in srgb, ${colour} 62%, #20242a);--f2:color-mix(in srgb, ${colour} 22%, #0d0f12);--e:${colour}">${icon(ico)}</span>`;
 
+/** what owning a part is worth. With satchels a bought rune is one to choose from at the start, no longer there every time */
+const starts = (key: string, own: boolean) => !SATCHELS.on || !key.startsWith('mod:') ? own ? 'You start every run with it.' : 'Buy it to start every run with it.'
+  : OLD_START.includes(key.slice(4) as ModId) ? 'It can lie in a satchel at the start, or come as a reward.'
+  : own ? 'You can add it to your satchel when a siege begins. It also comes up more often in rewards.' : 'Buy it, and you can add it to your satchel when a siege begins. It also comes up more often in rewards.';
+
 /** everything the Foundry offers, as one kind of thing: a picture, what it does, and the one button it has */
 function wares(g: Game, tab: FoundryTab): Ware[] {
   const m = g.meta, p = prog(m), lock = (key: string) => `<p class="fd-lock">${icon('lock')} <span>Goal: ${esc(sealedBy(key) ?? '')}</span></p>`;
@@ -84,7 +91,7 @@ function wares(g: Game, tab: FoundryTab): Ware[] {
   if (tab === 'keepsakes') return KEEPSAKES.map((k) => { const own = p.keepsakes.includes(k.id), on = p.equipped.includes(k.id), can = keepsakeAvailable(m, k.id);
     return { id: k.id, name: k.name, pic: art(k.ico, '#3fa9a0'), sub: 'Keepsake', state: on ? 'on' : own ? 'own' : can ? 'buy' : 'locked', act: own ? 'keepsake' : 'buykeepsake', body: `<p>${glossed(k.blurb)}</p>${own || can ? '' : lock(k.id)}`, ...(own ? { button: on ? 'Leave it here' : 'Take it along' } : price(k.cost)) }; });
   return ALL_PART_IDS.map((k) => { const x = partInfo(k)!, [c, id] = k.split(':'), own = m.unlocked.includes(k), can = partKnown(m, k);
-    return { id: k, name: x.name, pic: partTile(c, id), sub: `${CAT_LABEL[partCategory(k)]} rune, ${RAR[x.rarity].toLowerCase()}`, state: own ? 'own' : can ? 'buy' : 'locked', act: 'meta', body: `<p>${glossed(x.blurb)}</p>${own ? '<p class="fd-own">You start every run with it.</p>' : can ? '<p>Buy it to start every run with it.</p>' : lock(k)}`, ...(own ? { button: '' } : price(metaCost(k))) }; });
+    return { id: k, name: x.name, pic: partTile(c, id), sub: `${CAT_LABEL[partCategory(k)]} rune, ${RAR[x.rarity].toLowerCase()}`, state: own ? 'own' : can ? 'buy' : 'locked', act: 'meta', body: `<p>${glossed(x.blurb)}</p>${own ? `<p class="fd-own">${starts(k, true)}</p>` : can ? `<p>${starts(k, false)}</p>` : lock(k)}`, ...(own ? { button: '' } : price(metaCost(k))) }; });
 }
 
 export function foundryHTML(g: Game): string {
@@ -96,7 +103,7 @@ const side = `<div class="cx-nav"><h1>Foundry</h1>${nav}<p class="fd-purse">${ic
   if (tab === 'goals') return `<div class="panel codex foundry" data-screen>${close}${side}${goalsTabHTML(g)}</div>`;
   // the first visits show what can be had: what is locked comes with the Goals, and what is for sale stands first
   const all = wares(g, tab), list = met(m, 'goals') ? all : all.filter((x) => x.state !== 'locked').sort((a, b) => Number(b.state === 'buy') - Number(a.state === 'buy')), at = list.find((x) => x.id === metaState.at[tab]) ?? list.find((x) => x.state === 'on') ?? list[0];
-  const note = tab === 'masters' ? 'How your next run starts.' : tab === 'keepsakes' ? `Take ${keepsakeSlots(m) === 1 ? 'one' : 'two'} into a run.` : 'Runes you own from the first wave.';
+  const note = tab === 'masters' ? 'How your next run starts.' : tab === 'keepsakes' ? `Take ${keepsakeSlots(m) === 1 ? 'one' : 'two'} into a run.` : SATCHELS.on ? 'One of your runes goes into your satchel.' : 'Runes you own from the first wave.';
   const tile = (x: Ware) => `<button class="cx-tile st-${x.state} ${x === at ? 'on' : ''}" data-act="fpick" data-arg="${esc(x.id)}">${x.pic}<span>${esc(x.name.replace(/^The /, ''))}</span>${x.state === 'on' ? `<em class="fd-on">${icon('check')}</em>` : x.state === 'locked' ? `<em>${icon('lock')}</em>` : x.state === 'buy' ? `<em class="fd-cost ${x.poor ? 'poor' : ''}">${icon('essence')}${x.mark}</em>` : ''}</button>`;
   const press = at.state === 'locked' || !at.button ? '' : at.state === 'on' && tab === 'masters' ? `<p class="fd-chosen">${icon('check')} Chosen for your next run</p>`
     : `<button class="btn ${at.state === 'on' ? '' : 'primary'} ${at.state === 'buy' && at.poor ? 'disabled' : ''}" data-act="${at.act}" data-arg="${esc(at.id)}">${at.button}</button>${at.state === 'buy' && at.poor ? `<p class="fd-poor">You have ${m.essence}.</p>` : ''}`;

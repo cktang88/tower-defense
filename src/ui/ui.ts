@@ -1,4 +1,4 @@
-import { firstRunesHTML } from './first-runes';
+import { bagsFly, firstRunesHTML } from './first-runes';
 import { reloadTo } from '../build';
 import { drop, takeMove, takePower, takeRoute, takeTower, tidy, holding, type Hand, type Outcome } from '../game/hand';
 import { powerState, type PowerId } from '../game/powers';
@@ -245,7 +245,7 @@ export class UI {
     root.addEventListener('focusin', (e) => { const n = (e.target as HTMLElement).closest<HTMLElement>('[data-tip^="bar:"]'); if (n?.matches(':focus-visible')) { const b = n.getBoundingClientRect(); this.tipFor(n, b.left, b.top, true); } });
     root.addEventListener('focusout', () => this.tipFor(null, 0, 0));
     this.fx = new RewardFX(root);
-    this.fx.settings = () => game.meta.settings;
+    this.fx.settings = () => game.meta.settings; bagsFly(root, (k) => this.fx.onSting?.(k));
     game.on(() => this.render());
   }
 
@@ -524,7 +524,7 @@ export class UI {
 
   private draftHTML() {
     const g = this.game, r = g.run;
-    if (r.draft![0]?.kind === 'satchel') return firstRunesHTML(r.draft!);
+    if (r.draft![0]?.kind === 'satchel') return firstRunesHTML(r.draft!, g.ownRunes(), r.own);
     const cards: RewardCard[] = r.draft!.map((c, i) => {
       const base = { act: 'draft', arg: i };
       if (c.kind === 'part') {
@@ -637,6 +637,7 @@ export class UI {
       case 'unselect': st.selected = null; drop(st); break;
       case 'sell': if (st.selected !== null) { g.sellTower(st.selected); st.selected = null; drop(st); } break;
       case 'draft': g.chooseDraft(Number(arg)); break;
+      case 'ownrune': g.pickOwn(arg!); break;
       case 'reroll': g.reroll(); break;
       case 'skipdraft': g.skipDraft(); break;
       case 'endless': g.continueEndless(); break;

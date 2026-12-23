@@ -103,6 +103,7 @@ export interface Meta {
   /** highest Ascension opened and the one chosen, in saves from before Danger was one ladder: read once by carryDanger (goals.ts) */
   ascension?: number; asc?: number;
   daily: Record<string, number>; // best wave per daily seed
+  /** the rune of their own the player last put in a satchel (satchels.ts): it lies ready the next time */ ownRune?: string;
   /** goals, unseals, Masters, Danger, Keepsakes, Chronicle (see game/meta.ts; filled lazily by prog()) */
   prog?: import('./meta').MetaProg;
 }
@@ -235,7 +236,7 @@ export function addSeconds(cards: DraftCard[], seed: number, wave: number, rerol
   }
 }
 
-export function rollDraft(seed: number, wave: number, unlocked: Set<string>, relics: string[], rerolls: number, extra = 0, only?: Spoil): DraftCard[] {
+export function rollDraft(seed: number, wave: number, unlocked: Set<string>, relics: string[], rerolls: number, extra = 0, only?: Spoil, /** parts that turn up more often, and how much */ often?: { has(id: string): boolean; times: number }): DraftCard[] {
   const rnd = mulberry32(seed * 7 + wave * 131 + rerolls * 17);
   const lockedParts = ALL_PART_IDS.filter((id) => !unlocked.has(id));
   const relicPool = RELICS.filter((r) => !relics.includes(r.id) || r.id === 'heartstone' || r.id === 'whetstone' || r.id === 'leyline' || r.id === 'clockwork');
@@ -252,7 +253,7 @@ export function rollDraft(seed: number, wave: number, unlocked: Set<string>, rel
   for (let k = 0; k < n * 4 && cards.length < n; k++) {
     const r = rnd();
     if (r < (only === 'relic' ? 0 : only === 'rune' ? 0.85 : 0.5) && lockedParts.length) {
-      const id = pickWeighted(lockedParts.filter((p) => !used.has(p)), (p) => weightRarity(partInfo(p)?.rarity ?? 0));
+      const id = pickWeighted(lockedParts.filter((p) => !used.has(p)), (p) => weightRarity(partInfo(p)?.rarity ?? 0) * (often?.has(p) ? often.times : 1));
       if (id) { used.add(id); cards.push({ kind: 'part', id }); }
     } else if (r < 0.85 && relicPool.length) {
       const rel = pickWeighted(relicPool.filter((x) => !used.has(x.id)), (x) => weightRarity(x.rarity));

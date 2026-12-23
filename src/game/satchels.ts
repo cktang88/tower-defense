@@ -34,6 +34,12 @@ export const TRIOS: readonly Trio[] = [
   T('meteor', 'chain hex lingering'), T('meteor', 'explosive rapid spinup'),
 ];
 
+/** are there enough satchels to draw from: eight, on three weapons, half of them for the crowd */
+export function enoughTrios(weapons: ReadonlySet<DeliveryId>, may: (m: ModId) => boolean): boolean {
+  const pool = TRIOS.filter((t) => weapons.has(t.d) && t.mods.every(may));
+  return pool.length >= 8 && new Set(pool.map((t) => t.d)).size >= 3 && pool.filter((t) => t.crowd).length >= 4;
+}
+
 /** the three satchels of a run, one of them good against a crowd. `may`: this rune can be had, and is not in hand already */
 export function rollSatchels(seed: number, weapons: ReadonlySet<DeliveryId>, may: (m: ModId) => boolean): Trio[] {
   const rnd = mulberry32(seed * 19 + 5), pool = TRIOS.filter((t) => weapons.has(t.d) && t.mods.every(may)).map((t) => ({ t, k: rnd() })).sort((a, b) => a.k - b.k).map((x) => x.t);
@@ -51,11 +57,13 @@ export function rollSatchels(seed: number, weapons: ReadonlySet<DeliveryId>, may
 }
 
 /** a rune for a reward that shows none: one that does something on a weapon at hand, three times as likely when that weapon stands or is in the rack */
-export function rollRune(seed: number, wave: number, rerolls: number, may: (m: ModId) => boolean, owned: ReadonlySet<DeliveryId>, near: ReadonlySet<DeliveryId>, all: readonly ModId[]): ModId | undefined {
+export function rollRune(seed: number, wave: number, rerolls: number, may: (m: ModId) => boolean, owned: ReadonlySet<DeliveryId>, near: ReadonlySet<DeliveryId>, all: readonly ModId[], bought: (m: ModId) => boolean = () => false): ModId | undefined {
   const rnd = mulberry32(seed * 29 + wave * 173 + rerolls * 41), on = (m: ModId, g: ReadonlySet<DeliveryId>) => [...g].some((d) => !INERT[m]?.[d]);
-  const list = all.filter((m) => may(m) && on(m, owned)).map((m) => ({ m, w: [10, 6, 3, 1][MODS[m].rarity] * (1 + wave * 0.04 * MODS[m].rarity) * (on(m, near) ? 3 : 1) }));
+  const list = all.filter((m) => may(m) && on(m, owned)).map((m) => ({ m, w: [10, 6, 3, 1][MODS[m].rarity] * (1 + wave * 0.04 * MODS[m].rarity) * (on(m, near) ? 3 : 1) * (bought(m) ? OWN_OFTEN : 1) }));
   let roll = rnd() * list.reduce((s, x) => s + x.w, 0);
   return (list.find((x) => (roll -= x.w) <= 0) ?? list[list.length - 1])?.m;
 }
 /** waves whose reward always shows such a rune, and how often the later ones do */
 export const SURE_RUNES = 2, RUNE_SHARE = 0.8;
+/** a rune bought in the Foundry comes this much more often in rewards; one of them goes into the satchel at the start (Game.ownRunes) */
+export const OWN_OFTEN = 3;

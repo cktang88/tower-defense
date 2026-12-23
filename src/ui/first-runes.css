@@ -1,18 +1,30 @@
-/* The choice of the first three runes (first-runes.ts): leather bags on the parchment page, drawn over the baked leather texture. */
-.modal .panel.fr-panel { width: 1080px; max-width: calc(100cqw - 24px); padding: 8px 14px 18px; text-align: center; }
-.fr-panel h1 { margin: 0; } .fr-panel .lore { margin: 4px 0 14px; font-size: 19px; }
-.fr-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.fr-bag { position: relative; display: flex; flex-direction: column; align-items: center; padding: 10px 6px 14px; font: inherit; color: var(--inkbrown); background: none; border: 0; border-radius: 14px; cursor: pointer; transition: transform 0.15s ease-out, background 0.15s; }
-.fr-bag:hover, .fr-bag:focus-visible { transform: translateY(-4px); background: #7a4a1c26; outline: 2px solid #7a3d12; }
-.fr-sack { position: relative; display: block; width: 280px; max-width: 100%; aspect-ratio: 280 / 190; filter: drop-shadow(0 9px 7px #2a140799); }
-.fr-sack::before { content: ''; position: absolute; inset: 0; background: linear-gradient(#a4622fb8, #8a4f25c4), var(--tex-leather) 0 0 / 200px 200px;
-  clip-path: polygon(14% 32%, 12.5% 27%, 16% 19%, 23% 15.5%, 30% 14.7%, 70% 14.7%, 77% 15.5%, 84% 19%, 87.5% 27%, 86% 32%, 91% 50%, 94.6% 70%, 95% 84%, 92% 93%, 86% 97.5%, 78% 98.4%, 22% 98.4%, 14% 97.5%, 8% 93%, 5% 84%, 5.4% 70%, 9% 50%); }
-.fr-sack svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
-.fr-sack .edge { stroke: #3a1c0a; stroke-width: 4; } .fr-sack .handle { stroke: #4b2811; stroke-width: 11; stroke-linecap: round; }
-.fr-sack .flap { fill: #8f5426; fill-opacity: 0.55; stroke: #32170a; stroke-width: 4; } .fr-sack .seam { stroke: #e6b878; stroke-width: 2; stroke-dasharray: 7 5; }
-.fr-sack .strap { fill: #4b2811; stroke: #241005; stroke-width: 2.5; } .fr-sack .buckle { stroke: #e2b75c; stroke-width: 5; } .fr-sack .pin { stroke: #e2b75c; stroke-width: 4; }
-.fr-runes { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; margin-top: -26px; }
-.fr-rune { display: flex; flex-direction: column; align-items: center; gap: 5px; } .fr-rune .art { width: 76px; height: 76px; box-shadow: 0 0 0 2px #2c1608, 0 5px 8px #2a1407aa; } .fr-rune .art .gi { width: 58px; height: 58px; }
-.fr-rune:nth-child(1) .art { rotate: -5deg; } .fr-rune:nth-child(2) { margin-top: 10px; } .fr-rune:nth-child(3) .art { rotate: 4deg; } .fr-rune:hover .art { filter: brightness(1.15); }
-.fr-rune b { font-size: 17px; line-height: 1.1; color: #3a1006; }
-.fr-bag kbd { position: absolute; right: 14px; top: 8px; }
+/* The choice of the first three runes (first-runes.ts). The bags and the blank stones are rendered models (tools/ui/satchels.mts): five
+   pictures of each bag in a strip, from shut to open. The rune on a stone is its icon, with a glow in the colour of its kind. */
+.modal .panel.fr-panel { width: 1130px; max-width: calc(100cqw - 24px); padding: 2px 6px 6px; text-align: center; overflow-x: clip; }
+.fr-panel h1 { margin: 0; } .fr-panel .lore { position: relative; margin: 2px 0 0; font-size: 19px; }
+.fr-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: -26px; }
+.fr-bag { position: relative; display: block; padding: 0; font: inherit; color: var(--inkbrown); background: none; border: 0; cursor: pointer; }
+.fr-pic { display: block; width: 360px; max-width: 100%; aspect-ratio: 360 / 330; margin: 0 auto; background: 0 0 / 500% 100% no-repeat; transition: background-position-x 0.22s steps(4, end), transform 0.2s ease-out; }
+.fr-pic.leather { background-image: image-set(url("/assets/ui/satchel-leather.webp") 1x, url("/assets/ui/satchel-leather@2x.webp") 2x); }
+.fr-pic.pouch { background-image: image-set(url("/assets/ui/satchel-pouch.webp") 1x, url("/assets/ui/satchel-pouch@2x.webp") 2x); }
+.fr-pic.box { background-image: image-set(url("/assets/ui/satchel-box.webp") 1x, url("/assets/ui/satchel-box@2x.webp") 2x); }
+.fr-bag:is(:hover, :focus-visible) .fr-pic { background-position-x: 100%; transform: translateY(-9px) scale(1.03); }
+.fr-bag:active .fr-pic { background-position-x: 0; transform: none; } .fr-bag:focus-visible { outline: 3px solid #7a3d12; outline-offset: -6px; border-radius: 16px; }
+.fr-ghost { position: fixed; margin: 0; max-width: none; transform-origin: 0 0; pointer-events: none; transition: none; }
+
+.fr-runes { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; width: 94%; margin: -74px auto 0; }
+.fr-rune { display: flex; flex-direction: column; align-items: center; gap: 0; } .fr-rune b { font-size: 18px; line-height: 1.05; color: #3a1006; }
+.fr-runes .fr-rune:nth-child(2) { translate: 0 10px; }
+.fr-stone { position: relative; display: grid; place-items: center; width: 104px; height: 104px; background: image-set(url("/assets/ui/rune-stones.webp") 1x, url("/assets/ui/rune-stones@2x.webp") 2x) 0 0 / 300% 100% no-repeat; transition: filter 0.15s; }
+.fr-stone.s1 { background-position-x: 50%; } .fr-stone.s2 { background-position-x: 100%; }
+.fr-stone .gi { width: 58%; height: 58%; translate: 0 -3%; filter: drop-shadow(0 1px 1px #000) drop-shadow(0 0 5px color-mix(in srgb, var(--f) 80%, #fff)) drop-shadow(0 0 11px var(--f)); }
+.fr-rune:hover .fr-stone { filter: brightness(1.28); }
+
+/* the player's own: a row of smaller stones, the one that goes along lies in the light */
+.fr-own { margin: 16px auto 0; width: 95%; border-top: 2px solid #7a4a1c55; padding-top: 7px; } .fr-panel .fr-own h3 { margin: 0; font-size: 20px; }
+.fr-own > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; } .fr-own .fr-rune { width: 106px; padding: 2px 0 5px; font: inherit; background: none; border: 0; border-radius: 12px; cursor: pointer; } .fr-own .fr-rune b { font-size: 16px; }
+.fr-own .fr-stone { width: 68px; height: 68px; } .fr-own .on { background: radial-gradient(closest-side, #ffd76acc, #ffc84a55 60%, transparent); } .fr-own .on b { text-decoration: underline 2px #a4501a; text-underline-offset: 3px; } .fr-own .fr-rune:focus-visible { outline: 3px solid #7a3d12; }
+.fr-own.many .fr-rune { width: 98px; padding: 0 0 2px; } .fr-own.many .fr-stone { width: 48px; height: 48px; } .fr-own.many .fr-rune b { font-size: 15px; white-space: nowrap; letter-spacing: -0.2px; }
+.fr-panel:has(.many) .fr-pic { width: 300px; } .fr-panel:has(.many) .fr-stone { width: 92px; height: 92px; } .fr-panel:has(.many) .fr-own .fr-stone { width: 48px; height: 48px; } .fr-panel:has(.many) .fr-own { margin-top: 12px; padding-top: 3px; }
+.fr-bag kbd { position: absolute; left: 14px; top: 74px; }
+@media (prefers-reduced-motion: reduce) { .fr-pic { transition: none; } }
