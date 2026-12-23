@@ -119,6 +119,11 @@ test('a damaged save is refused or mended, never half loaded', (t) => {
     store[RUN] = JSON.stringify({ ...good, [k]: v });
     assert.equal(new Game().loadSave(), false, `${k} ${v}`);
   }
+  store[RUN] = JSON.stringify({ ...good, essence: 40, danger: 2, towers: null }); // the run is over, its Essence is paid and the player is told
+  const lost = new Game(), had = lost.meta.essence, said: string[] = []; lost.toast = (text) => { said.push(text); };
+  assert.equal(lost.loadSave(), false); assert.equal(lost.meta.essence - had, 52); assert.equal(new Game().meta.essence - had, 52);
+  lost.newRun(5); assert.deepEqual(said.filter((x) => x.includes('saved run')), ['Your saved run could not be opened. You keep its 52 Essence']);
+  assert.equal(lost.loadSave(), false); assert.equal(lost.meta.essence - had, 52, 'and paid once');
   store[RUN] = JSON.stringify({ ...good, phase: 'draft', draft: null });
   assert.equal(reload().run.phase, 'build', 'no cards to choose: on with the run');
   saveMeta(g.meta); const m = JSON.parse(store[META]);

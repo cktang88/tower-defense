@@ -198,6 +198,7 @@ export class Game {
 
   newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; danger?: number; daily?: string; layout?: number; /** the seed of the land, when it is not the run's own: Try again keeps the land that stands */ land?: number; /** an opening level (levels.ts): its map, its waves, nothing kept but the result */ level?: string; /** gold on top, as a share: offered after two losses */ help?: number; /** a world to look at behind the title, or a saved run coming back: not one more run played */ idle?: boolean; loadout?: { master: string; keepsakes: string[] }; /** a run from before the ladder: its own hardships */ hard?: string[] } = {}) {
     this.notifier.clear(); this.fresh = null; this.unseen.clear(); this.untried.clear(); this.resumed = false;
+    if (this.unread !== null) { this.toast(`Your saved run could not be opened${this.unread ? `. You keep its ${this.unread} Essence` : ''}`, 'info', 1); this.unread = null; }
     const pm = prog(this.meta), level = opts.level ? LEVEL_BY_ID[opts.level] : undefined;
     if (level) { seed = level.seed; opts = { level: level.id, help: opts.help, layout: level.layout, loadout: { master: 'engineer', keepsakes: [] } }; }
     const lo = opts.loadout ?? (opts.daily ? { master: 'engineer', keepsakes: [] } : { master: pm.masters.includes(pm.master) ? pm.master : 'engineer', keepsakes: [...pm.equipped] });
@@ -1354,6 +1355,8 @@ export class Game {
     if (moved) this.toast('This battlefield was rebuilt: your towers moved to the nearest free ground', 'info', 0);
   }
 
+  /** Essence of a saved run that could not be opened: said when the next one begins */
+  private unread: number | null = null;
   loadSave(): boolean {
     try {
       const raw = store.get(SAVE_KEY);
@@ -1411,6 +1414,11 @@ export class Game {
       return true;
     } catch (e) {
       console.warn('save corrupt', e);
+      this.unread = 0;
+      try { // the run is over, what it earned is not lost
+        const s = JSON.parse(store.get(SAVE_KEY)!), won = Math.round((s.essence > 0 && s.essence < 1e5 ? s.essence : 0) * dangerEssence(clampDanger(s.danger ?? stepOfBoth(s.ascension, pactPoints(s.pacts)))));
+        if (won) { this.meta.essence += won; this.unread = won; saveMeta(this.meta); }
+      } catch { /* not even that can be read */ }
       try { store.drop(SAVE_KEY); } catch { /* */ }
       return false;
     }
