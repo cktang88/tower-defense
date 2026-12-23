@@ -1,6 +1,7 @@
 // Spell VFX renderer for Cataclysm Foundry. Reads the sim's projectiles / fields / beams / FX events each frame
 // and draws them with a handful of instanced, mostly analytic GPU systems (≈20 draw calls total regardless of
 // horde size). See docs/CREDITS.md for the MIT references whose techniques are adapted here.
+import { murk } from './murk';
 import { markQuick } from '../post/ink';
 import { hypot } from './hypot';
 import { Shake } from '../shake';
@@ -318,7 +319,7 @@ export class FxRenderer {
     const { dt, time } = input;
     this.time = time;
     const cam = this.engine.camera;
-    setFxView(cam);
+    setFxView(cam); murk.begin(cam);
     this.add.begin(time); this.alpha.begin(time); this.flip.begin(time); this.sprites.begin(time);
     this.glowDecals.begin(time); this.darkDecals.begin(time); this.ribbons.begin(time, cam); this.walls.begin(time);
     this.muzzleThisFrame = 0;
@@ -674,7 +675,7 @@ export class FxRenderer {
     this.cone(this.alpha, x, foot + 0.3, z, -fx * 0.75, 0.9, -fz * 0.75, 7, 0.75, 3, 5 + 6 * fast, 1.1, 0.34 * big, 0.26 * big, 18, 0.4, DIRT, 1, ALPHA.CHUNK);
     if (rnd() < 0.35) this.decal(true, s.x, foot + 0.05, s.z, 2.4 * big, C9, 0.75, 7, DDARK.CRACK, true);
     // a wall of dust to each side of the lane it has cleared
-    for (const v of [-1, 1]) this.flip.add('puff', s.x - fx * s.r * 0.4 + fz * v * s.r * 1.55, foot, s.z - fz * s.r * 0.4 - fx * v * s.r * 1.55, (1.05 + 0.6 * fast) * big, DUST, 0.75, NONE, 0, 0.8 + rnd() * 0.15, 0, v * 0.35);
+    for (const v of [-1, 1]) this.flip.add('puff', s.x - fx * s.r * 0.4 + fz * v * s.r * 1.55, foot, s.z - fz * s.r * 0.4 - fx * v * s.r * 1.55, (1.05 + 0.6 * fast) * big, SOIL, 0.4, NONE, 0, 1.4 + rnd() * 0.2, 0, v * 0.35);
     // what its element adds goes to the sides as well: the furrow behind it stays open
     const lee = (rnd() < 0.5 ? -1 : 1) * s.r * 1.25;
     if (el === 'frost' || el === 'poison' || el === 'gravity') this.flip.add('puff', x + fz * lee, foot + 0.1, z - fx * lee, u, el === 'frost' ? RIME : el === 'poison' ? L.smoke : VOID, 0.85, NONE, 0, 1.05 + rnd() * 0.2, 0, turn);
@@ -715,7 +716,7 @@ export class FxRenderer {
       if (e.n > 1) this.flash(ax, foot + 0.9, az, 1.1 * big, 3.4 * big, L.body, 1.1, 0.14, SPR.STAR, 6);
     } else if (e.at === 'thud' || e.at === 'bump') { // it lands, or a bank or a palisade throws it back
       const hard = e.at === 'thud' ? 1 : 0.8;
-      if (!this.dust(x, foot, z, 2.3 * hard * big, DUST, 0.9)) this.smoke(x, foot + 0.2, z, 7, 1.1 * big, DUST, 0.45, 0.7, 1.3);
+      if (!this.dust(x, foot, z, 2 * hard * big, SOIL, 0.55, 1.8)) this.smoke(x, foot + 0.2, z, 7, 1.1 * big, DUST, 0.45, 0.7, 1.3);
       this.burst(this.alpha, x, foot + 0.2, z, 14 * hard, 2, 5 + 4 * fast, 0.9, 0.5, 1.1, 0.2, 0.12, 18, 0.5, DIRT, 1, ALPHA.CHUNK, 0, foot);
       this.burst(this.alpha, x, y, z, 5 * hard, 2, 6, 0.8, 0.6, 1, 0.22, 0.16, 18, 0.4, rock, 1, ALPHA.CHUNK, 0, foot);
       this.decal(false, x, foot + 0.07, z, 3.2 * big, L.body, 0.55, 0.4, DGLOW.SHOCK, true);
@@ -723,9 +724,9 @@ export class FxRenderer {
       const hard = e.at === 'break' ? 1 : 0.45, n = Math.round(34 * hard * big);
       if (!this.flip.ready) this.smoke(x, foot + 0.6, z, Math.round(9 * hard), 1.5 * big, DUST, 0.5, 1.2, 1.5);
       else if (e.at === 'break') {
-        this.flip.add('dust', x, foot, z, 3.1 * big, DUST, 0.85, NONE, 0, 0.9, 0, (rnd() - 0.5) * 0.3);
-        this.flip.add('blast', x, foot, z, 2.3 * big, DUST, 0.85, L.body, e.element === 'fire' ? 0.7 : 0.25, 0.9, 0, (rnd() - 0.5) * 0.3);
-      } else this.flip.add('puff', x, foot, z, 2 * big, DUST, 0.75, NONE, 0, 0.9, 0, (rnd() - 0.5) * 0.4);
+        this.flip.add('dust', x, foot, z, 2.6 * big, SOIL, 0.55, NONE, 0, 1.6, 0, (rnd() - 0.5) * 0.3);
+        this.flip.add('blast', x, foot, z, 2.1 * big, SOIL, 0.6, L.body, e.element === 'fire' ? 0.7 : 0.25, 0.9, 0, (rnd() - 0.5) * 0.3);
+      } else this.flip.add('puff', x, foot, z, 1.6 * big, SOIL, 0.5, NONE, 0, 1.4, 0, (rnd() - 0.5) * 0.4);
       this.burst(this.alpha, x, y, z, n, 3, (7 + e.v * 0.7) * hard + 2, 0.9, 0.9, 1.9, 0.4 * big, 0.3, 17, 0.25, rock, 1, ALPHA.CHUNK, 0, foot);
       if (e.at === 'break') {
         this.cone(this.alpha, x, y, z, fx, 0.6, fz, 14, 0.6, 6, 10 + e.v * 0.8, 1.4, 0.55, 0.42, 17, 0.2, rock, 1, ALPHA.CHUNK);
@@ -741,8 +742,8 @@ export class FxRenderer {
     if (e.at === 'snap') { // it slams up: dust from under the free end, grit and splinters after the bodies
       this.plates.snap(e.id, e.plate, this.time);
       const bx = x - fx * r, bz = z - fz * r;
-      if (!this.dust(bx, y, bz, 2.1, DUST, 0.95)) this.smoke(bx, y + 0.3, bz, 7, 1.2, DUST, 0.45, 0.8, 1.2);
-      else for (const v of [-1, 1]) this.flip.add('puff', x + fz * r * v, y, z - fx * r * v, 1.25, DUST, 0.8, NONE, 0, 0.85, 0.03, v * 0.3);
+      if (!this.dust(bx, y, bz, 1.9, SOIL, 0.55, 1.7)) this.smoke(bx, y + 0.3, bz, 7, 1.2, DUST, 0.45, 0.8, 1.2);
+      else for (const v of [-1, 1]) this.flip.add('puff', x + fz * r * v, y, z - fx * r * v, 1.1, SOIL, 0.45, NONE, 0, 1.5, 0.03, v * 0.3);
       this.cone(this.alpha, x, y + 0.6, z, fx * 0.55, 1, fz * 0.55, 22, 0.5, 7, 15, 1.3, 0.24, 0.16, 20, 0.3, DIRT, 1, ALPHA.CHUNK);
       this.cone(this.alpha, x, y + 0.6, z, fx * 0.4, 1, fz * 0.4, 9, 0.6, 5, 11, 1.4, 0.34, 0.1, 18, 0.3, SPLINTER, 1, ALPHA.CHUNK);
       this.cone(this.add, x, y + 0.8, z, fx * 0.5, 1, fz * 0.5, 10, 0.5, 6, 13, 0.7, 0.2, 0.03, 9, 1.2, L.accent, 1.3, ADD.STREAK, 0.05);
@@ -767,10 +768,11 @@ export class FxRenderer {
     this.flash(hx, y, hz, 0.5 + 0.3 * r, 1.7 + r * force, L.body, 1.0, 0.12, SPR.STAR, 5);
     this.cone(this.alpha, hx, y - r * 0.4, hz, fx, 0.55, fz, 5 + Math.min(9, 2 * e.n), 0.6, 4, 7 + 6 * force, 0.9, 0.18, 0.12, 18, 0.35, DIRT, 1, ALPHA.CHUNK);
     this.cone(this.add, hx, y, hz, fx, 0.4, fz, 4 + Math.min(5, e.n), 0.55, 5, 11, 0.4, 0.13, 0.03, 9, 1.2, L.accent, 1.2, ADD.STREAK, 0.05);
-    if (force > 0.9) { this.dust(hx, y - r, hz, 1.1 + force * 0.4, DUST, 0.7); this.light(hx, y, hz, L.body, 26 * force, 7, 7); }
+    if (force > 0.9) { this.dust(hx, y - r, hz, 1.1 + force * 0.4, SOIL, 0.45, 1.8); this.light(hx, y, hz, L.body, 26 * force, 7, 7); }
   }
 
   // ------------------------------------------------------------------ events
+  private landed = 0;
   private event(e: FxEvent) {
     switch (e.t) {
       case 'hit': return this.onHit(e.x, e.y, e.z, e.element, e.size, e.crit);
@@ -800,7 +802,8 @@ export class FxRenderer {
       case 'nova': return e.towerId !== undefined ? this.towerNova(e.towerId, e.x, e.gy ?? e.y, e.z, e.radius, e.element) : this.nova(e.x, e.y, e.z, e.radius, e.element);
       case 'land': {
         const s = e.heavy ? 1.6 : 0.8;
-        if (!this.dust(e.x, e.y, e.z, s * 1.05, DUST, 0.6)) this.smoke(e.x, e.y + 0.2, e.z, e.heavy ? 6 : 3, s, DIRT, 0.55, 0.6, 1.2);
+        // a heavy one shakes up a little soil, a small one only every fifth time: the clods say it for the rest
+        if ((e.heavy || this.landed++ % 5 === 0) && !this.dust(e.x, e.y, e.z, s * 0.75, SOIL, 0.4, 2)) this.smoke(e.x, e.y + 0.2, e.z, e.heavy ? 4 : 2, s * 0.7, SOIL, 0.35, 0.5, 0.7);
         this.burst(this.alpha, e.x, e.y + 0.2, e.z, e.heavy ? 8 : 3, 2, 5, 0.8, 0.5, 0.9, 0.12, 0.1, 18, 0.5, DIRT, 1, ALPHA.CHUNK, 0, e.y);
         if (e.heavy) { this.decal(false, e.x, e.y + 0.06, e.z, 2.5, C20, 0.7, 0.5, DGLOW.SHOCK, true); this.shaker.jolt(0.08); }
         return;
@@ -938,7 +941,8 @@ export class FxRenderer {
 
   /** Explosion; `force` skips the on-screen load governor (Cataclysm casts, meteors, overheat). */
   explode(x: number, y: number, z: number, el: ElementId, radius: number, force = false) {
-    const R0 = Math.max(0.8, radius);
+    const R0 = Math.max(0.8, radius), foes = force || !crowd.total || (this.bossN && this.bossDim(x, z, R0) < 0.99) || y - (this.gy?.(x, z) ?? y) > 2.5 ? 99 : crowd.within(x, z, R0);
+    if (foes <= 2) return this.pieceHit(x, y, z, R0, el); // the show belongs where the enemies are
     let g = force ? 1 : this.admit(x, y, z, R0 * 1.6, 0.45 + Math.min(0.4, R0 * 0.04));
     // a recorded blast brings its own dark smoke and cannot wash the picture out: it keeps most of its strength in a crowd of them,
     // until there are many; then those that go off side by side at once join into fewer, larger ones
@@ -954,7 +958,7 @@ export class FxRenderer {
     const bk = this.bossN ? this.bossDim(x, z, R0) : 1;
     const m0 = this.m, i0 = this.iMul;
     this.m = m0 * g * (bk < 0.99 ? 0.4 : 1); this.iMul = g * bk;
-    try { this.explodeBody(x, y, z, el, R0 * (0.75 + 0.25 * g), g, bk < 0.99); } finally { this.m = m0; this.iMul = i0; }
+    try { this.explodeBody(x, y, z, el, R0 * (0.75 + 0.25 * g) * Math.min(1, 0.7 + foes * 0.03), g, bk < 0.99); } finally { this.m = m0; this.iMul = i0; }
   }
 
   /** a piece of a shot goes off: a spark of its element, a few clods, a small scorch mark. No cloud: the shell itself had that, and there are dozens of these */
@@ -1027,8 +1031,8 @@ export class FxRenderer {
         // the fireball folds into dark smoke and drifts off (fx/flip.ts); until its pictures are in: licks of flame and puffs
         const pk = crowd.thin(x, z), ig = Math.min(1, this.iMul);
         if (ball) {
-          if (R > 3 && room && !onBoss) this.flip.add('blast', x + (rnd() - 0.5) * R * 0.3, y + R * 0.7, z, R * Math.min(0.6, 0.2 + R * 0.06), REEK, 0.85, L.body, 1.5 + 0.3 * ig, 1.35 + rnd() * 0.15, 0.07, (rnd() - 0.5) * 0.3); // a strong one climbs: a second ball rolls up out of the first
-          this.flip.add('blast', x, y, z, R * (0.86 + rnd() * 0.12), REEK, (0.95 - 0.15 * pk) * (onBoss ? 0.5 : 1), L.body, (1.05 + 0.45 * ig) * (onBoss ? 0.5 : 1), 1.3 + 0.2 * pk + rnd() * 0.25, 0, (rnd() - 0.5) * 0.3);
+          if (R > 3 && room && !onBoss) this.flip.add('blast', x + (rnd() - 0.5) * R * 0.3, y + R * 0.7, z, R * Math.min(0.6, 0.2 + R * 0.06), REEK, 0.55, L.body, 1.5 + 0.3 * ig, 1.7 + rnd() * 0.15, 0.07, (rnd() - 0.5) * 0.3); // a strong one climbs: a second ball rolls up out of the first
+          this.flip.add('blast', x, y, z, R * (0.86 + rnd() * 0.12), REEK, (0.62 - 0.12 * pk) * (onBoss ? 0.5 : 1), L.body, (1.15 + 0.5 * ig) * (onBoss ? 0.5 : 1), 1.7 + 0.2 * pk + rnd() * 0.25, 0, (rnd() - 0.5) * 0.3);
         }
         else for (let i = 0; i < Math.round((5 + R * 2.5) * this.m); i++) {
           // licking tongues: mostly upward, spread over the blast footprint
@@ -1218,7 +1222,7 @@ export class FxRenderer {
       case 'juggernaut':
         this.burst(this.add, x, cy, z, 30, 5, 12, 0.8, 0.3, 0.6, 0.12, 0.03, 14, 1.5, [1, 0.75, 0.4], 2.2, ADD.STREAK, 0.04, y);
         this.burst(this.alpha, x, cy, z, 14, 3, 7, 1, 1, 1.5, 0.45, 0.4, 20, 0.5, C14, 1, ALPHA.CHUNK, 0, y);
-        this.smoke(x, cy, z, 6, 1.8, C4, 0.65, 1.4, 2.4);
+        this.smoke(x, cy, z, 5, 1.4, C4, 0.4, 1.2, 1.4);
         this.shaker.jolt(0.15);
         break;
       case 'burrower':
@@ -1233,7 +1237,7 @@ export class FxRenderer {
         this.burst(this.alpha, x, cy, z, 3 * s, 2, 5, 1, 0.8, 1.2, 0.18 * s, 0.14 * s, 20, 0.6, C12, 1, ALPHA.CHUNK, 0, y);
         this.decal(true, x, y + 0.05, z, 0.9 * s * (def.kind === 'boss' ? 2 : 1), C8, 0.85, 6, DDARK.SPLAT);
         if (def.kind === 'boss' || def.kind === 'ogre') {
-          this.smoke(x, y + 0.5, z, 8, 2.2, DIRT, 0.6, 1, 2.5);
+          this.smoke(x, y + 0.5, z, 5, 1.5, SOIL, 0.35, 0.8, 1.2);
           this.decal(false, x, y + 0.08, z, h * 1.4, C21, 0.7, 0.6, DGLOW.SHOCK, true);
           this.shaker.jolt(def.kind === 'boss' ? 1 : 0.2, def.kind === 'boss');
         }
@@ -1373,14 +1377,12 @@ export class FxRenderer {
         const big = Math.min(2, Math.max(1, size / 0.75));
         this.flash(x, y, z, 2 * big, 7 * big, L.body, 2.4, 0.18, SPR.STAR, 6); this.flash(x + dx, y + dy, z + dz, 1.6 * big, 3.4 * big, L.core, 1.8, 0.12, SPR.GLOW);
         if (aimed) {
-          { const gy = this.gy?.(x, z) ?? y - 3; if (!this.dust(x - dx * 1.4, gy, z - dz * 1.4, 1.7 * big, PALE, 0.75, 1.2)) this.smoke(x - dx * 1.4, gy + 0.3, z - dz * 1.4, 7, 1.2 * big, DUST, 0.5, 0.5, 1.2); } // the shot shakes the dust out from under the gun
-          // powder smoke that hangs over the gun until the next orb is nearly ready
-          this.smoke(x + dx * 1.2, y + dy * 1.2, z + dz * 1.2, 8, 1.5 * big, PALE, 0.6, 1.2, 2.1); this.smoke(x + dx * 3, y + dy * 3, z + dz * 3, 5, 1.1 * big, PALE, 0.45, 1, 1.7);
+          { const gy = this.gy?.(x, z) ?? y - 3; if (!this.dust(x - dx * 1.4, gy, z - dz * 1.4, 1.3 * big, SOIL, 0.45, 2.2)) this.smoke(x - dx * 1.4, gy + 0.3, z - dz * 1.4, 4, 0.9 * big, SOIL, 0.35, 0.4, 0.7); } // the shot shakes the dust out from under the gun
           // mortar blast: forward cone of fire, then a smoke ring rolling off the muzzle
           this.cone(this.add, x, y, z, dx, dy, dz, 6, 0.3, 6, 12, 0.22, 0.45 * big, 0.1, -1, 4, L.accent, 1.3, ADD.FLAME);
           let px = -dz, pz = dx; const pl = hypot(px, pz) || 1; px /= pl; pz /= pl;
           const qx = dy * pz, qy = dz * px - dx * pz, qz = -dy * px; // second ring axis (dir x p)
-          const smokeC = el === 'fire' ? L.smoke : C10, puff = this.flip.ready && this.flip.add('puff', x + dx * 0.9 * big, y + (dy * 0.9 - 0.3) * big, z + dz * 0.9 * big, 1.05 * big, POWDER, 0.7, NONE, 0, 1.3, 0.03, (rnd() - 0.5) * 2);
+          const smokeC = el === 'fire' ? L.smoke : C10, puff = this.flip.ready && this.flip.add('puff', x + dx * 0.9 * big, y + (dy * 0.9 - 0.3) * big, z + dz * 0.9 * big, 1.05 * big, POWDER, 0.5, L.body, 0.35, 1.9, 0.03, (rnd() - 0.5) * 2);
           const n = puff ? 0 : Math.round(10 * Math.max(0.5, this.m));
           for (let i = 0; i < n; i++) {
             const a = ((i + rnd() * 0.8) / n) * 6.283, ca = Math.cos(a), sa = Math.sin(a);
@@ -1449,7 +1451,7 @@ export class FxRenderer {
       this.alpha.emit(x + Math.cos(a) * 0.8, y + 0.3 + rnd() * 0.4, z + Math.sin(a) * 0.8, Math.cos(a) * sp, 0.4 + rnd() * 0.6, Math.sin(a) * sp,
         life, 0.9 + R * 0.06, 1.8 + R * 0.12, -0.25, k, C[0], C[1], C[2], 0.6, ALPHA.SMOKE);
     }
-    this.smoke(x, y + 0.4, z, 6, R * 0.25, DIRT, 0.55, 1.2, 1.8);
+    this.smoke(x, y + 0.4, z, 5, R * 0.25, SOIL, 0.4, 1.2, 1.1);
     // flying rocks
     this.burst(this.alpha, x, y + 0.4, z, 12 + R * 2, R * 0.8, R * 2.2, 1.6, 0.9, 1.5, 0.35, 0.25, 24, 0.3, C9, 1, ALPHA.CHUNK, 0, y);
     this.burst(this.alpha, x, y + 0.3, z, 10 + R, R * 0.5, R * 1.5, 0.8, 0.6, 1.0, 0.18, 0.12, 22, 0.5, DIRT, 1, ALPHA.CHUNK, 0, y);
@@ -1653,7 +1655,7 @@ export class FxRenderer {
     this.explode(x, y, z, el, R, true);
     if (el !== 'fire' || !this.flip.ready) this.wall(x, y, z, R * 0.3, R * 0.45, R * 3.5, L.body, 0.8, 0.6, WALL.PILLAR);
     this.burst(this.alpha, x, y + 0.5, z, 10 + R * 3, R * 2, R * 5, 1.4, 1.2, 2.0, 0.35, 0.3, 22, 0.4, C9, 1, ALPHA.CHUNK, 0, y);
-    this.smoke(x, y + 0.5, z, 10 + R * 2, R * 0.7, DIRT, 0.55, 2.5, 2.6);
+    this.smoke(x, y + 0.5, z, 6, R * 0.55, SOIL, 0.45, 2, 1.5);
     this.decal(true, x, y + 0.05, z, R * 1.5, C0, 1, 9, DDARK.SCORCH);
     if (el === 'fire') this.decal(true, x, y + 0.06, z, R * 1.05, C0, 1, 8, DDARK.CRACK, true); // its cracks glow and cool
     this.flash(x, y + 2, z, Math.min(4, R), Math.min(9, R * 2.4), L.body, 1.2, 0.3, SPR.STAR, 8);

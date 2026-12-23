@@ -480,7 +480,7 @@ export class FieldRenderer {
         const d = o.active && (o.kind === 'venom' || o.kind === 'ice') ? hypot(o.x - f.x, o.z - f.z) : 1e9; if (d > (R + o.radius) * 0.85) continue;
         const u = R / (R + o.radius) + (Math.random() - 0.5) * 0.3, x = f.x + (o.x - f.x) * u, z = f.z + (o.z - f.z) * u, s = Math.min(R, o.radius);
         if (o.kind === 'venom') { this.flip.add('fire', x, gy - 0.2, z, s * 0.9 * wild, BILE, 0.5, [0.5, 1, 0.08], 1, 1.1, 0, (Math.random() - 0.5) * 0.4); this.gush(x, gy, z, s * 0.6, 0.3); } // the vapour catches fire, green
-        else this.flip.add('puff', x, gy - 0.1, z, s * (0.95 - 0.35 * crowd.thin(x, z)) * wild, [0.46, 0.5, 0.54], 0.6 - 0.25 * crowd.thin(x, z), [0.1, 0.12, 0.14], 0, 0.9, 0, (Math.random() - 0.5) * 0.5); // steam shoots up
+        else this.flip.add('puff', x, gy - 0.1, z, s * (0.95 - 0.35 * crowd.thin(x, z)) * 0.8 * wild, [0.36, 0.42, 0.48], 0.4 - 0.2 * crowd.thin(x, z), [0.1, 0.12, 0.14], 0, 1.4, 0, (Math.random() - 0.5) * 0.5); // steam shoots up
         break;
       }
       switch (f.kind) {

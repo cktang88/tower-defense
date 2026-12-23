@@ -13,6 +13,7 @@ import { addGain, capHDR, pane } from './tslutil';
 import { flipPics, flipOn, HEAT, MOVE } from './flame';
 import { landHeight, land } from './land';
 import { seen } from './view';
+import { murk } from './murk';
 import { FLIPS, type FlipName } from './flips';
 
 type N = any;
@@ -28,6 +29,8 @@ export class FlipPool {
   private uTime = uniform(0).setGroup(renderGroup);
   /** the pictures are in; until then the caller draws its effect the old way */
   ready = false;
+  /** one cloud of a kind per place; tools that draw many on one spot switch it off */
+  tidy = true;
 
   constructor() {
     const plane = new THREE.PlaneGeometry(1, 1, 1, 2), geo = this.geo;
@@ -81,7 +84,7 @@ export class FlipPool {
     // the sun as the picture sees it; a mirrored picture swaps left and right
     const sun: N = crowdSun.dir, d0 = vec3(dot(sun, right), dot(sun, up), dot(sun, toCam)), d = vec3(d0.x.mul(ca).add(d0.y.mul(sa)).mul(F.w), d0.y.mul(ca).sub(d0.x.mul(sa)), d0.z);
     const pos = flatV(pow(max(d, 0), vec3(2))), neg = flatV(pow(max(d.negate(), 0), vec3(2)));
-    const smoke = flatV(vec4(C.xyz, C.w.mul(burn))), glow = flatV(vec4(G.xyz, G.w.mul(burn).mul(mix(exp(age.max(0).mul(-7)).mul(1.6).add(1), 1, on)))); // a blast begins white-hot
+    const smoke = flatV(vec4(C.xyz, C.w.mul(burn).mul(mix(murk.left(k), 1, on)))), glow = flatV(vec4(G.xyz, G.w.mul(burn).mul(mix(exp(age.max(0).mul(-7)).mul(1.6).add(1), 1, on)))); // a blast begins white-hot
     const [A, B, M] = flipPics;
     mat.fragmentNode = Fn(() => {
       const q = c.xy.div(c.z).toVar(), cs = frame.z, half = float(MOVE_TEXEL).div(cs), in_ = clamp(q, half, half.oneMinus()), t = frame.w.toVar();
@@ -123,7 +126,25 @@ export class FlipPool {
   /** the three pictures, ready to draw (tools hand them in directly) */
   use(tex: THREE.Texture[]): void { tex.forEach((t, i) => { if (!t.version) this.dress(t); flipPics[i].value = t; }); this.ready = true; flipOn.value = 1; }
 
-  begin(time: number): void { this.now = time; this.uTime.value = time; }
+  begin(time: number): void {
+    const dt = Math.max(0, time - this.now); this.now = time; this.uTime.value = time;
+    const [P, S, C, , , T] = this.arrays;
+    for (let o = 0, n = this.high * STRIDE; o < n; o += STRIDE) { // what the clouds cover (murk.ts); a fire that burns on is none
+      const k = (time - P[o + 3]) / S[o + 1]; if (k >= 1 || k < 0 || T[o + 2] < 0) continue;
+      const f = FLIPS[NAMES[Math.floor(T[o + 3])]], size = S[o] / f.view; murk.put(P[o], P[o + 1] + f.look * size * 0.6, P[o + 2], S[o] * (0.3 + 0.06 * k), Math.min(1, C[o + 3]) * 0.75, k);
+    }
+    murk.settle(Math.min(0.1, dt));
+  }
+  /** One cloud of a kind and colour per place: the slot of the one that stands there already (a new one takes its place), -2 while that is too young to go, -1 if there is none */
+  private twin(name: FlipName, x: number, y: number, z: number, size: number, c: readonly number[]): number {
+    const [P, S, C, , , T] = this.arrays, kind = NAMES.indexOf(name), young = name === 'blast' ? 0.2 : 0.4;
+    for (let i = 0; i < this.high; i++) {
+      const o = i * STRIDE; if (Math.floor(T[o + 3]) !== kind || this.free(i)) continue;
+      const other = S[o] / FLIPS[name].view, near = 0.6 * Math.min(size, other); if ((P[o] - x) ** 2 + (P[o + 1] - y) ** 2 + (P[o + 2] - z) ** 2 > near * near || Math.abs(C[o] - c[0]) + Math.abs(C[o + 1] - c[1]) + Math.abs(C[o + 2] - c[2]) > 0.12) continue;
+      return (this.now - P[o + 3]) / S[o + 1] < young && size < other * 1.25 ? -2 : i;
+    }
+    return -1;
+  }
 
   /**
    * One flipbook. `size`: metres one unit of the simulation is worth (a blast's radius). `smoke` and `thick`: colour of the smoke and how much
@@ -131,10 +152,12 @@ export class FlipPool {
    */
   add(name: FlipName, x: number, y: number, z: number, size: number, smoke: readonly number[], thick: number, glow: readonly number[], hot: number, speed = 1, delay = 0, turn = 0, life = 0): boolean {
     const f = FLIPS[name], w = f.view * size;
-    if (!seen(x, y + f.look * size, z, w * 0.5)) return false;
-    let i = this.cursor;
-    if (i > 0 && this.free(0)) i = 0; else if (!this.free(i)) for (let n = 0; n < CAPACITY && !this.free(i); n++) i = (i + 1) % CAPACITY;
-    this.cursor = (i + 1) % CAPACITY; if (i >= this.high) this.high = i + 1;
+    const share = seen(x, y + f.look * size, z, w * 0.5); if (!share) return false;
+    const old = f.loop || !this.tidy ? -1 : this.twin(name, x, y, z, size, smoke); if (old === -2) return true;
+    if (!f.loop && thick > 0.05 && !murk.room(share * 0.33 * Math.min(1, thick), name === 'blast' ? 1.1 : 0.95)) return true; // the picture has its fill of clouds: light, clods and bodies tell the rest
+    let i = old < 0 ? this.cursor : old;
+    if (old >= 0) { /* that place */ } else if (i > 0 && this.free(0)) i = 0; else if (!this.free(i)) for (let n = 0; n < CAPACITY && !this.free(i); n++) i = (i + 1) % CAPACITY;
+    if (old < 0) this.cursor = (i + 1) % CAPACITY; if (i >= this.high) this.high = i + 1;
     const o = i * 4, [P, S, C, G, F, T] = this.arrays;
     P[o] = x; P[o + 1] = y; P[o + 2] = z; P[o + 3] = this.now + delay;
     S[o] = w; S[o + 1] = f.loop ? life : f.life / Math.abs(speed); S[o + 2] = turn; S[o + 3] = land.map ? Math.min(1.2, 0.12 * size + 0.15) : 0.15;

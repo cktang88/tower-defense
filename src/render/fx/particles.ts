@@ -2,6 +2,7 @@
 // gravity + floor clamp), so the CPU only writes a particle once, when it is born, into a ring buffer, and
 // uploads just the slots written this frame. One draw call per pool.
 // Technique adapted from spell-vfx-pack/src/fx/bursts.js (MIT, (c) 2026 Techartist).
+import { murk } from './murk';
 import { crowd } from '../horde/crowd';
 import * as THREE from 'three/webgpu';
 import {
@@ -188,7 +189,7 @@ export class ParticlePool {
         const dens = ss(1.0, 0.15, r.add(n.mul(0.45)).add(n2.mul(0.15))).mul(rim(r));
         const lit = clamp(c.y.mul(0.9).add(0.85).add(n2.mul(0.2)), 0.45, 1.3);
         col.assign(C.xyz.mul(lit));
-        a.assign(dens.mul(C.w).mul(pow(float(1).sub(f), 1.3)).mul(fadeIn));
+        a.assign(dens.mul(C.w).mul(pow(float(1).sub(f), 1.3)).mul(fadeIn).mul(murk.left(f)));
       });
       If(mode.greaterThanEqual(0.5).and(mode.lessThan(1.5)), () => {
         // chunk: angular rock / bone / ice fragment with fake key light
