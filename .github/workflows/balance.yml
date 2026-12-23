@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 190
     strategy:
       fail-fast: false
-      max-parallel: 12 # leaves places for Tests, Play and Deploy
+      max-parallel: 7 # Balance 7, Paintings 4, Audit 4: five of the 20 places stay free, so an update of the game never waits
       matrix: ${{ fromJSON(needs.list.outputs.matrix) }}
     name: ${{ matrix.mode }} ${{ matrix.seed }} ${{ matrix.layout }} ${{ matrix.variant }}
     steps:

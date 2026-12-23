@@ -50,7 +50,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 6 # beside 12 of Balance, with places left for Tests, Play and Deploy (20 in all)
+      max-parallel: 4 # see balance.yml: five places stay free for Tests, Play and Deploy
       matrix: ${{ fromJSON(needs.list.outputs.matrix) }}
     name: ${{ matrix.scene }} ${{ matrix.tiles }}
     env:
@@ -85,7 +85,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 4 # see balance.yml: five places stay free for Tests, Play and Deploy
       matrix: ${{ fromJSON(needs.list.outputs.pictures) }}
     name: paint ${{ matrix.scene }}
     env:
