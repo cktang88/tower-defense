@@ -89,17 +89,37 @@ Over 1,000 foes a sim step is cut in three (`World.part`) and spread over the fr
 What is left has no large single item (the largest function takes half a millisecond); half of it is the sim, hence the next point.
 
 ## Next big step for the processor: the sim in a worker, not WebAssembly
-Not built; this is the recommendation. One 1/40 s step with about 9,200 foes costs 10 to 12 ms of processor time on the build
-machine, and it lands whole in two frames of three at 60 fps. At 3x speed there are two steps in every frame.
+Not built. Wait for a speed test from a player's computer (`?bench=1`) and do it only if `sim tick` is a large part of its slowest
+frames. WebAssembly would mean rewriting about 10,000 lines of branches and neighbour searches that SIMD does not help, with sine and
+powers matching bit for bit, and the step would still block drawing.
 
-- **WebAssembly with SIMD** means rewriting about 7,300 lines of sim. A step is mostly branches, neighbour searches and damage
-  in strict order, which SIMD does not help, so a rewrite buys perhaps 1.5 to 2x (an estimate, not measured). Sine, cosine and
-  powers would have to match JavaScript bit for bit, or saved runs and daily seeds change. The step would still block drawing.
-- **A worker** runs the same code unchanged, so results stay identical, and takes the whole step off the drawing thread. Per
-  step it sends the foe arrays that drawing reads (around 0.5 MB), plus shots, fields, towers and events. GitHub Pages cannot
-  set the headers shared memory needs, so buffers are passed back and forth, which is enough. The cost is in the game code:
-  10 files outside the sim read or change `world` directly (about 320 places). Those need a read-only copy for drawing and a
-  list of commands for building and selling. Drawing already blends the last two steps, so it adds at most one
-  step (25 ms) of delay.
+**What reads the World today.** 47 files in `src/render`, 22 in `src/ui` and 19 in `src/game` name it. Drawing reads some 60 of the 110
+per-foe arrays and the towers, shots, beams, fields, posts, stones and events. The interface and picking also *ask* it things (`near`,
+`canBarricade`, `routeBlock`, `effectiveRange`, `inspect`). Changes are fewer and sit together: nearly all in `game.ts` and `run.ts`
+(gold, lives, relics, bonuses, building, selling, gates).
 
-Do it only if a speed test shows `sim tick` among the slowest frames' extra time.
+**The way round rewriting 88 files:** the page keeps an ordinary `World` as a *mirror*. The worker owns the true one and sends each
+finished step; the mirror takes the arrays over and brings towers up to date by id. Readers and questions stay as they are. Only
+changes become orders, which the worker carries out between two steps and answers.
+
+**Cost of a step's message**, measured at 4,756 foes: all 110 foe arrays 1.8 MB, 0.15 ms to copy, and that copy is made in the worker
+(the page gets the buffer itself and sends the old one back, so GitHub Pages' missing shared memory does not matter). Copying 27
+towers 0.19, 69 shots 0.23, the rest measured 0.1 ms. Posts, stones and the underground are not measured. Allow 1 ms a step on the page.
+
+**Steps, each a commit that leaves the game working:**
+1. Every change goes through one list of orders, still on the page. Test: orders replayed from the list give the same hash.
+2. A step is packed and unpacked into the mirror, still on the page, behind a switch. Test: the mirror equals the World.
+3. `?worker=1`: the worker runs the wave, the page has the true World between waves. Test: the same hash with and without.
+4. On by default. No worker, or one that dies: back to the start-of-wave save and today's way.
+
+**What is delicate.** Building in a wave is answered a step later (25 ms), so the button must show it at once. Gold is spent on the page
+and earned in the worker: the worker decides. A save made in a wave, inspecting and hit-stop need the worker's answer. Waves called
+early overlap, so the handover needs the whole World, not only what a save holds. Determinism is safe: same code, same steps, and an
+order's step number is kept with it.
+
+**Gain, an estimate:** of today's 10 ms at 4,850 foes the sim is about 4.5, so about 6 to 6.5 ms are left, and the slowest twentieth
+falls from 15 to about 9 to 10. More foes and 3x speed gain more, as the step is what grows. **It does not help** the submission to the card
+(about 8 ms more here), the card itself, crowd and spell drawing, or a computer with two cores; and drawing runs one step (25 ms) later.
+
+**Effort, an estimate:** three to five hours for one agent, most of it testing, and half of it step 1. Step 1 clashes with everybody who works in
+`game.ts`, so it wants a quiet hour there.
