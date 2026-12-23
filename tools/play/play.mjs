@@ -127,9 +127,9 @@ await part('put a rune in it', async () => {
   await run(() => { const g = window.app.game, t = g.world.towers[0]; g.world.gold = 5000; for (const m of ['multishot', 'pierce', 'chain', 'rapid']) g.run.unlocked.add(`mod:${m}`); t.level = Math.max(t.level, 4); window.app.ui.render(); });
   const before = await run(() => JSON.stringify(window.app.game.world.towers[0].recipe)); await frames(2);
   if (await has('[data-act="spec"]')) { await press('[data-act="spec"]'); await frames(2); } // a path to choose comes before the runes
-  await press('[data-act="slot"][data-arg^="mod"]'); await press('[data-act="fitin"]:not(.take)');
+  await press('[data-act="slot"][data-arg^="mod"]'); await press('.pk-list [data-act="pickrune"]'); await press('[data-act="fitin"]:not(.take)');
   must(await run(() => JSON.stringify(window.app.game.world.towers[0].recipe)) !== before, 'The rune did not go into the tower');
-  await press('[data-act="more"]'); await putAway();
+  await press('.pk-head [data-act="slot"]'); await press('[data-act="more"]'); await putAway(); // Done brings the other buttons back
 });
 await part('open the Forge, look around, close it', async () => {
   await page.keyboard.press('f'); await frames(3); must((await state()).forge, 'F did not open the Forge');
@@ -229,10 +229,11 @@ await part('win a rune', async () => {
   }
   must((await state()).phase === 'build', 'No card led on to the next build time');
 });
-await part('put the won rune in a tower that glows, by a click', async () => {
+await part('put the won rune in a tower that glows: a click opens it, the button pays', async () => {
   const n = await run(() => { const a = window.app; return a.game.world.towers.findIndex((t) => a.ui.fits?.has(t.id)); }); must(n >= 0, 'No tower is marked for the new rune');
   const at = await aim('tower', n); await page.mouse.move(...at); await frames(6); await page.mouse.click(...at); await frames(3);
-  must(await run((n) => window.app.game.world.towers[n].recipe.mods.includes('homing'), n), 'The rune is not in the tower that was clicked');
+  const has1 = () => run((n) => window.app.game.world.towers[n].recipe.mods.includes('homing'), n); must(!(await has1()), 'A click on a tower already pays for the rune');
+  await press('[data-act="fitin"]:not(.take)'); must(await has1(), 'The rune is not in the tower that was clicked');
 });
 await part('lose the next wave', async () => {
   await run(() => { const a = window.app, g = a.game; g.fresh = null; a.ui.state.selected = null; a.ui.state.placing = null; g.world.lives = 1; for (const t of [...g.world.towers]) g.sellTower(t.id); a.ui.render(); });
