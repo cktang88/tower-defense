@@ -7,7 +7,7 @@ import { ENEMY_TYPES, AFFIX, DEATH_WINDOW } from '../../sim/enemies';
 import { FORTRESS } from '../../sim/map';
 import { leanInto } from './lean';
 import { land } from '../fx/land';
-import { getModel, MODEL_COUNT, type ModelDef } from './models';
+import { getModel, modelJob, MODEL_COUNT, type ModelDef } from './models';
 import { makeTypeMaterial, hordeTime, applyHordeBiome, hordeEmisK, hordeDbg } from './material';
 import { InstPool } from './pool';
 import { loadHordeModels, readHordeModel, makeSkinnedMaterial, animSourceFor, type HordeModel, loadHeroModel, type HeroMaps, type HeroModel } from './skinned';
@@ -254,6 +254,15 @@ export class HordeRenderer {
 
   /** full meshes whose shadow shader still has to be built, and frames left to show them for */
   private primed = new Map<InstPool, number>();
+  /** builds the shadow shader of a mesh over several frames; what it returns is called once the mesh has cast one (Warmer.warmShadow) */
+  warmShadow: ((mesh: THREE.Mesh) => Promise<(() => void) | null>) | null = null;
+  private cast = new Map<InstPool, () => void>();
+  /** draw its shadow for a few frames, out of sight, so that everything about it is on the card */
+  private async prime(p: InstPool): Promise<void> {
+    const done = await this.warmShadow?.(p.mesh as THREE.Mesh).catch(() => null);
+    if (done) this.cast.set(p, done);
+    this.primed.set(p, 6);
+  }
   /** has the sculpted model of a type arrived? */
   hasKind(t: number): boolean { return this.skin[t].length > 0; }
   /** a foe is on the field whose model nobody has loaded */
@@ -283,13 +292,13 @@ export class HordeRenderer {
       if (!this.animator) { this.useManifest(manifest); yield; }
       const md: HordeModel = yield readHordeModel(glb, kind);
       yield;
-      this.model(t);
+      this.models[t] ??= yield* modelJob(t);
       yield;
       this.useKind(t, md, makeAnimTexture(ta.rows, ta.width, new Uint16Array(clips)));
       if (warm) for (const p of this.skin[t]) yield warm(p.mesh);
       // the zoomed-out picture of it, never during a wave: until then its far mesh is drawn
       // the first one seen close casts a shadow, and that shader is built in the frame that needs it: do that now. The title screen's too, loaded without `warm`
-      if (this.shadows && (warm || this.warm)) jobs.add(`shadow shader: ${kind}`, () => { this.primed.set(this.skin[t][0], 6); }, { when: 'calm', priority: PRI.soon });
+      if (this.shadows && (warm || this.warm)) jobs.add(`shadow shader: ${kind}`, () => this.prime(this.skin[t][0]), { when: 'calm', priority: PRI.soon });
       jobs.add(`far picture: ${kind}`, () => this.far.bake(this.engine.renderer), { when: 'calm', priority: PRI.soon });
     } catch (e) {
       this.kindJobs.delete(t); this.manifest = null; this.failures.set(t, (this.failures.get(t) ?? 0) + 1); // asked again before the next wave that needs it
@@ -589,7 +598,7 @@ export class HordeRenderer {
     for (const p of this.bodies) p.commit();
     for (const [p, left] of this.primed) { // one instance far under the ground, for as many frames as a shadow redraw may take to come round
       if (p.count === 0 && p.ensure(0)) { p.data.fill(0, 0, p.stride); p.data[1] = -400; p.count = 1; }
-      if (left <= 1) this.primed.delete(p); else this.primed.set(p, left - 1);
+      if (left <= 1) { this.primed.delete(p); this.cast.get(p)?.(); this.cast.delete(p); } else this.primed.set(p, left - 1);
       break; // one kind at a time
     }
     for (const l of this.skin) for (const p of l) p.commit();

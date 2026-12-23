@@ -1,4 +1,5 @@
 // Work that once fell into one frame and held up the picture (docs/design/performance.md, "Hitches in a whole wave").
+import { ENEMY_TYPES } from '../src/sim/enemies';
 import { test } from 'node:test';
 import './css-stub.mjs';
 import assert from 'node:assert/strict';
@@ -29,3 +30,21 @@ test('where the ground bends is worked out in small steps, and kept', () => {
 });
 
 test('the beams of a boss\'s war cry are made ahead', () => assert.ok(SPELL_BAR.beam >= 2));
+
+test("the boss's shape comes in steps, and is the same as in one go", async () => {
+  const { getModel, modelJob } = await import('../src/render/horde/models');
+  const t = ENEMY_TYPES.findIndex((e) => e.kind === 'boss'), job = modelJob(t);
+  let steps = 0, r = job.next();
+  while (!r.done) { steps++; r = job.next(); }
+  assert.ok(steps >= 8, `${steps} steps`);
+  assert.equal(getModel(t), r.value, 'made once');
+  assert.equal(r.value.height, ENEMY_TYPES[t].height);
+});
+
+test("a copy of the shadow material has the original's key, or the shader built ahead is never found (Warmer.warmShadow)", async () => {
+  const THREE = await import('three/webgpu'), { vec4 } = await import('three/tsl');
+  const from = new THREE.NodeMaterial() as any; from.colorNode = vec4(0, 0, 0, 1); from.isShadowPassMaterial = true; from.blending = THREE.NoBlending; from.fog = false;
+  const own = new from.constructor().copy(from), key = (m: any) => Object.keys(m).filter((k) => !/^(is[A-Z]|_)|^(visible|version|uuid|name|opacity|userData)$/.test(k)).map((k) => `${k}:${typeof m[k] === 'object' ? m[k] && '{}' : m[k]}`).join();
+  assert.equal(key(own), key(from));
+  assert.equal(own.customProgramCacheKey(), from.customProgramCacheKey());
+});

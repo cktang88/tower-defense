@@ -234,6 +234,7 @@ export class App {
     if (flags.fast) this.inspectView.prewarm = false;
     else {
       this.inspectView.canMark = (o) => { if (this.warmer.isWritten(o)) return true; if (!this.warmer.isReady(o)) void this.warmer.warm(o); return false; };
+      this.horde.warmShadow = (m) => this.warmer.warmShadow(m);
       // a close-up model comes in small steps, each in its own frame: three pictures, its shader for the battle, its shader for the portrait
       this.horde.warm = async (m, maps) => {
         for (const t of maps) await jobs.add('close-up: picture', () => this.warmer.upload(t), { priority: PRI.now }).done;

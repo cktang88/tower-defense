@@ -511,7 +511,8 @@ function shaman(): ModelDef {
 }
 
 // ================================================================== ABYSSAL WARLORD (boss, 7.5 m)
-function boss(): ModelDef {
+/** the largest by far: 35 ms in one go, so it is made in steps */
+function* boss(): Generator<undefined, ModelDef, undefined> {
   const b = new ModelBuilder();
   const D = { c: 0x7a2016, r: 0.5 }, DD = { c: 0x3e100c, r: 0.6 }; // lifted hide: reads on dark inferno ground
   const BI = { c: 0x6a6a74, r: 0.42, m: 0.85 }; // brighter gunmetal armour
@@ -524,6 +525,7 @@ function boss(): ModelDef {
   b.pair(xf(lathe([[0.34, 0], [0.38, 0.5], [0.3, 1.1]], 9, -1.2, 2.4), [0.73, 1.0, -0.15], [-0.55, 0, 0]), BI, { bone: BONE.shinL, pivot: knee }); // greave
   b.pair(xf(cone(0.09, 0.45, 5), [0.73, 2.15, 0.85], [1.3, 0, 0]), M.steel, { bone: BONE.shinL, pivot: knee }); // knee spike
   b.pair(xf(ellip(0.33, 0.27, 0.3, 8, 5), [0.72, 2.16, 0.6]), BI, { bone: BONE.shinL, pivot: knee });
+  yield;
   // armoured belt, skull buckle, tassets
   b.add(xf(cyl(0.95, 0.9, 0.5, 14), [0, 3.25, 0], [0, 0, 0], [1, 1, 0.72]), BI);
   b.add(xf(torus(0.93, 0.05, 4, 16), [0, 3.5, 0], [P / 2, 0, 0], [1, 0.72, 1]), M.gold);
@@ -536,6 +538,7 @@ function boss(): ModelDef {
     b.add(xf(box(0.47, 0.06, 0.09, 0.02), [Math.sin(a) * 0.9, 2.12, Math.cos(a) * 0.69], [-0.08, a, 0]), M.gold, { bone: BONE.tail, pivot: [Math.sin(a) * 0.9, 3.2, Math.cos(a) * 0.66] });
   }
   b.add(xf(cloth(1.0, 1.9, 0.2, 4, 4, 0.3, 31), [0, 3.3, 0.72], [-0.08, 0, 0]), M.redDk, { bone: BONE.tail, pivot: [0, 3.3, 0.72] });
+  yield;
   // V-taper torso with lava cracks
   b.add(xf(extrude([[-0.62, 0], [0.62, 0], [1.25, 1.55], [1.05, 2.05], [-1.05, 2.05], [-1.25, 1.55]], 1.1, 0.2), [0, 3.4, 0]), D);
   b.pair(xf(ellip(0.62, 0.42, 0.28, 10, 6), [0.48, 4.9, 0.42], [0.15, 0, 0]), D);
@@ -543,6 +546,7 @@ function boss(): ModelDef {
   const cracks: [V3, number, number][] = [[[0.35, 4.3, 0.58], 0.9, 0.6], [[-0.4, 4.6, 0.6], 0.8, -0.5], [[0.6, 4.95, 0.68], 0.5, 1.2], [[-0.15, 3.8, 0.6], 0.55, 0.2], [[-0.65, 5.0, 0.66], 0.45, -1.1]];
   for (const [p, l, r] of cracks) b.add(xf(box(0.06, l, 0.04, 0.01), p, [0, 0, r]), M.lava);
   b.add(xf(ellip(1.1, 0.6, 0.75, 12, 7), [0, 5.45, -0.12]), D); // trapezius hump
+  yield;
   // pauldrons: stacked plates with skulls and spikes
   const sh: V3 = [1.2, 5.25, 0];
   const A = { bone: BONE.armL, pivot: sh };
@@ -550,6 +554,7 @@ function boss(): ModelDef {
   b.pair(xf(torus(0.7, 0.05, 4, 16), [1.32, 5.5, 0], [P / 2, 0, -0.5]), M.gold, A);
   b.pair(xf(ellip(0.2, 0.22, 0.2, 7, 5), [1.6, 5.4, 0.42]), M.bone, A);
   for (let i = 0; i < 3; i++) b.pair(xf(cone(0.17, 1.55 - i * 0.3, 5), [1.3 + i * 0.12, 5.85 - i * 0.12, -0.35 + i * 0.3], [-0.15, 0, -0.32 - i * 0.12]), M.horn, A); // tall shoulder spikes break the top-down outline
+  yield;
   // arms
   const el: V3 = [1.55, 4.0, 0.15], ha: V3 = [1.5, 3.0, 0.65];
   b.pair(limb(sh, el, 0.42, 0.36, 10), D, A);
@@ -559,6 +564,7 @@ function boss(): ModelDef {
   b.pair(xf(ellip(0.32, 0.3, 0.34, 9, 7), ha), DD, A);
   for (let i = -1; i <= 1; i++) b.pair(xf(cone(0.05, 0.3, 4), [ha[0] + i * 0.12, ha[1] - 0.12, ha[2] + 0.28], [1.9, 0, 0]), M.horn, A);
   b.add(xf(ellip(0.32, 0.32, 0.32, 10, 8), [1.55, 3.5, 0.95]), M.fire, A); // hellfire orb in left hand
+  yield;
   // head: elongated skull, jaw, burning crown, great horns
   const H = { bone: BONE.head, pivot: [0, 5.8, 0.2] as V3 };
   b.add(xf(ellip(0.42, 0.48, 0.5, 11, 8), [0, 6.3, 0.35]), DD, H);
@@ -568,6 +574,7 @@ function boss(): ModelDef {
   b.pair(horn([[0.3, 6.55, 0.3], [0.95, 6.8, 0.25], [1.6, 7.3, 0.12], [1.9, 8.05, 0.0], [1.75, 8.7, -0.1]], 0.25, 0.03, 14, 7), M.horn, H); // great horns sweep up and out
   b.pair(xf(torus(0.2, 0.04, 3, 10), [1.25, 7.0, 0.18], [0, 0.9, 0.6]), M.gold, H);
   b.pair(horn([[0.2, 6.7, 0.1], [0.35, 7.1, -0.2], [0.3, 7.35, -0.6]], 0.1, 0.02, 7, 6), M.horn, H);
+  yield;
   // act 1: gold war-crown
   b.withVariant(1, () => {
     b.add(xf(torus(0.42, 0.06, 4, 16), [0, 6.72, 0.3], [P / 2 - 0.15, 0, 0]), M.gold, H);
@@ -578,6 +585,7 @@ function boss(): ModelDef {
       b.add(xf(shard(0.1, 0.5 + (i % 2) * 0.25, 4), [x, 6.85, z]), { c: 0xffc040, r: 0.4, e: 6.0 }, H);
     }
   });
+  yield;
   // act 3: burning iron crown of tall blades + a third, forward-sweeping horn pair
   b.withVariant(2, () => {
     b.add(xf(torus(0.46, 0.08, 4, 16), [0, 6.74, 0.3], [P / 2 - 0.15, 0, 0]), BI, H);
@@ -590,6 +598,7 @@ function boss(): ModelDef {
     }
     b.pair(horn([[0.35, 6.3, 0.55], [0.8, 6.2, 0.9], [1.0, 6.45, 1.35], [0.85, 6.8, 1.6]], 0.14, 0.02, 10, 6), M.horn, H);
   });
+  yield;
   const J = { bone: BONE.jaw, pivot: [0, 6.15, 0.35] as V3 };
   b.add(xf(box(0.55, 0.16, 0.5, 0.06), [0, 6.0, 0.6]), DD, J);
   b.pair(xf(cone(0.05, 0.22, 4), [0.2, 6.04, 0.82]), M.ivory, J);
@@ -597,9 +606,11 @@ function boss(): ModelDef {
   // floating sigil ring behind head
   b.add(xf(torus(0.9, 0.04, 4, 24), [0, 6.6, -0.65], [0.1, 0, 0]), M.rune, H);
   for (let i = 0; i < 6; i++) b.add(xf(shard(0.07, 0.22, 4), [Math.cos(i * 1.047) * 0.9, 6.6 + Math.sin(i * 1.047) * 0.9, -0.65], [0, 0, i * 1.047 - P / 2]), M.rune, H);
+  yield;
   // tattered cape
   b.add(xf(cloth(1.6, 3.1, 0.45, 5, 4, 0.4, 41), [0, 5.55, -0.62], [0.12, P, 0]), M.redDk, { bone: BONE.tail, pivot: [0, 5.55, -0.62] });
   b.add(xf(box(2.3, 0.18, 0.2, 0.05), [0, 5.6, -0.6]), M.gold);
+  yield;
   // huge cleaver (right hand), local frame: grip at origin, blade up +Y
   const g: V3 = [-1.5, 3.0, 0.65];
   const W = { bone: BONE.weapon, pivot: g };
@@ -774,14 +785,17 @@ const BUILDERS = [goblin, orc, skeleton, imp, ogre, burrower, shaman, boss, wrai
 const cache: (ModelDef | undefined)[] = [];
 
 export function getModel(type: number): ModelDef {
-  let m = cache[type];
-  if (!m) {
-    m = BUILDERS[type]();
-    const def = ENEMY_TYPES[type];
-    if (def) { m.height = def.height; m.radius = def.radius; }
-    m.spec.boost = RENDER_SCALE[type] ?? 1;
-    cache[type] = m;
-  }
-  return m;
+  const job = modelJob(type); let r = job.next(); while (!r.done) r = job.next();
+  return r.value;
+}
+/** the same in steps of a few milliseconds */
+export function* modelJob(type: number): Generator<undefined, ModelDef, undefined> {
+  if (cache[type]) return cache[type]!;
+  const made = BUILDERS[type](), m = 'next' in made ? yield* made : made;
+  if (cache[type]) return cache[type]!; // somebody needed it meanwhile
+  const def = ENEMY_TYPES[type];
+  if (def) { m.height = def.height; m.radius = def.radius; }
+  m.spec.boost = RENDER_SCALE[type] ?? 1;
+  return (cache[type] = m);
 }
 export const MODEL_COUNT = BUILDERS.length;

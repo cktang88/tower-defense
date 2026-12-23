@@ -72,7 +72,7 @@ export class Warmer {
       ctxs.get = (target: object | null, mrt: unknown = null, depth = 0, ...rest: unknown[]) => {
         if (this.forced) return this.forced;
         if (target && target === this.engine.post?.scenePass?.renderTarget) depth = this.depth ??= depth;
-        else if (target && depth > 0 && (target as THREE.RenderTarget).texture?.name === 'ShadowMap') depth = this.shadowDepth(target, depth); // the crowd's shadow shaders too; nothing is drawn inside a shadow map
+        else if (target && depth > 0 && (target as THREE.RenderTarget).texture?.name === 'ShadowMap') { this.shadowMap = target as THREE.RenderTarget; this.caster = this.engine.scene.overrideMaterial ?? this.caster; depth = this.shadowDepth(target, depth); } // the crowd's shadow shaders too; nothing is drawn inside a shadow map
         const c = get.call(ctxs, target, mrt, depth, ...rest);
         if (target) this.contexts.set(target, c);
         return c;
@@ -101,6 +101,40 @@ export class Warmer {
     });
     this.turn = job.catch(() => {});
     return job;
+  }
+  /** the sun's shadow map and the material three draws everything into it with, once one was drawn */
+  private shadowMap: THREE.RenderTarget | null = null;
+  private caster: THREE.Material | null = null;
+  /**
+   * Build the shader an object is drawn into the shadow map with, a slice at a time: the frame that first showed it took 80 ms and more.
+   * three has one material for all shadows and lends it each object's shape while drawing, which a build spread over frames cannot use.
+   * A copy that keeps the shape has the same key, so the real one finds the shader ready. Call what this returns once the object has
+   * cast a shadow: until then the copy is all that holds the shader. Null: no shadow was ever drawn, nothing is built.
+   */
+  async warmShadow(o: THREE.Mesh): Promise<(() => void) | null> {
+    const { renderer, scene } = this.engine, r = renderer as R, map = this.shadowMap, from = this.caster as R, m = o.material as R;
+    const sun = scene.children.flatMap((c) => { const l: THREE.DirectionalLight[] = []; c.traverse((q) => { if ((q as THREE.DirectionalLight).isDirectionalLight && q.castShadow) l.push(q as THREE.DirectionalLight); }); return l; })[0];
+    if (!map || !from || !sun || Array.isArray(m) || typeof r._getShadowNodes !== 'function' || !this.contexts.get(map)) return null;
+    // as Renderer.renderObject() does for every shadow it draws (three 0.186)
+    const own = new from.constructor().copy(from) as R, n = r._getShadowNodes(m);
+    own.isShadowPassMaterial = true; own.name = from.name;
+    own.positionNode = n.positionNode ?? m.positionNode ?? from.positionNode; own.colorNode = n.colorNode ?? from.colorNode; own.depthNode = n.depthNode ?? from.depthNode;
+    for (const k of ['alphaTest', 'alphaMap', 'displacementMap', 'displacementScale', 'displacementBias']) own[k] = m[k];
+    own.transparent = m.transparent; own.side = m.shadowSide ?? (m.side === THREE.FrontSide ? THREE.BackSide : m.side === THREE.BackSide ? THREE.FrontSide : THREE.DoubleSide);
+    const job = this.turn.then(() => {
+      const vis = o.visible, cull = o.frustumCulled, rt = r.getRenderTarget(), mrt = r.getMRT(), kids = o.children, camera = sun.shadow.camera, mask = o.layers.mask;
+      try {
+        o.visible = true; o.frustumCulled = false; o.layers.mask = camera.layers.mask; o.children = []; o.material = own;
+        r.setRenderTarget(map); r.setMRT(null); this.forced = this.contexts.get(map);
+        return r.compileAsync(o, camera, scene);
+      } finally {
+        this.forced = undefined; r.setRenderTarget(rt); r.setMRT(mrt);
+        o.visible = vis; o.frustumCulled = cull; o.layers.mask = mask; o.children = kids; o.material = m;
+      }
+    });
+    this.turn = job.catch(() => {});
+    await job;
+    return () => own.dispose();
   }
   /** Build one object's shaders for the main view. Resolves when they can be drawn; the page keeps running meanwhile. */
   async warm(obj: THREE.Object3D): Promise<void> { await Promise.all(await this.write(obj)); }
