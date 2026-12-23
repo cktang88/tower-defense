@@ -1,6 +1,6 @@
 // The ogre of the crowd: a hill of olive muscle with a bear skin over the hump, a small head slung in front, iron on one
 // shoulder, arms down to the knees; the club of the sculpt.
-const SKIN = 0x5e6230, SKIN_LT = 0x747440, SKIN_DK = 0x45482a, FUR = 0x4a2e1b, FUR_LT = 0x7a5232, IRON = 0x4a4a4e, IRON_LT = 0x6c6d72, LEATHER = 0x2e2118, RAG = 0x8a2413, BELT = 0x6a4628, TUSK = 0xe0d2a6;
+const SKIN = 0x5c5a3a, SKIN_LT = 0x726e4c, SKIN_DK = 0x434128, FUR = 0x4a2e1b, FUR_LT = 0x7a5232, IRON = 0x4a4a4e, IRON_LT = 0x6c6d72, LEATHER = 0x2e2118, RAG = 0x54402c, BELT = 0x6a4628, TUSK = 0xe0d2a6;
 
 export default function ogre(c) {
   const far = c.far, n = far ? 4 : 7, m = far ? 7 : 11;

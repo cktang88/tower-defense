@@ -29,11 +29,11 @@ export default function skeleton(opt = {}) {
   const dark = mat(0x140f0c, { id: 'dark', r: 0.9, dirt: 0 });
   const eyeM = mat(0x5affc0, { id: 'eyeM', e: 2.4, r: 0.3 });
   const iron = mat(0x4a4a50, { id: 'iron', r: 0.6, m: 0.5, wear: 1.2, dirt: 1.4, paint: (x, y, z, c) => tint(tint(c, 0x7a3a14, smooth(-0.1, 0.4, fbm(x * 20, y * 20, z * 20, 2)) * 0.9), 0x4a2208, smooth(0.2, 0.5, fbm(x * 6, y * 6, z * 6, 2)) * 0.6) }); // heavy rust
-  const brass = mat(0x9a7a34, { id: 'brass', r: 0.4, m: 0.8, wear: 0.8, paint: (x, y, z, c) => tint(c, 0x3c6a50, smooth(0.2, 0.7, fbm(x * 25, y * 25, z * 25, 2)) * 0.6) });
-  const rag = mat(0x9c2a18, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.15, 0.65, fbm(x * 9, y * 20, z * 9, 2))) });
+  const brass = mat(opt.hero ? 0x9a7a34 : 0x5a5446, { id: 'brass', r: 0.4, m: 0.8, wear: 0.8, paint: (x, y, z, c) => tint(c, 0x3c6a50, smooth(0.2, 0.7, fbm(x * 25, y * 25, z * 25, 2)) * 0.6) });
+  const rag = mat(opt.hero ? 0x9c2a18 : 0x54432f, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x3a0c06, smooth(0.15, 0.65, fbm(x * 9, y * 20, z * 9, 2))) });
   const leather = mat(0x4a3020, { id: 'leather', r: 0.85 });
   const wood = mat(0x5a3d26, { id: 'wood', r: 0.85 });
-  const ash = mat(0x7d6340, { id: 'wood', r: 0.85 }); // pale ash: a dark shaft vanishes on a dark road and its head floats
+  const ash = mat(opt.hero ? 0x7d6340 : 0x5c5040, { id: 'wood', r: 0.85 }); // pale ash: a dark shaft vanishes on a dark road and its head floats
   const steel = mat(0x8a8c90, { id: 'steel', r: 0.45, m: 0.8, wear: 0.6 });
   const steelDk = mat(0x46423e, { id: 'steel', r: 0.55, m: 0.6, wear: 0.15, paint: (x, y, z, c) => tint(c, 0x5a3018, smooth(0.0, 0.5, fbm(x * 14, y * 14, z * 14, 2)) * 0.6) }), honed = mat(0x8a8680, { id: 'honed', r: 0.45, m: 0.7, wear: 0.15 });
   const b = (bone) => ({ bone, mat: boneM });
@@ -110,12 +110,12 @@ export default function skeleton(opt = {}) {
   helm.pair((s) => P.box(h([s * 0.085, -0.05, 0.035]), [0.006, 0.045, 0.035], eul(0, 0, s * 0.12), 0.006, { bone: hb, mat: iron })); // cheek guards
   const crest = new Part('crest', { smooth: 0, share: 0.5, tris: 3600 });
   if (opt.hero) { // horsehair plume: separate tufts fanned along the comb, over a brass-bound ridge
-    const plume = mat(0x9c2a18, { id: 'plume', r: 0.92, rag: true });
+    const plume = mat(0x74281a, { id: 'plume', r: 0.92, rag: true });
     const at = (a, r, x = 0) => [x, hc[1] + 0.04 + Math.sin(a) * r, hc[2] - 0.01 + Math.cos(a) * r];
     crest.add(chain(Array.from({ length: 9 }, (_, i) => at(0.32 + (i / 8) * 2.35, 0.113)), 0.0085, 0.0085, { bone: hb, mat: leather }));
     for (let i = 0; i < 26; i++) for (const s of [-1, 0, 1]) {
       const j = noise3(i * 1.9, s * 3.3, 0.7), k = noise3(i * 2.7 + 5, s * 1.3, 4.2), a = 0.3 + ((i + s * 0.33) / 25) * 2.35, r1 = 0.182 + 0.026 * j;
-      crest.add(chain(bez(at(a, 0.108, s * 0.003), at(a + 0.03, 0.15, s * 0.009), at(a + 0.13 + 0.12 * k, r1, s * (0.014 + 0.012 * k)), 3), 0.0125, 0.0045, { bone: hb, mat: plume, k: 0.003 }));
+      crest.add(chain(bez(at(a, 0.108, s * 0.003), at(a + 0.03, 0.15, s * 0.009), at(a + 0.13 + 0.12 * k, r1, s * (0.014 + 0.012 * k)), 3), 0.0125, 0.0045, { bone: hb, mat: plume, kit: 0b1000, k: 0.003 }));
     }
     // neck: a stack of vertebrae, wings and spines, from the shoulders to the skull
     for (let i = 0; i < 6; i++) {
@@ -136,9 +136,9 @@ export default function skeleton(opt = {}) {
   cloth.add(tatter(0.7, 0.07, 30, { bone: 'pelvis' }));
   // ---- weapons: scutum on the left forearm (face toward +Y in the T-pose = outward when the arm hangs), spear, gladius
   // scutum: a curved board wrapped around the forearm, painted legion red with a brass rim, spine and domed boss
-  const scutum = mat(opt.hero ? 0x9c1414 : 0xc01a14, { id: 'scutum', r: 0.7, wear: opt.hero ? 0.9 : 0, dirt: opt.hero ? 1.1 : 0.2, paint: !opt.hero ? null : (x, y, z, c) => {
+  const scutum = mat(opt.hero ? 0x4a3c32 : 0x433a34, { id: 'scutum', r: 0.7, wear: opt.hero ? 0.9 : 0, dirt: opt.hero ? 1.1 : 0.2, paint: !opt.hero ? null : (x, y, z, c) => {
     const ln = Math.abs(Math.abs(z) - 0.12) < 0.012 || Math.abs(Math.abs(x - 0.6) - 0.2) < 0.012; // painted wing lines
-    return tint(tint(c, 0xe0b050, ln ? 0.8 : 0), 0x5a0c0a, smooth(0.2, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.35);
+    return tint(tint(c, 0xa08850, ln ? 0.6 : 0), 0x2e1e14, smooth(0.2, 0.7, fbm(x * 12, y * 12, z * 12, 2)) * 0.35);
   } });
   const rimM = opt.hero ? mat(0xf0e4c0, { id: 'bone', r: 0.55, wear: 0.4, dirt: 0.4 }) : mat(0x6e5a34, { id: 'bone', r: 0.55, wear: 0.2, dirt: 0.4 }); // tarnished brass: in the far mesh a pale rim smeared over the whole board as a white slab
   const shield = new Part('shield', { smooth: 0, share: 0.55, share1: 0.9 });
@@ -155,8 +155,8 @@ export default function skeleton(opt = {}) {
   shield.add(P.ell([0.6, 1.512, 0.0], [0.09, 0.02, 0.09], null, { bone: 'lowerarm_l', mat: brass, kit: 0b0111, k: 0.01 })); // boss plate
   const G = [-(L.wrist[0] + 0.065), L.wrist[1] - 0.008, L.wrist[2]];
   const spear = new Part('spear', { smooth: 0, share: 0.4, pose: { pivot: G, rot: [0, 0.78, 0] } });
-  spear.add(P.cap(add(G, [0, 0, -0.55]), add(G, [0, 0, 1.15]), 0.014, 0.013, { bone: 'hand_r', mat: ash, kit: 0b0111, bar: 0.064 }));
-  spear.add(P.blade(G, [[-0.03, 1.13], [-0.05, 1.24, 1], [0, 1.48, 1], [0.05, 1.24, 1], [0.03, 1.13]], [0, 1.26], 0.014, 'y', { bone: 'hand_r', mat: steelDk, edge: honed, kit: 0b0111 }));
+  spear.add(P.cap(add(G, [0, 0, -0.55]), add(G, [0, 0, 1.15]), 0.014, 0.013, { bone: 'hand_r', mat: ash, kit: 0b0010, bar: 0.064 }));
+  spear.add(P.blade(G, [[-0.03, 1.13], [-0.05, 1.24, 1], [0, 1.48, 1], [0.05, 1.24, 1], [0.03, 1.13]], [0, 1.26], 0.014, 'y', { bone: 'hand_r', mat: steelDk, edge: honed, kit: 0b0010 }));
   const gladius = new Part('gladius', { smooth: 0, share: 0.3, pose: { pivot: G, rot: [0, 0.6, 0] } });
   gladius.add(P.cap(add(G, [0, 0, -0.06]), add(G, [0, 0, 0.06]), 0.014, 0.014, { bone: 'hand_r', mat: wood, kit: 0b1000 }));
   gladius.add(P.box(add(G, [0, 0, 0.075]), [0.04, 0.015, 0.012], null, 0.006, { bone: 'hand_r', mat: brass, kit: 0b1000 }));

@@ -16,7 +16,7 @@ export default function goblin(opt = {}) {
   // ---- materials
   const skinC = hexLin(0xa6aa52);
   const jerkinC = hexLin(opt.hero ? 0x46301f : 0x3a291c);
-  const skin = mat(opt.hero ? 0xa6aa52 : 0x83983a, { id: 'skin',
+  const skin = mat(opt.hero ? 0xa6aa52 : 0x858c4c, { id: 'skin',
     r: 0.62, name: 'skin', paint: (x, y, z, c) => {
       // paler ochre belly and inner limbs, darker olive back, dark mottled blotches
       let o = c;
@@ -53,7 +53,7 @@ export default function goblin(opt = {}) {
   const tooth = mat(0xd8c9a0, { id: 'tooth', r: 0.5 });
   const eyeM = mat(0xffc21a, { id: 'eyeM', e: 1.8, r: 0.3 });
   const earIn = mat(0x9a5a48, { id: 'earIn', r: 0.6 });
-  const rag = mat(0x8e2416, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.2, 0.7, fbm(x * 14, y * 30, z * 14, 2))) });
+  const rag = mat(opt.hero ? 0x8e2416 : 0x5b4129, { id: 'rag', r: 0.92, rag: true, paint: (x, y, z, c) => tint(c, 0x4a120a, smooth(0.2, 0.7, fbm(x * 14, y * 30, z * 14, 2))) });
   const leather = mat(0x5a3b24, { id: 'leather', r: 0.8 });
   const leatherDk = mat(0x352214, { id: 'leatherDk', r: 0.85 });
   const bone = mat(0xd9cba8, { id: 'bone', r: 0.6, wear: 0.4 });
@@ -158,7 +158,7 @@ export default function goblin(opt = {}) {
   for (let i = 0; i < 4; i++) club.add(chain([add(G, [Math.cos(i * 1.6) * 0.03, 0.03 + Math.sin(i * 1.6) * 0.03, 0.24 + i * 0.015]), add(G, [Math.cos(i * 1.6) * 0.06, 0.03 + Math.sin(i * 1.6) * 0.06, 0.25 + i * 0.015])], 0.006, 0.001, { bone: 'hand_r', mat: rust, kit: 0b1000 }));
   // the rarer kits: a plank shield on the left arm beside the cleaver, a torch, the band's banner
   const F = [L.wrist[0] - 0.1, L.wrist[1], L.wrist[2]], shield = new Part('shield', { smooth: 0, share: 0.05, pose: { pivot: F, rot: [0.1, 0, 0.55] } });
-  shield.add(P.ell(add(F, [0, 0.075, 0]), [0.17, 0.022, 0.17], null, { bone: 'lowerarm_l', mat: mat(0x6a4a2c, { id: 'plank', r: 0.8, paint: (x, y, z, c) => (x > F[0] ? hexLin(0x74200f) : tint(c, 0x2a1a0e, smooth(0.8, 1, Math.abs(Math.sin(z * 48))) * 0.8)) }), kit: 0b000010 }));
+  shield.add(P.ell(add(F, [0, 0.075, 0]), [0.17, 0.022, 0.17], null, { bone: 'lowerarm_l', mat: mat(0x6a4a2c, { id: 'plank', r: 0.8, paint: (x, y, z, c) => (x > F[0] ? hexLin(0x54432f) : tint(c, 0x2a1a0e, smooth(0.8, 1, Math.abs(Math.sin(z * 48))) * 0.8)) }), kit: 0b000010 }));
   shield.add(P.ell(add(F, [0, 0.095, 0]), [0.045, 0.03, 0.045], null, { bone: 'lowerarm_l', mat: honed, kit: 0b000010 }));
   const held = { pivot: G, rot: [-0.2, 0.73, 0] }, torch = new Part('torch', { smooth: 0, share: 0.05, pose: held }), flame = mat(0xffa030, { id: 'flame', e: 2, r: 0.5 });
   torch.add(P.cap(add(G, [0, 0, -0.1]), add(G, [0, 0, 0.36]), 0.013, 0.017, { bone: 'hand_r', mat: wood, kit: 0b010000 }));

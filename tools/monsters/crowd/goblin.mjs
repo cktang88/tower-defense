@@ -1,6 +1,6 @@
 // The goblin of the crowd: a big light head with long ears over a dark jerkin, a ragged cape in the band's colour, a blade.
 // Head, ears, hands and gear are larger than on the sculpt; the legs, which nobody sees from above, are kept cheap.
-const SKIN = 0x5f6e2c, SKIN_LT = 0x59632f, SKIN_DK = 0x4c5c22, HAIR = 0x1a1512, EAR = 0x7a5c34, JERKIN = 0x33241a, TROUSER = 0x2a221c, RAG = 0x74200f, BONE = 0x6e5f45, BELT = 0x7a5230, IRON = 0x34343a, WOOD = 0x6a4a2c;
+const SKIN = 0x747a46, SKIN_LT = 0x6f7344, SKIN_DK = 0x5c6338, HAIR = 0x1a1512, EAR = 0x7a5c34, JERKIN = 0x33241a, TROUSER = 0x2a221c, RAG = 0x74200f, HIDE = 0x5b4129, BONE = 0x6e5f45, BELT = 0x7a5230, IRON = 0x34343a, WOOD = 0x6a4a2c;
 /** up and a little forward, seen from the fist in the bind pose: the mean over the walk and the run */
 const UP = [0.65, 0.2, 0.73];
 /** kits the recipe makes itself: shield, torch, banner */
@@ -37,13 +37,13 @@ export default function goblin(c) {
     c.set({ rough: 0.6, how: 'ear' }); c.sheet([[a, b], [back, front], [tip, tip]], [0, 1, 0.45], ['Head'], SKIN_LT, { fade: 0.85 });
     if (!far) c.sheet([[a, b], [back, front], [tip, tip]], [0, -1, 0.3], ['Head'], EAR);
   }
-  // the cape over the back and the cloth between the legs: red paint, dyed for each foe in the shader
-  for (const [hex, kit, w] of [[RAG, 0b100100, 0.8]]) { // one in four, short and torn: a cape on every back hides the bodies
+  // the cape over the back and the cloth between the legs: hide; red, dyed for each foe in the shader, only for who carries the banner
+  for (const [hex, kit, w] of [[HIDE, 0b000100, 0.8], [RAG, 0b100000, 0.9]]) { // one in four, short and torn: a cape on every back hides the bodies
     c.set({ rough: 0.92, kit });
     c.sheet([[[-0.1 * w, 0.9, 0.06], [0, 0.93, 0.03], [0.1 * w, 0.9, 0.06]], [[-0.12 * w, 0.72, -0.055], [0, 0.79, -0.105], [0.12 * w, 0.75, -0.045]], [[-0.075, 0.6, -0.085], [0.015, 0.72, -0.115], [0.07, 0.64, -0.075]]], [0, 0.6, -1], ['spine_03', 'spine_02', 'spine_01'], hex, { fade: 0.45, round: 1.1 });
   }
   c.set({ rough: 0.92 });
-  c.sheet([[[-0.055, 0.58, 0.09], [0.055, 0.58, 0.09]], [[-0.045, 0.34, 0.12], [0.05, 0.37, 0.12]]], [0, 0.2, 1], ['pelvis'], RAG, { fade: 0.7 });
+  c.sheet([[[-0.055, 0.58, 0.09], [0.055, 0.58, 0.09]], [[-0.045, 0.34, 0.12], [0.05, 0.37, 0.12]]], [0, 0.2, 1], ['pelvis'], HIDE, { fade: 0.7 });
   // a pauldron of bone on the left shoulder
   c.set({ rough: 0.55 });
   c.spike([[0.09, 0.89, 0.04], [0.19, 0.86, 0.03], [0.15, 0.88, 0.15]], [0.2, 0.96, 0.06], 'clavicle_l', BONE);
@@ -53,7 +53,7 @@ export default function goblin(c) {
   const held = (u, s, b) => [0, 1, 2].map((e) => G[e] + up[e] * u + side[e] * s + back[e] * b);
   { // a round board of planks on the left forearm, turned outward and up: an iron boss, one half painted
     const k = far ? 6 : 8, R = 0.15, n = [-0.52, 0.84, 0.1], a = [0.85, 0.53, 0], b = [-0.05, 0.085, -0.995], M = F.map((v, e) => v + n[e] * 0.08), at = (i, d) => { const t = (i / k) * 6.283; return M.map((v, e) => v + (a[e] * Math.cos(t) + b[e] * Math.sin(t)) * R - n[e] * d); }, top = M.map((v, e) => v + n[e] * 0.05);
-    for (let i = 0; i < k; i++) { const red = i * 2 < k; c.set({ rough: red ? 0.92 : 0.8, kit: kits[0], how: 'wood' }); c.tri(...[at(i, 0), at(i + 1, 0), top].map((p) => c.vert(p, p.map((v, e) => (v - M[e]) * 2 + n[e] * 0.35), 'lowerarm_l', red ? 0x4a1a10 : 0x4e3622))); }
+    for (let i = 0; i < k; i++) { const red = i * 2 < k; c.set({ rough: red ? 0.92 : 0.8, kit: kits[0], how: 'wood' }); c.tri(...[at(i, 0), at(i + 1, 0), top].map((p) => c.vert(p, p.map((v, e) => (v - M[e]) * 2 + n[e] * 0.35), 'lowerarm_l', red ? 0x3f3a36 : 0x5a4630))); }
     c.set({ rough: 0.8, kit: kits[0], how: 'wood' }); for (let i = 1; i < k - 1; i++) c.tri(...[at(0, 0), at(i, 0), at(i + 1, 0)].map((p) => c.vert(p, n.map((v) => -v), 'lowerarm_l', JERKIN)));
   }
   const stick = (from, to, r) => c.tube([{ p: held(from, 0, 0), r: [r, r], bone: 'hand_r', hex: WOOD }, { p: held(to, 0, 0), r: [r, r], bone: 'hand_r', hex: WOOD }], 3, [0, 1, 0], { open: 3 });

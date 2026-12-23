@@ -129,7 +129,7 @@ function unroll(mesh, c, kept, kn) {
 export async function finish(kind, crowd, far, joints, again = false) {
   const m = [await dress(kind, crowd, joints, false, again), await dress(kind, far, joints, true, again)];
   if (!m[0].skin) return { meshes: m, picture: null };
-  const picture = await paintCrowd(kind, m.map((mesh) => ({ mesh, ...mesh.skin })), JSON.parse(fs.readFileSync(path.join(HERE, 'rigs', `${kind}.json`))).height);
+  const picture = await paintCrowd(kind, m.map((mesh) => ({ mesh, ...mesh.skin })), JSON.parse(fs.readFileSync(path.join(HERE, 'rigs', `${kind}.json`))).height, joints);
   return { meshes: m.map(({ skin, ...mesh }) => mesh), picture };
 }
 

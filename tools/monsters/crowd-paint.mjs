@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { PNG } from 'pngjs';
 import { noise3, fbm } from './sdf.mjs';
+import { order } from './order.mjs';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -61,7 +62,7 @@ const PATTERN = {
  * Gives the dressed meshes their TEXCOORD_0 and paints the picture. meshes: [{ mesh, charts, tris, corner }] as crowd.mjs makes
  * them: charts { w, h, k, how, bone }, corner: per vertex { c: chart, u, v } in metres.
  */
-export async function paintCrowd(kind, meshes, height, size = 256) {
+export async function paintCrowd(kind, meshes, height, joints, size = 256) {
   const { loadHero, makeShader, shadeTexel } = await import('./hero-paint.mjs');
   const T = await loadHero(kind), sh = makeShader(kind, T), H = height;
   const body = T.parts.map((p, i) => (p.prims.some((q) => q.kit) || p.o.pose ? -1 : i)).filter((i) => i >= 0);
@@ -77,11 +78,13 @@ export async function paintCrowd(kind, meshes, height, size = 256) {
     return Math.abs(d) < 0.01 * H && Math.hypot(...q.map((v, e) => v - p[e])) < 0.13 * H ? { q, part } : null;
   };
   const charts = meshes.flatMap((m) => m.charts), { at, scale } = pack(charts, size, 2);
-  const px = new Float32Array(size * size * 3), full = new Uint8Array(size * size); let first = 0, hits = 0, texels = 0;
+  const px = new Float32Array(size * size * 3), tone = new Float32Array(size * size).fill(1), full = new Uint8Array(size * size); let first = 0, hits = 0, texels = 0;
   for (const m of meshes) {
     const n = m.corner.length, uv = new Float32Array(n * 2), A = m.mesh.attributes, C = A.COLOR_0.array, P = A.POSITION.array, N = A.NORMAL.array, M = A._MAT.array, XY = new Float32Array(n * 2);
     m.corner.forEach((c, i) => { const r = at[first + c.c], q = charts[first + c.c]; XY[i * 2] = r.x + 0.5 + (c.u / q.w) * (r.w - 1); XY[i * 2 + 1] = r.y + 0.5 + (c.v / q.h) * (r.h - 1); uv[i * 2] = XY[i * 2] / size; uv[i * 2 + 1] = XY[i * 2 + 1] / size; });
     A.TEXCOORD_0 = { array: uv, type: 'VEC2' };
+    // gear keeps its own light: a blade in a shadowed hand still flashes
+    const J = A.JOINTS_0.array, V = A._VARIANT.array, vn = V.length / n, light = Float32Array.from({ length: n }, (_, i) => (V[i * vn] ? 1 : order(kind, joints[J[i * 4]].name)));
     const groups = new Map(), ix = m.mesh.indices, done = new Map();
     for (let t = 0; t < ix.length; t += 3) {
       const I = [ix[t], ix[t + 1], ix[t + 2]], U = I.map((i) => [XY[i * 2], XY[i * 2 + 1]]), ci = m.corner[I[0]].c, q = charts[first + ci];
@@ -93,7 +96,7 @@ export async function paintCrowd(kind, meshes, height, size = 256) {
         done.set(o, Math.min(0, out)); b0 = Math.max(0, b0); b1 = Math.max(0, b1); b2 = Math.max(0, b2); const s = b0 + b1 + b2, B = [b0 / s, b1 / s, b2 / s];
         const mix = (a, w) => Array.from({ length: 3 }, (_, e) => a[I[0] * w + e] * B[0] + a[I[1] * w + e] * B[1] + a[I[2] * w + e] * B[2]);
         const p = mix(P, 3), nn = unit(mix(N, 3)), want = mix(C, 4).map((v) => s2l(v / 255)), glow = M[I[0] * 4 + 2] > 127, metal = M[I[0] * 4 + 1] > 60;
-        texels++; full[o] = 1;
+        texels++; full[o] = 1; tone[o] = glow ? 1 : light[I[0]] * B[0] + light[I[1]] * B[1] + light[I[2]] * B[2];
         if (glow) { px.set(want, o * 3); continue; }
         let c = null, eye = false;
         if (q.how === 'sculpt') {
@@ -102,6 +105,7 @@ export async function paintCrowd(kind, meshes, height, size = 256) {
             const t1 = unit(Math.abs(nn[1]) < 0.9 ? [nn[2], 0, -nn[0]] : [0, -nn[2], nn[1]]), t2 = cross(nn, t1), r = shadeTexel(sh, h.part, h.q, nn, { T: t1, B: t2 }, 1 / (scale * q.k));
             const lit = 1 + 0.55 * ((r[3] / 127.5 - 1) * t1[1] + (r[4] / 127.5 - 1) * t2[1]) + 0.25 * ((r[4] / 127.5 - 1) * t2[2]); // relief as painted light, from above and the front
             c = [r[0], r[1], r[2]].map((v) => s2l(v / 255) * clamp(lit, 0.45, 1.6)); eye = r[8] > 90; hits++;
+            if (want[0] < 3 * want[1] && c[0] > 2.4 * c[1]) { const g = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1; c = [g * 1.45, g * 0.95, g * 0.6]; } // the sculpt's red rags are for the few: here they are leather
             if (q.bald && nn[1] > 0.1) { const lum = (a) => a[0] * 0.3 + a[1] * 0.6 + a[2] * 0.1, t = smooth(0.3, 0.6, lum(c) / Math.max(1e-6, lum(want))), k = PATTERN.leather(p[0] + 5, p[2] + 5, q.w * 9, q.h * 9, H, 3); c = c.map((v, e) => v * t + want[e] * k * (1 - t)); }
           }
         }
@@ -119,6 +123,7 @@ export async function paintCrowd(kind, meshes, height, size = 256) {
     for (const g of groups.values()) { const k = g.c.map((v, e) => clamp(g.w[e] / Math.max(v, 1e-6), 0.2, 6)); for (let i = 0; i < g.t.length; i += 4) for (let e = 0; e < 3; e++) px[g.t[i] * 3 + e] = g.t[i + 1 + e] * k[e]; }
     first += m.charts.length;
   }
+  for (let o = 0; o < size * size; o++) for (let e = 0; e < 3; e++) px[o * 3 + e] *= tone[o];
   // colours run on into the gaps, or the smaller copies of the picture would mix in black
   let edge = full; for (let it = 0; it < 6; it++) { const nx = Uint8Array.from(edge); for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const o = y * size + x; if (edge[o]) continue; let n = 0; const a = [0, 0, 0]; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= size || Y >= size || !edge[Y * size + X]) continue; n++; for (let e = 0; e < 3; e++) a[e] += px[(Y * size + X) * 3 + e]; } if (n) { nx[o] = 1; for (let e = 0; e < 3; e++) px[o * 3 + e] = a[e] / n; } } edge = nx; }
   const img = new PNG({ width: size, height: size }); for (let o = 0; o < size * size; o++) { for (let e = 0; e < 3; e++) img.data[o * 4 + e] = Math.round(clamp(l2s(clamp(px[o * 3 + e], 0, 1)), 0, 1) * 255); img.data[o * 4 + 3] = 255; }

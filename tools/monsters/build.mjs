@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { farMesh } from './far.mjs';
 import { finish } from './crowd.mjs';
+import { order } from './order.mjs';
 import { polygonise, adjacency, smoothWeights } from './mesh.mjs';
 import { fbm, clamp, smooth, eul, mv, hexLin, sub, norm, frameY } from './sdf.mjs';
 import { writeGlb } from '../horde/glb.mjs';
@@ -205,6 +206,7 @@ export async function buildType(kind, opt = {}) {
         r *= 1 - 0.38 * cr; g *= 1 - 0.4 * cr; b *= 1 - 0.36 * cr;
       }
     }
+    if (!p.part.o.pose && !p.part.prims.some((q) => q.kit) && !(bc.emis > 0)) { const ws = p.W, nb = p.nb; let o = 0, sum = 0; for (let c = 0; c < nb; c++) { const w = ws[lv * nb + c]; o += w * order(kind, p.boneNames[c]); sum += w; } if (sum > 0) { o /= sum; r *= o; g *= o; b *= o; } }
     const wk = Math.min(convex * bc.wear, 0.75); // capped: strong edge wear turned whole dark plates silver
     const lum = 0.3 * r + 0.55 * g + 0.15 * b;
     const lift = bc.metal > 0.3 ? 0.5 : 0.22;

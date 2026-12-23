@@ -266,7 +266,7 @@ function skeleton(): ModelDef {
   b.add(xf(cloth(0.34, 0.6, 0.06, 3, 3, 0.3, 17), [0, 1.42, 0.16], [-0.08, 0, 0]), TAB, { bone: BONE.tail, pivot: [0, 1.42, 0.16] });
   b.add(xf(cloth(0.36, 0.62, 0.06, 3, 3, 0.3, 19), [0, 1.42, -0.14], [0.08, P, 0]), TAB, { bone: BONE.tail, pivot: [0, 1.42, -0.14] });
   b.add(xf(ellip(0.07, 0.08, 0.02, 6, 4), [0, 1.3, 0.2]), M.gold);
-  return { geom: b.build(), height: 1.75, radius: 0.5, spec: spec({ hip: [0.92, 0], shoulder: [1.46, -0.01], neck: [1.5, 0], leg: 0.5, knee: 0.6, arm: 0.3, bob: 0.03, lean: 0.03, sway: 0.05, twist: 0.1, nod: 0.12, look: 0.4, weapon: 0.05, tail: 0.25, jerky: 2.2, rim: 0xffcf8a, headK: 1.25, weaponK: 1.35, atkHz: 1.0, rimK: 0.8, tone: 1.2 }) };
+  return { geom: b.build(), height: 1.75, radius: 0.5, spec: spec({ kits: [0.27, 0.54, 0.8, 1], hip: [0.92, 0], shoulder: [1.46, -0.01], neck: [1.5, 0], leg: 0.5, knee: 0.6, arm: 0.3, bob: 0.03, lean: 0.03, sway: 0.05, twist: 0.1, nod: 0.12, look: 0.4, weapon: 0.05, tail: 0.25, jerky: 2.2, rim: 0xffcf8a, headK: 1.25, weaponK: 1.35, atkHz: 1.0, rimK: 0.8, tone: 1.2 }) };
 }
 
 // ================================================================== CINDER IMP (1.0 m, flyer)
