@@ -60,6 +60,17 @@ is free to undo before the wave starts. So a player who builds on one way only c
 Rules: the gates move only between waves. A barricade in the open way does not open the shut gate, they break through it. A broken bridge does not either.
 Whoever is still on the road when the next wave is called early and has passed the gates goes on as before.
 
+## Measured
+
+| | The Coil | The Quarry | The Two Gates |
+| --- | --- | --- | --- |
+| Draws and triangles, zoom 62 | 141, 0.60M | 147, 0.50M | 149, 0.55M |
+| Draws and triangles, zoom 120 | 148, 0.67M | 154, 0.58M | 158, 0.63M |
+| Enemy pixels seen at 50 s (The Coil at 45 s), zoom 62 / 120 | 99 / 91% | 96 / 97% | 71 / 84%, the crowd is just under the rampart |
+| Road within 16 m of the 24 best places | 38 m | 48 m | 51 m |
+
+The simple bot (`smart`, a weak player) reached wave 8, 19, 21, 21 and 21 on The Two Gates and lost each time.
+
 ## The Coil
 
 ![The Coil](maps/coil.svg)
