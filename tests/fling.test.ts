@@ -45,7 +45,7 @@ test('nobody is juggled for ever: the delay limit ends it', () => {
 test('over the edge of the gorge it is gone', () => {
   const p = map.paths[0], br = map.bridges[0];
   let s = 0; for (let q = 0, bd = 1e9; q < p.length; q++) { pathPoint(p, q, P); const d = Math.hypot(P.x - br.x, P.z - br.z); if (d < bd) { bd = d; s = q; } }
-  const { w, i } = stand('orc', s);
+  const { w, i } = stand('orc', s); w.eX[i] -= P.tz * 1.5; w.eZ[i] += P.tx * 1.5; // by the parapet
   assert.ok(heightAt(map, w.eX[i] - P.tz * 6, w.eZ[i] + P.tx * 6) < CHASM_FLOOR + 8, 'beside the bridge is the gorge');
   assert.ok(w.fling(i, -P.tz, P.tx, 14, 9, 0));
   for (let k = 0; k < 200 && w.eAlive[i]; k++) w.tick(1 / 60);

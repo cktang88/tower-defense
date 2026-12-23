@@ -147,7 +147,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'hand', name: 'The Old Mine', line: 'They come far apart, and your lightning dies between them.', teaches: 'Two towers that work together',
     layout: 6, seed: 7, roads: [0], biome: 'barrows', sites: [[-20, -32], [-24, -22], [-32, -36], [-6, -40]], hearts: 20, gold: 300, open: ['upgrade', 'lightning', 'frost', 'tesla'], parts: P('element:lightning', 'element:frost', 'delivery:arc'), rack: [COIL, RIME],
-    look: [-15, -31, 72], from: [233], show: 'livewire',
+    look: [-15, -29, 72], from: [233], show: 'livewire',
     waves: [
       { foes: [['goblin', 10, 0, 0, 16], ['skeleton', 4, 0, 0, 16]], pay: 110, hp: 6 },
       { foes: [['goblin', 22, 0, 0, 32], ['skeleton', 8, 0, 0, 32]], pay: 110, hp: 14 },
@@ -225,7 +225,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 'fronts', name: 'Three Fronts', line: 'Three roads, and no ground to build on by the eastern one.', teaches: 'Help for a road no tower reaches',
     layout: 0, seed: 7, roads: [0, 1, 2], biome: 'barrows', sites: [[-6, 0], [-6, -8], [-20, -3], [-26, -12]], crystal: [14, -2], hearts: 20, gold: 420, open: ['upgrade', 'cannon', 'lightning'], parts: P('delivery:cannon', 'element:lightning'), rack: [ORB, STORM],
-    look: [-2, -14, 94], from: [107, 102, 73], show: 'glass',
+    look: [-2, -10, 94], from: [107, 102, 73], show: 'glass',
     waves: [
       { foes: [['skeleton', 10, 0, 0, 8], ['goblin', 14, 2, 0, 8]], pay: 150, hp: 2 },
       { foes: [['skeleton', 18, 0, 0, 8], ['goblin', 20, 2, 0, 8], ['skeleton', 14, 1, 0, 10]], pay: 170, hp: 1.8, gives: ['militia'] },

@@ -101,11 +101,7 @@ function samplePath(ctrl: Pt[]): { pts: Float32Array; cum: Float32Array; dir: Fl
   const n = pts.length / 2;
   const cum = new Float32Array(n);
   for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + hypot2(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
-  const dir = new Float64Array(n * 2);
-  for (let i = 0; i < n - 1; i++) {
-    const dx = pts[i * 2 + 2] - pts[i * 2], dz = pts[i * 2 + 3] - pts[i * 2 + 1], l = hypot2(dx, dz) || 1;
-    dir[i * 2] = dx / l; dir[i * 2 + 1] = dz / l;
-  }
+  const dir = new Float64Array(n * 2); headings(pts, dir);
   // heights: straight between the control points that name one, with the kinks rounded off
   const lvl = new Uint8Array(n);
   let rise: Float32Array | null = null;
@@ -118,6 +114,38 @@ function samplePath(ctrl: Pt[]): { pts: Float32Array; cum: Float32Array; dir: Fl
     for (let i = 0; i < n; i++) { const a = Math.min(ctrl.length - 2, Math.floor(from[i])); lvl[i] = ctrl[a][3] && ctrl[a + 1][3] ? 1 : 0; }
   }
   return { pts, cum, dir, length: cum[n - 1], rise, lvl };
+}
+
+function headings(pts: Float32Array, dir: Float64Array): void {
+  for (let i = 0; i < pts.length / 2 - 1; i++) {
+    const dx = pts[i * 2 + 2] - pts[i * 2], dz = pts[i * 2 + 3] - pts[i * 2 + 1], l = hypot2(dx, dz) || 1;
+    dir[i * 2] = dx / l; dir[i * 2 + 1] = dz / l;
+  }
+}
+
+/** A stone bridge is straight, so the road over the gorge is too: nobody walks on the air beside it. The bend is taken on the banks. */
+function straighten(paths: Path[], chasmZ: (x: number) => number, half: (x: number) => number): void {
+  const EASE = 11, lines: number[][] = []; // x, z, and the way it runs: roads that share a bridge share its line
+  for (const p of paths) {
+    const q = p.pts, n = q.length / 2, over = (i: number, more: number): boolean => i >= 0 && i < n && Math.abs(q[i * 2 + 1] - chasmZ(q[i * 2])) < half(q[i * 2]) + more;
+    let moved = false;
+    for (let i = 1; i < n; i++) {
+      if ((q[i * 2 - 1] - chasmZ(q[i * 2 - 2])) * (q[i * 2 + 1] - chasmZ(q[i * 2])) > 0 || Math.abs(q[i * 2]) > 92 || p.lvl[i] || half(q[i * 2]) < 0) continue;
+      let a = i, b = i; while (over(a - 1, 4) && i - a < 24) a--; while (over(b + 1, 4) && b - i < 24) b++;
+      if (p.lvl[a] || p.lvl[b]) continue;
+      let l = lines.find((o) => hypot2(o[0] - q[i * 2], o[1] - q[i * 2 + 1]) < 6);
+      if (!l) { const dx = q[b * 2] - q[a * 2], dz = q[b * 2 + 1] - q[a * 2 + 1], d = hypot2(dx, dz) || 1; lines.push(l = [(q[a * 2] + q[b * 2]) / 2, (q[a * 2 + 1] + q[b * 2 + 1]) / 2, dx / d, dz / d]); }
+      for (let k = Math.max(1, a - EASE); k <= Math.min(n - 2, b + EASE); k++) {
+        if (p.lvl[k]) continue;
+        const w = k < a ? smoothstep(a - EASE, a, k) : k > b ? 1 - smoothstep(b, b + EASE, k) : 1, u = (q[k * 2] - l[0]) * l[3] - (q[k * 2 + 1] - l[1]) * l[2]; // how far off the line
+        q[k * 2] -= u * l[3] * w; q[k * 2 + 1] += u * l[2] * w;
+      }
+      moved = true; i = b + 1;
+    }
+    if (!moved) continue;
+    for (let i = 1; i < n; i++) p.cum[i] = p.cum[i - 1] + hypot2(q[i * 2] - q[i * 2 - 2], q[i * 2 + 1] - q[i * 2 - 1]);
+    headings(q, p.dir); p.length = p.cum[n - 1];
+  }
 }
 
 /** x, z, then for roads that leave the ground: metres above the ordinary road bed, and 1 where it is on a deck (both ends of the stretch) */
@@ -428,6 +456,7 @@ function* mapJob(seed: number, biome: BiomeId, layout: number, roads?: number[])
     const w = chasm.w0 + fbm(x * 0.08, 3, seed + 11) * chasm.wVar;
     return x > chasm.x0 + 14 && x < chasm.x1 - 14 ? w : lerp(-9, w, smoothstep(chasm.x0, chasm.x0 + 14, x) * (1 - smoothstep(chasm.x1 - 14, chasm.x1, x)));
   };
+  if (chasm.w0 > 0) straighten(paths, chasmZ, chasmHalfWidth);
   const N = GRID + 1;
   const heights = new Float32Array(N * N);
   const roadMask = new Float32Array(N * N);
@@ -524,7 +553,7 @@ function* mapJob(seed: number, biome: BiomeId, layout: number, roads?: number[])
     heights[k] = h;
   }
   const over = storeys ? raiseStorey(paths, risen, (x, z) => 0.4 + fbm(x * 0.02, z * 0.02, seed + 7) * 1.2 + lift(x, z), heights, def.deckHalf ?? DECK_HALF) : null;
-  const map: MapData = { seed, biome, layout, roads, heights, paths, rifts, forks: findForks(paths, rifts), gates: !!def.gates, over, hpMul: def.hpMul, sharedRoad: !!def.sharedRoad, rev: def.rev ?? 0, roadMask, chasmZ, chasmHalfWidth, chasm, bridges, landmarks: def.landmarks ?? [], walls: def.walls ?? [], blocked: [...(def.landmarks ?? []).map(({ x, z, r }) => ({ x, z, r })), ...(def.walls ?? []).flatMap(alongWall)] };
+  const map: MapData = { seed, biome, layout, roads, heights, paths, rifts, forks: findForks(paths, rifts), gates: !!def.gates, over, hpMul: def.hpMul, sharedRoad: !!def.sharedRoad, rev: (def.rev ?? 0) + 1, roadMask, chasmZ, chasmHalfWidth, chasm, bridges, landmarks: def.landmarks ?? [], walls: def.walls ?? [], blocked: [...(def.landmarks ?? []).map(({ x, z, r }) => ({ x, z, r })), ...(def.walls ?? []).flatMap(alongWall)] };
   for (const p of paths) for (let i = 0; i < p.y.length; i++) if (!p.lvl[i]) p.y[i] = heightAt(map, p.pts[i * 2], p.pts[i * 2 + 1]);
   return map;
 }

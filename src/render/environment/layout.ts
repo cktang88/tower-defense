@@ -98,12 +98,8 @@ export function* layoutJob(map: MapData): Generator<void, Layout> {
     };
     const t0 = -walk(-1), t1 = walk(1);
     const deckAt = (t: number) => heightAt(map, b.x + dx * t, b.z + dz * t);
-    // smooth deck: straight line between abutments plus a gentle arch
-    const y0 = deckAt(t0), y1 = deckAt(t1);
-    const deckY = (t: number) => {
-      const u = (t - t0) / (t1 - t0);
-      return lerp(y0, y1, u) + Math.sin(u * Math.PI) * 0.6;
-    };
+    // the deck lies where the sim's road lies, only without its small bumps: whoever crosses has the stone under his feet
+    const deckY = (t: number) => (deckAt(t - 1.2) + deckAt(t) * 2 + deckAt(t + 1.2)) / 4;
     return { x: b.x, z: b.z, dx, dz, t0, t1, halfWidth: b.halfWidth, deckY };
   });
 

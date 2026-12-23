@@ -737,7 +737,8 @@ export function hidesRoad(map: MapData, L: Layout, p: { x: number; y: number; z:
     for (let t = 0; t < 30; t += 0.7) { // down the line of sight that passes this height of the tree
       const x = p.x + c * t, z = p.z + d * t, y = p.y + H * k / 4 - t * DOWN, g = L.hAt(x, z), o = overAt(map, x, z);
       if (o === o && y > o - 0.3 && y < o + 2.4) return true;
-      if (y < g + 2.2) { if (y > g - 1.7 && L.roadDistAt(x, z) < 3 + half) return true; break; }
+      if (y < g - 1.7) break;
+      if (y < g + 2.2 && L.roadDistAt(x, z) < 3 + half) return true;
     }
   } }
   return false;
