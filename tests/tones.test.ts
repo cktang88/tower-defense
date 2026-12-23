@@ -8,7 +8,7 @@ const measure = (maps: string, lands: string): { name: string; mean: number; red
     .split('\n').flatMap((l) => { const m = /^(\w+) +(\d) mean ([\d.]+) .*red\/blue ([\d.]+)/.exec(l); return m ? [{ name: `${m[1]} ${m[2]}`, mean: +m[3], red: +m[4] }] : []; });
 
 test('the darkest maps are bright enough from the play camera, and no road is red', () => {
-  const all = [...measure('0,3', 'barrows'), ...measure('4', 'inferno')]; // the first map of all, the storm, and the burning sky
-  assert.equal(all.length, 3);
+  const all = [...measure('0,3', 'barrows'), ...measure('4,7', 'inferno')]; // the first map of all, the storm, the burning sky, and the reddest road
+  assert.equal(all.length, 4);
   for (const m of all) { assert.ok(m.mean >= 0.29, `${m.name}: mean brightness ${m.mean}`); assert.ok(m.red <= 2, `${m.name}: road red over blue ${m.red}`); }
 });

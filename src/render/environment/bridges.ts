@@ -10,9 +10,9 @@ import { GeoBuilder, hex, mixRGB, scaleRGB, type RGB } from './geo';
 
 /** the dressed stone of each land, for everything built over the roads */
 export const bridgeStone = (S: BiomeStyle) => ({
-  stone: hex(S.id === 'inferno' ? 0xbe8f6f : S.id === 'frost' ? 0x8a8c94 : 0x948a78),
-  stoneDark: hex(S.id === 'inferno' ? 0x7b5b46 : S.id === 'frost' ? 0x50545e : 0x5a5246),
-  trim: hex(S.id === 'inferno' ? 0xc1926a : S.id === 'frost' ? 0xa0a4ac : 0xaa9e88),
+  stone: hex(S.id === 'inferno' ? 0xb29280 : S.id === 'frost' ? 0x8a8c94 : 0x948a78),
+  stoneDark: hex(S.id === 'inferno' ? 0x745e51 : S.id === 'frost' ? 0x50545e : 0x5a5246),
+  trim: hex(S.id === 'inferno' ? 0xba9576 : S.id === 'frost' ? 0xa0a4ac : 0xaa9e88),
   iron: hex(0x2b2b30), glow: scaleRGB(hex(S.torch), 1.6),
 });
 
