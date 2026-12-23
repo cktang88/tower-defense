@@ -158,7 +158,7 @@ const dmgRecord = (sum: Float64Array): Record<ElementId, number> => {
   return o;
 };
 /** what skin stops by itself, foe type * 7 + ELEMENT_INDEX (Arcane passes every skin), and how wide each type is */
-const SKIN = new Float64Array(ENEMY_TYPES.length * 7), WIDE = Float64Array.from(ENEMY_TYPES, (d) => d.radius);
+export const SKIN = new Float64Array(ENEMY_TYPES.length * 7), WIDE = Float64Array.from(ENEMY_TYPES, (d) => d.radius);
 ENEMY_TYPES.forEach((d, t) => { for (const e of ALL_ELEMENTS) if (e !== 'arcane') SKIN[t * 7 + ELEMENT_INDEX[e]] = d.resist[e] ?? 0; });
 
 export interface Soldier { x: number; z: number; ox: number; oz: number; yaw: number; hp: number; maxHp: number; respawn: number; cd: number; target: number; hitT: number; swing: number; kills: number; atk: number }

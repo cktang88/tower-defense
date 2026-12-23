@@ -3,7 +3,7 @@
 // DIST=<metres, or a share of the bare weapon's range when 1 or less> between tower and fight; without it 7 m.
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem() {}, removeItem() {} };
-import { World } from '../../src/sim/world';
+import { SKIN, World } from '../../src/sim/world';
 import { generateMap, canBuild, pathPoint, heightAt } from '../../src/sim/map';
 import { ENEMY_INDEX, ENEMY_TYPES } from '../../src/sim/enemies';
 import { compileRecipe, recipeCost, settle, refreshDps, SPIN_AVG } from '../../src/sim/recipe';
@@ -48,7 +48,7 @@ export function fight(at: { x: number; z: number; s: number }, r: Recipe | null,
   }
   const mid = at.s, spots: { type: number; s: number; off: number; i: number; back: number; x: number; z: number; y: number; ser: number }[] = [];
   const list = FOES[job].flatMap(([k, n]) => Array<string>(n).fill(k)), n = list.length;
-  const born = (q: any) => { const i = w.spawn(q.type, 0, 0, HP, q.s); if (i < 0) return; pathPoint(path, q.s, p); w.eX[i] = p.x - p.tz * q.off; w.eZ[i] = p.z + p.tx * q.off; w.eSpeed[i] = 0; if (process.env.NAKED) { w.eArmor[i] = 0; w.soakOf = () => 0; }
+  const born = (q: any) => { const i = w.spawn(q.type, 0, 0, HP, q.s); if (i < 0) return; pathPoint(path, q.s, p); w.eX[i] = p.x - p.tz * q.off; w.eZ[i] = p.z + p.tx * q.off; w.eSpeed[i] = 0; if (process.env.NAKED) { w.eArmor[i] = 0; SKIN.fill(0); }
     if (q.x0 !== undefined) { w.eX[i] = q.x0; w.eZ[i] = q.z0; w.eY[i] = heightAt(map, q.x0, q.z0); if (job === 'warded') w.eShield[i] = w.eMaxHp[i] * 0.4; } q.i = i; q.x = w.eX[i]; q.z = w.eZ[i]; q.y = w.eY[i]; q.ser = w.eSerial[i]; };
   list.forEach((k, j) => { const h = (j * 37) % n; const q = { type: (ENEMY_INDEX as any)[k], s: n === 1 ? mid + 3 : mid - 9 + (18 * h) / n, off: n === 1 ? 0 : (((h * 7) % 11) / 11) * 5 - 2.5, i: -1, back: 0, x: 0, z: 0, y: 0, ser: 0 }; 
     // made to measure: a column one behind the other, straight out from the tower; a loose group, nobody within 6 m (goblins: 4 m) of the next
