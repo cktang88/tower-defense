@@ -737,6 +737,10 @@ export class World implements HordeView {
     if ((eShoved[i] > 0 || ePanic[i] > 0) && eS[i] < eBestS[i]) eBestS[i] = eS[i];
     if (map.over !== null) eLvl[i] = p.lvl[eSegB[i]];
     const g = map.over !== null ? this.footing(i, p) : this.anyBridgeDown ? this.groundH(eX[i], eZ[i]) : heightAt(map, eX[i], eZ[i]);
+    if (g < CHASM_FLOOR + 8 && this.eBuried[i] > 0 && !this.anyBridgeDown) { // the crowd does not steer who digs: cutting a corner of a deck it keeps to the planks
+      const P = this.tmpP; pathPoint(p, eS[i], P); eLane[i] *= 0.8;
+      eX[i] += (P.x - eX[i]) * 0.2; eZ[i] += (P.z - eZ[i]) * 0.2; return;
+    }
     if (g < CHASM_FLOOR + 8) { eAir[i] = 1; eVy[i] = 0; return; } // shoved off the bridge or a deck (or it fell)
     eY[i] = map.over !== null ? eY[i] + (g - eY[i]) * Math.min(1, dt * 14) : this.strata.on ? eY[i] + (g + this.strata.lift(ePath[i], eS[i], eLane[i]) - eY[i]) * Math.min(1, dt * 12) : g;
     if (eS[i] >= p.length - 1.5) { this.leak(i); return; }

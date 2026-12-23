@@ -648,7 +648,7 @@ export class Game {
   private takeRoad(id: string) {
     const r = this.run, w = this.world;
     r.road = id;
-    if (id === 'forge') w.lives = Math.max(1, w.lives - (PUSH.on ? 10 : 15));
+    if (id === 'forge') w.lives = Math.max(1, w.lives - 10);
     if (id === 'hollow') {
       const rnd = mulberry32(r.seed + r.spoilWave * 313);
       for (let k = 0; k < 2; k++) {
@@ -666,7 +666,7 @@ export class Game {
     const r = this.run, w = this.world;
     switch (id) {
       case 'altar': {
-        w.lives = Math.max(1, w.lives - (PUSH.on ? 15 : 20));
+        w.lives = Math.max(1, w.lives - 15);
         const pool = RELICS.filter((x) => x.rarity >= 2 && !r.relics.includes(x.id));
         const rel = pool[Math.floor(mulberry32(r.seed + r.spoilWave * 77)() * pool.length)];
         if (rel) { r.relics.push(rel.id); rel.apply(w); w.recompileAll(); this.toast(`The altar drinks deep. Relic: ${rel.name}`, 'epic'); }
@@ -1107,7 +1107,7 @@ export class Game {
       case 'meteorstorm':
         w.events.push({ t: 'cast', spell: 'meteor', element: 'fire', x0: x, y0: y + 30, z0: z + 10, x1: x, y1: y + 1, z1: z, power: 3 });
         for (let k = 0; k < METEORS; k++) {
-          const ang = w.rnd() * Math.PI * 2, rad = w.rnd() * a.radius; // sim rng keeps runs reproducible
+          const ang = w.rnd() * Math.PI * 2, rad = w.rnd() * (k % 2 ? a.radius : METEOR_BLAST); // every other one falls near the click, or a boss could be missed; sim rng keeps runs reproducible
           const mx = x + Math.cos(ang) * rad, mz = z + Math.sin(ang) * rad;
           w.events.push({ t: 'meteorWarn', x: mx, y: floorAt(this.map, mx, mz), z: mz, radius: 4, delay: 0.6 + k * 0.15, element: 'fire' });
           w.schedule(mx, mz, 0.6 + k * 0.15, power * 2, METEOR_BLAST, 'fire', 0, 1, METEOR_SHARE);

@@ -239,7 +239,7 @@ test('marks: the strongest meaning, one a tower, the quiet one only between wave
   assert.deepEqual(towerMarkers(g, { ...v, absorb: { keep: ids[0], eat: ids[2] } }).map((m) => m.meaning), ['keep', 'eat'], 'Absorb in hand: only its two towers');
 });
 
-test('one Meteor Storm takes about 10 to 20% of a Warlord who stands in the middle, never more', () => {
+test('one Meteor Storm takes 10 to 20% of a Warlord who stands in the middle, whatever his health: never less, never more', () => {
   const a = ABILITIES.find((q) => q.id === 'meteorstorm')!;
   const first = new Game(); first.newRun(7);
   const waves = Array.from({ length: 21 }, (_, k) => k + 1).filter((n) => first.planFor(n, 0).groups.some((q) => q.kind === 'boss')); assert.ok(waves.length > 1);
@@ -254,6 +254,6 @@ test('one Meteor Storm takes about 10 to 20% of a Warlord who stands in the midd
       return 1 - w.eHp[i] / w.eMaxHp[i];
     }).sort((p, q) => p - q), mean = took.reduce((p, q) => p + q, 0) / 30, all = `wave ${wave}: ${took[0].toFixed(3)} to ${took[29].toFixed(3)}, ${mean.toFixed(3)} as a rule`;
     if (process.env.T) console.log(all);
-    assert.ok(took[29] <= 0.2 && mean > 0.1 && took[3] > 0.07, all);
+    assert.ok(took[29] <= 0.2 && took[0] >= 0.1, all);
   }
 });

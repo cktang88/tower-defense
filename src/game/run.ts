@@ -6,7 +6,6 @@ import {
 } from '../sim/components';
 import type { World } from '../sim/world';
 import { INERT } from '../sim/inert';
-import { PUSH } from '../sim/waves';
 import { mulberry32, shuffle } from '../sim/rng';
 
 // ---------------------------------------------------------------------------------------------
@@ -37,8 +36,8 @@ export const RELICS: RelicDef[] = [
   { id: 'overgrowth', name: 'Overgrowth', icon: '❖', rarity: 3, blurb: '+1 rune slot on every tower.', apply: (w) => { w.bonuses.extraSlots += 1; } },
   { id: 'eye', name: 'Eye of the Storm', icon: '✷', rarity: 1, blurb: '+12% critical hit chance on every tower.', apply: (w) => { w.bonuses.critBonus += 0.12; } },
   { id: 'bloodmoon', name: 'Bloodmoon Pact', icon: '☾', rarity: 2, blurb: '+30% damage on every tower, ×1.5 Essence, but enemies have 25% more health.', apply: (w) => { w.relics.bloodmoon = true; w.bonuses.damageMul *= 1.3; } },
-  { id: 'glasscannon', name: 'Glass Foundry', icon: '◇', rarity: 2, blurb: '+40% damage on every tower, but the Heart holds 30 fewer lives.', apply: (w) => { w.bonuses.damageMul *= 1.4; w.maxLives -= PUSH.on ? 20 : 30; w.lives = Math.min(w.lives, w.maxLives); } },
-  { id: 'heartstone', name: 'Heartstone Mortar', icon: '♥', rarity: 0, blurb: '+30 lives now, and the Heart can hold 20 more.', apply: (w) => { w.maxLives += PUSH.on ? 15 : 20; w.lives = Math.min(w.maxLives, w.lives + (PUSH.on ? 20 : 30)); } },
+  { id: 'glasscannon', name: 'Glass Foundry', icon: '◇', rarity: 2, blurb: '+40% damage on every tower, but the Heart holds 20 fewer lives.', apply: (w) => { w.bonuses.damageMul *= 1.4; w.maxLives -= 20; w.lives = Math.min(w.lives, w.maxLives); } },
+  { id: 'heartstone', name: 'Heartstone Mortar', icon: '♥', rarity: 0, blurb: '+20 lives now, and the Heart can hold 15 more.', apply: (w) => { w.maxLives += 15; w.lives = Math.min(w.maxLives, w.lives + 20); } },
 ];
 export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r])) as Record<string, RelicDef>;
 
@@ -98,6 +97,7 @@ export interface Meta {
   runs: number;
   wins: number;
   totalKills: number;
+  /** the last What's new this player has read (ui/news.ts) */ news?: number;
   achievements: string[];
   settings: { volume: number; music: number; /** all sound off, the two volumes stay as they are */ mute?: boolean; shake: boolean; numbers: boolean; quality: string; uiScale: number; /** how fast the view zooms, turns and moves by key: 1 when never set */ camSpeed?: number; /** arrows on the enemies' roads: while building, always, or off */ routes?: string; /** the hint about them has been shown */ routesTold?: boolean; /** the settings with Auto and Medium: before it, the quality choice was saved but did nothing */ gfx?: number };
   /** highest Ascension opened and the one chosen, in saves from before Danger was one ladder: read once by carryDanger (goals.ts) */
@@ -201,7 +201,7 @@ export type DraftCard =
 export const ROADS: Record<string, { name: string; icon: string; blurb: string; color: string }> = {
   ember: { name: 'Road of Embers', icon: '🔥', blurb: 'All act: enemies march 20% faster, but every kill pays 40% more gold.', color: '#ff7a3a' },
   bones: { name: 'The Ossuary Road', icon: '☠', blurb: 'All act: 3 champions join every wave. Each can drop a Keystone.', color: '#e8dcc0' },
-  forge: { name: 'The Forgefire Road', icon: '⚒', blurb: 'Costs 15 lives now. All act: tower level-ups cost 35% less.', color: '#ffb04a' },
+  forge: { name: 'The Forgefire Road', icon: '⚒', blurb: 'Costs 10 lives now. All act: tower level-ups cost 35% less.', color: '#ffb04a' },
   hollow: { name: 'The Hollow Road', icon: '✧', blurb: 'Take 2 relics now. All act: no reward cards after waves (a little gold instead).', color: '#9fb8ff' },
   blood: { name: 'The Blood Road', icon: '🩸', blurb: 'All act: enemies have 25% more health, but kills give twice the mana.', color: '#ff3a4a' },
 };
@@ -215,7 +215,7 @@ export function rollRoads(seed: number, wave: number, n = 3): DraftCard[] {
 
 /** Crossroads events: risk/reward bargains that sometimes appear among the spoils */
 export const EVENTS: Record<string, { name: string; icon: string; blurb: string; color: string }> = {
-  altar: { name: 'Blood Altar', icon: '🩸', blurb: 'Costs 20 lives. Take a random Epic or Legendary relic.', color: '#ff3a4a' },
+  altar: { name: 'Blood Altar', icon: '🩸', blurb: 'Costs 15 lives. Take a random Epic or Legendary relic.', color: '#ff3a4a' },
   bounty: { name: 'Elite Bounty', icon: '☠', blurb: 'Next wave brings 6 extra champions with rare traits. Each can drop a Keystone.', color: '#ffcf5a' },
   tithe: { name: 'Forge Tithe', icon: '⚒', blurb: 'Pay half your gold. Every tower gains +1 level.', color: '#ff9a4a' },
   pact: { name: 'Pact of the Horde', icon: '⛧', blurb: 'Next wave: Greed +3 for free (more enemies, +150% gold). Gain 100 mana.', color: '#c46bff' },

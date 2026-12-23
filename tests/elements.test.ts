@@ -260,7 +260,7 @@ test('adaptation: an element that touches most of the horde brings its counter-u
   assert.equal(adaptResistances(w), 'arcane');
   w.waveBodies = 100; w.roadTouched[1 * 8 + 2] = 60;
   assert.equal(adaptResistances(w), 'frost'); assert.equal(w.equipRoad[1], 2);
-  const plan = planWave(10, 3), before = plan.groups.reduce((s, g) => s + g.count, 0);
+  const plan = planWave(10, 3, 0, 3, false, undefined, true), before = plan.groups.reduce((s, g) => s + g.count, 0);
   equipWave(plan, 'frost', 0.5, 2);
   assert.equal(plan.groups.reduce((s, g) => s + g.count, 0), before);
   const eq = plan.groups.filter((g) => g.equip);

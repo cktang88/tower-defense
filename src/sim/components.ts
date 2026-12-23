@@ -3,13 +3,12 @@
 // Every number here feeds `compileRecipe` in recipe.ts; nothing is balanced to be fair.
 
 /**
- * Rune changes on trial (docs/design/runes.md). All off in the game; SLOTS=1, VOLLEY=1 and LONGSHOT=1 turn them on, each
- * alone, for tests and balance runs. The texts follow. RUNES2=1 (in the browser ?runes2=1) turns on the whole package that would go live:
- * every switch here but those of the relics.
+ * The second round of rune rules (docs/design/runes.md) and four relics. All on; for tests and balance runs SLOTS=0, VOLLEY=0 and
+ * so on turn one off, and RUNES2=0 (in the browser ?runes2=0) all but the relics. The texts follow.
  */
-const only = (k: string) => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k] === '1';
-const PACKAGE = only('RUNES2') || (typeof location !== 'undefined' && /[?&]runes2=1/.test(location.search ?? ''));
-const trial = (k: string) => PACKAGE || only(k);
+const only = (k: string) => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k] !== '0';
+const PACKAGE = only('RUNES2') && !(typeof location !== 'undefined' && /[?&]runes2=0/.test(location.search ?? ''));
+const trial = (k: string) => PACKAGE && only(k);
 export const RUNES = { /** five modifier slots at most, not seven */ slots: trial('SLOTS'), /** every shot of a Volley needs its own enemy */ volley: trial('VOLLEY'), /** one enemy takes the full Longshot */ longshot: trial('LONGSHOT'),
   /** the enemies a Conductor's arcs reach take more for a while */ conductor: trial('CONDUCTOR'), /** a Detonator is stronger the more its blast catches */ detonator: trial('DETONATOR'),
   /** a Fracture's pieces make enemies limp */ fracture: trial('FRACTURE'), /** a Ricochet hits harder with every bounce */ ricochet: trial('RICOCHET'),

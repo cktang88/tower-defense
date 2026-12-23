@@ -195,10 +195,10 @@ test('Echo Chamber: a bonus effect hits twice as hard as without it, the main sh
   assert.ok(Math.abs(now / off - 2 / 0.8) < 0.01, `${off} ${now}`);
 });
 
-test('RUNES2 turns on the whole package and nothing of the relics', () => {
-  const env: NodeJS.ProcessEnv = { ...process.env, RUNES2: '1' }; for (const k of ['CENSER', 'PYRE', 'TWINS', 'ECHO']) delete env[k];
+test('everything is on; RUNES2=0 turns off the whole package and nothing of the relics', () => {
+  const env: NodeJS.ProcessEnv = { ...process.env, RUNES2: '0' }; for (const k of ['CENSER', 'PYRE', 'TWINS', 'ECHO']) delete env[k];
   const on = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', '-e', "import('./src/sim/components.ts').then((m) => console.log(JSON.stringify((m.RUNES ?? m.default.RUNES))))"], { env, encoding: 'utf8' }));
-  assert.deepEqual(Object.keys(on).filter((k) => !on[k]), ['censer', 'pyre', 'twins', 'echo']);
+  assert.deepEqual(Object.keys(on).filter((k) => on[k]), ['censer', 'pyre', 'twins', 'echo']);
 });
 
 test('Ruin counts burn, poison, chill and freeze; bleed and Hex Mark no longer', () => {

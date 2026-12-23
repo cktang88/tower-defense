@@ -49,6 +49,7 @@ import { TRAITS, ELEMENT_WORD, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } 
 import { towerName } from '../game/circuit-text';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ICON_NAMES } from './icon-names';
+import { newsDue, newsHTML, newsRead } from './news';
 import { ASSET_ROOT } from './assets';
 import { Book } from './book';
 import { tipPage } from './book-pages';
@@ -81,12 +82,12 @@ const RAR_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
 const ROAD_SPLIT: Record<string, [string, string]> = {
   ember: ['Every kill pays 40% more gold', 'Enemies march 20% faster'],
   bones: ['More Keystones: each champion can drop one', '3 champions join every wave'],
-  forge: ['Levelling towers costs 35% less', 'Costs 15 lives now'],
+  forge: ['Levelling towers costs 35% less', 'Costs 10 lives now'],
   hollow: ['Take 2 relics now', 'No reward cards after waves (a little gold instead)'],
   blood: ['Kills give twice the mana', 'Enemies have 25% more health'],
 };
 const EVENT_SPLIT: Record<string, [string, string]> = {
-  altar: ['Take a random Epic or Legendary relic', 'Costs 20 lives'],
+  altar: ['Take a random Epic or Legendary relic', 'Costs 15 lives'],
   bounty: ['Each champion can drop a Keystone', 'Next wave brings 6 extra champions with rare traits'],
   tithe: ['Every tower gains +1 level', 'Pay half your gold'],
   pact: ['Gain 100 mana; next wave pays +150% gold', 'Next wave: Greed +3 for free (more enemies)'],
@@ -113,7 +114,7 @@ const dpsText = (s: { dps: number; rampMax: number }) => (s.rampMax > 1 ? `${fmt
 
 export interface UIState extends Hand {
   forge: ForgeState | null;
-  screen: 'menu' | 'game' | 'foundry' | 'settings' | 'maps' | 'campaign';
+  screen: 'menu' | 'game' | 'foundry' | 'settings' | 'maps' | 'campaign' | 'news';
 }
 
 /** what each battlefield is about, in the order of LAYOUTS: at most five words, so that it stays on one line */
@@ -463,7 +464,8 @@ export class UI {
   private renderModal() {
     const g = this.game, st = this.state;
     let html = '';
-    if (st.screen === 'menu') html = this.menuHTML();
+    if (st.screen === 'news' || (st.screen === 'menu' && newsDue(g.meta))) html = this.menuHTML() + newsHTML();
+    else if (st.screen === 'menu') html = this.menuHTML();
     else if (st.screen === 'foundry') html = foundryHTML(g);
     else if (st.screen === 'settings') html = settingsHTML(this.game.meta, QUALITY_TEXT, campaign.sure);
     else if (st.screen === 'maps') html = this.mapsHTML();
@@ -503,7 +505,7 @@ export class UI {
         <button class="btn" data-act="book">${icon('codex')} Field Guide</button>
         <button class="btn" data-act="screen" data-arg="settings">${icon('settings')} Settings</button>
       </div></div>
-      <div class="foot">${!met(m, 'goals') ? '' : `Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · `}<a href="./credits.txt" target="_blank" rel="noopener">Credits</a></div>
+      <div class="foot">${!met(m, 'goals') ? '' : `Runs ${m.runs} · Wins ${m.wins} · Best wave ${m.bestWave} · `}<a href="./credits.txt" target="_blank" rel="noopener">Credits</a>${m.runs ? ' · <button class="plain" data-act="screen" data-arg="news">What’s new</button>' : ''}</div>
     </div></div>`;
   }
 
@@ -568,6 +570,7 @@ export class UI {
     if (this.report.act(act, arg)) { this.render(); return; }
     switch (act) {
       case 'doing': toggleDoing(); break;
+      case 'news-read': newsRead(g.meta); st.screen = 'menu'; break;
       case 'newrun': st.screen = 'maps'; break; // pick the battlefield first
       case 'startmap': st.screen = 'game'; this.onStart?.(arg === 'random' ? {} : { layout: Number(arg) }); break;
       case 'enddetails': this.endDetails = !this.endDetails; break;

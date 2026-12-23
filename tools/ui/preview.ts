@@ -21,6 +21,7 @@ localStorage.clear();
 const game = new Game();
 game.meta.settings.uiScale = Number(q.get('scale') ?? 1);
 game.meta.runs = Number(q.get('runs') ?? 5);
+game.meta.news = 99; // s=news shows What's new
 if (q.get('save')) await goalSave(q.get('save')!);
 // ?steps=upgrade,tesla  a new player who has met just these (game/stages.ts); ?wave=2 the plan of wave 3; ?news=tesla an unlock card; ?pop=main the corner menu
 if (q.has('steps')) { const { prog } = await import('../../src/game/meta'); prog(game.meta).steps = q.get('steps')!.split(',').filter(Boolean); }
@@ -83,7 +84,7 @@ else if (s === 'level') {
   const e = q.get('end'); if (e) { R.wave = l.waves.length; game.world.lives = e === 'win' ? 17 : 0; R.phase = e === 'win' ? 'victory' : 'defeat'; if (e === 'lost2') game.losses[l.id] = 2; }
   if (!n && !e) ui.levelBegun();
 }
-else if (['foundry', 'settings', 'maps'].includes(s)) ui.state.screen = s as 'maps';
+else if (['foundry', 'settings', 'maps', 'news'].includes(s)) ui.state.screen = s as 'maps';
 else {
   build(['hud', 'draft', 'road', 'keystone', 'evo'].includes(s) ? 3 : 8);
   w.gold = 1234; r.mana = 95;

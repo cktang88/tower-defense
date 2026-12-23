@@ -24,7 +24,7 @@ export const LADDER: Hardship[] = [
   { id: 'wound', name: 'Open Wounds', ico: 'skull', blurb: 'You get no lives back after a wave.', does: { noMend: true } },
   { id: 'dear', name: 'Dear Iron', ico: 'level', blurb: 'Tower levels cost 20% more gold.', does: { levels: 1.2 } },
   { id: 'stone', name: 'Hearts of Stone', ico: 'road-bones', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
-  { id: 'brittle', name: 'Cracked Heart', ico: 'r-heartstone', blurb: 'The Heart starts with 25 fewer lives.', does: { lives: -25 } },
+  { id: 'brittle', name: 'Cracked Heart', ico: 'r-heartstone', blurb: 'The Heart starts with 15 fewer lives.', does: { lives: -15 } },
   { id: 'march2', name: 'Endless March', ico: 'swords', blurb: 'Waves are a further 25% larger.', does: { count: 1.25 } },
   { id: 'end', name: 'The Cataclysm', ico: 's-cataclysm', blurb: 'Enemies have a further +25% health.', does: { hp: 1.25 } },
 ];

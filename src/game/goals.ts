@@ -168,7 +168,7 @@ export const LADDERS: Goal[] = [
 const feat = (id: string, name: string, desc: string, pic: Pic, scene: Goal['scene'], reward: string, value?: Goal['value'], mark = 1): Goal =>
   ({ id, name, desc: () => desc, span: 'run', pic, scene, value: value ?? ((d) => (d.feats.includes(id) ? 1 : 0)), marks: [mark], rewards: [R(reward)] });
 /** feats a run can prove (Game notes them after each wave); the marks are here so they sit beside the ladders */
-export const FEAT = { few: 8, thread: 10, overkill: 500e3, crowd: 2000, early: 10, oaths: 2, greed: 5 };
+export const FEAT = { few: 8, thread: 7, overkill: 500e3, crowd: 2000, early: 10, oaths: 2, greed: 5 };
 export const FEATS: Goal[] = [
   feat('barehands', 'Bare Hands', 'Win without casting a spell', 'icon:mana', 'rift', 'title:barehands'),
   feat('onetrade', 'One Trade', 'Win with a single kind of weapon; Prisms do not count', 'tower:cannon:frost', 'forge', 'title:onetrade'),

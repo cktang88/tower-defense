@@ -7,7 +7,7 @@ import { VERB } from '../sim/surface';
 import { PUSH } from '../sim/waves';
 import { RUNES } from '../sim/components';
 import { ABILITIES } from './run';
-import { powerOpen, open } from './stages';
+import { powerOpen, open, gentle } from './stages';
 import { prog } from './meta';
 
 export interface First { id: string; /** its page in the Field Guide */ page: string; /** at most 14 words */ text: string; when: (g: Game) => boolean; /** newer than most players: said to those who need no lessons too */ late?: true }
@@ -28,7 +28,7 @@ export const FIRSTS: First[] = [
   { id: 'ball', late: true, page: 'part:delivery:wrecker', text: 'Click your <b>Wrecking Ball</b> and press <kbd>T</kbd>: it swings along another line.', when: (g) => turns(g, 'wrecker') },
   { id: 'ward', late: true, page: 'ward', text: 'A <b>ward</b> stops your shots. Meteors break it at once: press <kbd>Z</kbd>.', when: (g) => fights(g) && powerOpen(g, 'meteorstorm') && g.run.mana >= storm.cost && (g.warded() || some(g.world, (w, i) => w.eShield[i] > 0 && w.eS[i] > 25)) },
   { id: 'fell', late: true, page: 'chasm', text: 'Thrown into the <b>chasm</b>, an enemy dies at once and pays double gold.', when: (g) => fights(g) && g.world.stats.fellToDeath > 0 },
-  { id: 'cover', late: true, page: 'cover', text: 'They march in <b>companies</b> now, and cover each other. Click one to see how.', when: (g) => fights(g) && PUSH.on && g.run.wave >= PUSH.from },
+  { id: 'cover', late: true, page: 'cover', text: 'They march in <b>companies</b> now, and cover each other. Click one to see how.', when: (g) => fights(g) && g.run.harder && !gentle(g) && g.run.wave >= PUSH.from },
   ...(RUNES.volley && RUNES.halo ? [{ id: 'runes2', late: true as const, page: 'newrunes', text: 'Some <b>runes</b> have new rules. The Field Guide lists them.', when: (g: Game) => g.meta.runs > 0 && g.run.phase === 'build' && g.world.towers.some((t) => t.recipe.mods.length > 0) }] : []),
   { id: 'wreck', page: 'silent', text: 'A tower is <b>wrecked</b>. After the wave it stands again.', when: (g) => fights(g) && g.world.towers.some((t) => t.wrecked) },
   { id: 'shaman', page: 'foe:shaman', text: 'A <b>shaman</b> shields everyone around it. Your towers must break through, or reach it.', when: (g) => fights(g) && seen('shaman')(g) },

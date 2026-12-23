@@ -33,7 +33,7 @@ Lost with the board: choosing which hardship. Masters and Keepsakes still shape 
 | 11 | No lives back after a wave | 18 lives by wave 10 |
 | 12 | Tower levels cost 20% more | ×1.24 |
 | 13 | A further 25% more health | as 5 |
-| 14 | 25 fewer lives at the start | a quarter of the Heart |
+| 14 | 15 fewer lives at the start | a fifth of the Heart |
 | 15 | Waves are a further 25% larger | as 2 |
 | 16 | A further 25% more health | as 5 |
 

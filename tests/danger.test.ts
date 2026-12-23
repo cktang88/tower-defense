@@ -97,7 +97,7 @@ test('an old save: Danger from Pacts, goal levels and gifts stay', () => {
 /** the two systems as they were, written out again */
 const was = (a: number, pacts: string[], ramp: number) => { const on = (id: string) => pacts.includes(id), l = (v: number) => 1 + (v - 1) * ramp; return {
   hp: l((a >= 1 ? 1.3 : 1) * (a >= 8 ? 1.6 : 1) * (a >= 10 ? 1.6 : 1)) * (on('hide') ? 1.2 : 1), count: l((a >= 2 ? 1.15 : 1) * (a >= 10 ? 1.4 : 1)), speed: l((a >= 5 ? 1.1 : 1) * (a >= 10 ? 1.1 : 1)) * (on('march') ? 1.1 : 1), leak: l(a >= 4 ? 1.5 : 1),
-  startGold: a >= 3 ? 0.8 : 1, adapt: a >= 6 ? 2 : 1, lives: on('brittle') ? -25 : 0, cards: (a >= 7 ? -1 : 0) + (on('lean') ? -1 : 0), bounty: on('tithe') ? 2 : 0, choices: on('dim') ? -1 : 0, noSmelter: on('cold'), noReroll: on('fate'), noInterest: a >= 9 }; };
+  startGold: a >= 3 ? 0.8 : 1, adapt: a >= 6 ? 2 : 1, lives: on('brittle') ? -15 : 0 /* 25 until the Heart held 70; a run under way keeps the lives it was saved with */, cards: (a >= 7 ? -1 : 0) + (on('lean') ? -1 : 0), bounty: on('tithe') ? 2 : 0, choices: on('dim') ? -1 : 0, noSmelter: on('cold'), noReroll: on('fate'), noInterest: a >= 9 }; };
 test('a run begun under the old rules keeps exactly those rules', () => {
   const sets = [[], ['hide'], ['march', 'lean'], ['brittle', 'cold', 'fate'], ['hide', 'march', 'brittle', 'cold', 'fate', 'lean', 'tithe', 'dim']];
   for (let a = 0; a <= 10; a++) for (const pacts of sets) for (const ramp of [0, 0.5, 1]) {

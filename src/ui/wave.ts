@@ -83,7 +83,7 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
     return `<div class="lane ${l.theme ? 'themed' : ''} ${l.main ? 'main' : ''}" data-road="${l.path}" style="--rc:var(--road-${l.path}, #a32a1a)" title="${esc(tip)}"><b><i>${road ? FROM[roadName(road)] ?? '' : ''}</i>${road ? roadName(road) : ''}</b><span class="host"><i style="width:${Math.max(3, (l.bodies / most) * 100).toFixed(0)}%"></i></span><span class="cnt">${l.bodies.toLocaleString('en')}</span>${resists.length ? `<em title="They shrug off ${resists.join(' and ')}">${resists.map((e) => `<i>${icon(`e-${e}`)}</i>`).join('')}</em>` : ''}${l.theme ? `<small class="theme">${esc(l.headline)}</small>` : ''}${l.equipped ? gearLine(g, plan, l) : ''}${l.bulwarks
       ? `<small data-tip="kw:trait:wall">${icon('shield')} ${l.bulwarks.toLocaleString('en')} shield-bearers: blasts from the front die on them</small>` : ''}${l.censers
       ? `<small data-tip="kw:trait:smoke">${icon('warning')} ${l.censers.toLocaleString('en')} censer-bearers: towers further than 8 m cannot see into their smoke</small>` : ''}${hillLine(l.path)}</div>`;
-  }).join('')}${flyerLines(g, plan)}</div>`;
+  }).join('')}${flyerLines(g, plan)}${plan.companies ? `<small class="companies">${icon('warning')} Mixed companies come down every road at the same moment.</small>` : ''}</div>`;
   const live = { left: num(w.aliveCount + w.spawnQueue.length) };
   if (inWave) return { live, html: `
     <button class="wp-tab" data-act="wavetab" data-tip="bar:wavetab"><b>Wave ${r.wave}</b><span><span data-v="left"></span> left</span><i class="v">${s.tab ? '▼' : '▲'}</i></button>

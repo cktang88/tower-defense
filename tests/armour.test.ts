@@ -36,7 +36,7 @@ test('the share does not change with the size of the hit, and never passes 80%',
     assert.ok(Math.abs(of(1) - of(9)) < 1e-3, d.kind);
     assert.ok(armorShare(d, true) <= 0.8 && armorShare(d, true) >= d.armor, d.kind);
   }
-  const chief = hit(ENEMY_INDEX.orc, 1, SMALL, 'arcane', AFFIX.champion), orc = hit(ENEMY_INDEX.orc, 1, SMALL);
+  const chief = hit(ENEMY_INDEX.orc, 1, [], 'arcane', AFFIX.champion), orc = hit(ENEMY_INDEX.orc, 1, []); // without runes: a Ramjet far from its tower multiplies both
   assert.ok(Math.abs(orc.took / orc.amount - chief.took / chief.amount - 0.1) < 0.01, 'a champion stops 10 points more');
 });
 

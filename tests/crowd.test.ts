@@ -141,7 +141,8 @@ test('a step leaves next to nothing for the garbage collector', () => {
     const kb = (process.memoryUsage().heapUsed - a) / 10240;
     if (kb >= 0) least = Math.min(least, kb);
   }
-  assert.ok(least < 40, `${least.toFixed(0)} KB a step, for ${w.aliveCount} foes`);
+  assert.ok(least < 4 * w.aliveCount / 1000, // four bytes a foe: the harder horde packs three times as many as the 40 KB were meant for
+    `${least.toFixed(0)} KB a step, for ${w.aliveCount} foes`);
 });
 
 test('cheap: 10,000 packed foes in a few milliseconds even on a busy machine', () => {

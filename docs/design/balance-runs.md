@@ -101,3 +101,31 @@ Limits of this batch:
 
 - Each map was played on one seed only, so a map's row is also that seed's row.
 - The player chose rune cards from fixed lists. Which runes it used says nothing about the variety of runes.
+
+## 48 games on commit 3b5e337: the harder horde with the finished runes
+
+GitHub run 51207221336. Six plans, eight seeds, the plans and maps mixed.
+
+| | won |
+|---|---|
+| **all** | **24 of 48, 50% (36-64)** |
+| hunters | 7 of 8 |
+| rift | 5 of 8 |
+| shatter | 4 of 8 |
+| livewire | 3 of 8 |
+| plague | 3 of 8 |
+| focus | 2 of 8 |
+| Three Roads, Two Gates, Quarry, Crossing | 2 of 6, 4 of 6, 2 of 6, 4 of 6 |
+| Coil, Ring, Descent, Braid | 2 of 6, 2 of 6, 4 of 6, 4 of 6 |
+
+- Two games were lost before wave 8, eight in waves 14 to 18, fourteen in waves 20 and 21. The winners kept 50 lives at the median, of 70.
+- The Warlord fight lasts 19 s in wave 7 and 56 s in wave 21 at the median.
+- Focus buys Focus Lenses, which did about 17% of its damage. Hunters' damage comes from Bolts (44%), Siege Orbs (34%) and Harpoon Guns (18%).
+
+Average lives lost per wave:
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 |
+|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|
+| 0.1 | 0.8 | 0.8 | 0.1 | 0.3 | 0.6 | 4.7 | 0.6 | 1.8 | 0.7 | 0.8 | 2.0 | 2.0 | 3.4 | 7.5 | 6.2 | 3.8 | 5.4 | 3.2 | 5.7 | 15.7 |
+
+These games had wave 14's boss at 1.9 times his old health. It went live at 2.4, together with a Meteor Storm that takes at least a tenth of any boss's health; the batch after this one checks both.

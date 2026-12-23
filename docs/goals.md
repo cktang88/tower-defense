@@ -53,7 +53,7 @@ Until December 2026 Combos also counted the reaction callouts, about as many aga
 | **The Few** | Hold two acts with 8 towers or fewer | The Few |
 | **Overkill** | Land one hit of 500,000 damage | Excessive Force |
 | **Standing Room Only** | Face 2,000 enemies at once and win the wave | A Census of the Road |
-| **By a Thread** | Win with 10 lives or fewer left | By a Thread |
+| **By a Thread** | Win with 7 lives or fewer left | By a Thread |
 | **Two Vows** | Carry two Keystones that rule the whole run | Two Vows |
 | **Come One, Come All** | Clear a wave at Greed 5 | Generous Host |
 | **No Patience** | Call 10 waves early in one run | The Impatient |

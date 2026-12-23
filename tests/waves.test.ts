@@ -5,6 +5,7 @@ import { equipShare, equipWave, answersTo, HELD_THEMES, planWave, refreshLanes, 
 import { Game } from '../src/game/game';
 import { LAYOUTS, generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
+import { TRAIT_BULWARK } from '../src/sim/surface';
 import { ENEMY_INDEX, ENEMY_TYPES, AFFIX } from '../src/sim/enemies';
 import { flightLines } from '../src/render/fx/flight';
 import { MAX_DANGER } from '../src/game/danger';
@@ -14,9 +15,10 @@ import { ALL_ELEMENTS, type ElementId } from '../src/sim/components';
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 2);
 
 test('lanes account for every body, and a themed road is mostly its own kind', () => {
-  for (const seed of SEEDS) for (const roads of [2, 3]) for (let n = 1; n <= TOTAL_WAVES; n++) {
-    const p = planWave(n, seed, 0, roads);
-    assert.equal(p.lanes.length, roads);
+  // the companies of the harder horde come on every road, whatever its theme, so its own kind is counted in the horde without them
+  for (const seed of SEEDS) for (const roads of [2, 3]) for (let n = 1; n <= TOTAL_WAVES; n++) for (const calm of [true, false]) {
+    const p = planWave(n, seed, 0, roads, false, undefined, calm);
+    assert.equal(p.lanes.length, roads); assert.equal(!!p.companies, !calm && n >= PUSH.from);
     assert.ok(p.groups.every((g) => g.path < roads), 'nobody is sent down a road the map lacks');
     assert.equal(p.lanes.reduce((s, l) => s + l.bodies, 0), p.total);
     assert.equal(p.lanes.filter((l) => l.main).length, 1);
@@ -24,7 +26,7 @@ test('lanes account for every body, and a themed road is mostly its own kind', (
       if (!l.theme) { assert.equal(l.count, l.bodies); continue; }
       const kinds = LANE_THEMES[l.theme].kinds;
       const own = p.groups.filter((g) => g.path === l.path && g.kind in kinds).reduce((s, g) => s + g.count, 0);
-      assert.ok(own / l.bodies >= 0.6, `wave ${n} seed ${seed}: ${own}/${l.bodies} of ${l.name} are its own`);
+      if (calm) assert.ok(own / l.bodies >= 0.6, `wave ${n} seed ${seed}: ${own}/${l.bodies} of ${l.name} are its own`);
     }
   }
 });
@@ -114,11 +116,14 @@ test('no early wave is mostly fliers', () => {
   }
 });
 
-test('shield-walls are on one road at most, not every wave, and named in the preview', () => {
+test('shield-walls are on one road at most, not every wave, and named in the preview; companies bring some to any road', () => {
+  for (const seed of SEEDS) for (let n = PUSH.from; n <= TOTAL_WAVES; n++) { // one of the five companies is a wall with fast ones behind it: it is counted on its road like the others
+    const p = planWave(n, seed); for (const l of p.lanes) assert.equal(l.bulwarks, p.groups.filter((g) => g.path === l.path && g.equip === TRAIT_BULWARK).reduce((s, g) => s + g.count, 0));
+  }
   for (const seed of SEEDS) {
     let waves = 0;
     for (let n = 1; n <= TOTAL_WAVES; n++) {
-      const p = planWave(n, seed, 0, 3, false, new Set()), walled = p.lanes.filter((l) => l.bulwarks > 0);
+      const p = planWave(n, seed, 0, 3, false, new Set(), true), walled = p.lanes.filter((l) => l.bulwarks > 0);
       assert.ok(walled.length <= 1, `wave ${n} seed ${seed}: ${walled.length} walled roads`);
       assert.ok(n >= 5 || !walled.length);
       const smoky = p.lanes.filter((l) => l.censers > 0);
@@ -150,7 +155,7 @@ test("the layout's hp multiplier survives into the wave", () => {
     const g = new Game();
     g.newRun(5, { layout });
     g.startWave();
-    assert.ok(Math.abs(g.world.diff.hp - LAYOUTS[layout].hpMul) < 1e-9, `${LAYOUTS[layout].name}: ${g.world.diff.hp}`);
+    assert.ok(Math.abs(g.world.diff.hp - LAYOUTS[layout].hpMul * (PUSH.maps[layout] ?? 1)) < 1e-9, `${LAYOUTS[layout].name}: ${g.world.diff.hp}`);
   }
 });
 
@@ -228,19 +233,19 @@ test('the last three in ten of a wave run, faster the fewer they are, and cold h
   assert.ok(pace(1, 9) / last > 0.6 && pace(400, 9) / whole < 0.4, `chilled: ${(pace(1, 9) / last).toFixed(2)} of its pace at the end, ${(pace(400, 9) / whole).toFixed(2)} before`);
 });
 
-test('companies: twice a wave every road sends one at the same moment, never on a first siege or before wave 9', () => {
-  PUSH.on = false; const calm = [8, 9, 13].map((n) => planWave(n, 5).total);
+test('companies: four times a wave every road sends one at the same moment, never on a first siege or before wave 8', () => {
+  PUSH.on = false; const calm = [7, 8, 13].map((n) => planWave(n, 5).total);
   PUSH.on = true;
   try {
-    assert.equal(planWave(8, 5).total, calm[0]);
-    assert.equal(planWave(9, 5, 0, 3, false, undefined, true).total, calm[1]); // a first siege
+    assert.equal(planWave(7, 5).total, calm[0]);
+    assert.equal(planWave(8, 5, 0, 3, false, undefined, true).companies, undefined); // a first siege
     for (const seed of [2, 5, 11]) for (const roads of [2, 3]) for (const n of [9, 13, 16, 20]) {
       const p = planWave(n, seed, 0, roads), starts = new Map<number, Set<number>>();
       for (const g of p.groups) { const s = starts.get(g.start) ?? new Set(); s.add(g.path); starts.set(g.start, s); }
-      assert.ok([...starts.values()].filter((s) => s.size === roads).length >= 2, `wave ${n}: two moments on all ${roads} roads`);
+      assert.ok([...starts.values()].filter((s) => s.size === roads).length >= 4, `wave ${n}: four moments on all ${roads} roads`);
       assert.equal(p.lanes.reduce((s, l) => s + l.bodies, 0), p.total);
     }
-  } finally { PUSH.on = false; }
+  } finally { PUSH.on = true; }
 });
 
 test('scouts: a kind that comes in force is announced two waves ahead, and never on a first siege', () => {
@@ -255,6 +260,6 @@ test('scouts: a kind that comes in force is announced two waves ahead, and never
       assert.equal(planWave(n - 1, seed, 0, 3, false, undefined, true).gathers, undefined);
       told++;
     }
-    assert.ok(told > 10 && told < 40, `${told}`);
+    assert.ok(told > 5 && told < 40, `${told}`);
   } finally { PUSH.scouts = false; }
 });

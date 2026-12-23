@@ -27,6 +27,8 @@ export interface WavePlan {
   elites: number;
   /** pace of all who walk, against their usual one, and of the Warlords on top */
   march?: number; lord?: number;
+  /** companies of kinds that cover each other come down every road at once */
+  companies?: boolean;
   /** what marches down each road (index = path), for the wave preview: a theme or the mixed host */
   lanes: LanePlan[];
   /** kinds that come in force in the next two waves; their scouts are in this one */
@@ -142,11 +144,16 @@ function hpGrowth(n: number) {
   return Math.pow(1.11, a) * Math.pow(1.24, b) * Math.pow(1.13, c);
 }
 
-/**
- * Companies: from wave 9 the horde pushes twice a wave, on every road at the same moment, and each push sends kinds that
- * cover each other, so that no single answer clears a road.
- */
-export const PUSH = { from: 9, /** what a trial run may turn (tools/balance): companies on, health by act */ on: false, /** companies a wave on each road */ times: 2, size: 1, hp: [1, 1, 1], /** pace by act of all who walk */ march: [1, 1, 1], /** health by act of the bosses */ boss: [1, 1, 1], /** the Warlords' own pace, by act */ lord: [1, 1, 1], /** lives a siege begins with */ lives: 100, /** health on single maps, by layout */ maps: {} as Record<number, number>, /** a pack of fast burrowers in waves 3 to 6, this many times the usual size */ early: 0, /** scouts of the kinds that gather */ scouts: false, /** no kind arrives as one block */ spread: false };
+/** The harder horde and the smaller Heart (docs/design/balance-runs.md): what a siege has that is neither a player's first nor was begun before them.
+ *  Balance runs turn single ones with PUSHSET (tools/balance/bot.mts); `on: false` is the horde as it was. */
+export const PUSH = {
+  /** companies (kinds that cover each other, on every road at the same moment, so that no single answer clears a road) from this wave on, so many a wave, and how big */ from: 8, on: true, times: 4, size: 1.25,
+  /** health by act */ hp: [1, 1.35, 1.7], /** pace by act of all who walk */ march: [1, 1.05, 1.12],
+  /** health by act of the bosses */ boss: [0.85, 2.4, 2.1], /** and their own pace */ lord: [0.75, 1, 1],
+  /** a pack of fast burrowers in waves 3 to 6, this many times the usual size */ early: 3,
+  /** a flock takes half a minute to arrive */ spread: true, /** scouts of the kinds that gather */ scouts: false,
+  /** lives a siege begins with */ lives: 70, /** health on single maps, by layout: The Braid */ maps: { 7: 0.85 } as Record<number, number>,
+};
 
 /** kinds that end runs when nothing on the field answers them: too fast and high, too heavy, or out of reach */
 const GATHER: EnemyKind[] = ['imp', 'wraith', 'burrower', 'ogre', 'juggernaut'];
@@ -296,7 +303,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   // - wraith flocks: fast fliers that ignore the road
   const push = PUSH.on && !first && n >= PUSH.from && n <= TOTAL_WAVES;
   if (push) {
-    const size = Math.min(40, 4 + n * 1.1) * Math.max(1, Math.pow(total / 400, 0.25)) * PUSH.size, turn = Math.floor(rnd() * COMPANIES.length);
+    const size = Math.min(40, 4 + n * 1.1) * Math.max(1, Math.pow(total / 400, 0.25)) * PUSH.size * Math.pow(1 + greed * 0.25, 0.75) /* Greed's quarter more counts for them too */, turn = Math.floor(rnd() * COMPANIES.length);
     for (let k = 0; k < PUSH.times; k++) for (const p of allRoads) for (const q of COMPANIES[(turn + k * roads + p) % COMPANIES.length](size, n)) {
       // more companies do not mean more ogres: each one who gets in costs eight lives
       const count = Math.max(1, Math.round(q.kind === 'ogre' ? q.count * Math.min(1, 2 / PUSH.times) : q.count));
@@ -402,7 +409,7 @@ export function planWave(n: number, seed: number, greed = 0, roads = 3, byWave =
   const named = [...new Set(laneTheme.filter((t): t is LaneThemeId => !!t))].map((t) => LANE_THEMES[t].name);
   const label = boss ? (act === 2 ? 'The Juggernaut' : act === 3 ? 'The Twin Warlords' : 'The Abyssal Warlord')
     : named.length ? named.join(' · ') : `Wave ${n}`;
-  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), heavyMul, thin, goldMul, label, elites, lanes, march: first ? 1 : PUSH.march[Math.min(3, act) - 1], lord: first ? 1 : PUSH.lord[Math.min(3, act) - 1], ...(gathers.length ? { gathers } : {}) };
+  const plan: WavePlan = { number: n, act, boss, groups, total, hpMul: Math.max(0.35, hpMul), heavyMul, thin, goldMul, label, elites, lanes, march: first ? 1 : PUSH.march[Math.min(3, act) - 1], lord: first ? 1 : PUSH.lord[Math.min(3, act) - 1], ...(gathers.length ? { gathers } : {}), ...(push ? { companies: true } : {}) };
   refreshLanes(plan);
   return plan;
 }
