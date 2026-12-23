@@ -5,7 +5,7 @@ import {
   BESIDE, WANE,
   FUSE,
 } from './components';
-import { NO_PATH, type PathRules } from './paths';
+import { shown, NO_PATH, type PathRules } from './paths';
 
 export interface TowerStats {
   damage: number;
@@ -514,6 +514,7 @@ export function refreshDps(s: TowerStats, d: DeliveryId, dist = halfway(s.range)
   s.dpsSingle = single;
   s.dps = d === 'harpoon' ? single : Math.max(single, (perSec * shots * spread * twins * (d === 'boulder' || d === 'spring' || d === 'wrecker' ? 3 : 1) + dots + venom) * curseF); // a stone meets a road full of them
   s.rampMax = rampMax;
+  const paths = shown(s.path); s.dpsSingle *= paths; s.dps *= paths;
 }
 
 /** One-line flavour summary like the forge preview: "Fires gravity beam magic that gains speed…" */

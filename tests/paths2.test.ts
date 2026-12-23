@@ -25,7 +25,7 @@ const run = (w: W, pins: Pin[], secs: number, watch?: (e: any[]) => void) => { f
 test('the new paths have old ids, and are off until all weapons are done', () => {
   const ids = [...SPECS, ...SIGNATURE_SPECS].map((s) => s.id);
   for (const id of Object.keys(NEW_PATHS)) assert.ok(ids.includes(id), `${id} is no old path`);
-  if (process.env.PATHS2 !== '1') assert.equal(PATHS.on, false);
+  assert.equal(PATHS.on, process.env.PATHS2 !== '0');
 });
 test('no card opens with a percentage', () => { for (const [id, p] of Object.entries(NEW_PATHS)) assert.doesNotMatch(p.blurb, /%/, id); });
 

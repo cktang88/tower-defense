@@ -1,6 +1,7 @@
 // Headless simulation checks: run with `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { PATHS } from '../src/sim/paths';
 import { generateMap, canBuild, heightAt, FORTRESS, pathPoint as require_pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { World } from '../src/sim/world';
@@ -136,7 +137,7 @@ test('specialisations and permanent multipliers survive recompile', async () => 
   assert.equal(pendingSpecTier(t.level, t.specs), 0);
   t.specs = ['barrage', 'ruin']; t.dmgMul = 1.5;
   w.recompile(t);
-  assert.ok(Math.abs(t.stats.damage - base * 1.5 * 1.1) < 1e-6);
+  assert.ok(Math.abs(t.stats.damage - base * 1.5 * (PATHS.on ? 1 : 1.1)) < 1e-6);
   assert.equal(pendingSpecTier(t.level, t.specs), -1);
   assert.ok(SPEC_BY_ID.cataclysm);
 });
@@ -303,7 +304,7 @@ test('every delivery has its own signature path at each tier', async () => {
   for (const d of ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'harpoon', 'boulder'] as const) {
     for (const tier of [0, 1, 2]) {
       const opts = specsForTier(tier, d);
-      assert.equal(opts.length, 3, `${d} tier ${tier}`);
+      assert.equal(opts.length, PATHS.on && tier === 0 && d === 'boulder' ? 2 : 3, `${d} tier ${tier}`); // Lookout is not for a stone
       const sig = opts.find((o) => o.delivery === d)!;
       const s = compileRecipe({ delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' }, 5, undefined as any);
       const before = JSON.stringify(s);

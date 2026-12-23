@@ -1,10 +1,10 @@
 // The second set of tower paths: every one changes how the tower is used (where it stands, what stands beside it, when it pays off).
-// Off until all weapons have theirs: PATHS2=1 for tests and balance runs, ?paths2=1 in the browser. Every id is an old one, so a save
+// They are the game's paths since 23 December 2026. PATHS2=0 for tests and balance runs, ?paths2=0 in the browser: the old ones. Every id is an old one, so a save
 // simply gets the new path of that name. What a path does lives in World (look for `path.`); what it needs is on `stats.path`.
 import type { TowerStats } from './recipe';
 import type { DeliveryId } from './components';
 
-export const PATHS = { on: (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PATHS2 === '1' || (typeof location !== 'undefined' && /[?&]paths2=1/.test(location.search ?? '')) };
+export const PATHS = { on: (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PATHS2 !== '0' && !(typeof location !== 'undefined' && /[?&]paths2=0/.test(location.search ?? '')) };
 
 /** the behaviours a tower has from its paths */
 export interface PathRules {
@@ -58,6 +58,10 @@ export interface PathRules {
   /** The Big One: shells it saves for a crowd that cannot run */ hoard?: number;
 }
 export const NO_PATH: Readonly<PathRules> = Object.freeze({});
+/** the damage a tower's sheet promises (refreshDps) knows nothing of these rules, so it is multiplied by what a fight gave: half a minute
+ *  on one big enemy that stands still (tests/paper.test.ts). Only for show: no rule of the game reads it */
+const SHOWN: Partial<Record<keyof PathRules, number>> = { vulture: 0.75, ring: 3, rain: 3.2, hoard: 0.4, weld: 2.2, lance: 1.5, cloud: 3.2, crawl: 6.5, daisy: 3, again: 2, barbs: 1.4 };
+export const shown = (p: Readonly<PathRules>): number => { let k = 1; for (const r in SHOWN) if (p[r as keyof PathRules]) k *= SHOWN[r as keyof PathRules]!; return k; };
 /** paths that make a tower faster never do so more than this many times together */
 export const FASTEST = 4;
 /** what the paths of a crowd weapon add to a hit counts this much on a big enemy */

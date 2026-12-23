@@ -2,6 +2,7 @@
 // Focus and modifiers, and leave for the lens's target or the next lens. Deterministic and O(1) per shot.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { PATHS } from '../src/sim/paths';
 import { generateMap, canBuild, pathPoint } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ENEMY_INDEX } from '../src/sim/enemies';
@@ -307,7 +308,9 @@ test('a varied chain beats a repeated one, and order matters', () => {
   assert.ok(Math.abs(varied - (1 + FOCUS) * (1 + FOCUS + 0.25)) < 1e-9);
 });
 
-test('a Prism\'s own level-up paths work on the lens', () => {
+/** the paths from before 23 December 2026 (PATHS2=0); the new ones have tests/paths2.test.ts and paths3.test.ts */
+const old = (name: string, f: () => void) => test(name, () => { const was = PATHS.on; PATHS.on = false; try { f(); } finally { PATHS.on = was; } });
+old('a Prism\'s own level-up paths work on the lens', () => {
   const lens = (...specs: string[]) => { const { w, prism, gun } = rig('bolt'); prism.specs = specs; w.recompileAll(); void gun; return { w, prism, L: w.lensFor(prism) }; };
   const base = lens().L;
   assert.equal(lens('beamsplitter').L.twin, 0.5);

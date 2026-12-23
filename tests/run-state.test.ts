@@ -1,6 +1,7 @@
 // What a run counts, pays and keeps: found by playing at random and by reloading in awkward places.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { PATHS } from '../src/sim/paths';
 
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
@@ -344,9 +345,10 @@ test('with the new paths, no tower begins a wave with something a save does not 
 });
 
 test('a tower keeps no new path that would do nothing for its weapon: from an old save or by another weapon', () => {
+  const was = PATHS.on; PATHS.on = false;
   const g = fresh(5); g.world.gold = 1e6; const put = (d: string) => { for (let k = 0; k < 4000; k++) { const t = g.placeTower({ delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' } as never, ((k * 37) % 120) - 60, ((k * 53) % 120) - 60); if (t) return t; } throw new Error('no room'); };
   for (const [d, ids] of [['boulder', ['sharpshooter', 'ruin']], ['nova', ['widepulse', 'resonantpulse', 'apotheosis']], ['bolt', ['sharpshooter']]] as const) { const t = put(d); t.level = 9; for (const id of ids) g.chooseSpec(t.id, id); assert.deepEqual(t.specs, ids); }
-  const paid = g.world.towers.map((t) => g.invested(t)); g.autosave(); const was = PATHS.on; PATHS.on = true;
+  const paid = g.world.towers.map((t) => g.invested(t)); g.autosave(); PATHS.on = true;
   try {
     const b = new Game(); assert.ok(b.loadSave()); const T = b.world.towers;
     assert.deepEqual(T.map((t) => t.specs), [['ruin'], ['widepulse', 'resonantpulse'], ['sharpshooter']]); assert.deepEqual(T.map((t) => b.invested(t)), paid); assert.equal(T[0].level, 9);

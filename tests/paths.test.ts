@@ -1,6 +1,7 @@
 // A path does what its card says on every weapon it is offered to, straight or through a Prism.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { PATHS } from '../src/sim/paths';
 import { World } from '../src/sim/world';
 import { generateMap } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
@@ -19,7 +20,9 @@ function range(delivery: DeliveryId, specs: string[], prism: boolean, seconds: n
   return t;
 }
 
-test('Cataclysm Engine calls its meteor, at the same strength, from every weapon and through a Prism', () => {
+/** the paths from before 23 December 2026 (PATHS2=0); the new ones have tests/paths2.test.ts and paths3.test.ts */
+const old = (name: string, f: () => void) => test(name, () => { const was = PATHS.on; PATHS.on = false; try { f(); } finally { PATHS.on = was; } });
+old('Cataclysm Engine calls its meteor, at the same strength, from every weapon and through a Prism', () => {
   for (const d of ALL_DELIVERIES) for (const prism of [false, true]) {
     if (d === 'prism' || (prism && !['bolt', 'cannon', 'beam', 'arc'].includes(d))) continue;
     const seen = new Set<object>(); let best = 0;
@@ -30,7 +33,7 @@ test('Cataclysm Engine calls its meteor, at the same strength, from every weapon
   }
 });
 
-test('a Pulse Obelisk reaches as far as its ring says, and more range is a wider pulse', () => {
+old('a Pulse Obelisk reaches as far as its ring says, and more range is a wider pulse', () => {
   const nova = (mods: string[], specs: string[], dy = 0) => {
     const w = new World(map, 5);
     const t = w.placeTower({ delivery: 'nova', element: 'fire', mods: mods as [], when: 'none', what: 'nova' }, px + 4, pz + 3);

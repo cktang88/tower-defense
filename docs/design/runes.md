@@ -145,7 +145,9 @@ Goals to test against. A star marks sets that a search before the final numbers 
 - A cap or a price on the same rune in many towers: a finished tower costs so much that a bearable price moves nothing. Path of Exile 2 tried a cap and withdrew it.
 - Hasten as two weaker shots: Hasten is in no weapon's best three.
 
-## The new tower paths (`PATHS2`): paused on 23 December 2026
+## The new tower paths (`PATHS2`): in the game since 23 December 2026, balance still open
+
+**The user switched them on before they were balanced ("we can balance more in the future").** `PATHS2=0` or `?paths2=0` brings the old ones back for comparisons. Everything below about `PATHS2` being off is how it stood just before; the table and the next steps still hold.
 
 The user paused all balance work until they ask for it again. `PATHS2` is off, so players still have the old paths. The code is complete: every weapon has its paths (`src/sim/paths.ts`), its tests (`tests/paths2.test.ts`, `tests/paths3.test.ts`) and keeps the old ids, so saves work. To play with them: `?paths2=1` in the browser, `PATHS2=1` in Node.
 
