@@ -776,7 +776,12 @@ export class FxRenderer {
   private event(e: FxEvent) {
     switch (e.t) {
       case 'hit': return this.onHit(e.x, e.y, e.z, e.element, e.size, e.crit);
-      case 'thud': return this.onHit(e.x, e.y, e.z, e.element, Math.min(0.6, e.size * 0.5), false);
+      case 'thud': { // it hit a cliff or bare ground and nobody: chips of stone and a spark of its element, over in a quarter of a second; no light, no smoke, no mark
+        const L = LOOK[e.element], q = Math.min(1, 0.4 + e.size * 0.2); if (this.share(e.x, e.y, e.z, 1) === 0) return;
+        this.flash(e.x, e.y, e.z, 0.35 * q, 1.5 * q, L.body, 1.2, 0.1, SPR.STAR, 4);
+        this.burst(this.add, e.x, e.y, e.z, 5 * q, 3, 7, 0.9, 0.12, 0.25, 0.11, 0.02, 16, 2, L.accent, 1.2, ADD.STREAK, 0.04);
+        return this.burst(this.alpha, e.x, e.y, e.z, 5 * q, 2, 5, 1.1, 0.3, 0.5, 0.15, 0.1, 20, 0.5, METAL, 0.8, ALPHA.CHUNK, 0, e.y - 3);
+      }
       case 'armour': return this.onArmour(e.x, e.y, e.z, e.through);
       case 'click': return this.mineClick(e.x, e.y, e.z, e.element);
       case 'explode': if (e.mine) return this.mineBlast(e.x, e.y, e.z, e.radius, e.element); if (e.slam) return this.slamBlast(e.x, e.y, e.z, e.radius, e.element, e.slam, e.stay ?? 3); if (e.gen) return this.pieceHit(e.x, e.y, e.z, e.radius, e.element); if (e.siege) this.siegeBlast(e.x, e.y, e.z, e.radius, e.siege); return this.explode(e.x, e.y, e.z, e.element, e.radius); // the earth first: the fire burns in front of it
