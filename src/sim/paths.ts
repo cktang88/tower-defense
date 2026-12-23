@@ -55,15 +55,15 @@ export const NO_PATH: Readonly<PathRules> = Object.freeze({});
 /** paths that make a tower faster never do so more than this many times together */
 export const FASTEST = 4;
 export const LOOKOUT = { blind: 10, range: 1.5, far: 0.052 } as const;
-export const CLOSE = { reach: 6, fast: 2.3, range: 0.85 } as const;
+export const CLOSE = { reach: 6, fast: 2.3, range: 0.85, /** what rolls or swings gains from its speed as well */ by: { boulder: 1.8, wrecker: 1.7 } as Partial<Record<DeliveryId, number>> } as const;
 export const VULTURE = { harder: 2, ail: 0.08 } as const;
 export const AMBUSH = { most: 10, fast: 3 } as const;
 /** `step` seconds of battle make it grow once, `most` times; each time its hits gain `harder` and its reach `further` */
-export const GIANT = { alone: 12, step: 12, most: 5, harder: 0.27, further: 0.1, slow: 0.12 } as const;
+export const GIANT = { alone: 12, step: 12, most: 5, harder: 0.27, lone: 0.13, further: 0.1, slow: 0.12, big: 0.05, single: ['beam', 'harpoon'] as readonly string[] } as const;
 /** how often a Lone Giant has grown after so many seconds */
 export const giantStage = (grown = 0) => Math.min(GIANT.most, Math.floor(grown / GIANT.step + 1e-9));
 /** the meteor does what the tower does in `worth` seconds; and every how many shots a small one falls on its own target */
-export const TOLLS = { deaths: 50, worth: 12, radius: 6, shots: 20, by: { bolt: 0.3, cannon: 6, nova: 4, beam: 2, harpoon: 0.8, spring: 0.12 } as Partial<Record<DeliveryId, number>> } as const;
+export const TOLLS = { deaths: 50, worth: 12, radius: 6, shots: 20, by: { bolt: 0.2, cannon: 6, nova: 4, beam: 3, harpoon: 0.8, spring: 0.12, arc: 0.4 } as Partial<Record<DeliveryId, number>>, /** and its small ones */ small: { arc: 0.4 } as Partial<Record<DeliveryId, number>> } as const;
 /** half the fan in radians at its widest and its narrowest, seconds for one way across it, how far off the line it still finds somebody */
 export const SWEEP = { half: Math.PI / 3, least: 0.2, time: 1.5, slice: 0.12, fast: 2 } as const;
 /** a round looks for a tower this near to where it struck, and from there for an enemy */
@@ -76,14 +76,15 @@ export const RAIN = { bombs: 5, road: 15, wide: 0.75, share: 0.4, harder: 3.3, h
 /** shells saved, how much harder they hit and how much on enemies held fast, how many small enemies held within `near` metres are worth it */
 export const HOARD = { most: 4, harder: 2, stuck: 3, held: 5, near: 4 } as const;
 /** seconds on one enemy before a blow, seconds it is dark afterwards, how often the blow repeats what the beam has dealt since it began, at most so many seconds' worth */
-export const LANCE = { gather: 5, dark: 3, times: 2, most: 11 } as const;
-export const CROSSED = 2;
+export const LANCE = { gather: 4, dark: 1.2, times: 2.5, most: 10 } as const;
+/** Crossed Beams: what it gains alone, and on top of that beside another */
+export const ALONE = 1.25, CROSSED = 1.6;
 /** metres to the other tower, seconds between two strokes, how hard against a zap, how near the wire */
 export const WIRE = { reach: 14, every: 0.3, harder: 45, near: 1.4, most: 3 } as const;
 /** a jump gains its own strength again over `metres` */
 export const LEAP = { far: 2, metres: 3 } as const;
 /** radius of the cloud, enemies it strikes at once, seconds between strokes, how fast it drifts, how far it looks for the next one, seconds until a new one gathers */
-export const CLOUD = { wide: 5, most: 6, every: 0.5, speed: 7, next: 14, gather: 3, high: 11 } as const;
+export const CLOUD = { wide: 5, most: 6, every: 0.5, speed: 7, next: 14, gather: 3, high: 11, few: 0.2, full: 8, /** what a Coil's rate is before runes: a slow one strikes as rarely from its cloud and its wires */ rate: 2 } as const;
 /** what each harpoon in the enemy adds, and how many count */
 export const BARBS = { each: 1 / 3, most: 4 } as const;
 /** metres back for a big enemy and for a Warlord, how fast; each further pull on the same one is half as long */
@@ -96,7 +97,7 @@ export const CHOIR = { each: 0.67, most: 3 } as const;
 /** the great pulse: how much further and harder, seconds they lie, seconds of silence after it */
 export const QUAKE = { every: 5, wide: 1.5, harder: 12, lie: 1.2, silent: 4 } as const;
 /** metres a mine sees, how fast it runs, how much harder at most it hits for running all that way: this, and its own */
-export const CRAWL = { reach: 14, speed: 9, harder: 4 } as const;
+export const CRAWL = { reach: 14, speed: 9, harder: 4, /** in a Minefield, where a pack runs at once */ pack: 1, /** the most a run and a chain make of one mine together */ most: 6 } as const;
 /** metres to the next mine, seconds until it goes, how much harder each is than the one before, and after how many it is at its strongest */
 export const DAISY = { reach: 5, wait: 0.12, harder: 1.5, most: 4, row: 3, share: 0.75 } as const;
 /** mines that lie, seconds they last, how much faster it lays them, metres from which they leap at a big one, how many of them, metres a second */
@@ -115,7 +116,7 @@ export const AGAIN = { most: 4, wide: 0.12, crowd: 3, lone: 2 } as const;
 /** share of the blow up to `weak` metres, and from `strong` metres on */
 export const CHUTE = { weak: 10, soft: 0.8, strong: 25, hard: 4 } as const;
 export const SNOW = { each: 0.12, most: 2.5 } as const;
-export const SLIDE = { harder: 2.4, slow: 0.25, tired: 6, kick: 17 };
+export const SLIDE = { harder: 2.4, big: 0.5, slow: 0.25, tired: 6, kick: 17 };
 /** how much further, how many */
 /** how often a body is thrown on, and how much harder it falls each time */
 export const PASS = { times: 2, harder: 1.1, slow: 0.05 } as const;
@@ -125,7 +126,7 @@ export const SHOT = { radius: 3, share: 0.75 } as const;
 /** gain for every empty swing, and how many count */
 export const IDLE = { each: 0.67, most: 3 } as const;
 /** speed the ball keeps after a big one, how much harder it hits those, how much further it shoves them */
-export const PLOUGH = { keep: 0.8, harder: 2, shove: 1.5, weight: 1.6 } as const;
+export const PLOUGH = { keep: 0.6, harder: 2, shove: 1.5, weight: 1.6 } as const;
 /** gain in speed with every half round, at most; nearest and farthest way round, metres; how much harder it hits */
 export const ROUND = { each: 0.15, most: 3, near: 5.5, far: 10, hard: 1.7 } as const;
 
@@ -135,10 +136,10 @@ const rule = (r: PathRules) => (s: TowerStats) => { s.path = { ...s.path, ...r }
 export const NEW_PATHS: Record<string, NewPath> = {
   sharpshooter: { name: 'Lookout', blurb: `Reaches half as far again, but cannot aim at anyone closer than ${LOOKOUT.blind} m. The farther away the enemy, the harder the hit.`, not: ['boulder', 'spring', 'wrecker'],
     apply: (s) => { s.range *= LOOKOUT.range; s.far += LOOKOUT.far; rule({ blind: LOOKOUT.blind })(s); } },
-  barrage: { name: 'Close Quarters', icon: '⚔', blurb: `Attacks more than twice as fast while an enemy is within ${CLOSE.reach} m, but does not reach quite as far.`, apply: (s) => { s.range *= CLOSE.range; rule({ close: true })(s); } },
+  barrage: { name: 'Close Quarters', icon: '⚔', blurb: `Attacks about twice as fast while an enemy is within ${CLOSE.reach} m, but does not reach quite as far.`, apply: (s) => { s.range *= CLOSE.range; rule({ close: true })(s); } },
   ruin: { name: 'Vulture', icon: '⚚', blurb: 'Hits twice as hard on an enemy that another tower has set on fire or frozen. Burns, poison and chill of its own help it a little too.', apply: (s) => { s.ail += VULTURE.ail; rule({ vulture: true })(s); } },
   tempest: { name: 'Ambush', icon: '⌛', blurb: `Every second with nobody in reach stores a second of triple speed, up to ${AMBUSH.most}.`, apply: rule({ ambush: true }) },
-  apotheosis: { name: 'Lone Giant', icon: '☖', blurb: `Grows in battle while no other tower stands within ${GIANT.alone} m. After ${GIANT.step * GIANT.most} seconds it is a giant that reaches half as far again and hits more than twice as hard. Slow weapons gain most.`, against: ['resonantpulse'], apply: (s) => { s.slow += GIANT.slow; rule({ giant: true })(s); } },
+  apotheosis: { name: 'Lone Giant', icon: '☖', blurb: `Grows in battle while no other tower stands within ${GIANT.alone} m. After ${GIANT.step * GIANT.most} seconds it is a giant that reaches half as far again and hits small enemies twice as hard. A Focus Lens or Harpoon Gun hits everyone two thirds harder.`, against: ['resonantpulse'], apply: (s) => { s.slow += GIANT.slow; rule({ giant: true })(s); } },
   cataclysm: { name: 'Cataclysm Engine', blurb: `Every ${TOLLS.deaths}th enemy that dies in its reach, whoever killed it, calls a meteor onto the thickest crowd on the map. Every ${TOLLS.shots}th shot calls a small one. Slow weapons hit harder.`, apply: (s) => { s.slow += GIANT.slow; s.cataclysmEvery = TOLLS.shots; rule({ tolls: true })(s); } },
   beltfed: { name: 'Sweep', icon: '⌔', blurb: 'Stops aiming. It sprays from side to side across everyone in front of it, over up to a third of a circle, at twice the rate.', apply: rule({ sweep: true }) },
   ricochet: { name: 'Ricochet Rounds', blurb: `Rounds bounce off other towers and fly on at a new enemy, twice as strong after each bounce, up to ${WALLS.most} times.`, apply: rule({ walls: WALLS.most }) },
@@ -147,11 +148,11 @@ export const NEW_PATHS: Record<string, NewPath> = {
   heavyshot: { name: 'Crater', icon: '◡', blurb: `Each shell leaves a pit for ${PIT.secs} seconds. Whoever is in it moves at half speed, and small enemies in it are hit three times as hard. The wider the blast, the harder it hits.`, apply: (s) => { s.mass += PIT.mass; rule({ pit: PIT.secs })(s); } },
   clustershell: { name: 'Cluster Shells', blurb: `The shell bursts in the air and drops ${RAIN.bombs} bombs along ${RAIN.road} m of road.`, apply: rule({ rain: RAIN.bombs }) },
   lens: { name: 'Weld', icon: '⚭', blurb: 'Once it has an enemy, it follows it out to twice its normal reach, and gets up to three times as hot.', apply: rule({ weld: 2 }) },
-  prism: { name: 'Crossed Beams', icon: '✕', blurb: 'Burns twice as hot while another Focus Lens burns the same enemy. Heats up twice as fast.', apply: rule({ cross: true }) },
-  solarlance: { name: 'Solar Lance', blurb: `Every ${LANCE.gather} seconds on one enemy, strikes with twice all the heat it has put into it so far, then goes dark for ${LANCE.dark} seconds.`, apply: rule({ lance: true }) },
+  prism: { name: 'Crossed Beams', icon: '✕', blurb: 'Burns a quarter hotter, and twice as hot while another Focus Lens burns the same enemy. Heats up twice as fast.', apply: (s) => { s.damage *= ALONE; rule({ cross: true })(s); } },
+  solarlance: { name: 'Solar Lance', blurb: `Every ${LANCE.gather} seconds on one enemy, strikes with more than twice all the heat it has put into it so far, then goes dark for a moment.`, apply: rule({ lance: true }) },
   overvolt: { name: 'Live Wire', icon: '⌇', blurb: `Strings wires to the nearest towers within ${WIRE.reach} m, up to ${WIRE.most}. Whoever crosses one is struck hard. Its own current jumps to 2 more enemies.`, apply: (s) => { s.chain += 2; rule({ wire: WIRE.reach })(s); } },
   conductor: { name: 'Long Arc', blurb: 'Its current jumps twice as far, from one road to the next. The longer the jump, the harder it hits.', apply: rule({ leap: LEAP.far }) },
-  thunderhead: { name: 'Thunderhead', blurb: 'A storm cloud gathers over the thickest crowd in reach and goes with it down the road, striking those under it.', apply: rule({ cloud: true }) },
+  thunderhead: { name: 'Thunderhead', blurb: 'A storm cloud gathers over the thickest crowd in reach and goes with it down the road, striking those under it. The more there are, the harder it strikes.', apply: rule({ cloud: true }) },
   barbs: { name: 'Barbs', blurb: `Each harpoon stuck in an enemy, from any gun, makes the next hit a third harder, up to ${BARBS.most}.`, apply: rule({ barbs: true }) },
   winch: { name: 'Winch', blurb: `Drags a big enemy ${WINCH.far} m back up the road, a Warlord ${WINCH.boss} m. Each further pull is half as long, but its next hits on that enemy are twice as hard.`, apply: rule({ winch: WINCH.far }) },
   whaler: { name: 'Whaler', blurb: `Chains two big enemies together: four fifths of what one suffers, the other suffers too. Small ones trip over the chain.`, apply: rule({ tie: true }) },
@@ -169,7 +170,7 @@ export const NEW_PATHS: Record<string, NewPath> = {
   extinction: { name: 'Extinction Event', blurb: `Its meteors keep falling on the same place while anyone is there, each stronger and wider than the last: up to four times as strong on a crowd, twice on one or two.`, apply: rule({ again: AGAIN.most }) },
   longchute: { name: 'Long Chute', blurb: `Weak for the first ${CHUTE.weak} m, four times as strong after ${CHUTE.strong} m.`, apply: rule({ run: true }) },
   ironbound: { name: 'Snowball', icon: '❄', blurb: 'Every small enemy it rolls over makes it bigger and stronger instead of slower, up to two and a half times as strong.', apply: rule({ snow: true }) },
-  landslide: { name: 'Landslide', blurb: 'The boulder turns round at the end of its run and rolls back, more than twice as strong.', apply: (s) => { s.slow += SLIDE.slow; rule({ back: SLIDE.harder })(s); } },
+  landslide: { name: 'Landslide', blurb: 'The boulder turns round at the end of its run and rolls back, and hits small enemies more than twice as hard.', apply: (s) => { s.slow += SLIDE.slow; rule({ back: SLIDE.harder })(s); } },
   longlever: { name: 'Long Lever', blurb: `Throws twice as far, but only the first ${LEVER.few}.`, apply: (s) => { s.speed *= LEVER.far; s.damage *= LEVER.harder; rule({ few: LEVER.few })(s); } },
   counterweight: { name: 'Human Cannonballs', icon: '✹', blurb: 'Whoever it throws lands like a small bomb.', apply: rule({ shot: true }) },
   twinplates: { name: 'Relay', icon: '⇉', blurb: 'Where it throws small enemies a second plate throws them on, and then a third. They fall harder every time.', apply: (s) => { s.slow += PASS.slow; rule({ relay: true })(s); } },

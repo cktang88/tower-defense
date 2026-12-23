@@ -198,6 +198,8 @@ const aside = (t: Tower | undefined) => (t?.stats.stick ? HARPOON.status : t?.st
 const STATIC_SPARKS = 4;
 /** pieces World.part() cuts a step into */
 export const STEP_PARTS = 3;
+/** Tesla paths that strike on a clock of their own: runes that make a Coil slow and strong must not make those strong for nothing */
+const steady = (t: Tower) => Math.max(0.1, Math.min(2, t.stats.rate / CLOUD.rate));
 export class World implements HordeView {
   map: MapData;
   rnd: () => number;
@@ -1503,7 +1505,8 @@ export class World implements HordeView {
     const beside = this.share, cover = this.cover;
     this.cover = this.share = 1;
     const burst = this.bursting; this.bursting = false;
-    if (RUNES.ramjet && towerId > 0) amount *= this.ram(towerId, i, dot);
+    const raw = this.raw; this.raw = false;
+    if (RUNES.ramjet && towerId > 0 && !raw) amount *= this.ram(towerId, i, dot);
     const whole = (amount *= beside);
     if (!this.eAlive[i] || amount <= 0) return 0;
     this.eCalm[i] = 0;
@@ -1519,7 +1522,7 @@ export class World implements HordeView {
     }
     const counts = this.lump || (dot && element === 'poison' && tower && !tower.stats.lone ? PLAGUE_COUNTS : 1);
     this.lump = 0;
-    const reach = tower && !burst ? this.spread(tower, (amount * counts) / beside) * this.fed(tower, i) : 1;
+    const reach = tower && !burst ? this.spread(tower, (amount * counts) / beside) * (raw ? 1 : this.fed(tower, i)) : 1;
     let dmg = amount * reach;
     const geared = this.eTrait[i] === k + 1, aimed = amount < hp ? amount : hp;
     L.aimed(by, aimed);
@@ -1549,12 +1552,14 @@ export class World implements HordeView {
     dmg = Math.max(dmg, least);
     const plain = dmg;
     const phase = Math.min(0.3, 1 - least / dmg); // a wraith dodges less of what it already resists
+    if (!raw) {
     if (this.eFrozen[i] > 0 && element !== 'frost') dmg *= 1.5;
     if (this.eAir[i]) dmg *= 1.25;
     if (tower && tower.stats.execute > 0 && this.eHp[i] * 3 < this.eMaxHp[i]) dmg *= 1 + tower.stats.execute / tower.stats.stack; // Longshot finishes the wounded
     if (this.eVuln[i] > 0) dmg *= 1.3;
     if (this.eCharge[i] > 0) dmg *= 1 + this.eChargeBy[i]; // Conductor: whoever an arc reached
     if (this.eCurse[i] > 0) dmg *= 1 + AFFLICT.curseAmp * this.eCurse[i]; // Hex: +6% per stack, from every source
+    }
     if (element === 'gold') dmg *= 1 + this.gold / 2500;
     if (this.relics.capitalism) dmg *= 1 + Math.min(0.5, this.gold / 4000);
     const W = this.eSerial[i] === this.watch.serial ? this.watch : null;
@@ -2492,7 +2497,7 @@ export class World implements HordeView {
     if (s.path.giant) {
       s.path = { ...s.path, alone: !this.towers.some((o) => o.id !== t.id && (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < GIANT.alone ** 2) };
       if (!s.path.alone) t.grown = 0;
-      const n = giantStage(t.grown); s.damage *= 1 + GIANT.harder * n; s.range *= 1 + GIANT.further * n;
+      const n = giantStage(t.grown); s.damage *= 1 + (GIANT.single.includes(t.recipe.delivery) ? GIANT.lone : GIANT.big) * n; s.range *= 1 + GIANT.further * n;
     }
     if (s.path.choir) { const r = s.range ** 2; let n = 0; for (const o of this.towers) if (o.id !== t.id && (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < r) n++; s.rate *= 1 + CHOIR.each * Math.min(CHOIR.most, n); }
     if (s.path.sweep) {
@@ -2567,7 +2572,7 @@ export class World implements HordeView {
   /** how many times faster than usual a tower works, by its paths and what is round it */
   private pace(t: Tower, dt: number, range: number): number {
     const p = t.stats.path; let k = 1;
-    if (p.close) { this.nearAt(t.x, t.y, t.z, CLOSE.reach); if (this.query.length) k = CLOSE.fast; }
+    if (p.close) { this.nearAt(t.x, t.y, t.z, CLOSE.reach); if (this.query.length) k = CLOSE.by[t.recipe.delivery] ?? CLOSE.fast; }
     if (p.ambush) {
       this.near(t.x, t.z, range);
       if (!this.inSight(t).length) t.saved = Math.min(AMBUSH.most, (t.saved ?? 0) + dt);
@@ -3213,7 +3218,7 @@ export class World implements HordeView {
   private atRock(i: number, by: number) { for (const r of this.rocks) if (r.towerId === by && r.left > ROCK.free && (this.eX[i] - r.x) ** 2 + (this.eZ[i] - r.z) ** 2 < 25) return true; return false; }
   private fed(t: Tower, i: number): number {
     const s = t.stats;
-    return (s.path.guard && ENEMY_TYPES[this.eType[i]].mass < 6 ? GUARD.harder : 1) * (s.path.barbs ? 1 + (BARBS.each * this.harpoonsIn(i)) / s.stack : 1) * (s.path.vulture && (this.litByOther(i, this.led.row(t.id)) || (this.eFrozen[i] > 0 && this.led.iceBy[i] !== this.led.row(t.id))) ? VULTURE.harder : 1) * (s.path.rock && this.rocks.length && this.eStun[i] > 0 && this.atRock(i, t.id) ? ROCK.harder : 1) * (s.path.pull ? Math.min(PULL.most, 1 + PULL.close * Math.max(0, 1 - hypot2(this.eX[i] - t.x, this.eZ[i] - t.z) / s.range)) : 1) * (s.path.winch && this.winched.has(this.eSerial[i]) ? WINCH.harder : 1) * (s.path.pit && this.eMire[i] > this.time && ENEMY_TYPES[this.eType[i]].mass < 6 ? PIT.harder : 1) * this.extra * (s.far ? 1 + (s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z)) / s.stack : 1) * (s.ail ? 1 + (s.ail * this.afflictions(i)) / s.stack : 1) * (s.streak ? 1 + (s.streak * (t.stream ?? 0)) / s.stack : 1);
+    return (s.path.alone && !GIANT.single.includes(t.recipe.delivery) && ENEMY_TYPES[this.eType[i]].mass < 6 ? (1 + GIANT.harder * giantStage(t.grown)) / (1 + GIANT.big * giantStage(t.grown)) : 1) * (s.path.guard && ENEMY_TYPES[this.eType[i]].mass < 6 ? GUARD.harder : 1) * (s.path.barbs ? 1 + (BARBS.each * this.harpoonsIn(i)) / s.stack : 1) * (s.path.vulture && (this.litByOther(i, this.led.row(t.id)) || (this.eFrozen[i] > 0 && this.led.iceBy[i] !== this.led.row(t.id))) ? VULTURE.harder : 1) * (s.path.rock && this.rocks.length && this.eStun[i] > 0 && this.atRock(i, t.id) ? ROCK.harder : 1) * (s.path.pull ? Math.min(PULL.most, 1 + PULL.close * Math.max(0, 1 - hypot2(this.eX[i] - t.x, this.eZ[i] - t.z) / s.range)) : 1) * (s.path.winch && this.winched.has(this.eSerial[i]) ? WINCH.harder : 1) * (s.path.pit && this.eMire[i] > this.time && ENEMY_TYPES[this.eType[i]].mass < 6 ? PIT.harder : 1) * this.extra * (s.far ? 1 + (s.far * hypot2(this.eX[i] - t.x, this.eZ[i] - t.z)) / s.stack : 1) * (s.ail ? 1 + (s.ail * this.afflictions(i)) / s.stack : 1) * (s.streak ? 1 + (s.streak * (t.stream ?? 0)) / s.stack : 1);
   }
   private shotFired(t: Tower, gen: number, tip?: { x: number; y: number; z: number; dx: number; dy: number; dz: number }) {
     t.firing = 1;
@@ -3622,7 +3627,7 @@ export class World implements HordeView {
         if (p.target >= 0) { // it has clicked: a moment later it goes off, under the one who stepped on it if he is still near
           if ((p.retarget -= dt) > 0) continue;
           const i = p.target, on = this.eAlive[i] === 1 && hypot2(this.eX[i] - p.x, this.eZ[i] - p.z) < 3 && Math.abs(this.eY[i] - p.y) < 3;
-          this.mine = true; p.damage *= MINE.blow; this.extra = (1 + CRAWL.harder * Math.min(1, (p.ran ?? 0) / 10)) * DAISY.harder ** (p.passed || 0); this.impact(p, t, on ? i : -1); this.extra = 1; this.mine = false; if (mp.daisy) this.setOff(p); this.killProj(p);
+          this.mine = true; p.damage *= MINE.blow; this.extra = Math.min(CRAWL.most, (1 + (mp.field ? CRAWL.pack : CRAWL.harder) * Math.min(1, (p.ran ?? 0) / 10)) * DAISY.harder ** (p.passed || 0)); this.impact(p, t, on ? i : -1); this.extra = 1; this.mine = false; if (mp.daisy) this.setOff(p); this.killProj(p);
         } else if (((p.age * 10) | 0) % 2 === 0) {
           this.nearAt(p.x, p.y, p.z, 1.3);
           if (this.query.length && (!mp.crawl || p.hunt === undefined || this.query.includes(p.hunt))) { if (mp.field && p.hunt === undefined && ENEMY_TYPES[this.eType[this.query[0]]].mass >= 6) this.leapAt(p, this.query[0]); p.target = this.query[0]; p.retarget = MINE.fuse; p.life = Math.max(p.life, p.age + 1); this.events.push({ t: 'click', x: p.x, y: p.y, z: p.z, element: p.element }); }
@@ -4674,7 +4679,7 @@ export class World implements HordeView {
     const s = t.stats;
     if (!s.cataclysmEvery || t.shotCounter % s.cataclysmEvery) return;
     if (i < 0) i = this.pickTarget(t, this.effectiveRange(t));
-    if (i >= 0) this.meteor(t, this.eX[i], this.eZ[i], Math.max(4, s.aoe * 1.5), hit * CATACLYSM_HIT, 1);
+    if (i >= 0) this.meteor(t, this.eX[i], this.eZ[i], Math.max(4, s.aoe * 1.5), hit * CATACLYSM_HIT * (s.path.tolls ? TOLLS.small[t.recipe.delivery] ?? 1 : 1), 1);
   }
   /** what a beam counts as a shot: each quarter second it burns */
   private beamShot(t: Tower, i: number, hit: number) {
@@ -4775,7 +4780,7 @@ export class World implements HordeView {
     if (s.ring > 0) nearestComet(t, tx, ty, tz, lp); // with a Halo the beam leaves its ring
     this.beams.push({ x0: lp.x, y0: lp.y, z0: lp.z, x1: ex, y1: ey, z1: ez, width: w, element: t.recipe.element, intensity: (0.6 + Math.min(3, t.beamRamp) * 0.3) * glow, src: 0 });
     this.hurt(target, dps * dt * ramp, t.recipe.element, t.id, false, 0, true);
-    if (s.path.lance) this.gather(t, target, dps * dt * ramp, dt, lp.x, lp.y, lp.z);
+    if (s.path.lance) this.gather(t, target, (s.damage * rate * dt) / 10, ramp, dt, lp.x, lp.y, lp.z);
     if (tick) {
       if (this.eAlive[target]) this.shine(target, t, dps * 0.25 * ramp);
       this.beamAfflict(target, t, dps * 0.25 * ramp);
@@ -4833,7 +4838,7 @@ export class World implements HordeView {
       if (a < 0 || a > len || Math.abs(dx * uz - dz * ux) > WIRE.near + ENEMY_TYPES[this.eType[i]].radius || !this.canHit(t, i)) continue;
       if (n++ < 8) this.events.push({ t: 'arc', x0: x0 + ux * a, y0: y0 + ((y1 - y0) * a) / len, z0: z0 + uz * a, x1: this.eX[i], y1: this.hitY(i), z1: this.eZ[i], element: t.recipe.element, hop: 1 });
       this.eLastTower[i] = t.id; this.applyStatus(i, t.recipe.element, t.stats.damage * WIRE.harder, this.led.row(t.id));
-      this.extra = WIRE.harder; this.hurt(i, t.stats.damage, t.recipe.element, t.id, false, 1); this.extra = 1;
+      this.extra = WIRE.harder; this.hurt(i, t.stats.damage * steady(t), t.recipe.element, t.id, false, 1); this.extra = 1;
     }
     this.dropQuery();
   }
@@ -4854,28 +4859,30 @@ export class World implements HordeView {
     if (t.cloudT > 0) return;
     t.cloudT += CLOUD.every; if (t.cloudT < 0) t.cloudT = CLOUD.every;
     this.nearAt(c.x, c.y, c.z, CLOUD.wide);
-    const hits = this.takeQuery(), n = Math.min(CLOUD.most, hits.length), from = (this.rnd() * hits.length) | 0;
+    const hits = this.takeQuery(), full = Math.min(1, CLOUD.few + ((1 - CLOUD.few) * (hits.length - 1)) / (CLOUD.full - 1)), n = Math.min(CLOUD.most, hits.length), from = (this.rnd() * hits.length) | 0;
     for (let k = 0; k < n; k++) {
       const i = hits[(from + ((k * hits.length) / n | 0)) % hits.length]; if (!this.eAlive[i]) continue;
       this.events.push({ t: 'arc', x0: c.x + (this.eX[i] - c.x) * 0.3, y0: c.y + CLOUD.high, z0: c.z + (this.eZ[i] - c.z) * 0.3, x1: this.eX[i], y1: this.hitY(i), z1: this.eZ[i], element: t.recipe.element, hop: 0 });
       this.eLastTower[i] = t.id; this.applyStatus(i, t.recipe.element, t.stats.damage, this.led.row(t.id));
-      this.hurt(i, t.stats.damage, t.recipe.element, t.id, false, 1);
+      this.hurt(i, t.stats.damage * full * steady(t), t.recipe.element, t.id, false, 1);
     }
     this.dropQuery();
   }
   /** Solar Lance: five seconds of heat, and then all of it again at once */
-  private gather(t: Tower, i: number, dealt: number, dt: number, x: number, y: number, z: number) {
-    t.lanceSum = (t.lanceSum ?? 0) + dealt; t.lanceT = (t.lanceT ?? 0) + dt;
+  private gather(t: Tower, i: number, cold: number, ramp: number, dt: number, x: number, y: number, z: number) {
+    t.lanceSum = (t.lanceSum ?? 0) + cold * ramp; t.lanceT = (t.lanceT ?? 0) + dt;
     if (t.lanceT < LANCE.gather || !this.eAlive[i]) return;
-    const x1 = this.eX[i], y1 = this.hitY(i), z1 = this.eZ[i], sum = Math.min(t.lanceSum, dealt / dt * LANCE.most) * LANCE.times;
+    const x1 = this.eX[i], y1 = this.hitY(i), z1 = this.eZ[i], sum = Math.min(t.lanceSum * LANCE.times, (cold / dt) * (1 + beamRampCap(t.stats.accel)) * LANCE.most) * (1 + (t.stats.far * hypot2(x1 - t.x, z1 - t.z)) / t.stats.stack);
     t.lanceT = 0; t.dark = LANCE.dark;
     this.events.push({ t: 'lance', x0: x, y0: y, z0: z, x1, y1, z1, element: t.recipe.element }, { t: 'tracer', x0: x, y0: y, z0: z, x1, y1, z1, element: t.recipe.element, heavy: true }, { t: 'explode', x: x1, y: y1, z: z1, element: t.recipe.element, radius: 2.5 });
-    this.whole = true; this.hurt(i, sum, t.recipe.element, t.id, true, 0, true); this.whole = false;
+    this.whole = this.raw = true; this.hurt(i, sum, t.recipe.element, t.id, false, 0, true); this.whole = false;
   }
   /** a blow that has been paid for already: the limit on what one tower does passes it by (spread) */
   /** how much a path lifts the next hits themselves, past the limit on what one tower does */
   private extra = 1;
   private whole = false; private tied = false;
+  /** the next hit is the damage it says, whatever its enemy suffers from: no Hex, no ice, nothing a path adds */
+  private raw = false;
   /** what a quarter-second of a beam leaves on an enemy: its element, and a second one at half strength */
   private shine(i: number, t: Tower, hit: number) {
     const by = this.led.row(t.id), e2 = t.recipe.element2;

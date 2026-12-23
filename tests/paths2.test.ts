@@ -52,7 +52,7 @@ on('Ambush: ten quiet seconds are ten seconds at triple speed', () => {
 on('Lone Giant grows in battle, and shrinks when a tower is built beside it', () => {
   const w = world(), t = put(w, 'cannon', ['apotheosis'], px, pz), d = t.stats.damage, r = t.stats.range;
   run(w, [], 30); assert.equal(t.stats.damage, d, 'not without enemies'); const c = crowd(w, [[px + 14, pz]]);
-  run(w, c, GIANT.step * GIANT.most + 2); assert.ok(Math.abs(t.stats.damage / d - 1 - GIANT.harder * GIANT.most) < 0.01); assert.ok(Math.abs(t.stats.range / r - 1.5) < 0.01);
+  run(w, c, GIANT.step * GIANT.most + 2); assert.ok(Math.abs(t.stats.damage / d - 1 - GIANT.big * GIANT.most) < 0.01); assert.ok(Math.abs(w.fed(t, marching(w, 1, 'goblin', 60)[0]) * (t.stats.damage / d) - 1 - GIANT.harder * GIANT.most) < 0.01, 'and small ones more'); assert.ok(Math.abs(t.stats.range / r - 1.5) < 0.01);
   put(w, 'bolt', [], px + 8, pz + 3); assert.equal(t.stats.damage, d);
 });
 on('Cataclysm Engine: the fiftieth death in its reach calls a meteor onto the thickest crowd, wherever that is', () => {
@@ -112,11 +112,12 @@ on('Weld: it holds on out to twice its reach, but takes nobody new out there', (
 });
 on('Crossed Beams: twice as hot with a second Focus Lens on the same enemy', () => {
   const play = (second: boolean, specs: string[]) => { const w = world(), t = put(w, 'beam', specs, px, pz); if (second) put(w, 'beam', [], px + 12, pz + 4); const c = crowd(w, [[px + 6, pz]]); run(w, c, 5); return t.damageDealt; };
-  assert.ok(Math.abs(play(true, ['prism']) / play(false, ['prism']) - 2) < 0.1); assert.ok(Math.abs(play(true, []) / play(false, []) - 1) < 0.05);
+  assert.ok(Math.abs(play(true, ['prism']) / play(false, ['prism']) - 1.6) < 0.1); assert.ok(Math.abs(play(true, []) / play(false, []) - 1) < 0.05);
 });
-on('Solar Lance: after five seconds twice all of it again in one blow, then three dark ones', () => {
-  const w = world(), t = put(w, 'beam', ['solarlance'], px, pz), c = crowd(w, [[px + 6, pz]]); run(w, c, 4.9); const before = c[0].lost; run(w, c, 0.3); const jump = c[0].lost - before; assert.ok(jump > 1.9 * before && jump < 2.3 * before, `${jump} after ${before}`);
-  const a = c[0].lost; run(w, c, 2.5); assert.ok(c[0].lost - a < 0.02 * a, 'dark'); run(w, c, 2); assert.ok(c[0].lost > 1.05 * a, 'and back'); assert.ok(t);
+on('Solar Lance: after four seconds more than twice all of it again in one blow, then a dark moment; Hex does not count for it', () => {
+  const w = world(), t = put(w, 'beam', ['solarlance'], px, pz), c = crowd(w, [[px + 6, pz]]); run(w, c, 3.9); const before = c[0].lost; run(w, c, 0.3); const jump = c[0].lost - before; assert.ok(jump > 1.9 * before && jump < 2.8 * before, `${jump} after ${before}`);
+  const a = c[0].lost; run(w, c, 0.9); assert.ok(c[0].lost - a < 0.02 * a, 'dark'); run(w, c, 2); assert.ok(c[0].lost > 1.05 * a, 'and back');
+  const x = [0, 5].map((k) => { t.lanceT = 9; t.lanceSum = 100; w.eHp[c[0].i] = 1e6; w.eCurse[c[0].i] = k; const h = w.eHp[c[0].i]; w.gather(t, c[0].i, 1, 1, 1 / 30, px, 5, pz); return h - w.eHp[c[0].i]; }); assert.ok(Math.abs(x[0] - x[1]) < 0.01 * x[0], `${x}`);
 });
 
 // ---- Tesla Coil ----

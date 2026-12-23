@@ -33,6 +33,8 @@ export function play(d: DeliveryId, specs: string[], on: boolean, sc: Scene, see
   return t.damageDealt - from;
 }
 const CROWD: [string, number][] = [['goblin', 50]], BIG: [string, number][] = [['juggernaut', 1]], hold = (w: W, ids: number[]) => { for (const i of ids) if (w.eAlive[i]) w.eStun[i] = Math.max(w.eStun[i], 0.2); };
+/** a strong set of runes: a path is done when it fits with these and without any */
+const STRONG: ModId[] = ['accelerate', 'hex', 'longshot', 'overcharge'];
 const SINGLE = ['beam', 'harpoon'];
 export const PLAIN: Record<string, Scene> = { 'crowd walks': { who: CROWD, walk: true }, 'crowd stands': { who: CROWD, gap: 0.3, far: 11 }, 'big one walks': { who: BIG, walk: true }, 'big one stands': { who: BIG, far: 11 } };
 const own = (d: DeliveryId): [string, number][] => (SINGLE.includes(d) ? BIG : CROWD);
@@ -93,6 +95,6 @@ if (process.argv[1]?.endsWith('paths2.mts')) {
       const made = vs(`made ${id}`, MADE[id](d)), rest = Object.entries(PLAIN).map(([k, sc]) => `${k} ${vs(k, sc).toFixed(2)}`);
       console.log(`${made < 1.3 || made > 1.8 ? '!' : ' '} ${d.padEnd(7)} ${String(tier * 3 + 3)} ${SPEC_BY_ID[id].name.padEnd(17)} made for it ${made.toFixed(2)}   ${rest.join('  ')}`);
     } }
-    if (sets) for (const [k, sc] of Object.entries({ ...PLAIN, 'big one 40 s': { who: BIG, far: 11, secs: 40 }, 'big one, grown': { who: BIG, far: 11, secs: 40, start: (w: W, t: T) => { if (t.stats.path.giant) { t.grown = 60; w.recompile(t); } } } } as Record<string, Scene>).filter(([k]) => sets === 'all' || k.startsWith('big one 40') || k.endsWith('grown'))) for (const on of [false, true]) { PATHS.on = on; let all: string[][] = [[]]; for (const t of [0, 1, 2]) all = all.flatMap((s) => specsForTier(t, d, s).map((x) => [...s, x.id])); const v = all.map((s) => ({ s, v: play(d, s, on, sc) })).sort((a, b) => b.v - a.v); console.log(`  ${d} ${k} ${on ? 'new' : 'old'} best ${v[0].v.toFixed(0)} [${v[0].s}] middle ${v[v.length >> 1].v.toFixed(0)}`); }
+    if (sets) for (const [k, sc] of Object.entries({ ...PLAIN, 'big one 40 s': { who: BIG, far: 11, secs: 40 }, 'big one, grown': { who: BIG, far: 11, secs: 40, start: (w: W, t: T) => { if (t.stats.path.giant) { t.grown = 60; w.recompile(t); } } } } as Record<string, Scene>).filter(([k]) => sets === 'all' || k.startsWith('big one 40') || k.endsWith('grown'))) for (const strong of [false, true]) for (const on of [false, true]) { PATHS.on = on; let all: string[][] = [[]]; for (const t of [0, 1, 2]) all = all.flatMap((s) => specsForTier(t, d, s).map((x) => [...s, x.id])); const v = all.map((s) => ({ s, v: play(d, s, on, sc, 31, strong ? 'arcane' : 'fire', strong ? STRONG : []) })).sort((a, b) => b.v - a.v); console.log(`  ${d} ${k}${strong ? ', strong runes' : ''} ${on ? 'new' : 'old'} best ${v[0].v.toFixed(0)} [${v[0].s}] middle ${v[v.length >> 1].v.toFixed(0)}`); }
   }
 }

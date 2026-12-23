@@ -402,8 +402,8 @@ export class Boulders {
       // Longshot: the toughest one it has met takes the blow, the others a share
       let share = 1;
       if (rest < 1) { if (st.nth === 0 && w.eMaxHp[i] > st.prey) st.prey = w.eMaxHp[i]; else share = rest; }
-      if (s.path.run || s.path.snow || s.path.back) { t.vast = (pace / 1.2) * (st.gen ? 3 : 1); t.vastT = w.time + 1; }
-      const blow = st.dmg * pace * (def.mass >= 8 ? ROLL.giants : 1) * (crit ? critOf(s) : 1), x = w.eX[i], y = w.hitY(i), z = w.eZ[i];
+      if (s.path.run || s.path.snow || s.path.back) { t.vast = (pace / 1.2) * (st.gen ? 2 : 1); t.vastT = w.time + 1; }
+      const blow = st.dmg * pace * (heavy && s.path.back && st.gen ? SLIDE.big : 1) * (def.mass >= 8 ? ROLL.giants : 1) * (crit ? critOf(s) : 1), x = w.eX[i], y = w.hitY(i), z = w.eZ[i];
       w.eLastTower[i] = t.id;
       if (st.element === 'arcane') h.eArcN[i] = 99; // one blow of a stone is all it takes
       const back = w.eRewound[i];
