@@ -1,5 +1,5 @@
 // Game controller: owns the World and the run, exposes actions for the UI and input.
-import { SPEC_BY_ID, pendingSpecTier, specFits, specsThatFit } from '../sim/specs';
+import { SPEC_BY_ID, cardText, pendingSpecTier, specFits, specsThatFit } from '../sim/specs';
 import { mergeTowers } from './absorb';
 import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe } from '../sim/cores';
 import { Blend, StepClock, STEP } from './clock';
@@ -1122,7 +1122,7 @@ export class Game {
     t.specs = specs;
     this.world.recompile(t);
     this.world.events.push({ t: 'levelup', towerId: t.id });
-    this.toast(`${sp.icon} ${sp.name}: ${sp.blurb}`, 'epic', 0);
+    this.toast(`${sp.icon} ${sp.name}: ${cardText(sp, t.recipe.delivery)}`, 'epic', 0);
     this.emit();
   }
 

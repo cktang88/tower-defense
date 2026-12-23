@@ -93,6 +93,8 @@ for (const s of [...SPECS, ...SIGNATURE_SPECS]) { // with the new paths on, the 
   const now = NEW_PATHS[s.id], was = Object.getOwnPropertyDescriptors(s);
   if (now) for (const k of ['name', 'icon', 'blurb', 'apply'] as const) Object.defineProperty(s, k, { enumerable: true, get: () => (PATHS.on ? now[k] : undefined) ?? (was[k].get ? (was[k].get as () => unknown).call(s) : was[k].value) });
 }
+/** the text of a path on the card of this weapon */
+export const cardText = (s: Spec, d: DeliveryId): string => (PATHS.on ? NEW_PATHS[s.id]?.card?.(d) : undefined) ?? s.blurb;
 export const SPEC_BY_ID: Record<string, Spec> = Object.fromEntries([...SPECS, ...SIGNATURE_SPECS].map((s) => [s.id, s]));
 /** the generic paths plus this delivery's signature path, without those that would work against one the tower has */
 export const specsForTier = (tier: number, delivery?: DeliveryId, has: readonly string[] = []) => [...(delivery === 'prism' ? [] : SPECS.filter((s) => s.tier === tier)), ...SIGNATURE_SPECS.filter((s) => s.tier === tier && s.delivery === delivery)]

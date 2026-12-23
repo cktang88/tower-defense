@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { World } from '../src/sim/world';
 import { generateMap } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
-import { SPECS, SIGNATURE_SPECS, specsForTier } from '../src/sim/specs';
+import { SPECS, SIGNATURE_SPECS, cardText, specsForTier } from '../src/sim/specs';
 import { HOARD, AMBUSH, FASTEST, GIANT, NEW_PATHS, PATHS, STORM, TOLLS } from '../src/sim/paths';
 import type { DeliveryId, ElementId, ModId } from '../src/sim/components';
 
@@ -329,4 +329,12 @@ on('every way a path kills counts for the Cataclysm Engine and for Carrion, whoe
   assert.deepEqual(dead('summon', 'alpha', (w, t, i) => { shot(w, t, i, 'familiar'); w.familiarCount++; }), [1, 1], 'Powder Kegs');
   assert.deepEqual(dead('mine', 'clustermine', (w, t, i) => { shot(w, t, i, 'mine').passed = 2; }), [1, 1], 'Daisy Chain');
   assert.deepEqual(dead('cannon', 'siegebreaker', (w, t, i) => { shot(w, t, i, 'orb').aoe = 3; }), [1, 1], 'The Big One');
+});
+
+on('the card of a weapon speaks of that weapon only, and claims no blind spot for a pulse', () => {
+  const say = (id: string, d: DeliveryId) => cardText([...SPECS, ...SIGNATURE_SPECS].find((s) => s.id === id)!, d);
+  assert.match(say('sharpshooter', 'cannon'), /cannot aim/); assert.doesNotMatch(say('sharpshooter', 'nova'), /aim/);
+  const w = world(); put(w, 'nova', ['sharpshooter'], px, pz); const c = crowd(w, [[px + 5, pz]]); run(w, c, 6); assert.ok(c[0].lost > 0, 'and the pulse does strike who is close');
+  for (const id of ['apotheosis', 'cataclysm']) for (const d of ['bolt', 'cannon', 'beam', 'harpoon'] as DeliveryId[]) assert.doesNotMatch(say(id, d), /Focus Lens|Harpoon/);
+  assert.match(say('apotheosis', 'beam'), /everyone two thirds harder/); assert.match(say('cataclysm', 'harpoon'), /strongest/); assert.match(say('cataclysm', 'bolt'), /crowd/);
 });
