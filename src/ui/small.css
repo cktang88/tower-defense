@@ -34,6 +34,7 @@
 #ui.phone .insp-portrait { height: 0; filter: none; z-index: 3; /* its close button stands over the title */ } #ui.phone .insp-portrait > :not(.insp-x), #ui.phone .insp-portrait::after { display: none; } #ui.phone .insp-title { margin-top: 0; padding-right: 36px; } #ui.phone .insp-x { top: 2px; } #ui.phone .insp-body { max-height: 206px; } #ui.phone .insp-foot small { font-size: 14px; } /* the enemy itself is in view */
 /* the open rune list: its foot already says what changes, and the button that pays must be in sight whole */
 #ui.phone #towerpanel:has(.pk-head) .tp-bars { display: none; }
+#ui.phone .tp-body:has(> .pk-head) { overflow: clip; } #ui.phone .pk-nm { display: none; } /* it stands right above, and a third line pushed the row with Done out of the panel */
 #ui.phone .pk .dl { white-space: normal; }
 /* the report opens after every wave: words of a readable size, and the list scrolls instead */
 #ui.phone .ts-panel { zoom: calc(0.86 / var(--z)); width: min(860px, calc((100cqw - 24px) * var(--z) / 0.86)); }

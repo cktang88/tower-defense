@@ -25,7 +25,7 @@ test('a click on a rune picks it, a second lets it go; only the button pays, and
   R.runeAct(g, 'fitin', 'mod:1|', t.id); assert.equal(g.world.gold, 1000, 'nothing picked, nothing paid');
   R.runeAct(g, 'fitin', 'mod:1|mod:chain', t.id); assert.deepEqual(t.recipe.mods, ['pierce', 'chain']); assert.ok(g.world.gold < 1000);
   assert.equal(R.runeState.slot, 'mod:1'); assert.match(R.pickerHTML(g, t)!, /In this slot/);
-  R.runeAct(g, 'pickrune', 'none', t.id); assert.equal(t.recipe.mods.length, 2, 'Take out asks first'); assert.match(R.pickerHTML(g, t)!, />Take out Conductor/);
+  R.runeAct(g, 'pickrune', 'none', t.id); assert.equal(t.recipe.mods.length, 2, 'Take out asks first'); assert.match(R.pickerHTML(g, t)!, />Take out <span class="pk-nm">Conductor</);
 });
 
 test('a click on a tower with a won rune opens its panel with the rune picked, and pays nothing', () => {

@@ -77,7 +77,7 @@ export function socketRowHTML(g: Game, t: Tower): string {
 const undoHTML = (g: Game, t?: Tower) => {
   const u = runeState.undo; if (!u || !canUndo(g, u) || t && t.id !== u.id) return '';
   const left = undoLeft(g, u), gold = u.paid < 0 ? `pay ${coin(-u.paid)}` : `${coin(u.paid)} back`;
-  return `<button class="btn small" data-act="unfit" title="Puts the tower back as it was${u.battle ? '. In battle only for a few seconds after the change' : ''}">${u.battle ? `Undo <span class="undo-s">${Math.ceil(left)} s</span> ${coin(Math.abs(u.paid))}` : `Undo, ${gold}`}</button>`;
+  return `<button class="btn small" data-act="unfit" title="Puts the tower back as it was${u.battle ? '. In battle only for a few seconds after the change' : ''}">${u.battle ? `Undo <span class="undo-s">${Math.ceil(left)} s</span> ${u.paid > 0 ? coin(`+${u.paid}`) : coin(-u.paid)}` : `Undo, ${gold}`}</button>`;
 };
 
 /** what you own for the open socket, in a fixed order; null when no socket is open */
@@ -97,7 +97,7 @@ export function pickerHTML(g: Game, t: Tower): string | null {
   // the only button here that pays. It stays in one place, and says what it will do
   const n = picked ? picked.cost - picked.back : 0, poor = g.world.gold < n, name = picked ? esc(runeName(picked.key === 'none' ? now : picked.key)) : '';
   const diff = picked ? (coreOf(picked.key) ? 'A Keystone stays in this tower.' : picked.key === 'none' ? 'You keep the rune for other towers.' : changes(g, t, picked).join(', ')) : '';
-  const foot = `<div class="pk-foot"><small>${picked ? esc(diff) : all.length ? 'Nothing is paid until you press the button.' : ''}</small>${all.length || out ? `<button class="btn primary" data-act="fitin" data-arg="${slot}|${picked?.key ?? ''}" ${picked && !poor ? '' : 'disabled'}>${!picked ? `Choose ${what}` : `${picked.key === 'none' ? 'Take out' : now ? 'Swap in' : 'Put in'} ${name} ${priceHTML(g, picked)}`}</button>` : ''}</div>`;
+  const foot = `<div class="pk-foot"><small>${picked ? esc(diff) : all.length ? 'Nothing is paid until you press the button.' : ''}</small>${all.length || out ? `<button class="btn primary" data-act="fitin" data-arg="${slot}|${picked?.key ?? ''}" ${picked && !poor ? '' : 'disabled'}>${!picked ? `Choose ${what}` : `${picked.key === 'none' ? 'Take out' : now ? 'Swap in' : 'Put in'} ${picked.key === 'none' ? `<span class="pk-nm">${name}</span>` : name} ${priceHTML(g, picked)}`}</button>` : ''}</div>`;
   return `<div class="pk-head"><b>${now ? 'Change' : 'Choose'} ${now ? what.replace(/^an? /, 'the ') : what}</b>${undoHTML(g, t)}<button class="btn small" data-act="slot" data-arg="">Done</button></div>${inNow}
     ${line ? `<p class="pk-note">${line}</p>` : ''}<div class="pk-list" data-keep="${t.id}${slot}">${ok.map(row).join('')}${rest.map((f) => `<div class="pk cannot">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b><small>${esc(f.why)}</small></span></div>`).join('')}
     ${all.length ? '' : `<div class="pk-none">${slot === 'core' ? 'No Keystones to place. Champions and bosses drop them.' : 'You own none yet. Win them between waves.'}</div>`}</div>${foot}`;
