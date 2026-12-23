@@ -40,6 +40,12 @@ export interface PathRules {
   /** Starfall: small meteors in a row */ row?: number;
   /** Standing Stone: seconds the meteor stays as a rock */ rock?: number;
   /** Extinction Event: strikes the same place again, up to so many times as strong */ again?: number;
+  /** Beamsplitter: a whole copy for a second enemy */ twins?: boolean;
+  /** Long Focus: fed from any distance */ afar?: boolean;
+  /** Choir: shots that come together leave as one */ sing?: boolean;
+  /** Afterimage: most copies it stores */ store?: number;
+  /** Spectrum Crown: ways a shot from another Prism parts */ crown?: number;
+  /** White Light: shots carry every element that feeds it */ white?: boolean;
   /** Long Chute: weak at first, strong after a long run */ run?: boolean;
   /** Snowball: small bodies make it bigger */ snow?: boolean;
   /** Landslide: rolls back, so many times as strong */ back?: number;
@@ -129,6 +135,14 @@ export const IDLE = { each: 0.67, most: 3 } as const;
 export const PLOUGH = { keep: 0.6, harder: 2, shove: 1.5, weight: 1.6 } as const;
 /** gain in speed with every half round, at most; nearest and farthest way round, metres; how much harder it hits */
 export const ROUND = { each: 0.15, most: 3, near: 5.5, far: 10, hard: 1.7 } as const;
+/** Long Focus: gain for every metre from the gun to the Prism, and at most */
+export const AFAR = { each: 0.05, most: 2 } as const;
+/** seconds the crystal gathers a chord, gain for every further shot in it, and at most */
+export const CHORD = { secs: 0.6, each: 0.06, most: 1.25 } as const;
+export const STORE = { most: 100, fast: 5, each: 3 } as const;
+export const CROWN = { ways: 3, share: 0.75 } as const;
+/** what each further element does of the shot's damage, and how much harder the shot itself hits for each */
+export const WHITE = { share: 0.5, each: 0.22 } as const;
 
 export interface NewPath { name: string; icon?: string; blurb: string; apply: (s: TowerStats) => void; /** weapons it would do nothing for */ not?: DeliveryId[]; /** paths it would work against: a tower with one is not offered it */ against?: string[] }
 const rule = (r: PathRules) => (s: TowerStats) => { s.path = { ...s.path, ...r }; };
@@ -177,5 +191,11 @@ export const NEW_PATHS: Record<string, NewPath> = {
   flywheel: { name: 'Flywheel', blurb: 'Every swing that hits nothing makes the next hit stronger, up to three times.', apply: rule({ idle: true }) },
   deadweight: { name: 'Dead Weight', blurb: 'Ogres and other big enemies no longer stop the ball. It hits them twice as hard and knocks them back.', apply: (s) => { s.weight *= PLOUGH.weight; rule({ plough: true })(s); } },
   twinballs: { name: 'Full Circle', icon: '◯', blurb: 'The ball flies all the way round the crane, faster with every round, up to three times as fast, and strikes harder the faster it flies. Something big slows it down again.', apply: (s) => { s.orbit = true; rule({ round: true })(s); } },
+  beamsplitter: { name: 'Beamsplitter', blurb: 'Every shot leaves with a copy just as strong, for a second enemy.', apply: rule({ twins: true }) },
+  longfocus: { name: 'Long Focus', blurb: 'Towers can fire through it from any distance. The farther away they stand, the harder their shots hit, up to twice as hard. It reaches a third farther itself.', apply: (s) => { s.range *= 1.35; rule({ afar: true })(s); } },
+  choir: { name: 'Choir', blurb: 'Shots that enter it together leave as one shot with the damage of all, and a bonus for each. One heavy shot breaks armor better than many light ones, but it strikes one enemy.', apply: rule({ sing: true }) },
+  afterimage: { name: 'Afterimage', blurb: `Every second without a target stores ${STORE.fast} copies, up to ${STORE.most}. Each shot after that takes three along, for other enemies.`, apply: rule({ store: STORE.most }) },
+  spectrumcrown: { name: 'Spectrum Crown', blurb: `Shots that arrive from another Prism split towards ${CROWN.ways} enemies.`, apply: rule({ crown: CROWN.ways }) },
+  whitelight: { name: 'White Light', blurb: 'Every shot carries the elements of all towers that feed it, and hits harder for each of them.', apply: rule({ white: true }) },
   siegebreaker: { name: 'The Big One', blurb: `Saves up to ${HOARD.most} shells until small enemies are held, slowed or stopped. Then it fires them all where most of them stand, each three times as strong. When it has room for no more it fires them anyway, twice as strong.`, apply: rule({ hoard: HOARD.most }) },
 };

@@ -69,6 +69,7 @@ export interface Lens {
   twin: number;
   /** the different modifiers this lens adds (bit per ALL_MODS index), and what it gives per modifier already on the shot */
   mods: number; rich: number;
+  /** White Light: the elements of every tower that feeds it (a bit for each); 0: none */ all?: number;
 }
 
 export function lensOf(r: Recipe, level = 1, law = false): Lens {

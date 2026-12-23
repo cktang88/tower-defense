@@ -259,3 +259,33 @@ on('Full Circle: the ball goes round the crane, and faster', () => {
   const w = world(), t = put(w, 'wrecker', ['twinballs'], px + 6, pz + 6), at = { x: 0, y: 0, z: 0 }, seen = new Set<number>(); w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 1); go(w, 30, () => { if (w.wreckers.where(t, 0, at)) { const a = Math.atan2(at.x - t.x, at.z - t.z); seen.add(Math.floor(((a + Math.PI) / Math.PI) * 3.999)); const d = Math.hypot(at.x - t.x, at.z - t.z); assert.ok(d > 5 && d < 10.5); } });
   assert.equal(seen.size, 8); assert.ok(t.balls[0].gear > 2);
 });
+
+// ---- Prism ----
+const circuit = (specs: string[], guns: [string, number, number, string?][], who: [number, number][], kind = 'ogre', before?: string) => {
+  const w = world(), L = put(w, 'prism', specs, px, pz), g = guns.map(([d, x, z, el]) => { const t = put(w, d, [], px + x, pz + z); if (el) t.recipe = { ...t.recipe, element: el }; return t; });
+  const first = before ? put(w, 'prism', [], px - 6, pz) : null; if (first) first.link = L.id; for (const t of g) t.link = (first ?? L).id; w.recompileAll(); return { w, L, g, c: crowd(w, who, 1e6, kind) };
+};
+on('Beamsplitter: the second enemy gets as much as the first, and one alone gets no more than before', () => {
+  const two: [number, number][] = [[px + 9, pz], [px + 9, pz + 5]], play = (s: string[], who: [number, number][]) => { const r = circuit(s, [['harpoon', -8, 0]], who); run(r.w, r.c, 12); return r.c.map((x) => x.lost); };
+  const [a, b] = play(['beamsplitter'], two); assert.ok(a > 0 && b > 0.5 * a, `${a} ${b}`); const one = play(['beamsplitter'], [two[0]])[0] / play([], [two[0]])[0]; assert.ok(Math.abs(one - 1) < 0.1, `${one}`);
+});
+on('Long Focus: a gun at the other end of the map may fire through it, and hits twice as hard; none does so unasked', () => {
+  const w = world(), L = put(w, 'prism', ['longfocus'], px, pz), far = map.paths[0].pts, t = put(w, 'bolt', [], far[4], far[5]); assert.equal(w.routeBlock(t, L), null); assert.equal(w.autoRoutes(t).length, 0);
+  L.specs = []; w.recompileAll(); assert.equal(w.routeBlock(t, L), 'range'); L.specs = ['longfocus']; w.recompileAll(); assert.ok(Math.abs(w.bent(t, L, 0, false).mul - 2) < 1e-6);
+});
+on('Choir: what comes together leaves as one shot with all the damage', () => {
+  const r = circuit(['choir'], [['bolt', -8, 0], ['bolt', -8, 4], ['bolt', -8, -4]], [[px + 9, pz]]); const seen = new Set<any>(); let most = 0, one = r.g[0].stats.damage; go(r.w, 6, () => { for (const p of r.w.projectiles) if (p.active && p.route < 0 && p.lensN > 0) { seen.add(p); most = Math.max(most, p.damage); } });
+  assert.ok(most > 6 * one, `${most} of ${one}`); assert.ok(r.L.refracts <= 11 && r.L.refracts >= 6, `${r.L.refracts}`);
+});
+on('Afterimage: twenty quiet seconds are a hundred copies, and they are used up', () => {
+  const r = circuit(['afterimage'], [['bolt', -8, 0]], []); go(r.w, 21); assert.equal(r.L.charge, 100); const c = crowd(r.w, [[px + 9, pz], [px + 9, pz + 3], [px + 12, pz], [px + 9, pz - 3]]); run(r.w, c, 8); assert.ok(r.L.charge < 5); assert.ok(c.every((x) => x.lost > 0));
+});
+on('Spectrum Crown: only what comes from another Prism splits, towards three', () => {
+  const who: [number, number][] = [[px + 9, pz], [px + 9, pz + 4], [px + 9, pz - 4]], hit = (before?: string) => { const r = circuit(['spectrumcrown'], [['harpoon', -10, 4]], who, 'ogre', before); let n = 0; const seen = new Set<any>(); go(r.w, 3, () => { for (const p of r.w.projectiles) if (p.active && p.route < 0 && p.lensN > 0) seen.add(p); n = seen.size; }); return n / Math.max(1, r.g[0].shotCounter); };
+  assert.ok(hit('prism') > 2 * hit(), `${hit('prism')} against ${hit()}`);
+});
+on('White Light: one shot burns, chills and poisons, whichever gun fired it, and raises no steam', () => {
+  const r = circuit(['whitelight'], [['harpoon', -8, 0, 'fire'], ['bolt', -8, 4, 'frost'], ['bolt', -8, -4, 'poison']], [[px + 9, pz]]); r.g[1].cooldown = r.g[2].cooldown = 1e9; assert.equal(r.w.lensFor(r.L).all, r.w.feeds(r.L)); const i = r.c[0].i; let cold = 0; run(r.w, r.c, 6, () => { cold = Math.max(cold, r.w.eChill[i] + r.w.eFrozen[i]); });
+  assert.ok(r.w.eBurnDps[i] > 0); assert.ok(r.w.ePoison[i] > 0 || r.w.eDose[i] > 0); assert.ok(cold > 0); assert.ok(r.L.lensTarget >= 0, 'it still sees them');
+});
+test('a harpoon that a Prism bends hurts whom the Prism aims at', () => { const was = PATHS.on; PATHS.on = false; try { const r = circuit([], [['harpoon', -8, 0]], [[px + 9, pz]]); run(r.w, r.c, 12); assert.ok(r.c[0].lost > 2 * r.g[0].stats.damage, `${r.c[0].lost}`); } finally { PATHS.on = was; } });

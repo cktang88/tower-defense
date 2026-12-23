@@ -5,6 +5,7 @@ import type { World } from '../sim/world';
 import type { Tower } from '../sim/types';
 import type { Recipe, ElementId } from '../sim/components';
 import { applyLens, carrier, isRoutable, lensLine, FAN_SHARE, MAX_LENSES, PRISM_LENS_Y, type RouteBlock } from '../sim/refraction';
+import { ELEMENTS_IN } from '../sim/world';
 import { compileRecipe } from '../sim/recipe';
 import type { RoutePreview } from '../render/fx/routes';
 import type { Game } from '../game/game';
@@ -32,7 +33,7 @@ export function circuitNet(w: World, t: Tower, lenses: Tower[]) {
     const lens = w.lensFor(L);
     applyLens(c, lens);
     if (lens.fan > 1) { copies *= lens.fan; c.damage *= FAN_SHARE; }
-    twin *= 1 + lens.twin;
+    twin *= 1 + lens.twin + (L.stats.path.twins ? 1 : 0);
   }
   return { element: c.element, element2: c.element2, per: c.damage, copies, total: c.damage * copies * twin };
 }
@@ -117,6 +118,8 @@ export function lensStatsHTML(g: Game, t: Tower): string {
   const own = ADJ[t.recipe.element];
   return `<span>Shots become</span><span>${icon('e-' + t.recipe.element)} ${own}</span>
     <span>Extra damage</span><span title="Extra damage for every shot that passes through">${pct(L.focus)}</span>
+    ${L.all ? `<span>Carries</span><span title="The elements of all towers that feed it">${ELEMENTS_IN(L.all).map((e) => icon('e-' + e)).join(' ')}</span>` : ''}
+    ${t.stats.path.store ? `<span>Stored copies</span><span>${Math.floor(t.charge ?? 0)} of ${t.stats.path.store}</span>` : ''}
     <span>Same element</span><span title="For shots that are already ${own}">${pct(L.attuned)}</span>
     ${L.fan > 1 ? `<span>Fan</span><span title="Each copy carries ${Math.round(FAN_SHARE * 100)}% of the damage">${L.fan} copies</span>` : ''}
     <span>Damage per second</span><span title="Damage per second of every gun that fires through this Prism">${Math.round(dps).toLocaleString()}</span>

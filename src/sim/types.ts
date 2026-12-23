@@ -111,7 +111,7 @@ export interface Tower {
   /** shots in the stream (STREAM): each shot adds one, and they drain away */
   stream?: number;
   /** Harpoon Gun: the enemies its last harpoons were aimed at (serials, newest first), and what is left of the damage one harpoon does to everybody else together */
-  prey?: number[]; stray?: number;
+  prey?: number[]; /** how many of them its last harpoons were aimed at */ marks?: number; stray?: number;
   /** its own output over the last two shots, and the damage it has really dealt in that time (World.spread) */
   force?: number; dealt?: number;
   /** world time from which its trigger may cast again */
@@ -127,6 +127,7 @@ export interface Projectile {
   active: boolean;
   element: ElementId;
   element2?: ElementId;
+  /** White Light: every element it carries (a bit for each) */ all?: number;
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
   size: number;

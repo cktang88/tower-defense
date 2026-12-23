@@ -21,6 +21,7 @@ import { DGLOW } from './decals';
 import type { RibbonPool } from './ribbons';
 import { RIB } from './ribbons';
 import { mineArc, MINE_FLIGHT, type Vec3 } from '../../sim/muzzles-area';
+import { ELEMENTS_IN } from '../../sim/world';
 
 function instGeo(src: THREE.BufferGeometry, capacity: number, names: string[]) {
   const geo = new THREE.InstancedBufferGeometry();
@@ -238,8 +239,10 @@ export class ProjectileRenderer {
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
       if (!p.active) continue;
-      const L = LOOK[p.element];
-      const L2 = p.element2 ? LOOK[p.element2] : L;
+      // White Light: it runs through the colours of everything it carries, core and tail out of step
+      const many = p.all ? ELEMENTS_IN(p.all) : null, turn = many ? Math.floor(p.age * 14 + i) : 0;
+      const L = LOOK[many ? many[turn % many.length] : p.element];
+      const L2 = many ? LOOK[many[(turn + 1) % many.length]] : p.element2 ? LOOK[p.element2] : L;
       const sp = hypot(p.vx, p.vy, p.vz);
       const seed = (i * 0.618) % 1;
       if (p.kind === 'bolt') {
