@@ -105,7 +105,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const matStone = propMaterial(S, { grain: 1, instanced: true });
   const matWood = propMaterial(S, { grain: 0.5, sway: 0.18, coverage: 0.9, instanced: true, rough: 0.9 });
   const matWoodStill = propMaterial(S, { grain: 0.5, coverage: 0.5, instanced: true, rough: 0.9 }); // beams, not twigs: no sway
-  const matFoliage = foliageMaterial(S);
+  const matFoliage = foliageMaterial(S, 0.6, true, shadows);
   mats.push(matStone, matWood, matWoodStill, matFoliage);
   // inferno: glossy volcanic glass / charcoal, lit normally; glow only inside thin fissures
   const matObsidian = propMaterial(S, { instanced: true, rough: 0.55, coverage: 0.5, emberCracks: true, scan: { id: 'Rock023', size: 3.4, contrast: 0.95 } }); // smooth and shiny they looked like plastic cones
@@ -477,7 +477,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   if (S.id === 'barrows') {
     yield;
     const warm = yield* grove();
-    stems.push(...yield* firs(300, treeAccept(10, 'fir', 8.6, 2.95), 1.15)); addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, stems.slice());
+    stems.push(...yield* firs(300, treeAccept(10, 'fir', 8.6, 2.95), 1.15)); addFamily('pines', G.pineGeo(S, seed + 10, false, shadows), matFoliage, stems.slice());
     yield;
     const oaks = [...warm, ...yield* pickN(70 - warm.length, 9000, treeAccept(9, 'oak'), 1.9)]; stems.push(...oaks); addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, oaks);
     yield;
@@ -488,7 +488,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   } else if (S.id === 'frost') {
     // conifers and snowy dead trees only (no broadleaf canopies in the frost biome)
     yield;
-    stems.push(...yield* firs(420, treeAccept(10, 'fir', 8.6, 2.95), 1.15)); addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, stems.slice());
+    stems.push(...yield* firs(420, treeAccept(10, 'fir', 8.6, 2.95), 1.15)); addFamily('pines', G.pineGeo(S, seed + 10, false, shadows), matFoliage, stems.slice());
     yield;
     addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(70, 9000, edgeAccept(8, 8.6, 2.9), 1.5));
     yield;

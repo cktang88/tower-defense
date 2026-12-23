@@ -73,7 +73,7 @@ export function* foliageJob(): Generator<void, THREE.DataTexture> {
 }
 
 /** Leaves keep their crown's roundness: they are lit by the way the crown faces, not the card. */
-export function foliageMaterial(S: BiomeStyle, sway = 0.6, instanced = true): THREE.MeshLambertNodeMaterial {
+export function foliageMaterial(S: BiomeStyle, sway = 0.6, instanced = true, outline = true): THREE.MeshLambertNodeMaterial {
   const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }); // no gloss: against a low sun it turned every leaf cream
   m.userData.noEdge = true; // cards seen edge on: a lit edge would be the whole leaf
   const t: N = texture(foliageTexture(), uv()), n: N = normalWorldGeometry, P: N = positionWorld;
@@ -87,7 +87,7 @@ export function foliageMaterial(S: BiomeStyle, sway = 0.6, instanced = true): TH
   const e = S.sunElevation, sun = vec3(Math.cos(S.sunAzimuth) * Math.cos(e), Math.sin(e), Math.sin(S.sunAzimuth) * Math.cos(e)), leaf: N = step(uv().y, 0.5);
   (m as N).emissiveNode = (snow ? green.mul(snow.oneMinus()) : green).mul(col(S.sunColor)).mul(vec3(1.15, 1.05, 0.5)).mul(ss(-0.7, 0.3, dot(n, sun)).oneMinus().mul(leaf).mul(S.sunIntensity * (S.hour ? 0.026 : 0.055)));
   // and a low sun behind it draws the crown's outline: the tips only, so that dark firs stand off dark hills
-  if (S.hour) {
+  if (S.hour && outline) {
     const V: N = (cameraPosition as N).sub(P).normalize(), out: N = float(1).sub(dot(n, V).abs()).max(0), to: N = dot(V, vec3(Math.cos(S.sunAzimuth), 0, Math.sin(S.sunAzimuth))).mul(-0.6).add(0.5).clamp(0, 1), tip: N = leaf.mul(ss(0.45, 0.95, fract(uv().x.mul(2))));
     (m as N).emissiveNode = (m as N).emissiveNode.add(col(S.sunColor).mul(vec3(1.1, 0.8, 0.5)).mul(t.g).mul(out.mul(out).mul(to).mul(tip).mul(S.sunIntensity * 0.036)));
   }

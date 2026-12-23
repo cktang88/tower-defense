@@ -11,6 +11,7 @@ test('firs are dark within and paler at the hem, no wider than before, and cheap
     assert.ok(p.count / 3 <= 400, `${id}: ${p.count / 3} triangles`);
     for (let i = 0; i < p.count; i++) { const y = p.getY(i), r = Math.hypot(p.getX(i), p.getZ(i)); if (y < 2 || y > 6) continue; const k = r < 0.4 ? 0 : r > 1.1 ? 1 : -1; if (k >= 0) { sum[k] += c.getY(i); n[k]++; } }
     assert.ok(sum[1] / n[1] > 1.6 * (sum[0] / n[0]), `${id}: hem ${(sum[1] / n[1]).toFixed(3)} against ${(sum[0] / n[0]).toFixed(3)} within`);
+    assert.equal(pineGeo(atHour(BIOMES[id], hourOf(id, 0)), 17, false, false).getAttribute('position').count, old.getAttribute('position').count, 'Low keeps its cheaper tree');
     old.computeBoundingBox(); g.computeBoundingBox(); assert.ok(g.boundingBox!.max.x < old.boundingBox!.max.x * 1.12 && g.boundingBox!.max.y < old.boundingBox!.max.y * 1.05);
   }
 });
