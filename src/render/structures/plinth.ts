@@ -7,8 +7,8 @@ import { GeoBuilder, T, chamferBox } from './geo';
 export type Ground = (x: number, z: number) => number;
 /** metres down to its foot, how much wider it gets per metre (at a cliff not at all: spreading, it would run ahead of the rock), and which way it faces */
 export interface Plinth { deep: number; batter: number; turn: number }
-/** how far it goes on into the ground, metres (a cliff has notches narrower than the search sees: more there) */
-const INTO = 0.6;
+/** how deep it ends: on into the ground (a cliff has notches narrower than the search sees: more there) */
+const into = (deep: number): number => deep + Math.max(0.6, deep * 0.15);
 
 /** half its width `d` metres below the foot of a tower of radius r */
 export const halfAt = (p: Plinth, r: number, d: number): number => r * 0.98 + p.batter * d;
@@ -20,20 +20,20 @@ export const edgeAt = (p: Plinth, q: number, u: number): [x: number, z: number] 
 /** the plinth for a tower of radius r at x, y, z; null on level ground */
 export function plinthAt(ground: Ground, x: number, y: number, z: number, r: number): Plinth | null {
   let gx = 0, gz = 0, low = 0;
-  for (let a = 0; a < 24; a++) { const s = Math.sin(a * Math.PI / 12), c = Math.cos(a * Math.PI / 12), d = Math.max(-6, Math.min(6, y - ground(x + s * r, z + c * r))); gx += s * d; gz += c * d; low = Math.max(low, d); }
-  if (low < 0.25) return null;
+  for (let a = 0; a < 48; a++) { const s = Math.sin(a * Math.PI / 24), c = Math.cos(a * Math.PI / 24), d = Math.max(-6, Math.min(6, y - ground(x + s * r, z + c * r))); gx += s * d; gz += c * d; low = Math.max(low, d); }
+  if (low < 0.2) return null;
   let p: Plinth = { deep: 0, batter: 0, turn: Math.atan2(gx, gz) };
   for (const batter of [0.2, 0.1, 0]) {
     p = { ...p, deep: low, batter }; let lies = false;
     for (let n = 0; n < 24; n++) { // wider means further down the slope, so look again
-      const q = halfAt(p, r, p.deep); let most = 0;
+      const q = halfAt(p, r, into(p.deep)); let most = 0;
       for (let u = 0; u < 4; u += 0.025) for (const f of [0.7, 1]) { const [a, b] = edgeAt(p, q * f, u); most = Math.max(most, y - ground(x + a, z + b)); }
       if (most <= p.deep) { lies = true; break; }
       p.deep = most + 0.02;
     }
     if (lies && p.deep < 7) break;
   }
-  return { ...p, deep: p.deep + Math.max(INTO, p.deep * 0.15) };
+  return { ...p, deep: into(p.deep) };
 }
 
 /** its stones, only where they look out of the ground. Its foot is at 0 and its top at p.deep, so that damp and moss sit at the bottom */
