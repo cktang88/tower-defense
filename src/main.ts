@@ -206,7 +206,7 @@ export class App {
     });
     this.horde.onMissing = (t) => wantKind(this, t, 0);
     },
-    () => { this.towers = new TowerRenderer(this.engine); this.towers.later = true; },
+    () => { this.towers = new TowerRenderer(this.engine); this.towers.later = true; this.towers.rack = () => this.game.run?.blueprints ?? []; },
     () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); this.aim = new AimRenderer(this.engine); this.markers = new MarkerRenderer(this.engine.scene); },
     () => { fxNoiseTexture(); }, ballAhead, rockAhead, panelAhead, ...fxAhead,
     () => { this.fx = new FxRenderer(this.engine); },

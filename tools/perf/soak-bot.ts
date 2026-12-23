@@ -81,8 +81,28 @@ export function held(): Record<string, number> {
   const inScene = new Set<object>();
   W.app.engine.scene.traverse((o: any) => { if (o.geometry) { inScene.add(o.geometry); if (!name.has(o.geometry)) name.set(o.geometry, called(o)); } });
   for (const g of r._geometries._geometryDisposeListeners.keys()) { const k = `shape ${inScene.has(g) ? '' : '(not in scene) '}${first.get(g) ?? name.get(g) ?? `${g.name || 'unnamed'} ${Object.keys(g.attributes).join()} ${g.attributes.position?.count ?? ''}`}`; out[k] = (out[k] ?? 0) + 1; }
+  // megabytes by group; places shared between shapes count once
+  const mb = new Map<string, number>(), counted = new Set<object>();
+  for (const g of r._geometries._geometryDisposeListeners.keys()) {
+    const k = (first.get(g) ?? name.get(g) ?? 'unnamed').replace(/ \[.*/, '').replace('Shadow Map', '').split('/').filter((q) => q && !/^ *\[/.test(q))[0] ?? '?';
+    for (const a of [...Object.values(g.attributes) as any[], g.index]) { const d = a?.data ?? a; if (!d?.array || counted.has(d.array.buffer)) continue; counted.add(d.array.buffer); mb.set(k, (mb.get(k) ?? 0) + d.array.byteLength / 1e6); }
+  }
+  for (const [k, v] of mb) if (v > 0.1) out[`MB ${k}`] = +v.toFixed(1);
   let all = 0, seen = 0; W.app.engine.scene.traverse(() => { all++; }); W.app.engine.scene.traverseVisible(() => { seen++; });
   out['scene objects'] = all; out['scene objects visible'] = seen; out['draws'] = r.info.render.drawCalls;
   return out;
 }
-Object.assign(W.soak, { play, lists, held });
+/** what a second of calm costs: draws and uploads by thing, per frame */
+export async function calm(): Promise<Record<string, number>> {
+  const a = W.app, b = a.engine.renderer.backend, out: Record<string, number> = {}, draw = b.draw, f0 = a.frames ?? 0;
+  const add = (k: string, n: number) => { out[k] = (out[k] ?? 0) + n; };
+  b.draw = function (ro: any, info: any) { add(`draw ${called(ro.object)} ${ro.material.name || ro.material.type}`, 1); return draw.call(this, ro, info); };
+  const P = WebGL2RenderingContext.prototype, sub = P.bufferSubData; let calls = 0;
+  (P as any).bufferSubData = function (...q: any[]) { calls++; return (sub as any).apply(this, q); };
+  await new Promise((r) => setTimeout(r, 2000));
+  b.draw = draw; P.bufferSubData = sub; const n = Math.max(1, (a.frames ?? 0) - f0 || 120);
+  for (const k in out) out[k] = +(out[k] / n).toFixed(2);
+  out['uploads'] = +(calls / n).toFixed(1); out['paused'] = Number(!!a.game.paused); out['all draws'] = +Object.entries(out).filter(([k]) => k.startsWith('draw ')).reduce((x, [, v]) => x + v, 0).toFixed(0);
+  return out;
+}
+Object.assign(W.soak, { play, lists, held, calm });

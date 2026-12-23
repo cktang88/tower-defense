@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { designCached, designCount, designJob, designTower, trimDesigns } from '../src/render/structures/design';
@@ -26,4 +27,9 @@ test('models nobody uses any more are forgotten and freed, the ones in use stay'
   assert.equal(designCount(), 3);
   assert.ok(designCached(all[0].key) && designCached(all[1].key) && designCached(all[5].key), 'in use, used last, built last');
   assert.deepEqual(freed, [all[2], all[3], all[4]].map((d) => d.key));
+});
+
+test('the spare models of a siege stay few, and the towers and the hand keep theirs', () => {
+  const src = readFileSync('src/render/structures/towers.ts', 'utf8'), start = /designCount\(\) <= towers\.length \* 2 \+ rack\.length \+ (\d+)/.exec(src), left = /trimDesigns\(keep, keep\.size \+ (\d+)\)/.exec(src);
+  assert.ok(start && left && +start[1] <= 12 && +left[1] < +start[1] - 2, 'it must let go of a few at a time, not one in every frame');
 });

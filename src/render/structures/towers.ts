@@ -379,13 +379,19 @@ export class TowerRenderer {
     retire(this.retired, inst);
   }
   private retired: THREE.Mesh[] = []; private oldGhosts: THREE.Mesh[] = [];
-  /** models nobody has needed for a while; every tower may ask for its next level too (prewarm), so those stay */
+  /** the recipes in the player's hand: their first level stays ready, for the ghost under the cursor */
+  rack: () => readonly Tower['recipe'][] = () => [];
+  /** Models nobody will need: levels a tower has outgrown, towers that were sold. Every tower may ask for its next level too (prewarm),
+   *  so those stay. Up to a megabyte each and again on the card: with 60 to spare,
+   *  towers took 72 MB of it at the end of a siege, 5 in a fresh page */
   private trim(towers: Tower[]) {
-    if (designCount() <= towers.length * 2 + 60) return;
+    const rack = this.rack();
+    if (designCount() <= towers.length * 2 + rack.length + 10) return;
     const keep = new Set<string>([...this.insts.values()].map((i) => i.design.key));
     if (this.ghost) keep.add(this.ghost.design.key);
     for (const t of towers) for (const up of [0, 1]) keep.add(designKey(t.recipe, t.level + up, t.specs));
-    trimDesigns(keep, towers.length * 2 + 40);
+    for (const r of rack) keep.add(designKey(r, 1));
+    trimDesigns(keep, keep.size + 4);
   }
 
   /** Siege: hit jolt + dust, cracks/scorch + smoke wisp below half hp, slumped smouldering stump when wrecked. */
