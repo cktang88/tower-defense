@@ -282,6 +282,18 @@ function oldRoad(S: Pick<BiomeStyle, 'cobble' | 'road' | 'roadDark' | 'roadEdge'
   const t: N = paint ? vec3(dFdx(h).div(dFdx(xz.x)), 0, dFdy(h).div(dFdy(xz.y))).mul(-0.16).clamp(-0.6, 0.6).mul(mud.mul(-0.5).add(1)) : vec3(0);
   return { c, h, t, pool: ss(0.45, 0.8, pool).max(rain ? ss(0.3, 0.75, rut).mul(ss(0.53, 0.64, nz(xz, 17, 3.1).x)).mul(ss(0.62, 0.46, earth.h)).mul(ss(0.75, 0.6, top)) : 0) }; // and in the ruts
 }
+/**
+ * What time has done to a dark road (Frost, Canyon): frozen mud or dust in clods between the slabs, some of it brown and some blue, and what
+ * the wind has blown over it. `blown`: how much of the land lies on it here, 0..1: in tongues over both edges, between the wheel tracks and
+ * in the lowest places; least where foes walk, which stays dark so that they stand out.
+ */
+function wornRoad(road: { c: N; h: N }, xz: N, roadD: N, earthH: N, snowy: boolean): { c: N; blown: N } {
+  const big: N = nz(xz, 7.3, 1.1).x, small: N = nz(xz, 2.3, 0.4).x, wide: N = nz(xz, 19, 2.3).x, lie: N = big.mul(0.55).add(small.mul(0.45)).sub(0.5).toVar();
+  // two wheel tracks, pressed dark, with ridges of drier earth between and beside them; the slabs that still show are paler on top
+  const track: N = exp(abs(roadD.add(lie.mul(0.7)).sub(1.35)).div(0.72).pow(2).negate()), clods: N = ss(0.2, 0.8, earthH).mul(1.3).add(0.4).mul(mix(float(1.5), float(0.6), track)).mul(ss(0.45, 0.95, road.h).mul(0.55).add(0.8)), hue: N = mix(snowy ? vec3(1.5, 1.02, 0.62) : vec3(1.6, 1, 0.5), snowy ? vec3(0.78, 1, 1.32) : vec3(1.05, 1, 0.92), ss(0.4, 0.62, wide.mul(0.6).add(big.mul(0.4))));
+  const edge: N = ss(2.7, 3.35, roadD.add(lie.mul(2.6))), middle: N = ss(0.75, 0.25, roadD.add(lie.mul(1.4))).mul(ss(0.36, 0.56, wide)).mul(0.6), low: N = ss(0.05, 0.22, lie.sub(road.h.sub(0.5).mul(0.35))).mul(0.25);
+  return { c: road.c.mul(clods).mul(hue), blown: edge.max(middle).max(low).mul(ss(0.75, 0.35, road.h.sub(edge.mul(0.5))).mul(0.45).add(0.55)).toVar() };
+}
 const HUB_ROW = (row: N, hub: number, w: N): N => row.mul(w).add(hub);
 
 /**
@@ -421,7 +433,9 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   const road = oldRoad(paved(S), xz, roadD, ratio(sRock, tK.c, 0.75), tD, DD, S.snow > 0 ? { turf: col(S.snowColor).mul(DS), turfH: tS.h } : meadowN, paint, S.id === 'barrows', S.snow > 0);
   const packed: N = mix(col(S.road), col(S.roadDark), det2.mul(0.4)).mul(DD);
   const roadW: N = hblend(rEdge, meadowN.h, road.h, 0.12).mul(float(1).sub(rockAmt.mul(0.85)));
-  if (!(S.snow > 0)) albedo = mix(albedo, road.c, roadW);
+  const old = S.hour && S.id !== 'barrows' ? wornRoad(road, xz, roadD, tD.h, S.snow > 0) : null;
+  // the land's own sand over it, darker where it is trodden in
+  if (!(S.snow > 0)) albedo = mix(albedo, old ? mix(old.c, albedo.mul(ss(1.9, 3.3, roadD).mul(0.65).add(0.2)), old.blown) : road.c, roadW);
   // verge (spec §4.3): a narrow band of darker, more saturated ground right outside the edge, no pale
   // shoulder (post darkens the shoulder and draws the kerb; a pale band here made roads read wide and blurry)
   const verge: N = ss(3.1, 3.5, roadD).mul(ss(4.6, 3.8, roadD.add(edgeNoise.mul(0.5)))).mul(float(1).sub(rockAmt));
@@ -463,7 +477,8 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   const swept: N = S.snow > 0 ? ss(3.35, 3.05, roadD.add(edgeNoise.mul(0.35))).mul(float(1).sub(rockAmt.mul(0.85))) : float(0);
   if (S.snow > 0) { // a road swept to dark slate between banks of ploughed snow, so foes clear 3:1 on it (tools/lightrender/road-tone.mts)
     const bank: N = ss(2.75, 3.1, roadD.add(edgeNoise.mul(0.5))).mul(ss(3.75, 3.2, roadD));
-    albedo = mix(albedo, mix(road.c, snowCol.mul(1.02), bank.mul(0.8)), swept);
+    // under an hour nobody has swept it: old snow lies over both edges and between the tracks, grey where it is trodden
+    albedo = mix(albedo, old ? mix(old.c, snowCol.mul(ss(1.9, 3.3, roadD).mul(0.74).add(0.18)), old.blown) : mix(road.c, snowCol.mul(1.02), bank.mul(0.8)), swept);
   }
   if (S.ash > 0) {
     const ashAmt: N = ss(0.35, 0.7, macro2.add(det.mul(0.4)).sub(0.2)).mul(S.ash).mul(float(1).sub(rockAmt.mul(0.5)));
