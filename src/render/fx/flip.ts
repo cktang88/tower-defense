@@ -99,7 +99,7 @@ export class FlipPool {
       const body = smoke.xyz.mul(lit.mul(1.25).add(air)).mul(1 / Math.PI);
       // from a deep glow in the folds over the element's own colour to a pale heart
       const h2 = heat.mul(heat), heart = pow(glow.xyz, vec3(0.56)), fire = mix(glow.xyz.mul(glow.xyz.add(0.12)), glow.xyz, clamp(heat.mul(2), 0, 1)).mul(heat).mul(1.5).add(heart.mul(h2.mul(1.9)));
-      const o = min(cover.mul(smoke.w), 1).mul(edge);
+      const o = min(cover.mul(max(smoke.w, clamp(heat.mul(2.2), 0, 0.95))), 1).mul(edge); // where it burns it is solid, however thin its smoke
       return vec4(body.mul(o).add(capHDR(fire.mul(edge), 4).mul(max(addGain, 0.8))), o);
     })();
     return mat;
