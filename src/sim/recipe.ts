@@ -217,6 +217,9 @@ export const LOB_RAM = 0.35;
 export const BEAM_LINE = 1;
 /** a beam's ramp stops at ×4; a Ramjet lets it climb on to ×7 */
 export const beamRampCap = (accel: number) => 3 + 2.5 * accel;
+/** heat a Focus Lens loses a second on its way from one ogre or heavier (mass) to the next; small ones always meet it cold.
+ *  Off for now: 1e9 means it loses everything. 4 or 0.3 is still to be decided, and the texts follow then */
+export const BEAM_KEEP = { mass: 8, cools: 1e9 };
 /** Halo on a Focus Lens: the sweeping beam's damage against a standing beam before its ramp */
 export const HALO_BEAM = 3.2;
 

@@ -7,7 +7,7 @@ import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
 import { ENEMY_TYPES, armorShare, ENEMY_INDEX, AFFIX, DEATH_WINDOW } from './enemies';
 import { DELIVERIES, RUNES, WANE, FUSE, LITTER, ELEMENTS, ELEMENT_INDEX, ALL_ELEMENTS, toAim, autoAim, type ElementId, type Recipe } from './components';
-import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, thinned, FAMILIAR, BEAM_LINE, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM, MINE } from './recipe';
+import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, critOf, SPIN, SPIN_AVG, spinMul, type GlobalBonuses, type TowerStats, ZAP_BLAST, HALO_BEAM, LOB_RAM, CROWD, thinned, FAMILIAR, BEAM_LINE, BEAM_KEEP, packed, beamRampCap, TESLA, HOMEWARD, GATLING, STREAM, fade, settle, pulseReach, heightReach, SIEGE, SLAM, MINE } from './recipe';
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
 import { mulberry32, clamp } from './rng';
@@ -2357,7 +2357,7 @@ export class World implements HordeView {
     const t: Tower = {
       id: this.nextTowerId++, recipe: structuredCloneRecipe(recipe), stats: compileRecipe(recipe, 1, this.bonuses),
       x, y, z, muzzleY: 5.2, level: 1, xp: 0, kills: 0, damageDealt: 0, cooldown: 0.3, heat: 0, overclock: false,
-      disabled: 0, aimYaw: 0, aimPitch: 0, firing: 0, orbitAngle: 0, shotCounter: 0, timer: 0, beamTarget: -1, beamRamp: 0,
+      disabled: 0, aimYaw: 0, aimPitch: 0, firing: 0, orbitAngle: 0, shotCounter: 0, timer: 0, beamTarget: -1, beamRamp: 0, beamKept: 0, beamKeptAt: 0,
       targetMode: toAim(recipe.target),
       spin: 0, spinHeat: 0, vent: 0, lastShot: -9, catalystN: 0,
       // optional fields declared up front (as undefined) so every tower shares one hidden class: the
@@ -2367,7 +2367,7 @@ export class World implements HordeView {
       way: recipe.delivery === 'boulder' || recipe.delivery === 'spring' || recipe.delivery === 'wrecker' ? -1 : undefined, held: undefined, link: -1, lensTarget: -1, refracts: 0, charge: 0, joltAt: 0, bank: 0,
       force: undefined, aimTarget: undefined, stream: 0, dealt: 0, castReady: undefined,
     };
-    asFractions(t, 'damageDealt', 'cooldown', 'heat', 'disabled', 'aimYaw', 'aimPitch', 'firing', 'orbitAngle', 'timer', 'beamRamp', 'spin', 'spinHeat', 'vent', 'lastShot', 'joltAt', 'bank', 'stream', 'dealt');
+    asFractions(t, 'damageDealt', 'cooldown', 'heat', 'disabled', 'aimYaw', 'aimPitch', 'firing', 'orbitAngle', 'timer', 'beamRamp', 'beamKept', 'beamKeptAt', 'spin', 'spinHeat', 'vent', 'lastShot', 'joltAt', 'bank', 'stream', 'dealt');
     // area-tower aim (src/sim/muzzles-area.ts): the kennel is built with its door toward the nearest road
     if (recipe.delivery === 'summon') this.faceRoad(t);
     if (recipe.delivery === 'prism') t.muzzleY = PRISM_LENS_Y;
@@ -2391,7 +2391,7 @@ export class World implements HordeView {
   /** the same tower on another spot: level, parts, cores and records all stay; only its aim and its routes are looked at anew */
   moveTower(t: Tower, x: number, z: number) {
     t.x = x; t.z = z; t.y = heightAt(this.map, x, z);
-    t.beamTarget = -1; t.beamRamp = 0; t.firing = 0; t.lensTarget = -1;
+    t.beamTarget = -1; t.beamRamp = 0; t.beamKept = 0; t.firing = 0; t.lensTarget = -1;
     if (t.recipe.delivery === 'summon') this.faceRoad(t);
     this.recompileAll(); // resonance and range first: routes depend on them
     for (const o of this.towers) {
@@ -3027,12 +3027,22 @@ export class World implements HordeView {
     this.lensAff = null; this.led.lens = 0;
   }
 
+  /** a Focus Lens takes a new enemy: cold, so that a swarm never lets it build up; only from one ogre or heavier to the next some heat stays */
+  private beamTurns(t: Tower, target: number) {
+    t.beamTarget = target;
+    t.beamRamp = target >= 0 && ENEMY_TYPES[this.eType[target]].mass >= BEAM_KEEP.mass ? Math.max(0, t.beamKept - (this.time - t.beamKeptAt) * BEAM_KEEP.cools) : 0;
+  }
+  private beamHeats(t: Tower, target: number, dt: number) {
+    t.beamRamp = Math.min(beamRampCap(t.stats.accel), t.beamRamp + dt * (0.6 + t.stats.accel * 1.8));
+    if (ENEMY_TYPES[this.eType[target]].mass >= BEAM_KEEP.mass) { t.beamKept = t.beamRamp; t.beamKeptAt = this.time; }
+  }
+
   /** Focus Lens beam bent through a route: lens → prism → … → target; the last segment carries the circuit's element */
   private beamRouted(t: Tower, R: NonNullable<ReturnType<World['routeOf']>>, dt: number, dps: number, tick: boolean) {
     const s = t.stats, rig = MUZZLE.beam!, lp = this.mzp, mods = t.recipe.mods;
     const target = R.target;
-    if (target !== t.beamTarget) { t.beamRamp = 0; t.beamTarget = target; }
-    t.beamRamp = Math.min(beamRampCap(s.accel), t.beamRamp + dt * (0.6 + s.accel * 1.8));
+    if (target !== t.beamTarget) this.beamTurns(t, target);
+    this.beamHeats(t, target, dt);
     const ramp = 1 + t.beamRamp * (s.growing > 1 ? 1.5 : 1);
     const L0 = this.lensPoint(R.first);
     t.aimTarget = -1;
@@ -4307,11 +4317,10 @@ export class World implements HordeView {
     let target = t.beamTarget;
     if (target < 0 || !this.eAlive[target] || this.eBuried[target] || (this.eX[target] - t.x) ** 2 + (this.eZ[target] - t.z) ** 2 > range * range || this.unseen(target, t)) {
       target = this.pickTarget(t, range);
-      t.beamRamp = 0; // every enemy has to be heated from cold: a swarm never lets the beam build up
-      t.beamTarget = target;
+      this.beamTurns(t, target);
     }
     if (target < 0) { t.beamRamp = Math.max(0, t.beamRamp - dt * 2); t.aimTarget = -1; return; }
-    t.beamRamp = Math.min(beamRampCap(s.accel), t.beamRamp + dt * (0.6 + s.accel * 1.8));
+    this.beamHeats(t, target, dt);
     const ramp = 1 + t.beamRamp * (s.growing > 1 ? 1.5 : 1);
     const tx = this.eX[target], ty = this.hitY(target), tz = this.eZ[target];
     // the lens swings fast but not instantly onto a new target; the beam always leaves the lens
@@ -4604,7 +4613,7 @@ export class World implements HordeView {
       ledger: this.led.save(),
       time: this.time, spawnClock: this.spawnClock, goldLooted: this.goldLooted, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
-      towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
+      towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, beamKept: t.beamKept, beamKeptAt: t.beamKeptAt, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
         charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, balls: t.balls?.map((b) => ({ ...b, hit: [], at: [] })), lead: t.lead, stream: t.stream, dealt: t.dealt, prey: t.prey, stray: t.stray, lensTarget: t.lensTarget })),
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
       barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,

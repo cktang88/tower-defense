@@ -69,6 +69,8 @@ export interface Tower {
   timer: number;
   beamTarget: number; // enemy index or -1
   beamRamp: number;
+  /** a Focus Lens's heat on the last ogre or heavier it held, and the world time it let go: the next one starts with it, a little cooler */
+  beamKept: number; beamKeptAt: number;
   mutation?: string;
   evolution?: string;
   dmgMul?: number; // permanent multiplier (mutation)

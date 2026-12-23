@@ -4,11 +4,14 @@
 import { Game } from '../../src/game/game';
 import { PUSH } from '../../src/sim/waves';
 import { AFFIX, ENEMY_TYPES } from '../../src/sim/enemies';
-import { beamRampCap } from '../../src/sim/recipe';
+import { RUNES } from '../../src/sim/components';
+import { BEAM_KEEP, beamRampCap } from '../../src/sim/recipe';
 import { goldOf, measure, type Build } from './jobs.mts';
 import type { DeliveryId, ElementId, ModId } from '../../src/sim/components';
 
 if (process.env.PUSHSET) Object.assign(PUSH, JSON.parse(process.env.PUSHSET));
+if (process.env.COOLS) BEAM_KEEP.cools = Number(process.env.COOLS); // heat lost a second between two ogres; 1e9: every one meets it cold
+console.log(`rules: runes ${RUNES.volley ? 'on trial' : 'as on main'}, horde ${PUSH.on ? 'on trial' : 'as on main'}, a Lens loses ${BEAM_KEEP.cools} heat a second between ogres`); // never again a table under the wrong heading
 const B = (d: DeliveryId, e: ElementId, mods: ModId[], specs: string[]): Build => ({ r: { delivery: d, element: e, mods, when: 'none', what: 'nova' }, level: 9, specs });
 export const SETS: Record<string, Build> = {
   lensA: B('beam', 'arcane', ['accelerate', 'overcharge', 'rapid', 'growing'], ['lens', 'ruin', 'apotheosis']), // what the planner buys
