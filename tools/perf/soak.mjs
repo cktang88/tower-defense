@@ -1,11 +1,11 @@
 // Does anything creep up over a long siege? A bot plays one in a real page at normal speed and every minute this counts, after a forced
 // clean-up, what is held: heap, page elements, sound nodes, buffers, textures and shaders on the card, and how long our frames take.
 //   npx vite build --minify false --outDir <dist> && npx vite preview --outDir <dist> --port 4391 --strictPort &
-//   node tools/perf/soak.mjs "http://localhost:4391/?webgl=1&seed=3&quality=high" --minutes 60 [--rest 20] [--speed 1] [--look 20] [--json out.json]
+//   node tools/perf/soak.mjs "http://localhost:4391/?webgl=1&seed=3&quality=high" --minutes 60 [--rest 20] [--speed 1] [--look 20] [--json out.json] [--probe ask.js: evaluated in both pages at the end]
 // At the end the same save is opened in a fresh page: what the old page holds beyond that has piled up, the rest is the size of the battle.
 // Nothing is drawn (as in loadtrace --nocard), so frame times are our code only and the card's own time is missing.
 import { createRequire } from 'node:module';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { buildSync } from 'esbuild';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2], arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
@@ -69,21 +69,23 @@ for (let k = 1; k <= end; k++) {
 // the same battle in a page that has not lived through the siege
 await old.page.waitForFunction(() => window.app.game.run.phase !== 'wave' || window.soak.done, null, { timeout: 900000 }).catch(() => {});
 await old.page.evaluate(() => { window.soak.done = true; const a = window.app; a.ui.state.selected = null; a.inspector.close(); a.game.autosave(); });
-// both pages look at the same place, or the frame times say nothing
-const look = (o) => o.page.evaluate(() => { const r = window.app.rig; r.glide = null; r.target.set(0, 0, 0); r.dist = r.wantDist = 80; r.yaw = 0; });
+// both pages look at the same place at normal speed, or the frame times say nothing
+const look = (o) => o.page.evaluate(() => { window.app.game.speed = 1; const r = window.app.rig; r.glide = null; r.target.set(0, 0, 0); r.dist = r.wantDist = 80; r.yaw = 0; });
 await look(old);
 await old.page.waitForTimeout(15000); await old.page.evaluate(() => { window.__ms.length = 0; }); await old.page.waitForTimeout(15000);
 const was = await count(old, 'old page, same break'), a = await lists(old), aHeld = await old.page.evaluate(() => window.soak.held()), aCost = await profile(old), aCalm = await old.page.evaluate(() => window.soak.calm());
+if (arg('probe')) console.log('probe old', JSON.stringify(await old.page.evaluate(readFileSync(arg('probe'), 'utf8')), null, 1));
 await old.page.close();
 const fresh = await open(true); await fresh.page.evaluate(() => { window.soak.done = true; }); await look(fresh);
 await fresh.page.waitForTimeout(40000); await fresh.page.evaluate(() => { window.__ms.length = 0; }); await fresh.page.waitForTimeout(15000);
 const now = await count(fresh, 'fresh page, same save'), b = await lists(fresh), bHeld = await fresh.page.evaluate(() => window.soak.held()), bCost = await profile(fresh), bCalm = await fresh.page.evaluate(() => window.soak.calm());
+if (arg('probe')) console.log('probe fresh', JSON.stringify(await fresh.page.evaluate(readFileSync(arg('probe'), 'utf8')), null, 1));
 const more = (x, y, least, n, f = (v) => v) => Object.entries(x).map(([k, v]) => [k, v, y[k] ?? 0]).filter(([, v, w]) => v - w >= least).sort((p, q) => q[1] - q[2] - p[1] + p[2]).slice(0, n).forEach(([k, v, w]) => console.log(`  ${f(v)} (fresh ${f(w)})  ${k}`));
 console.log('held by the card, more in the old page:'); more(aHeld, bHeld, 1, 60); console.log('  all of it, MB:', Object.entries(aHeld).filter(([k]) => k.startsWith('MB ')).sort((p, q) => q[1] - p[1]).slice(0, 12).map(([k, v]) => `${k.slice(3)} ${v} (${bHeld[k] ?? 0})`).join(', '));
 console.log(`draws a frame ${aCalm['all draws']} (fresh ${bCalm['all draws']}), uploads ${aCalm.uploads} (${bCalm.uploads}), paused ${aCalm.paused} (${bCalm.paused}); drawn more in the old page:`); more(aCalm, bCalm, 0.2, 40);
 console.log('ms a frame, more in the old page:'); more(aCost, bCost, 0.08, 45, (v) => v.toFixed(2));
 console.log('lists longer in the old page:');
 more(a, b, 40, 40);
-if (arg('json')) writeFileSync(arg('json'), JSON.stringify({ rows, held, was, now, a, b, aHeld, bHeld, aCost, bCost }));
+if (arg('json')) writeFileSync(arg('json'), JSON.stringify({ rows, held, was, now, a, b, aHeld, bHeld, aCost, bCost, aCalm, bCalm }));
 await browser.close();
 console.log('END');

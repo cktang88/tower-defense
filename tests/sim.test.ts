@@ -344,6 +344,12 @@ test('heavy foes besiege roadside towers; wrecks are rebuilt', () => {
   assert.ok(wrecked, `tower wrecked (hp ${t.hp})`);
   w.repairTowers();
   assert.ok(!t.wrecked && t.disabled === 0 && t.hp === t.maxHp);
+  // the shake of a blow ends soon after it: it once went on for the rest of the siege
+  w.spawn(ENEMY_INDEX.ogre, 0, 0, 50, 38);
+  let hit = 0; for (let s = 0; s < 60 * 30 && !hit; s++) { w.tick(1 / 30); hit = t.hitT ?? 0; }
+  assert.ok(hit > 0, 'struck again');
+  w.eAlive.fill(0); w.eCount = 0; for (let s = 0; s < 15; s++) w.tick(1 / 30);
+  assert.equal(t.hitT, 0);
 });
 
 test('aiming at flyers prefers its prey', () => {

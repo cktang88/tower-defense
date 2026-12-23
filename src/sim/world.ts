@@ -2666,6 +2666,7 @@ export class World implements HordeView {
     for (const t of this.towers) {
       this.salvo = 1;
       t.firing = Math.max(0, t.firing - dt * 4);
+      if (t.hitT) t.hitT = Math.max(0, t.hitT - dt); // or it trembles from its first blow to the end of the siege
       if (t.stream) t.stream *= 1 - dt / STREAM;
       { // the tower's own output over its last two shots (at least a second), and what it has really dealt in that time (spread)
         const q = t.stats, fast = (t.overclock ? 2 : 1) * (this.frenzyT > 0 ? 1.6 : 1) * (t.bank! > 0 ? 2 : 1), beam = t.recipe.delivery === 'beam';

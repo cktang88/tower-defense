@@ -92,16 +92,30 @@ export function held(): Record<string, number> {
   out['scene objects'] = all; out['scene objects visible'] = seen; out['draws'] = r.info.render.drawCalls;
   return out;
 }
-/** what a second of calm costs: draws and uploads by thing, per frame */
+/** what two seconds of calm cost: draws and uploads a frame, by the thing drawn and by the values that changed */
 export async function calm(): Promise<Record<string, number>> {
-  const a = W.app, b = a.engine.renderer.backend, out: Record<string, number> = {}, draw = b.draw, f0 = a.frames ?? 0;
-  const add = (k: string, n: number) => { out[k] = (out[k] ?? 0) + n; };
-  const up = b.updateBinding, ua = b.updateAttribute; b.updateBinding = function (q: any) { now = `block ${q.name}`; up.call(this, q); now = ''; }; b.updateAttribute = function (q: any) { now = `list of ${q.count ?? q.data?.count}x${q.itemSize}`; ua.call(this, q); now = ''; };
-  b.draw = function (ro: any, info: any) { add(`draw ${called(ro.object)} ${ro.material.name || ro.material.type}`, 1); return draw.call(this, ro, info); };
-  const P = WebGL2RenderingContext.prototype, sub = P.bufferSubData; let calls = 0, n0 = 0, now = '';
-  (P as any).bufferSubData = function (...q: any[]) { calls++; if (n0++ % 7 === 0) add(`upload ${(new Error().stack ?? '').split('\n').map((l) => /at (?:async )?(\S+)/.exec(l)?.[1]?.split('.').pop() ?? '').filter((f) => f && !/^(Error|bufferSubData|time|frame|render|http|<anon)/i.test(f)).slice(0, 7).join('<')} ${now}`, 7); return (sub as any).apply(this, q); };
-  await new Promise((r) => setTimeout(r, 2000));
-  b.draw = draw; b.updateBinding = up; b.updateAttribute = ua; P.bufferSubData = sub; const n = Math.max(1, (a.frames ?? 0) - f0 || 120);
+  const a = W.app, r = a.engine.renderer, b = r.backend, B = r._bindings, G = r._geometries, out: Record<string, number> = {};
+  const add = (k: string, n = 1) => { out[k] = (out[k] ?? 0) + n; };
+  let ro: any = null, changed: string[] = [], calls = 0;
+  const who = () => ro ? `${called(ro.object)} ${ro.material.name || ro.material.type}` : 'nobody';
+  const keep = { draw: b.draw, binding: b.updateBinding, attribute: b.updateAttribute, bind: B.updateForRender, geo: G.updateForRender };
+  b.draw = function (o: any, info: any) { add(`draw ${called(o.object)} ${o.material.name || o.material.type}`); return keep.draw.call(this, o, info); };
+  B.updateForRender = function (o: any) { ro = o; try { return keep.bind.call(this, o); } finally { ro = null; } };
+  G.updateForRender = function (o: any) { ro = o; try { return keep.geo.call(this, o); } finally { ro = null; } };
+  let proto: any = null, byType: any = null;
+  for (const o of r._objects._renderObjects ?? []) for (const g of o?._bindings ?? []) for (const q of g.bindings) if (!proto && q.updateByType) { proto = q; while (!Object.prototype.hasOwnProperty.call(proto, 'updateByType')) proto = Object.getPrototypeOf(proto); }
+  if (proto) { byType = proto.updateByType; proto.updateByType = function (u: any) { const hit = byType.call(this, u); if (hit) changed.push(u.nodeUniform?.node?.name || u.nodeUniform?.node?.scope || u.nodeUniform?.node?.type || u.name); return hit; }; }
+  b.updateBinding = function (q: any) { add(`block ${q.name} | ${who()} | ${changed.slice(0, 5).join()}${changed.length > 5 ? ` +${changed.length - 5}` : ''}`); changed = []; return keep.binding.call(this, q); };
+  b.updateAttribute = function (q: any) {
+    const at = q.data ?? q, names = Object.entries(ro?.geometry?.attributes ?? {}).filter(([, v]: any) => (v.data ?? v) === at || v === q).map(([k]) => k).join();
+    add(`list ${names || (ro?.geometry?.index === q ? 'index' : 'storage')} | ${who()}`); return keep.attribute.call(this, q);
+  };
+  const P = WebGL2RenderingContext.prototype, sub = P.bufferSubData;
+  (P as any).bufferSubData = function (...q: any[]) { calls++; return (sub as any).apply(this, q); };
+  const L = (window as any).__ms, f0 = L.length;
+  await new Promise((q) => setTimeout(q, 2000));
+  b.draw = keep.draw; b.updateBinding = keep.binding; b.updateAttribute = keep.attribute; B.updateForRender = keep.bind; G.updateForRender = keep.geo; P.bufferSubData = sub; if (proto) proto.updateByType = byType;
+  const n = Math.max(1, L.length - f0);
   for (const k in out) out[k] = +(out[k] / n).toFixed(2);
   out['uploads'] = +(calls / n).toFixed(1); out['paused'] = Number(!!a.game.paused); out['all draws'] = +Object.entries(out).filter(([k]) => k.startsWith('draw ')).reduce((x, [, v]) => x + v, 0).toFixed(0);
   return out;
