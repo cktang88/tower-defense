@@ -269,7 +269,7 @@ export class World implements HordeView {
   eCell = new Int32Array(MAX_ENEMIES);
   /** seconds left: Wet, dragged down by gravity, sliding from a shove, panicking; and nerve already spent at a fire line */
   eWet = new Float32Array(MAX_ENEMIES); eGround = new Float32Array(MAX_ENEMIES); eShoved = new Float32Array(MAX_ENEMIES);
-  ePanic = new Float32Array(MAX_ENEMIES); /** 1: it runs back because a fall put it ahead, and gains no road meanwhile */ eBack = new Uint8Array(MAX_ENEMIES); /** and metres to the gate it would have now without that fall */ eDue = new Float32Array(MAX_ENEMIES); eNerve = new Float32Array(MAX_ENEMIES);
+  ePanic = new Float32Array(MAX_ENEMIES); /** 1: it runs back because a fall put it ahead, and gains no road meanwhile */ eBack = new Uint8Array(MAX_ENEMIES); /** metres to the gate it would have now without that fall, 0: it owes nothing. Another throw, a shove or a fright on the way does not cancel it */ eDue = new Float32Array(MAX_ENEMIES); eNerve = new Float32Array(MAX_ENEMIES);
   /** frost statue: 1 while entombed, and the damage its ice is holding */
   eStatue = new Uint8Array(MAX_ENEMIES); eIce = new Float32Array(MAX_ENEMIES);
   /** venom received (dps); the infection grows to incubateMax times this inside a living host */
@@ -694,7 +694,7 @@ export class World implements HordeView {
     } else if (ePanic[i] > 0) {
       // bolt back the way it came, off to one side
       ePanic[i] -= dt; eStuck[i] = 0;
-      if (this.eBack[i]) { this.eDue[i] -= this.eSpeed[i] * dt; if (ePanic[i] <= 0 && this.toGate(i) < this.eDue[i] - 2) ePanic[i] = 0.3; } // slower uphill than reckoned: on, until it is as late as it would have been
+      if (this.eDue[i] > 0) { this.eDue[i] = Math.max(0, this.eDue[i] - this.eSpeed[i] * dt); if (ePanic[i] <= 0) { if (this.toGate(i) < this.eDue[i] - 2) ePanic[i] = 0.3; else this.eDue[i] = 0; } } // slower uphill than reckoned: on, until it is as late as it would have been
       pathPoint(p, Math.max(0, eS[i] - 3), P);
       const side = i & 1 ? 3 : -3;
       T[5] = P.x - P.tz * side; T[6] = P.z + P.tx * side;
@@ -824,7 +824,7 @@ export class World implements HordeView {
       if (impact > 9) this.hurt(i, (impact - 9) * 0.04 * this.eMaxHp[i] + (impact - 9) * 6, 'gravity', this.eLastTower[i], false, 9, true, this.led.thrower(i, this.led.row(this.eLastTower[i])));
       if (this.eTouch[i] & 8 && (impact > 4 || kick > 4) && !this.off(3)) this.crush(i);
       if (this.eAlive[i]) {
-        const road = this.ePath[i], was = this.eS[i], left = this.toGate(i);
+        const road = this.ePath[i], was = this.eS[i], left = Math.max(this.toGate(i), this.eDue[i]);
         this.resyncPath(i); this.led.shoveBy[i] = 65535; // on its feet again
         if (kick > 0) {
           this.eKick[i] = this.eTurn[i] = 0; this.eDown[i] = V.lie; this.eSteady[i] = this.time + V.lie + V.steady;
@@ -833,7 +833,8 @@ export class World implements HordeView {
         }
         // a fall onto a stretch nearer to the gate is no short cut either: it runs back up the road first, and is as late as if it had walked
         const won = left - this.toGate(i);
-        if (won > GAINED) { this.eBack[i] = 1; this.eDue[i] = left; this.ePanic[i] = Math.max(this.ePanic[i], ((this.map.over !== null ? 0.6 : 0.5) * won + 0.3 * Math.min(won, 10)) / Math.max(1, this.eSpeed[i])); this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
+        this.eDue[i] = won > GAINED ? left : 0;
+        if (won > GAINED) { this.eBack[i] = 1; this.ePanic[i] = Math.max(this.ePanic[i], ((this.map.over !== null ? 0.6 : 0.5) * won + 0.3 * Math.min(won, 10)) / Math.max(1, this.eSpeed[i])); this.eBestS[i] = this.eS[i]; this.eStuck[i] = 0; }
       }
       this.plates.landed(i);
     }
@@ -1760,7 +1761,7 @@ export class World implements HordeView {
   private spawnVerbs(i: number, equip: number) {
     this.waveBodies++;
     this.eTrait[i] = equip;
-    this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.ePanic[i] = 0; this.eBack[i] = 0; this.eNerve[i] = 0;
+    this.eCell[i] = -1; this.eWet[i] = 0; this.eGround[i] = 0; this.eShoved[i] = 0; this.ePanic[i] = 0; this.eBack[i] = 0; this.eDue[i] = 0; this.eNerve[i] = 0;
     this.eStatue[i] = 0; this.eIce[i] = 0; this.eLure[i] = -1; this.eLureT[i] = 0; this.eLootT[i] = 0; this.eCarry[i] = 0; this.eLured[i] = 0; this.ePurse[i] = 0;
     this.eNextShove[i] = 0; this.eNextPanic[i] = 0; this.eRewound[i] = 0; this.eArcN[i] = 0; this.eTouch[i] = 0; this.eDose[i] = 0; this.ePaidT[i] = 0;
     for (let h = 0; h < HIST; h++) this.remember(i, h);
@@ -1818,7 +1819,7 @@ export class World implements HordeView {
     else if (S.kind[k] === SURF.FIRE) {
       if (trait === TRAIT_WET) { S.douse(k); return; }
       if (S.fresh[k] > 0 && this.ePath[i] >= 0 && this.time >= this.eNextPanic[i] && !this.fearless(i, def) && this.delay(i, VERB.panicTime)) {
-        this.eNextPanic[i] = this.time + VERB.panicCd; this.ePanic[i] = VERB.panicTime; this.eBack[i] = 0;
+        this.eNextPanic[i] = this.time + VERB.panicCd; this.ePanic[i] = Math.max(this.ePanic[i], VERB.panicTime); this.eBack[i] = this.eDue[i] > 0 ? 1 : 0;
       }
       if (this.eBurn[i] < 1) this.eBurn[i] = 1;
       const heat = S.heat(k);
@@ -2001,7 +2002,7 @@ export class World implements HordeView {
     // up the road it came; on ice nothing stops the slide
     const v = ((VERB.shove * power) / Math.sqrt(Math.max(1, def.mass))) * (chained ? 0.4 : 1); // at 0.4 of the speed a chained foe slides about a fifth as far
     this.eVx[i] = -tx * v; this.eVz[i] = -tz * v;
-    this.eShoved[i] = 0.5; this.ePanic[i] = 0; this.touched(i, 3); this.led.shove(i, by);
+    this.eShoved[i] = 0.5; this.ePanic[i] = this.eDue[i] > 0 ? 0.3 : 0; this.touched(i, 3); this.led.shove(i, by);
   }
   /** a body gravity threw lands on the horde: everyone under it takes a share of ITS max health, so heavy bodies are the best ammunition */
   private crush(i: number) {

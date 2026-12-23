@@ -39,3 +39,25 @@ test('thrown at random on every map: nobody is stranded, in the rock, off the ma
   for (let l = 0; l < LAYOUTS.length; l++) assert.ok(round(l, 1, 0) > 10);
 });
 test('who falls 170 m of road ahead, from the top of The Descent to its foot, runs back up until he is as late as he would have been', () => { assert.ok(round(6, 7, 26) > 10); });
+test('who runs back from a fall that put him ahead still does so after a second throw, a shove or a fright', () => {
+  const map = generateMap(23, 'barrows', 6), kind = ENEMY_TYPES.findIndex((d) => d.kind === 'goblin'), left = (w: World, i: number) => map.paths[w.ePath[i]].length - w.eS[i];
+  /** seconds until he is at the gate, thrown off the road at `s` and disturbed on his way back */
+  const run = (s: number, side: number, then?: (w: World, i: number) => void) => {
+    const w = new World(map, 5), i = w.spawn(kind, 0, 0, 1e4, s); let k = 0;
+    const go = (until: () => boolean) => { while (k < 9000 && w.eAlive[i] && !until()) { w.tick(1 / 30); w.events.length = 0; k++; } };
+    go(() => k === 10); const was = left(w, i);
+    if (side) {
+      const yaw = Math.atan2(w.eVx[i], w.eVz[i]) + side * 1.57; w.fling(i, Math.sin(yaw), Math.cos(yaw), 17, 12, 0);
+      go(() => w.eAir[i] === 0); if (was - left(w, i) < 80) return 0;
+      go(() => k % 30 === 0); then?.(w, i);
+    }
+    go(() => false); return w.eY[i] > CHASM_FLOOR + 9 ? k / 30 : 0;
+  };
+  let seen = 0;
+  for (let s = 40; s < 260 && seen < 2; s += 6) for (const side of [1, -1]) {
+    if (!run(s, side)) continue;
+    const free = run(s, 0); seen++;
+    for (const [what, then] of [['thrown again', (w: World, i: number) => { w.fling(i, 0, 0, 0, 12, 0); }], ['frightened', (w: World, i: number) => { (w as any).paintGround(w.eX[i], w.eY[i], w.eZ[i], 3, 'fire', 1, 0); }]] as const) assert.ok(run(s, side, then) > free - 1.7, `${what} at ${s} m: ${run(s, side, then).toFixed(1)} s, walking ${free.toFixed(1)} s`);
+  }
+  assert.ok(seen, 'somebody fell far ahead');
+});
