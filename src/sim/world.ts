@@ -5169,7 +5169,7 @@ export class World implements HordeView {
     if (this.craters.length) this.updateCraters(dt);
     if (this.rocks.length) this.updateRocks(dt);
     if (this.ties.length || this.hauls.length) this.updateChains(dt);
-    this.surface.update(dt, this.rnd);
+    this.surface.update(dt, this.waveActive() ? this.rnd : this.embers);
     this.strata.update(dt);
     this.updateCoins(dt);
     // damage numbers: flush accumulated damage every ~0.3s per enemy
@@ -5192,6 +5192,8 @@ export class World implements HordeView {
     return out;
   }
 
+  /** what still burns after a wave spreads by dice of its own: no save holds the ground, and a run gone on with throws none for it */
+  private embers = mulberry32(1);
   waveActive() { return this.spawnQueue.length > 0 || this.aliveCount > 0; }
 
   /**
@@ -5206,8 +5208,8 @@ export class World implements HordeView {
       this.host = this.run = this.big = 0; this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       // nothing of the last fight that a save does not hold: a run gone on with has none of it
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; t.wireT = t.cloudT = t.vast = t.vastT = t.stray = t.marks = 0; t.cloud = t.fan = t.fanMid = t.fanWide = t.prey = t.lit = t.flung = undefined; t.over = undefined; t.leadTo = t.lead; }
-      this.stuck.clear(); this.winched.clear(); this.ties.length = this.hauls.length = this.rocks.length = this.craters.length = 0; this.chords.clear(); this.arcTrigReady.clear();
-      for (const p of this.projectiles) { p.hit.fill(-1); p.target = -1; if (p.rung) p.rung.length = 0; } // whom a familiar or a mine knew is dead: the new enemies in their places are nobody it has bitten
+      this.stuck.clear(); this.winched.clear(); this.ties.length = this.hauls.length = this.rocks.length = this.craters.length = 0; this.arcTrigReady.clear();
+      for (const p of this.projectiles) { p.hit.fill(-1); p.target = -1; p.hunt = undefined; p.prey = 0; if (p.rung) p.rung.length = 0; } // whom a familiar or a mine knew is dead: the new enemies in their places are nobody it has bitten
       this.crowd.reset(); this.boulders.reset(); this.plates.reset(); this.wreckers.reset();
       this.surface.reset(this.strata.on); // not saved: a loaded run starts the wave on the same clean ground
       this.free.length = 0;
@@ -5241,18 +5243,21 @@ export class World implements HordeView {
     for (let i = 0; i < this.eCount; i++) if (this.eAlive[i]) row.set(this.eSerial[i], row.size);
     const place = (i: number) => (i >= 0 && this.eAlive[i] ? row.get(this.eSerial[i])! : -1);
     const rows = (r: number[] = []) => r.flatMap((q, k) => (k % 2 === 0 && row.has(q) ? [row.get(q)!, r[k + 1]] : []));
+    const shots = this.projectiles.filter((p) => p.active).slice(-1500), first = (serial: number) => (row.has(serial) ? row.get(serial)! + 1 : 0); // 0: nobody
     return {
       corpses: this.strata.on ? this.surface.saveCorpses() : [], corpseHues: this.strata.on ? this.strata.hueSave() : [], torches: this.strata.torches,
       ledger: this.led.save(),
       dice: this.rnd.at?.(), aimScan: this.aimScan, time: this.time, spawnClock: this.spawnClock, goldLooted: this.goldLooted, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
       towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, beamKept: t.beamKept, beamKeptAt: t.beamKeptAt, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
-        joltAt: t.joltAt, bank: t.bank, charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, saved: t.saved, grown: t.grown, tolls: t.tolls, shells: t.shells, risen: t.risen, anvil: t.anvil && { ...t.anvil }, lanceT: t.lanceT, lanceSum: t.lanceSum, dark: t.dark, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, balls: t.balls?.map((b) => ({ ...b, hit: [], at: [] })), lead: t.lead, stream: t.stream, dealt: t.dealt, prey: t.prey, stray: t.stray, lensTarget: t.lensTarget })),
+        joltAt: t.joltAt, bank: t.bank, charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, saved: t.saved, grown: t.grown, tolls: t.tolls, shells: t.shells, risen: t.risen, anvil: t.anvil && { ...t.anvil }, lanceT: t.lanceT, lanceSum: t.lanceSum, dark: t.dark, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, balls: t.balls?.map((b) => ({ ...b, hit: [], at: [] })), lead: t.lead, stream: t.stream, dealt: t.dealt, prey: t.prey?.filter((q) => row.has(q)).map(first), stray: t.stray, lensTarget: t.lensTarget })),
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
       barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,
       // at most 1500 shots in flight, which keeps the save well inside the localStorage quota
-      projectiles: this.projectiles.filter((p) => p.active).slice(-1500).map((p) => ({ ...p, hit: Array.from(p.hit, place), target: place(p.target), rung: rows(p.rung) })),
+      projectiles: shots.map((p) => ({ ...p, hit: Array.from(p.hit, place), target: p.kind === 'mine' && p.target >= 0 && !this.eAlive[p.target] ? MAX_ENEMIES - 1 : place(p.target), /* a mine that has clicked goes off, whoever stepped on it may be dead */
+        rung: rows(p.rung), hunt: p.hunt !== undefined && this.same(p.hunt, p.huntS!) ? place(p.hunt) : undefined, huntS: first(p.huntS ?? 0), prey: first(p.prey) })),
       fields: this.fields.filter((f) => f.active).map((f) => ({ ...f })),
+      chords: [...this.chords].map(([id, c]) => ({ ...c, id, p: shots.indexOf(c.p) })).filter((c) => c.p >= 0),
       pending: this.pending.map((m) => ({ ...m })), stones: this.boulders.save(),
     };
   }
@@ -5264,7 +5269,9 @@ export class World implements HordeView {
     this.time = s.time; this.spawnClock = s.spawnClock; this.goldLooted = s.goldLooted ?? 0; this.frenzyT = s.frenzyT;
     this.bridgeHp = [...s.bridgeHp]; this.bridgeMax = [...s.bridgeMax]; this.bridgeDown = [...s.bridgeDown]; this.bridgeGrace = [...s.bridgeGrace];
     this.stats2.bridgesBroken = s.bridgesBroken;
+    const serial = (n = 0) => (n > 0 ? n - 1 + this.serialNext : 0);
     s.towers.forEach((st, k) => { const t = this.towers[k]; if (t) for (const [q, v] of Object.entries(st)) if (v !== undefined) (t as unknown as Record<string, unknown>)[q] = v; });
+    for (const t of this.towers) if (t.prey) t.prey = t.prey.map(serial);
     this.towers = [...this.towers]; // ids changed: invalidate the id lookup
     this.nextTowerId = s.nextTowerId;
     this.lensCache.clear(); this.recompileAll(); // a Prism's strength is kept by its number, and some paths and laws go by who is linked to whom
@@ -5272,7 +5279,8 @@ export class World implements HordeView {
     this.postId = s.postId;
     s.barricades.forEach((sb, k) => { const b = this.barricades[k]; if (b) Object.assign(b, sb); });
     this.barricadeId = s.barricadeId; this.smelterId = s.smelterId;
-    this.projectiles = s.projectiles.map((p) => ({ ...p, hit: Int32Array.from(p.hit), rung: Array.isArray(p.rung) ? p.rung.map((q, k) => (k % 2 ? q : q + this.serialNext)) : [] }) as Proj); // loadHorde() comes next and hands out these serials
+    this.projectiles = s.projectiles.map((p) => ({ ...p, hit: Int32Array.from(p.hit), rung: Array.isArray(p.rung) ? p.rung.map((q, k) => (k % 2 ? q : q + this.serialNext)) : [], huntS: serial(p.huntS), prey: serial(p.prey) }) as Proj); // loadHorde() comes next and hands out these serials
+    this.chords = new Map((s.chords ?? []).map(({ id, ...c }) => [id, { ...c, p: this.projectiles[c.p] }]));
     this.familiarCount = this.projectiles.filter((p) => p.kind === 'familiar').length;
     this.fields = s.fields.map((f) => ({ ...f }));
     this.pending = s.pending.map((m) => ({ ...m })); this.boulders.load(s.stones ?? []);

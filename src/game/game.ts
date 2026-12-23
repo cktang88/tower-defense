@@ -1112,7 +1112,9 @@ export class Game {
     const t = this.world.towerById(id);
     const sp = SPEC_BY_ID[specId];
     if (!t || !sp || pendingSpecTier(t.level, t.specs) !== sp.tier || !specFits(specId, t.recipe.delivery)) return;
-    t.specs = [...(t.specs ?? []), specId].sort((a, b) => (SPEC_BY_ID[a]?.tier ?? 0) - (SPEC_BY_ID[b]?.tier ?? 0));
+    const specs = [...(t.specs ?? []), specId].sort((a, b) => (SPEC_BY_ID[a]?.tier ?? 0) - (SPEC_BY_ID[b]?.tier ?? 0));
+    if (specsThatFit(specs, t.recipe.delivery).length < specs.length) return; // it would work against one the tower has: the card is not offered either
+    t.specs = specs;
     this.world.recompile(t);
     this.world.events.push({ t: 'levelup', towerId: t.id });
     this.toast(`${sp.icon} ${sp.name}: ${sp.blurb}`, 'epic', 0);

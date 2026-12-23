@@ -120,7 +120,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
     sell() { const t = tower(); if (!t || rnd() > 0.4) return; const v = g.sellValue(t), paid = g.invested(t), gold = g.world.gold; g.sellTower(t.id); expect(near(g.world.gold - gold, v) && v <= paid / 2, `sold for ${v} of ${paid}`); },
     move() { const t = tower(); if (!t) return; h.selected = t.id; const cost = g.moveCost(t), gold = g.world.gold; if (Hand.takeMove(g, h).did === 'took') { const s = rnd() < 0.6 ? beside() : spot(), r = Hand.useAt(g, h, ...s, false); if (r?.did !== 'refused' && t.x === s[0]) expect(near(gold - g.world.gold, cost), 'moving took another price'); } Hand.drop(h); },
     level() { const t = tower(); if (t) for (let k = 0; k < 3; k++) g.buyLevel(t.id); },
-    path() { const t = tower(); if (!t) return; const all = Object.values(SPEC_BY_ID), can = specsForTier(pendingSpecTier(t.level, t.specs), t.recipe.delivery); g.chooseSpec(t.id, pick(can.length ? can : all).id); },
+    path() { const t = tower(); if (!t) return; const all = Object.values(SPEC_BY_ID), can = specsForTier(pendingSpecTier(t.level, t.specs), t.recipe.delivery, t.specs); g.chooseSpec(t.id, pick(can.length ? can : all).id); },
     fit() {
       const t = tower(); if (!t) return;
       const slot = pick(['mod:0', 'mod:1', 'mod:2', 'mod:3', 'element', 'when', 'what'] as const), f = rnd() < 0.25 ? Fit.takeOut(g, t, slot) : pick(Fit.optionsFor(g, t, slot)), gold = g.world.gold;

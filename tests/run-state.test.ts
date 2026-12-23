@@ -338,7 +338,7 @@ test('with the new paths, no tower begins a wave with something a save does not 
       const seen = /^(invested|maxHp|hp|firing|aimTarget|beamTarget|hitT|murkT|blindT|force|ringOn|evolution|wrecked|xp|kills|stats|balls|hush|resonance|specs|cores|recipe)$/; // drawn only, or held by the game layer
       const tell = (t: object) => Object.fromEntries(Object.entries(t).filter(([q, v]) => !seen.test(q) && v !== undefined && v !== 0));
       g.world.towers.forEach((t, k) => assert.deepEqual(tell(t), tell(b.world.towers[k]), `${t.recipe.delivery} ${t.specs}`));
-      const v = b.world as any; for (const q of ['rocks', 'craters', 'ties', 'hauls']) assert.deepEqual(w[q], v[q], q); for (const q of ['stuck', 'winched', 'chords', 'arcTrigReady']) assert.equal(w[q].size, v[q].size, q);
+      const v = b.world as any; for (const q of ['rocks', 'craters', 'ties', 'hauls']) assert.deepEqual(w[q], v[q], q); for (const q of ['stuck', 'winched', 'arcTrigReady']) assert.equal(w[q].size, v[q].size, q);
     }
   } finally { PATHS.on = was; }
 });
@@ -350,7 +350,32 @@ test('a tower keeps no new path that would do nothing for its weapon: from an ol
   try {
     const b = new Game(); assert.ok(b.loadSave()); const T = b.world.towers;
     assert.deepEqual(T.map((t) => t.specs), [['ruin'], ['widepulse', 'resonantpulse'], ['sharpshooter']]); assert.deepEqual(T.map((t) => b.invested(t)), paid); assert.equal(T[0].level, 9);
-    b.chooseSpec(T[0].id, 'sharpshooter'); assert.deepEqual(T[0].specs, ['ruin']); b.chooseSpec(T[0].id, 'longchute'); assert.deepEqual(T[0].specs, ['longchute', 'ruin'], 'and may choose again');
+    b.chooseSpec(T[0].id, 'sharpshooter'); assert.deepEqual(T[0].specs, ['ruin']); b.chooseSpec(T[0].id, 'longchute'); T[1].level = 9; b.chooseSpec(T[1].id, 'apotheosis'); assert.deepEqual(T[1].specs, ['widepulse', 'resonantpulse'], 'nor beside a path it works against'); assert.deepEqual(T[0].specs, ['longchute', 'ruin'], 'and may choose again');
     b.world.gold = 1e6; assert.ok(b.reforge(T[2].id, { ...T[2].recipe, delivery: 'boulder' })); assert.deepEqual(T[2].specs ?? [], []);
   } finally { PATHS.on = was; }
+});
+
+test('ground that burns on after a wave does not touch the dice a save holds', () => {
+  const g = fresh(5), w = g.world, S = w.surface; for (let k = 0; k < S.fuel.length; k++) S.fuel[k] = 1;
+  S.ignite(S.cell(0, 0, 0), 50, 0); assert.equal(g.run.phase, 'build'); const at = w.rnd.at!(); let burnt = 0;
+  for (let k = 0; k < 60; k++) { g.update(0.05); burnt = Math.max(burnt, S.kind.reduce((n: number, q: number) => n + Number(q !== 0), 0)); }
+  assert.ok(burnt > 3, `the fire spreads: ${burnt}`); assert.equal(w.rnd.at!(), at);
+});
+
+test('shots a Choir has gathered are still in it after closing the page', () => {
+  const g = fresh(5), w = g.world as any; g.world.gold = 1e6; const put = (d: string) => { for (let k = 0; k < 4000; k++) { const t = g.placeTower({ delivery: d, element: 'fire', mods: [], when: 'none', what: 'nova' } as never, ((k * 37) % 120) - 60, ((k * 53) % 120) - 60); if (t) return t; } throw new Error('no room'); };
+  const L = put('prism'), t = put('bolt'); L.level = 9; L.specs = ['choir']; const shot = () => { const p = w.newProj(t, L.x, L.y + 3, L.z, 5, 0, 0, 0); p.route = L.id; return p; };
+  shot(); const p = shot(), q = shot(); assert.equal(w.joins(p, t, L), false); assert.equal(w.joins(q, t, L), false); const sum = p.damage + q.damage; g.autosave();
+  const b = new Game(); assert.ok(b.loadSave()); const c = (b.world as any).chords.get(L.id); assert.ok(c);
+  assert.deepEqual([c.n, c.sum], [2, sum]); assert.ok(c.p.active && (b.world as any).projectiles.includes(c.p)); (b.world as any).time = c.until; const T = b.world.towers;
+  assert.ok((b.world as any).joins(c.p, T[1], T[0])); assert.ok(c.p.damage > sum, 'and leave together');
+});
+
+test('after closing the page a clicked mine still goes off, and nobody new is taken for an enemy of the last wave', () => {
+  const g = fresh(5), w = g.world as any; g.world.gold = 1e6; let t: any = null; for (let k = 0; k < 4000 && !t; k++) t = g.placeTower({ delivery: 'mine', element: 'fire', mods: [], when: 'none', what: 'nova' } as never, ((k * 37) % 120) - 60, ((k * 53) % 120) - 60);
+  const mine = () => { const p = w.newProj(t, t.x, t.y, t.z, 0, 0, 0, 0); p.kind = 'mine'; p.life = 30; return p; }, a = mine(), b = mine(), c = mine();
+  const i = w.spawn(0, 0), j = w.spawn(0, 0); a.target = i; a.retarget = 0.1; b.hunt = i; b.huntS = w.eSerial[i]; b.prey = w.eSerial[i]; t.prey = [w.eSerial[i], w.eSerial[j]]; c.hunt = j; c.huntS = w.eSerial[j]; w.kill(i, 'fire', 0, 0, false);
+  g.autosave(); const L = new Game(); assert.ok(L.loadSave()); const v = L.world as any, [A, B, C] = v.projectiles, k = [...v.eAlive].indexOf(1); // one enemy is still there, and is gone on with
+  assert.equal(v.aliveCount, 1); assert.equal(B.hunt, undefined); assert.equal(B.prey, 0); assert.deepEqual([C.hunt, C.huntS], [k, v.eSerial[k]]); assert.deepEqual(v.towers[0].prey, [v.eSerial[k]]);
+  assert.ok(A.target >= 0); for (let s = 0; s < 10; s++) v.tick(1 / 40); assert.ok(!A.active, 'it went off'); assert.ok(B.active);
 });
