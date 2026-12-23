@@ -208,3 +208,13 @@ test('a plate that found no road in reach is laid as soon as its tower reaches o
   }
   assert.ok(seen, 'found such a place');
 });
+
+test('a tower reforged into a Spring Plate has its plate at once: a wall put up before anybody looks does not move it', async () => {
+  const store: Record<string, string> = {}; (globalThis as any).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+  const { Game } = await import('../src/game/game'); const g = new Game(); g.newRun(5, { layout: 0 }); g.world.gold = 1e6; let seen = 0;
+  for (let k = 0; k < 4000 && !seen; k++) {
+    const x = ((k * 37) % 120) - 60, z = ((k * 53) % 120) - 60, t = g.placeTower({ delivery: 'bolt', element: 'fire', mods: [], when: 'none', what: 'nova' }, x, z);
+    if (t && g.reforge(t.id, R())) { seen++; assert.ok(t.way !== undefined && t.way >= 0, 'laid'); }
+  }
+  assert.ok(seen);
+});

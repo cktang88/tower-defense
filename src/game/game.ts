@@ -946,6 +946,8 @@ export class Game {
       this.world.pruneRoutes(); this.world.autoRoute(t); if (recipe.delivery === 'prism') t.overclock = false; }
     this.refit(t);
     this.world.recompileAll();
+    if (recipe.delivery === 'spring') this.world.plates.waysOf(t); // laid now, not when somebody first asks: by then a wall may lie there
+    if (recipe.delivery === 'wrecker') this.world.wreckers.linesOf(t);
     this.discover(t);
     if (this.run.phase === 'wave') this.noteTowers();
     this.emit();
