@@ -94,7 +94,9 @@ export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, Bake
     yield aside(scratch, true, () => r.compileAsync(scene, cam));
     // How fast is this card? The tile grows until painting one takes long enough to measure (a small one only shows how long
     // the card takes to answer). While it paints one, a slow computer can do nothing else, so a tile is never a long wait
-    let size = o.size, tile = 64, ms = 0;
+    // Every tile also costs the processor something, however small it is: on a slow one that share looked like a slow card, and
+    // the ground was painted in hundreds of tiny tiles. The first tile measured shows it, and only what comes on top counts.
+    let size = o.size, tile = 64, ms = 0, idle = 0;
     for (let first = true; ; first = false) {
       aim(0, 0, size / tile);
       const from = performance.now();
@@ -102,10 +104,11 @@ export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, Bake
       yield cardDone(r);
       if (first) continue; // building the shader was in that one
       ms = performance.now() - from;
-      if (ms > 25 || tile === 512) break;
+      if (tile === 64) idle = ms;
+      if (tile === 512 || ms > 100 || ms - idle * 0.75 > 25) break;
       tile *= 2; scratch.setSize(tile, tile);
     }
-    while (!paintOnly.at && ms * (size / tile) ** 2 > PATIENCE && size > 1024) size /= 2;
+    while (!paintOnly.at && (tile === 64 ? ms : ms - idle * 0.75) * (size / tile) ** 2 > PATIENCE && size > 1024) size /= 2;
     look = make(size); form = make(size / 2);
     const n = size / tile, big = [look, form];
     quad.scale.set(1 / n, 1 / n, 1);
@@ -135,7 +138,7 @@ export function* bakeGround(engine: Engine, o: BakeJob): Generator<unknown, Bake
 }
 
 /** the grain of a land's ground, rock and road, from its scans */
-export function bakeGrain(engine: Engine, biome: string): Grain {
+export function* bakeGrain(engine: Engine, biome: string): Generator<unknown, Grain, any> {
   const r = engine.renderer, SS = SETS[biome] ?? SETS.barrows, L = vec3(0.2126, 0.7152, 0.0722), at: N = vec2((uv() as N).x, (uv() as N).y.oneMinus());
   const light = (id: SetId, lod: number): N => dot((texture(surf(id, 1).c, at) as N).level(lod).rgb, L);
   /** against the mean of the 10 cm around it: what is coarser is in the painting already */
@@ -158,7 +161,11 @@ export function bakeGrain(engine: Engine, biome: string): Grain {
   // a snow crust glitters: single grains, each on its own square of 2 cm (the tile is 3.2 m)
   const sq: N = at.mul(160), id: N = fract(sin(dot(sq.floor(), vec2(127.1, 311.7))).mul(43758.5453)), off: N = sq.fract().sub(0.5);
   const spark: N = SS.top ? smoothstep(0.975, 0.985, id).mul(smoothstep(0.08, 0.2, dot(off, off)).oneMinus()).mul(0.6) : float(0);
-  const turf = draw(vec4(g.xy, fine(top[0]).add(spark), g.z)), earth = draw(vec4(e.xy, fine(SS.dirt[0]), light(SS.road[0], 0).div(mean(SS.road[0])).mul(0.4)));
+  yield;
+  const turf = draw(vec4(g.xy, fine(top[0]).add(spark), g.z));
+  yield;
+  const earth = draw(vec4(e.xy, fine(SS.dirt[0]), light(SS.road[0], 0).div(mean(SS.road[0])).mul(0.4)));
+  yield;
   const rock = draw(vec4(k.xy, light(SS.rock[0], 0).div(mean(SS.rock[0])).mul(0.4), k.z));
   quad.geometry.dispose();
   return { turf, earth, rock, dispose() { for (const t of made) t.dispose(); } };

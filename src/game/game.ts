@@ -201,7 +201,7 @@ export class Game {
     this.emit();
   }
 
-  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; danger?: number; daily?: string; layout?: number; /** the seed of the land, when it is not the run's own: Try again keeps the land that stands */ land?: number; /** an opening level (levels.ts): its map, its waves, nothing kept but the result */ level?: string; /** gold on top, as a share: offered after two losses */ help?: number; /** a world to look at behind the title, or a saved run coming back: not one more run played */ idle?: boolean; loadout?: { master: string; keepsakes: string[] }; /** a run from before the ladder: its own hardships */ hard?: string[] } = {}) {
+  newRun(seed = ((Math.random() * 1e6) | 0) + 2, opts: { startWave?: number; danger?: number; daily?: string; layout?: number; /** the roads of a level's land, for looking at it behind the title */ roads?: number[]; /** the seed of the land, when it is not the run's own: Try again keeps the land that stands */ land?: number; /** an opening level (levels.ts): its map, its waves, nothing kept but the result */ level?: string; /** gold on top, as a share: offered after two losses */ help?: number; /** a world to look at behind the title, or a saved run coming back: not one more run played */ idle?: boolean; loadout?: { master: string; keepsakes: string[] }; /** a run from before the ladder: its own hardships */ hard?: string[] } = {}) {
     this.notifier.clear(); this.fresh = null; this.unseen.clear(); this.untried.clear(); this.resumed = false;
     if (this.unread !== null) { this.toast(`Your saved run could not be opened${this.unread ? `. You keep its ${this.unread} Essence` : ''}`, 'info', 1); this.unread = null; }
     const pm = prog(this.meta), level = opts.level ? LEVEL_BY_ID[opts.level] : undefined;
@@ -209,7 +209,7 @@ export class Game {
     const lo = opts.loadout ?? (opts.daily ? { master: 'engineer', keepsakes: [] } : { master: pm.masters.includes(pm.master) ? pm.master : 'engineer', keepsakes: [...pm.equipped] });
     const danger = clampDanger(opts.danger ?? 0);
     this.biome = level?.biome ?? 'barrows';
-    this.map = generateMap(opts.land ?? seed, this.biome, opts.layout ?? undefined, level?.roads);
+    this.map = generateMap(opts.land ?? seed, this.biome, opts.layout ?? undefined, level?.roads ?? opts.roads);
     this.world = new World(this.map, seed);
     this.world.setGate(1);
     this.world.strata.on = flags.strata;

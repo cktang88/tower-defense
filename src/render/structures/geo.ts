@@ -54,16 +54,20 @@ export function T(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, 
 }
 
 const _c = new THREE.Color();
-const _v = new THREE.Vector3();
-const _n = new THREE.Vector3();
+const _tri = new Float64Array(9);
 const _nm = new THREE.Matrix3();
 
+interface Block { n: number; room: number; pos: Float32Array; nor: Float32Array; col: Float32Array; mat: Float32Array; ecol: Float32Array }
+const block = (room: number): Block => ({ n: 0, room, pos: new Float32Array(room * 3), nor: new Float32Array(room * 3), col: new Float32Array(room * 3), mat: new Float32Array(room * 4), ecol: new Float32Array(room * 4) });
+/** the numbers of an attribute as a plain list, three to a corner */
+const flatOf = (a: THREE.BufferAttribute): ArrayLike<number> => {
+  if (a.array instanceof Float32Array && a.itemSize === 3 && !(a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) return a.array;
+  const out = new Float64Array(a.count * 3); for (let i = 0; i < a.count; i++) { out[i * 3] = a.getX(i); out[i * 3 + 1] = a.getY(i); out[i * 3 + 2] = a.getZ(i); } return out;
+};
+
 export class GeoBuilder {
-  pos: number[] = [];
-  nor: number[] = [];
-  col: number[] = [];
-  mat: number[] = [];
-  ecol: number[] = [];
+  /** corners so far, in blocks: written straight into typed arrays that never move (lists of half a million numbers were slow, and all garbage later) */
+  private blocks: Block[] = [];
   /** world-space-ish (builder-local) ambient occlusion: darken near this ground height */
   aoBase = 0;
   aoHeight = 1.4;
@@ -102,52 +106,69 @@ export class GeoBuilder {
     const rough = p.r ?? 0.85, metal = p.m ?? 0, emis = p.e ?? 0, heat = p.h ?? 0, sway = p.s ?? 0;
     const jit = p.j ?? 0.06;
     const flat = !p.smooth || !norA;
-    const tri: THREE.Vector3[] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-    const ab = new THREE.Vector3(), ac = new THREE.Vector3(), fn = new THREE.Vector3();
+    const P = flatOf(posA), Q = flat ? null : flatOf(norA!), C = colA ? flatOf(colA) : null, m4 = full.elements, m3 = _nm.elements, t = _tri;
+    let to = this.blocks[this.blocks.length - 1];
+    if (!to || to.n + n > to.room) this.blocks.push(to = block(Math.max(n, Math.min(16384, to ? to.room * 2 : 128))));
+    const { pos, nor, col, mat, ecol } = to;
+    let at = to.n, nx = 0, ny = 0, nz = 0;
     for (let i = 0; i < n; i += 3) {
-      for (let k = 0; k < 3; k++) tri[k].fromBufferAttribute(posA, i + k).applyMatrix4(full);
+      for (let k = 0; k < 9; k += 3) {
+        const x = P[i * 3 + k], y = P[i * 3 + k + 1], z = P[i * 3 + k + 2];
+        t[k] = m4[0] * x + m4[4] * y + m4[8] * z + m4[12]; t[k + 1] = m4[1] * x + m4[5] * y + m4[9] * z + m4[13]; t[k + 2] = m4[2] * x + m4[6] * y + m4[10] * z + m4[14];
+      }
       if (flat) {
-        ab.subVectors(tri[1], tri[0]);
-        ac.subVectors(tri[2], tri[0]);
-        fn.crossVectors(ab, ac);
-        if (fn.lengthSq() < 1e-14) continue; // degenerate
-        fn.normalize();
+        const ax = t[3] - t[0], ay = t[4] - t[1], az = t[5] - t[2], bx = t[6] - t[0], by = t[7] - t[1], bz = t[8] - t[2];
+        nx = ay * bz - az * by; ny = az * bx - ax * bz; nz = ax * by - ay * bx;
+        const l = nx * nx + ny * ny + nz * nz;
+        if (l < 1e-14) continue; // degenerate
+        const k = 1 / Math.sqrt(l); nx *= k; ny *= k; nz *= k;
       }
       const f = 1 + (this.rand() - 0.5) * 2 * jit;
-      for (let k = 0; k < 3; k++) {
-        const v = tri[k];
-        if (flat) _n.copy(fn);
-        else _n.fromBufferAttribute(norA!, i + k).applyMatrix3(_nm).normalize();
-        this.pos.push(v.x, v.y, v.z);
-        this.nor.push(_n.x, _n.y, _n.z);
+      for (let k = 0; k < 3; k++, at++) {
+        const o = (i + k) * 3, v = at * 3, w = at * 4, y = t[k * 3 + 1];
+        if (Q) {
+          const x = Q[o], yy = Q[o + 1], z = Q[o + 2];
+          nx = m3[0] * x + m3[3] * yy + m3[6] * z; ny = m3[1] * x + m3[4] * yy + m3[7] * z; nz = m3[2] * x + m3[5] * yy + m3[8] * z;
+          const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); nx *= l; ny *= l; nz *= l;
+        }
+        pos[v] = t[k * 3]; pos[v + 1] = y; pos[v + 2] = t[k * 3 + 2];
+        nor[v] = nx; nor[v + 1] = ny; nor[v + 2] = nz;
         // painterly bake: contact darkening near the ground, cavity under overhangs, sky-facing lift
-        const hgt = Math.min(1, Math.max(0, (v.y - this.aoBase) / this.aoHeight));
+        const hgt = Math.min(1, Math.max(0, (y - this.aoBase) / this.aoHeight));
         const ao = 0.62 + 0.38 * hgt * hgt * (3 - 2 * hgt);
-        const face = _n.y < -0.3 ? 0.62 : _n.y > 0.5 ? 1.08 : 1;
+        const face = ny < -0.3 ? 0.62 : ny > 0.5 ? 1.08 : 1;
         const k2 = emis > 0.5 ? 1 : f * ao * face;
-        if (colA) this.col.push(colA.getX(i + k) * br * k2, colA.getY(i + k) * bg * k2, colA.getZ(i + k) * bb * k2);
-        else this.col.push(br * k2, bg * k2, bb * k2);
-        this.mat.push(rough, metal, emis, heat);
-        const sw = sway > 0 ? sway * Math.max(0, this.swayFrom - v.y) : 0;
-        this.ecol.push(er, eg, eb, sw);
+        if (C) { col[v] = C[o] * br * k2; col[v + 1] = C[o + 1] * bg * k2; col[v + 2] = C[o + 2] * bb * k2; }
+        else { col[v] = br * k2; col[v + 1] = bg * k2; col[v + 2] = bb * k2; }
+        mat[w] = rough; mat[w + 1] = metal; mat[w + 2] = emis; mat[w + 3] = heat;
+        ecol[w] = er; ecol[w + 1] = eg; ecol[w + 2] = eb; ecol[w + 3] = sway > 0 ? sway * Math.max(0, this.swayFrom - y) : 0;
       }
     }
+    to.n = at;
     if (g !== geo) g.dispose();
     return this;
   }
 
-  get vertexCount() { return this.pos.length / 3; }
+  get vertexCount() { let n = 0; for (const b of this.blocks) n += b.n; return n; }
 
   build(): THREE.BufferGeometry { return runNow(this.buildJob()); }
   /** the same, an attribute at a time: the fortress has half a million numbers in each */
   *buildJob(): Generator<void, THREE.BufferGeometry> {
     const g = new THREE.BufferGeometry();
-    for (const [name, data, size] of [['position', this.pos, 3], ['normal', this.nor, 3], ['color', this.col, 3], ['mat', this.mat, 4], ['ecol', this.ecol, 4]] as const) {
-      g.setAttribute(name, new THREE.Float32BufferAttribute(data as number[], size));
+    const n = this.vertexCount;
+    for (const [name, key, size] of [['position', 'pos', 3], ['normal', 'nor', 3], ['color', 'col', 3], ['mat', 'mat', 4], ['ecol', 'ecol', 4]] as const) {
+      const all = new Float32Array(n * size); let at = 0;
+      for (const b of this.blocks) { all.set(b[key].subarray(0, b.n * size), at); at += b.n * size; }
+      g.setAttribute(name, new THREE.BufferAttribute(all, size));
       yield;
     }
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
+    // what three's computeBoundingBox and computeBoundingSphere give, without a function call for every number
+    const p = g.getAttribute('position').array, b = (g.boundingBox = new THREE.Box3()), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < p.length; i++) { const k = i % 3, v = p[i]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+    b.min.fromArray(lo); b.max.fromArray(hi);
+    const c = new THREE.Vector3(); b.getCenter(c);
+    let far = 0; for (let i = 0; i < p.length; i += 3) { const x = c.x - p[i], y = c.y - p[i + 1], z = c.z - p[i + 2], d = x * x + y * y + z * z; if (d > far) far = d; }
+    g.boundingSphere = new THREE.Sphere(c, Math.sqrt(far));
     return g;
   }
 }

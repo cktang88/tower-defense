@@ -28,7 +28,7 @@ async function alone(): Promise<any> {
   const biome = process.env.LR_BIOME ?? 'barrows', S = BIOMES[biome], map = generateMap(Number(process.env.LR_SEED ?? 3), biome, process.env.LR_LAYOUT ? Number(process.env.LR_LAYOUT) : undefined);
   const L = computeLayout(map), geo = T.buildTerrainGeometry(L), cover = runNow(coverJob(L, map)); T.fillRoadMask(geo, map);
   const props: any = runNow(propsJob(L, map, S, [], false, 0, cover)); cover.done(); say('land');
-  const grain = B.bakeGrain(engine, biome), at = paintOnly.at ?? { x: 0, z: 0, half: 100, size: 4096 };
+  const grain = runNow(B.bakeGrain(engine, biome)), at = paintOnly.at ?? { x: 0, z: 0, half: 100, size: 4096 };
   // KEEP=file: use this painting again, to work on what is laid over it
   const keep = process.env.KEEP, size = at.size, kept = keep && fs.existsSync(keep) ? fs.readFileSync(keep) : null, sizes = [size, size / 2];
   const picture = (n: number, from: number): any => { const t = new THREE.DataTexture(new Uint8Array(kept!.subarray(from, from + n * n * 4)), n, n); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };

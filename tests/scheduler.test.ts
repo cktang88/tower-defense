@@ -113,7 +113,18 @@ test('the budget grows with slow frames but never past a tenth of one', () => {
 
 test('idle work waits while a loading screen is up', () => {
   const { s, log } = rig();
-  s.add('idle', () => 1, { priority: PRI.idle }); s.add('needed', () => 1);
+  s.add('idle', () => 1, { priority: PRI.idle }); s.add('needed', () => 1, { priority: PRI.soon });
   s.frame('loading', 5); assert.deepEqual(log, ['needed']);
   s.frame('menu', 5); assert.deepEqual(log, ['needed', 'idle']);
+});
+
+test('behind a loading screen the others wait too, unless the player is waiting for one of them', async () => {
+  let t = 5000; const s = new Scheduler(() => t), ran: string[] = [];
+  s.add('shader of an effect', () => { ran.push('effect'); }, { priority: PRI.normal });
+  s.add('land', () => { ran.push('land'); }, { priority: PRI.now });
+  s.frame('loading', 5); assert.deepEqual(ran, ['land']);
+  assert.ok(s.rest('loading'), 'nothing to do for now');
+  t += 2000; s.frame('loading', 5); assert.deepEqual(ran, ['land', 'effect']);
+  const rest = s.rest('loading'); assert.ok(rest);
+  s.add('download', () => {}, { priority: PRI.soon }); await rest; assert.equal(s.rest('loading'), null);
 });

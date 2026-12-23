@@ -192,7 +192,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
       requestGround(S.id);
       for (const t of surfaceTextures(files)) yield textureReady(t);
       const k = engine.quality === 'low' ? 0.5 : 1, common = { style: S, seed: map.seed, hubs: L.hubs, burst: bake };
-      const grain = bakeGrain(engine, S.id), only = paintOnly.at;
+      const grain = yield* bakeGrain(engine, S.id), only = paintOnly.at;
       disposers.push(() => { for (const b of baked) b.dispose(); grain.dispose(); });
       baked.push(yield* bakeGround(engine, { ...common, grain, cover, geo: tGeo, half: MAP_HALF, size: 4096 * k, ...only }));
       baked.push(yield* bakeGround(engine, { ...common, grain, geo: skirtGeo, half: SKIRT_HALF, size: only ? 512 : 2048 * k }));

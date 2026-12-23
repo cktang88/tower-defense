@@ -82,7 +82,7 @@ class TaskImpl<T> implements Task<T> {
   }
   private park(p: Promise<unknown>, then: (v: unknown) => void): void {
     this.state = 'waiting';
-    p.then(then, (e) => { if (this.ended) return; if (this.gen) { this.fail = { e }; this.state = 'queued'; } else this.failed(e); });
+    p.then((v) => { then(v); this.owner.rouse(); }, (e) => { if (this.ended) return; if (this.gen) { this.fail = { e }; this.state = 'queued'; } else this.failed(e); this.owner.rouse(); });
   }
   private failed(e: unknown): void {
     this.error = e;
@@ -109,6 +109,8 @@ class TaskImpl<T> implements Task<T> {
   }
 }
 
+const PATIENCE = 1000;
+
 export class Scheduler {
   private tasks: TaskImpl<any>[] = [];
   private seq = 0;
@@ -117,9 +119,17 @@ export class Scheduler {
   add<T>(name: string, job: Job<T>, o: JobOptions = {}): Task<T> {
     const t = new TaskImpl<T>(name, job, o, this);
     t.seq = this.seq++;
-    if (!t.ended) this.tasks.push(t);
+    if (!t.ended) { this.tasks.push(t); this.rouse(); }
     return t;
   }
+
+  /** when something the player waits for last ran: should it be waiting for one of the others, they get their turn after PATIENCE */
+  private needed = 0;
+  private sleeper: (() => void) | null = null;
+  /** ends rest() */
+  rouse(): void { const f = this.sleeper; this.sleeper = null; f?.(); }
+  /** nothing can run in this mode: resolves when a job is added, or gets what it was waiting for. Asking over and over instead kept a processor busy and left seconds of garbage to collect. */
+  rest(mode: Mode): Promise<void> | null { return this.pick(mode, Infinity, true) ? null : new Promise((r) => { this.sleeper = r; setTimeout(() => { if (this.sleeper === r) this.rouse(); }, PATIENCE); }); }
 
   /** jobs not finished yet, waiting ones included */
   get pending(): readonly Task[] { return this.tasks; }
@@ -132,7 +142,8 @@ export class Scheduler {
     let best: TaskImpl<any> | null = null;
     for (const t of this.tasks) {
       if (t.state !== 'queued' || (mode === 'combat' && t.when === 'calm')) continue;
-      if (mode === 'loading' && t.priority >= PRI.idle) continue; // the player is waiting: only what they wait for
+      // the player is waiting: only what they wait for. The rest used to run whenever the land waited for the card, a shader of 200 ms at a time
+      if (mode === 'loading' && (t.priority >= PRI.idle || (t.priority >= PRI.normal && this.now() - this.needed < PATIENCE))) continue;
       if (!first && t.est > left) continue;
       if (t.lane && this.tasks.some((o) => o !== t && o.lane === t.lane && (o.started && !t.started))) continue;
       if (!best || t.priority < best.priority || (t.priority === best.priority && t.seq < best.seq)) best = t;
@@ -159,6 +170,7 @@ export class Scheduler {
       task.est = Math.max(ms, task.est * 0.7);
       if (ms > task.worst) task.worst = ms;
       this.report(task.name, ms);
+      if (task.priority < PRI.normal) this.needed = e;
     }
     return t - t0;
   }

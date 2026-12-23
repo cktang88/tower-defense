@@ -19,14 +19,18 @@ const isReport = (v: unknown): v is Report => !!v && typeof (v as Report).frac =
 
 /** Let the browser paint and handle input. A hidden tab gets no frames, so it only gives way to other tasks there. */
 export const breathe = (): Promise<void> => new Promise((r) => {
-  const c = new MessageChannel();
-  c.port1.onmessage = () => { c.port1.close(); r(); };
-  c.port2.postMessage(0);
+  if (!line) { line = new MessageChannel(); line.port1.onmessage = () => { const all = waiting; waiting = []; for (const f of all) f(); }; }
+  waiting.push(r);
+  line.port2.postMessage(0);
 });
+let line: MessageChannel | null = null, waiting: (() => void)[] = [];
+
+/** a sliced job on its own, letting the page breathe after every slice */
+export async function inSlices(g: Generator<unknown, unknown>): Promise<void> { while (!g.next().done) await breathe(); }
 
 const remembered = (kind: string): Record<string, number> => { try { const v = JSON.parse(localStorage.getItem(kind) ?? '{}'); return Object.fromEntries(Object.entries(v).filter(([, ms]) => typeof ms === 'number' && Number.isFinite(ms))) as Record<string, number>; } catch { return {}; } };
 
-export interface StepTime { id: string; ms: number; worst: number; slices: number }
+export interface StepTime { id: string; /** when it began, ms after the page */ at: number; ms: number; worst: number; slices: number }
 /** what the last load cost, step by step (docs/design/loading.md is filled from this; window.app.loadTimes) */
 export const stepTimes: StepTime[] = [];
 
@@ -36,7 +40,7 @@ export async function runSteps(steps: readonly Step[], screen: LoadingScreen, ba
   const p = new Progress(paced(steps, last));
   let running = true, said = '';
   // keep the shared queue moving: no frames are being drawn, and downloads arrive as jobs too
-  const pump = (async () => { while (running) { jobs.frame('loading'); await breathe(); } })();
+  const pump = (async () => { while (running) { jobs.frame('loading'); await breathe(); if (running) await jobs.rest('loading'); } })();
   try {
     for (const s of steps) {
       const t0 = performance.now();
@@ -57,8 +61,8 @@ export async function runSteps(steps: readonly Step[], screen: LoadingScreen, ba
       await job.done; // a failed step was reported by the scheduler: every one of them has a stand-in, so carry on
       show(p.finish(s.id));
       took[s.id] = performance.now() - t0;
-      stepTimes.push({ id: s.id, ms: performance.now() - t0, worst: job.worst, slices });
+      stepTimes.push({ id: s.id, at: t0, ms: performance.now() - t0, worst: job.worst, slices });
     }
     if (!document.hidden) try { localStorage.setItem(kind, JSON.stringify(took)); } catch { /* the built-in pace will do */ }
-  } finally { running = false; await pump; }
+  } finally { running = false; jobs.rouse(); await pump; }
 }

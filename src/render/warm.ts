@@ -44,6 +44,12 @@ export class Warmer {
 
   /** the state each render target was last really drawn with */
   private contexts = new WeakMap<object, unknown>();
+  /**
+   * How deep in other draws the scene was first drawn. three keeps shaders per depth, so when the slowest computers' picture setting
+   * left out the steadying pass, the scene moved up a level and every shader was written again: 1.8 s in one frame.
+   * Only the scene: small targets of the same format share their state in three, and one drawn inside another must not get its depth.
+   */
+  private depth: number | undefined;
   /** where the driver's promises go while one of our shaders is being written */
   private sink: Promise<unknown>[] | null = null;
   /** the state `write` wants handed out, or undefined */
@@ -63,9 +69,10 @@ export class Warmer {
     const r = this.engine.renderer as R, ctxs = r._renderContexts, pipes = r._pipelines;
     if (ctxs?.get) {
       const get = ctxs.get;
-      ctxs.get = (target: object | null, ...rest: unknown[]) => {
+      ctxs.get = (target: object | null, mrt: unknown = null, depth = 0, ...rest: unknown[]) => {
         if (this.forced) return this.forced;
-        const c = get.call(ctxs, target, ...rest);
+        if (target && target === this.engine.post?.scenePass?.renderTarget) depth = this.depth ??= depth;
+        const c = get.call(ctxs, target, mrt, depth, ...rest);
         if (target) this.contexts.set(target, c);
         return c;
       };

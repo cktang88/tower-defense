@@ -18,13 +18,21 @@ function hashI(x: number, y: number, s: number): number {
   return (h >>> 0) / 4294967296;
 }
 
+/** the random corner values of one lattice: looked up a hundred times each, so worked out once */
+const corners = new Map<number, Float64Array>();
+function lattice(period: number, seed: number): Float64Array {
+  let a = corners.get(period * 1024 + seed);
+  if (!a) { corners.set(period * 1024 + seed, a = new Float64Array(period * period)); for (let y = 0; y < period; y++) for (let x = 0; x < period; x++) a[y * period + x] = hashI(x, y, seed); }
+  return a;
+}
+
+/** x and y are not negative */
 function periodicValue(x: number, y: number, period: number, seed: number): number {
   const xi = Math.floor(x), yi = Math.floor(y);
   const xf = x - xi, yf = y - yi;
   const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
-  const w = (a: number) => ((a % period) + period) % period;
-  const a = hashI(w(xi), w(yi), seed), b = hashI(w(xi + 1), w(yi), seed);
-  const c = hashI(w(xi), w(yi + 1), seed), d = hashI(w(xi + 1), w(yi + 1), seed);
+  const L = lattice(period, seed), x0 = xi % period, x1 = (xi + 1) % period, y0 = (yi % period) * period, y1 = ((yi + 1) % period) * period;
+  const a = L[y0 + x0], b = L[y0 + x1], c = L[y1 + x0], d = L[y1 + x1];
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
@@ -85,7 +93,7 @@ export function* noiseJob(): Generator<void, THREE.DataTexture> {
   tex.generateMipmaps = true;
   tex.anisotropy = 16;
   tex.colorSpace = THREE.NoColorSpace;
-  tex.needsUpdate = true;
+  tex.needsUpdate = true; corners.clear();
   cached = tex;
   return tex;
 }

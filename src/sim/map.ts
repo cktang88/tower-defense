@@ -390,6 +390,16 @@ export const layoutIndex = (seed: number) => (seed === 7 || seed <= 1 ? 0 : ((Ma
 const normLayout = (l: number) => ((Math.floor(l) % LAYOUTS.length) + LAYOUTS.length) % LAYOUTS.length;
 
 export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layoutIndex(seed), roads?: number[]): MapData {
+  const key = JSON.stringify([seed, biome, layout, roads ?? null]), made = ahead;
+  if (made?.key === key) { ahead = null; return made.map; }
+  const g = mapJob(seed, biome, layout, roads); let r = g.next(); while (!r.done) r = g.next(); return r.value;
+}
+let ahead: { key: string; map: MapData } | null = null;
+/** the same map, made in slices behind a loading screen: the next generateMap() with these arguments returns it at once */
+export function* mapAhead(seed: number, biome: BiomeId, layout = layoutIndex(seed), roads?: number[]): Generator<void, void> {
+  ahead = { key: JSON.stringify([seed, biome, layout, roads ?? null]), map: yield* mapJob(seed, biome, layout, roads) };
+}
+function* mapJob(seed: number, biome: BiomeId, layout: number, roads?: number[]): Generator<void, MapData> {
   layout = Number.isFinite(layout) ? normLayout(layout) : layoutIndex(seed);
   const def: LayoutDef = roads && LAYOUTS[layout].classic ? { ...LAYOUTS[layout], forks: undefined, gates: undefined, hills: undefined, deckHalf: undefined, lift: undefined, sharedRoad: undefined, chasm: undefined, landmarks: undefined, walls: undefined, ...LAYOUTS[layout].classic } : LAYOUTS[layout];
   const lift = def.lift ?? (() => 0);
@@ -460,7 +470,11 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     }
   }
 
-  for (let gz = 0; gz <= GRID; gz++) for (let gx = 0; gx <= GRID; gx++) {
+  // the gorge depends on x alone: once for each column
+  const gorgeZ = new Float64Array(N), gorgeW = new Float64Array(N);
+  for (let gx = 0; gx <= GRID; gx++) { gorgeZ[gx] = chasmZ(gx * CELL - MAP_HALF); gorgeW[gx] = chasmHalfWidth(gx * CELL - MAP_HALF); }
+  yield;
+  for (let gz = 0; gz <= GRID; gz++, gz % 16 || (yield)) for (let gx = 0; gx <= GRID; gx++) {
     const x = gx * CELL - MAP_HALF, z = gz * CELL - MAP_HALF;
     const k = gz * N + gx;
     // rolling hills + ridges, terraced into cliffs for that layered highland look
@@ -474,7 +488,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     for (const q of def.hills ?? []) if (q.h > 0 && !q.wall) h = lerp(base + q.h, h, smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z)));
     // edges rise into mountains that frame the board
     const edge = Math.max(Math.abs(x), Math.abs(z));
-    h += smoothstep(78, 100, edge) * 26 * (0.6 + fbm(x * 0.05, z * 0.05, seed + 5) * 0.8);
+    if (edge > 78) h += smoothstep(78, 100, edge) * 26 * (0.6 + fbm(x * 0.05, z * 0.05, seed + 5) * 0.8);
     // fortress plateau
     const fd = hypot2(x - FORTRESS.x, z - FORTRESS.z);
     h = lerp(FORTRESS.h, h, smoothstep(FORTRESS.r, FORTRESS.r + 10, fd));
@@ -494,8 +508,7 @@ export function generateMap(seed = 1, biome: BiomeId = 'barrows', layout = layou
     for (const q of def.hills ?? []) if (q.wall) h = lerp(h, base + q.h, (1 - smoothstep(q.top, q.foot, hypot2((x - q.x) * (q.squeeze ?? 1), z - q.z))) * smoothstep(3.8, 5, d));
     roadMask[k] = 1 - smoothstep(2.6, 4.2, d);
     // the chasm: a jagged gorge across the board; roads cross on bridges
-    const cz = chasmZ(x);
-    const cw = chasmHalfWidth(x);
+    const cz = gorgeZ[gx], cw = gorgeW[gx];
     const cd = Math.abs(z - cz);
     if (cd < cw + 4 && Math.abs(x) < 96) {
       const depth = 1 - smoothstep(cw - 1.5, cw + 3, cd);

@@ -1,11 +1,15 @@
 // Renderer, scene, camera and post. Every render module receives an `Engine`.
 import * as THREE from 'three/webgpu';
-import { FXSystem } from 'rollshade';
+import * as rollshade from 'rollshade';
+
 import { flags } from '../flags';
 import { health } from './health';
 import { solidShadows } from './shadowcut';
 import { PostStack, POST_QUALITY, BLOOM_OPTS } from './post/stack';
 import type { BiomeId, MapData } from '../sim/map';
+
+/** the library's noise picture, in slices (tools/rollshade-trim.mjs; an untrimmed library, as in development, painted it already) */
+export function* paintNoise(): Generator<void, void> { yield* (rollshade as unknown as { paintNoise?: () => Generator<void, void> }).paintNoise?.() ?? []; }
 
 export type Quality = 'low' | 'high' | 'ultra';
 
@@ -13,7 +17,7 @@ export interface Engine {
   renderer: THREE.WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
-  fx: FXSystem | null; // rollshade (null in ?fast=1)
+  fx: rollshade.FXSystem | null; // rollshade (null in ?fast=1)
   /** readability post stack: AO, ink, road framing, grade, haze (null in ?fast=1 / ?post=0) */
   post: PostStack | null;
   quality: Quality;
@@ -70,9 +74,9 @@ export async function createEngine(container: HTMLElement, wanted: string = 'hig
   camera.position.set(0, 90, 40);
   camera.lookAt(0, 0, -10);
 
-  let fx: FXSystem | null = null;
+  let fx: rollshade.FXSystem | null = null;
   if (!flags.fast && !flags.nofx) {
-    fx = new FXSystem({ scene, camera, renderer, post: { ...BLOOM_OPTS }, feel: true });
+    fx = new rollshade.FXSystem({ scene, camera, renderer, post: { ...BLOOM_OPTS }, feel: true });
   }
 
   let post: PostStack | null = null;

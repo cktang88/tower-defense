@@ -33,18 +33,25 @@ const spread = (n: number, seed: number, off: number) => Array.from({ length: n 
   const y = 1 - (2 * k + 1) / n, r = Math.sqrt(1 - y * y), a = k * 2.39996;
   return new THREE.Vector3(Math.cos(a) * r + (hash(k + seed) - 0.5) * off, y + (hash(k + seed + 50) - 0.5) * off, Math.sin(a) * r + (hash(k + seed + 90) - 0.5) * off).normalize();
 });
+let ready: THREE.BufferGeometry | null = null;
+/** made ahead in a slice of its own; the next rockGeo() is it */
+export function rockAhead(): void { ready = rockGeo(); }
+let ball: THREE.BufferGeometry | null = null;
+/** half of that work, to be done first */
+export function ballAhead(): void { ball = new THREE.IcosahedronGeometry(1, 26); }
 /**
  * The same stone once it rolls and is looked at for its own sake: broken off in great flakes, lumps missing from its outline, split by deep cracks.
  * `color`: shades to multiply with, pale on the broken ridges and nearly black down in the cracks. `aCrack`: how far a point is from the nearest crack
  * (0 in it), so that the material can fill it with whatever its element is, as narrow or as wide as it likes.
  */
 export function rockGeo(detail = 26): THREE.BufferGeometry {
-  const src = new THREE.IcosahedronGeometry(1, detail), from = src.getAttribute('position'), at = new Map<string, number>(), index: number[] = [], pts: THREE.Vector3[] = [];
+  if (ready) { const g = ready; ready = null; return g; }
+  const src = ball && detail === 26 ? ball : new THREE.IcosahedronGeometry(1, detail), from = src.getAttribute('position'), at = new Map<number, number>(), index: number[] = [], pts: THREE.Vector3[] = [];
   for (let i = 0; i < from.count; i++) { // one point for all triangles that meet in it, or every one would be its own flat face
-    const v = new THREE.Vector3().fromBufferAttribute(from, i).normalize(), key = `${Math.round(v.x * 4000)},${Math.round(v.y * 4000)},${Math.round(v.z * 4000)}`;
+    const v = new THREE.Vector3().fromBufferAttribute(from, i).normalize(), key = (Math.round(v.x * 4000) + 4096) * 67108864 + (Math.round(v.y * 4000) + 4096) * 8192 + Math.round(v.z * 4000) + 4096;
     let k = at.get(key); if (k === undefined) { at.set(key, k = pts.length); pts.push(v); } index.push(k);
   }
-  src.dispose();
+  src.dispose(); ball = null;
   const flakes = spread(26, 3, 0.7).map((d, k) => ({ d, at: 0.8 + 0.17 * hash(k + 7) })), cells = spread(15, 40, 0.8), n = pts.length, rad = new Float32Array(n), crack = new Float32Array(n), wob = new THREE.Vector3();
   const rough = (v: THREE.Vector3, f: number) => Math.sin(v.x * f + 1.7 * Math.sin(v.y * f * 0.8 + 2)) * Math.sin(v.y * f * 1.1 + 1.3 * Math.sin(v.z * f * 0.9)) * Math.sin(v.z * f * 0.95 + 1.9 * Math.sin(v.x * f * 0.7 + 1));
   for (let i = 0; i < n; i++) {

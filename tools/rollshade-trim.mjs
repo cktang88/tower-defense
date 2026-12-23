@@ -22,7 +22,9 @@ function only(src, name, keep) {
   return { src: src.slice(0, start) + out.join('\n') + src.slice(end), dropped };
 }
 
-export function trimRollshade(src) {
+export function trimRollshade(src) { return noiseInSlices(leaveOut(src)); }
+
+export function leaveOut(src) {
   let r = only(src, 'RECIPES', MOVES); const gone = r.dropped; let s = r.src;
   if (gone.length < 30) throw new Error('rollshade-trim: fewer moves than expected');
   // a move's settings are hung on its function, which would keep the function alive
@@ -48,4 +50,20 @@ function method(src, head, body) {
   const from = src.indexOf(`\n\t${head}`), open = src.indexOf('{\n', from), end = src.indexOf('\n\t}\n', from);
   if (from < 0 || end < open || src.indexOf(`\n\t${head}`, end) >= 0) throw new Error(`rollshade-trim: no single method ${head}`);
   return src.slice(0, open + 2) + body + src.slice(end);
+}
+
+// The library draws its noise picture while the code starts, in one piece. Here the slope at each corner is worked out once instead of 4 times
+// a pixel, and paintNoise() paints it in slices behind the loading screen (src/load/steps.ts). The picture is the same.
+export function noiseInSlices(s) {
+  const slopes = '\treturn (x, y) => {\n\t\tlet h = Math.imul(x * 374761393';
+  if (s.split(slopes).length !== 2) throw new Error('rollshade-trim: no lattice');
+  s = s.replace(slopes, `\tconst had = [], at = (x, y) => had[y * 4096 + x] ??= work(x, y);\n\tconst work = ${slopes.slice(8)}`);
+  const tail = '\t\treturn [Math.cos(a), Math.sin(a)];\n\t};\n';
+  if (s.split(tail).length !== 2) throw new Error('rollshade-trim: no lattice');
+  s = s.replace(tail, `${tail}\treturn at;\n`);
+  const from = s.indexOf('\nfunction noiseTexture() {'), open = s.indexOf('\tfor (let y = 0;', from), end = s.indexOf('\tconst tex = ', from), rows = 'for (let y = 0; y < SIZE; y++) for';
+  if (from < 0 || open < 0 || end < open || !s.includes('\nvar shared$1 = null;')) throw new Error('rollshade-trim: no noise picture');
+  s = `${s.slice(0, open)}\tnoisePainter = function* () {\n${s.slice(open, end).replaceAll(rows, 'for (let y = 0; y < SIZE; y++, y % 16 || (yield)) for')}\t};\n${s.slice(end)}`;
+  s += '\nvar noisePainter;\nexport function* paintNoise() { if (!noisePainter) return; const p = noisePainter; noisePainter = null; yield* p(); shared$1.needsUpdate = true; }\n';
+  return s;
 }

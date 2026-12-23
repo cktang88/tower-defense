@@ -18,8 +18,12 @@ const H = 2.5, TOP = 0.34, OPEN = 1.02, SLAM = 0.075;
 const wood = { c: 0x94704a, r: 0.88, j: 0.2 }, dark = { c: 0x76573a, r: 0.92, j: 0.16 }, iron = { c: 0x4d4d53, r: 0.6, m: 0.25, j: 0.06 }, steel = { c: 0x7b7d84, r: 0.45, m: 0.3, j: 0.05 };
 const glow = { c: 0x2a2622, r: 0.6, e: 1, ec: 0xffffff, j: 0 };
 
+let ready: THREE.BufferGeometry | null = null;
+/** made ahead in a slice of its own; the next panelGeo() is it */
+export function panelAhead(): void { ready = panelGeo(); }
 /** the plate itself, hinge at the origin along x, lying towards -z; its arrows point the way it throws */
 export function panelGeo(): THREE.BufferGeometry {
+  if (ready) { const g = ready; ready = null; return g; }
   const b = new GeoBuilder(71); b.aoBase = -100;
   for (let i = 0; i < 7; i++) b.add(chamferBox(0.66, 0.2, H * 2 - 0.16, 0.05), T(-2.04 + i * 0.68, 0, -H), i % 3 === 1 ? dark : wood);
   for (const z of [-0.42, -H, -2 * H + 0.62]) { // straps, with bolts

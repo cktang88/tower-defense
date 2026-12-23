@@ -16,7 +16,7 @@ import { Warmer, traceShaders } from './render/warm';
 import { health } from './render/health';
 import { Sleeper } from './render/sleep';
 import { manageKit } from './render/structures/kit';
-import { runSteps as load, stepTimes } from './load/loader';
+import { breathe, inSlices, runSteps as load, stepTimes } from './load/loader';
 import { LoadingScreen } from './load/screen';
 import { net } from './load/net';
 import { CODE_SHARE } from './load/share';
@@ -24,6 +24,9 @@ import { bootSteps, runSteps, afterTitle, planAhead, blueprints, newWorldPlans, 
 import { HordeRenderer } from './render/horde';
 import { TowerRenderer, buildFortress } from './render/structures';
 import { FxRenderer } from './render/fx';
+import { fxNoiseTexture } from './render/fx/noise';
+import { panelAhead } from './render/fx/spring';
+import { ballAhead, rockAhead } from './render/structures/stone';
 import { ElementFx } from './render/elements';
 import { MUZZLE } from './sim/muzzles';
 import { ENEMY_TYPES } from './sim/enemies';
@@ -65,10 +68,10 @@ import { AimRenderer } from './render/aim';
 import { drawnX, drawnZ } from './render/horde/place';
 import { lieOn, MarkerRenderer, RING_CLEAR } from './render/markers';
 import { towerMarkers, type Marker } from './game/markers';
-import { LEVEL_BY_ID, ringsOf } from './game/levels';
+import { LEVEL_BY_ID, nextLevel, ringsOf } from './game/levels';
 import { isRoutable } from './sim/refraction';
 import { flags } from './flags';
-import { heightAt, floorAt, overAt, FORTRESS, MAP_HALF, pathPoint, layoutIndex, roadAt } from './sim/map';
+import { heightAt, floorAt, overAt, mapAhead, FORTRESS, MAP_HALF, pathPoint, layoutIndex, roadAt } from './sim/map';
 import { heightReach } from './sim/recipe';
 import type { Recipe } from './sim/components';
 import type { Tower } from './sim/types';
@@ -151,7 +154,9 @@ export class App {
     }
     this.screen.say('Heating the forge', 'Graphics card');
     manageKit();
+    await breathe();
     this.engine = await createEngine(document.getElementById('app')!, this.wanted);
+    await breathe();
     this.warmer = new Warmer(this.engine);
     health.usePlainGround = () => this.env?.plainGround();
     health.save = () => { if (this.ui?.state.screen === 'game') this.game.autosave(); };
@@ -163,8 +168,12 @@ export class App {
     // the title screen's players meet the tools one at a time; ?fast, ?play and tests have everything
     if (flags.fresh || !flags.skipMenu) enrol(this.game.meta, !!saved);
     this.nextSeed = flags.seed || rollSeed();
-    this.game.newRun(saved?.seed ?? this.nextSeed, { layout: saved?.layout ?? flags.layout, startWave: flags.wave || undefined, idle: true });
-    if (saved) this.game.biome = saved.biome;
+    // who still has opening battles ahead most likely plays the next one: its land is the one behind the title, so it starts at once
+    const ahead = saved || flags.skipMenu || flags.seed || flags.layout !== undefined ? null : nextLevel(this.game.meta), at = saved ?? ahead;
+    await inSlices(mapAhead(at?.seed ?? this.nextSeed, 'barrows', at?.layout ?? flags.layout, ahead?.roads));
+    this.game.newRun(at?.seed ?? this.nextSeed, { layout: at?.layout ?? flags.layout, roads: ahead?.roads, startWave: flags.wave || undefined, idle: true });
+    if (at) this.game.biome = at.biome;
+    await breathe();
     await load(bootSteps(this, this.renderers(), flags.skipMenu), this.screen, CODE_SHARE);
     this.bindInput();
     this.busy = false;
@@ -189,6 +198,7 @@ export class App {
     },
     () => { this.towers = new TowerRenderer(this.engine); this.towers.later = true; },
     () => { this.palisades = new BarricadeRenderer(this.engine); this.militia = new MilitiaRenderer(this.engine, false); this.economy = new EconomyRenderer(this.engine); this.aim = new AimRenderer(this.engine); this.markers = new MarkerRenderer(this.engine.scene); },
+    () => { fxNoiseTexture(); }, ballAhead, rockAhead, panelAhead,
     () => { this.fx = new FxRenderer(this.engine); },
     () => { this.elements = new ElementFx(this.engine); },
     () => {
@@ -251,6 +261,7 @@ export class App {
     if (!this.quick && at && this.standing !== worldKey(at.seed, at.layout ?? layoutIndex(at.seed), at.biome, at.roads)) {
       this.busy = true;
       await this.screen.open(); // covered first: making the run's map takes a moment too
+      await inSlices(mapAhead(at.seed, lv?.biome ?? 'barrows', at.layout ?? undefined, at.roads));
       this.busy = false;
     }
     this.beginRun(o);

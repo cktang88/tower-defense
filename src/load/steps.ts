@@ -17,6 +17,8 @@ import { flags } from '../flags';
 import { jobs, PRI, type Task } from '../perf/scheduler';
 import { environmentJob, type EnvironmentHandle } from '../render/environment';
 import { noiseJob } from '../render/environment/noiseTex';
+import { foliageJob } from '../render/environment/foliage';
+import { paintNoise } from '../render/engine';
 import { requestGround } from '../render/environment/terrain';
 import { rockShapes } from '../render/environment/models';
 import { fortressJob } from '../render/structures';
@@ -24,6 +26,7 @@ import { KIT_WORLD, KIT_BUILD, kitPieceJob, kitArrived } from '../render/structu
 import { designTower } from '../render/structures/design';
 import { markInk, INK } from '../render/post/ink';
 import { METEOR, SPELL_BAR, prewarmSpells, trimSpells } from '../render/fx/spells';
+import { puffJob } from '../render/fx/puffs';
 import { preloadArt } from './art';
 import { say, about, part, type Step } from './loader';
 
@@ -43,12 +46,18 @@ const IN_FLIGHT = 24;
 /** whether shaders were built here before: browsers keep them, so a later visit is quicker */
 const visited = { get yes() { try { return !!localStorage.getItem('foundry-visited'); } catch { return false; } }, set() { try { localStorage.setItem('foundry-visited', '1'); } catch { /* told again next time */ } } };
 export function bootSteps(app: App, makeRenderers: (() => void)[], monsters: boolean): Step[] {
+  let pieces: Task[] = [];
   return [
-    { id: 'noise', cost: 480, label: QUARRY, *run() { let n = 0; for (const g = noiseJob(); !g.next().done;) yield part(++n, 64, 'Stone patterns'); } },
-    { id: 'kit', cost: 500, label: QUARRY, *run() {
+    { id: 'noise', cost: 480, label: QUARRY, *run() {
+      // everything the next steps wait for is asked for now, so it arrives while the patterns are painted
       void rockShapes(); requestGround(app.game.biome);
-      const all = KIT_WORLD.map((id) => jobs.add(`piece: ${id}`, () => kitPieceJob(id), { priority: PRI.soon }));
-      for (let i = 0; i < all.length; i++) { yield all[i].done; yield say(i + 1, all.length, 'Building pieces'); }
+      pieces = KIT_WORLD.map((id) => jobs.add(`piece: ${id}`, () => kitPieceJob(id), { priority: PRI.soon }));
+      yield;
+      let n = 0;
+      for (const g of [paintNoise(), noiseJob(), foliageJob()]) while (!g.next().done) yield part(++n, 130, 'Stone patterns');
+    } },
+    { id: 'kit', cost: 500, label: QUARRY, *run() {
+      for (let i = 0; i < pieces.length; i++) { yield pieces[i].done; yield say(i + 1, pieces.length, 'Building pieces'); }
       kitArrived('world');
     } },
     { id: 'make', cost: 470, label: QUARRY, *run() { for (let i = 0; i < makeRenderers.length; i++) { makeRenderers[i](); yield part(i + 1, makeRenderers.length, 'Towers, walls and spells'); } } },
@@ -186,6 +195,7 @@ export function afterTitle(app: App): void {
   app.fx.flip.load(app.engine.quality === 'low', app.quick ? undefined : (t) => app.warmer.upload(t));
   if (!app.quick) {
     trimSpells(app.engine.fx);
+    jobs.add('picture of clouds', puffJob, { priority: PRI.soon, lane: 'gpu' }); // in slices, before the first shader wants it in one go
     warmHidden(app);
     spellShaders(app);
     jobs.add('portrait lens', () => app.warmCloseUps(), { priority: PRI.idle + 1, when: 'calm', lane: 'gpu' });

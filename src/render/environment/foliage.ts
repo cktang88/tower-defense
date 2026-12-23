@@ -8,6 +8,7 @@ import type { BiomeStyle } from './biomes';
 import { nz, col, ss, type N } from './tsl';
 import { placed } from '../instances';
 import { blown } from './wind';
+import { runNow } from '../../perf/scheduler';
 
 const CELL = 256;
 /** the picture's four squares: where each begins, 0..1 */
@@ -16,7 +17,9 @@ type Cell = readonly [number, number];
 
 let cached: THREE.DataTexture | null = null;
 /** rgb: how much lighter or darker than the tree's own colour (128 = as it is), a: distance into the leaf (128 = its edge) */
-export function foliageTexture(): THREE.DataTexture {
+export function foliageTexture(): THREE.DataTexture { return cached ?? runNow(foliageJob()); }
+/** the same in slices, before anything asks for it */
+export function* foliageJob(): Generator<void, THREE.DataTexture> {
   if (cached) return cached;
   const S = CELL * 2, d = new Uint8Array(S * S * 4), rnd = mulberry32(77);
   for (let i = 0; i < S * S; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 90; }
@@ -24,7 +27,8 @@ export function foliageTexture(): THREE.DataTexture {
   const leaf = (cell: Cell, x: number, y: number, a: number, len: number, wid: number, tint: RGB, point = 1.4): void => {
     const ca = Math.cos(a), sa = Math.sin(a), cx = x + (ca * len) / 2, cy = y + (sa * len) / 2, R = len / 2 + 7;
     for (let py = Math.max(2, Math.floor(cy - R)); py < Math.min(CELL - 2, cy + R); py++) for (let px = Math.max(2, Math.floor(cx - R)); px < Math.min(CELL - 2, cx + R); px++) {
-      const u = ((px - x) * ca + (py - y) * sa) / len, v = (py - y) * ca - (px - x) * sa;
+      const v = (py - y) * ca - (px - x) * sa; if (v > wid + 6 || v < -wid - 6) continue; // too far to the side, whatever its shape there
+      const u = ((px - x) * ca + (py - y) * sa) / len; if (u * len < -6 || (u - 1) * len > 6) continue;
       const half = wid * Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, u)) ** 0.8)), point);
       const over = u < 0 ? -u * len : u > 1 ? (u - 1) * len : 0, dist = half - Math.abs(v) - over; // pixels inside
       if (dist < -6) continue;
@@ -41,6 +45,7 @@ export function foliageTexture(): THREE.DataTexture {
   for (let ring = 0; ring < 5; ring++) for (let i = 0, n = 15 - ring * 2.4; i < n; i++) {
     const a = (i / n) * 6.283 + rnd() * 0.5 + ring, r = CELL * (0.29 - ring * 0.062) * (0.8 + rnd() * 0.35);
     leaf(LEAF.SPRAY, CELL / 2 + Math.cos(a) * r, CELL / 2 + Math.sin(a) * r, a + (rnd() - 0.5) * 1.1, CELL * (0.15 + rnd() * 0.05), CELL * 0.042, hue());
+    if (i % 5 === 4) yield;
   }
   // a bough: trunk at the left, twigs swept toward the tip, needles as slim blades on both sides of each
   for (let layer = 0; layer < 2; layer++) for (let i = 0; i < 13; i++) for (const side of [-1, 1]) {
@@ -51,15 +56,17 @@ export function foliageTexture(): THREE.DataTexture {
       leaf(LEAF.BOUGH, tx, ty, a + s2 * 0.5, CELL * 0.085, CELL * 0.0125, [k, k, k], 0.8);
     }
     leaf(LEAF.BOUGH, x, CELL / 2, a, reach * 1.08, CELL * 0.014, [k * 0.85, k * 0.8, k * 0.8], 0.6);
+    yield;
   }
   leaf(LEAF.BOUGH, 2, CELL / 2, 0, CELL * 0.96, CELL * 0.02, [0.8, 0.75, 0.7], 0.5);
   // bark: long plates with dark gaps, the same on the left as on the right edge
   const ridge = (x: number, y: number): number => { let v = 0; for (const [n, s, p] of [[5, 2, 0.3], [9, 5, 1.7], [17, 9, 4.1]] as const) v += Math.abs(Math.sin(x * n * Math.PI + Math.sin(y * s * 6.283 + p) * 0.9 + p)) / n; return v * 3; };
-  for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) {
+  for (let y = 0; y < CELL; y++) { if (y % 32 === 31) yield; for (let x = 0; x < CELL; x++) {
     const o = ((CELL + y) * S + x) * 4, v = ridge(x / CELL, y / CELL), k = 0.45 + 0.62 * Math.min(1, v) + (rnd() - 0.5) * 0.12;
     d[o] = 128 * k; d[o + 1] = 128 * k; d[o + 2] = 126 * k; d[o + 3] = 255;
     const q = ((CELL + y) * S + CELL + x) * 4; d[q] = d[q + 1] = d[q + 2] = 128; d[q + 3] = 255; // the last square: plain
-  }
+  } }
+  if (cached) return cached; // somebody could not wait
   const t = (cached = new THREE.DataTexture(d, S, S, THREE.RGBAFormat, THREE.UnsignedByteType));
   t.name = 'foliage'; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
   return t;
