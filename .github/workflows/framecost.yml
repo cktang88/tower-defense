@@ -1,0 +1,40 @@
+# What a frame costs, old against new, by turns on one machine where nothing else runs (tools/perf/pixelbench.mts: processor time
+# of the software card, so it ranks two versions; it says nothing about milliseconds on a real card).
+# Say in tools/perf/framecost.json which commits to compare, and push it.
+name: Frame cost
+
+on:
+  push:
+    branches: [main]
+    paths: [tools/perf/framecost.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: |
+          cp tools/perf/framecost.json tools/perf/pixelbench.mts /tmp/; mkdir out
+          npm install --no-save --legacy-peer-deps playwright@1.63.0 > /dev/null; npx playwright install --with-deps --only-shell chromium > /dev/null
+          export VK_ICD_FILENAMES=$(find ~/.cache/ms-playwright -name vk_swiftshader_icd.json | head -1)
+          refs=$(node -p "require('/tmp/framecost.json').refs.join(' ')")
+          for ref in $refs; do git worktree add -f "/tmp/at-$ref" "$ref" > /dev/null; (cd "/tmp/at-$ref"; npm ci --legacy-peer-deps > /dev/null; cp /tmp/pixelbench.mts tools/perf/); done
+          run() { (cd "/tmp/at-$2"; timeout 400 node --import tsx tools/perf/pixelbench.mts 62,120 2>&1 < /dev/null | grep "cpu ms" | sed "s/^/$1 $2 /" | tee -a "$GITHUB_WORKSPACE/out/cost.txt" || true); }
+          for n in 1 2 3 4 5; do for q in high low; do export Q=$q; for ref in $refs; do run "land-$q" "$ref"; done; done; done
+          export Q=high WAVE=16; for n in 1 2 3; do for ref in $refs; do run wave-high "$ref"; done; done
+          cat out/cost.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cost
+          path: out
+          retention-days: 14
