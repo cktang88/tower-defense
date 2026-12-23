@@ -2,17 +2,43 @@
 // height, so a ring over a crest or a road's shoulder is not cut off by the ground.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { GRID, MAP_HALF, heightAt, type MapData } from '../../sim/map';
+import { GRID, MAP_HALF, floorAt, heightAt, roadAt, type MapData } from '../../sim/map';
 import { drawnHeights } from '../environment/ledges';
 
 type N = any;
-const { textureLoad, ivec2, float, floor, fract, mix, clamp } = TSL as N;
+const { textureLoad, texture, vec2, ivec2, abs, float, floor, fract, mix, clamp } = TSL as N;
 const W = GRID + 1;
 const pic = new THREE.DataTexture(new Float32Array(W * W), W, W, THREE.RedFormat, THREE.FloatType);
 pic.needsUpdate = true;
 
+/** 1 where the drawn ground lies flat enough for something to lie on it, 0 on a bank or a cliff: 8 bits, read smoothly */
+const flat = new Uint8Array(W * W).fill(255), flatPic = new THREE.DataTexture(flat, W, W, THREE.RedFormat);
+flatPic.magFilter = flatPic.minFilter = THREE.LinearFilter; flatPic.needsUpdate = true;
+/** slopes (rise over run) at which ground effects begin to fade and are gone; the steepest road has 0.45 */
+export const BANK = [0.55, 0.85];
+/** how far a field's ground may lie above or below its middle: this much, and a ramp's worth more for every metre away */
+const DROP = 0.5, RAMP = 0.3, SOFT = 0.35;
+
 export const land: { map: MapData | null } = { map: null };
-export function setLand(map: MapData): void { land.map = map; (pic.image.data as Float32Array).set(drawnHeights(map)); pic.needsUpdate = true; }
+export function setLand(map: MapData): void { land.map = map; const H = drawnHeights(map); (pic.image.data as Float32Array).set(H); pic.needsUpdate = true;
+  const run = (MAP_HALF * 2) / GRID;
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { // the steepest of the four edges that meet here, so it is gone before the edge, not beyond it; a road and a bridge hold it to their border
+    const k = j * W + i, h = H[k], s = Math.max(i ? Math.abs(h - H[k - 1]) : 0, i < GRID ? Math.abs(h - H[k + 1]) : 0, j ? Math.abs(h - H[k - W]) : 0, j < GRID ? Math.abs(h - H[k + W]) : 0) / run;
+    const x = i * run - MAP_HALF, z = j * run - MAP_HALF;
+    flat[k] = roadAt(map, x, z) > 0.4 || floorAt(map, x, z) > heightAt(map, x, z) + 0.05 ? 255 : 255 * Math.max(0, Math.min(1, (BANK[1] - s) / (BANK[1] - BANK[0])));
+  }
+  flatPic.needsUpdate = true;
+}
+/** the same as landFlat(), for the processor: 1 lies flat .. 0 */
+export function flatAt(x: number, z: number): number {
+  const u = Math.max(0, Math.min(GRID, ((x + MAP_HALF) * GRID) / (MAP_HALF * 2))), v = Math.max(0, Math.min(GRID, ((z + MAP_HALF) * GRID) / (MAP_HALF * 2))), i = Math.min(GRID - 1, Math.floor(u)), j = Math.min(GRID - 1, Math.floor(v)), a = u - i, b = v - j, k = j * W + i;
+  return ((flat[k] * (1 - a) + flat[k + 1] * a) * (1 - b) + (flat[k + W] * (1 - a) + flat[k + W + 1] * a) * b) / 255;
+}
+/** ... and how much of a field whose middle lies `far` metres off and `up` metres lower or higher reaches there */
+export const levelWith = (up: number, far: number): number => Math.max(0, Math.min(1, (DROP + SOFT + RAMP * far - Math.abs(up)) / SOFT));
+/** 1 flat ground .. 0 a bank; nodes, for any stage */
+export const landFlat = (x: N, z: N): N => texture(flatPic, vec2(x, z).add(MAP_HALF).mul(GRID / (MAP_HALF * 2)).add(0.5).div(W)).level(float(0)).x;
+export const levelNode = (up: N, far: N): N => clamp(float(DROP + SOFT).add(far.mul(RAMP)).sub(abs(up)).div(SOFT), 0, 1);
 
 /** height of the land at x, z (nodes), for a vertex shader; the ground as it is drawn */
 export function landHeight(x: N, z: N): N {

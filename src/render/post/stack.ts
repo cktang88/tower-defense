@@ -49,6 +49,11 @@ export { BLOOM_OPTS };
  *  reach: how far about a place is looked for light, in picture heights; from, full: the share of it that must shine; lamp: what a pixel
  *  of a large place counts for in the glow; haze: the most the glow adds there; firm: how firmly it is held; lit: what is dimmer stays; top: how bright it gets (luminance) */
 const GLARE = { reach: 0.09, from: 0.3, full: 0.6, lamp: 2.5, haze: 0.6, firm: 0.6, lit: 0.65, top: 0.8 };
+/** foes: their skins and the flames over them keep their drawing however many stand in the light. from, to: where their brightness begins to
+ *  be held and what it never passes (after the hour's exposure); shines: so bright only a light can be; glow: what a skin gives to the glow; halo: how much of the glow lies over them */
+const FOE = { from: 0.4, to: 0.8, shines: 4, glow: 0.1, halo: 0.45 };
+/** 1 for an eye, a torch or a flame (deep in colour, or very bright), 0 for a skin however sunlit; v: how bright it is after the exposure */
+const shining = (c: N, v: N): N => max(smoothstep(FOE.shines * 0.6, FOE.shines, v), smoothstep(0.8, 1.4, v).mul(smoothstep(0.15, 0.35, min(min(c.r, c.g), c.b).div(max(max(c.r, c.g), c.b).max(1e-4))).oneMinus()));
 const HOUR_GLOW = { strength: 0.8, radius: 0.6, threshold: 1.1 };
 
 const luma = (c: N) => dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -115,6 +120,8 @@ export class PostStack {
       for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const c: N = input.sample(uv().add(u.pixel.mul(vec2(ox * step4, oy * step4)))).level(0).rgb.toVar();
         c.mulAssign(mix(float(1), min(float(GLARE.lamp).div(max(max(c.r, c.g), max(c.b, 1e-4))), 1), large)); // a large heart of 50 laid a veil over the whole screen
+        const foe: N = smoothstep(0.93, 0.98, mask.sample(uv().add(u.pixel.mul(vec2(ox * step4, oy * step4)))).level(0).r); // sunlit skins of a whole crowd laid a pale veil over it
+        c.mulAssign(mix(float(1), mix(float(FOE.glow), 1, shining(c, max(max(c.r, c.g), c.b).mul(u.expo))), foe));
         sum.addAssign(c.mul(smoothstep(threshold, threshold.add(smoothWidth), dot(c, vec3(0.2126, 0.7152, 0.0722)))));
       }
       return vec4(sum.mul(0.25), 1);
@@ -177,7 +184,9 @@ export class PostStack {
       // ---- glow, very bright things held back so they keep their colour, flashes, darker corners
       const top: N = max(max(c.r, c.g), c.b), over: N = max(top.sub(1.6), 0);
       c.mulAssign(select(top.greaterThan(1.6), float(1.6).add(over.div(over.div(1.6).add(1))).div(max(top, 1e-4)), float(1)));
-      const large: N = read(big, st).r.toVar(), halo: N = glow.rgb.toVar();
+      const foe: N = smoothstep(0.93, 0.98, m.r).toVar(), large: N = read(big, st).r.toVar(), halo: N = glow.rgb.mul(mix(float(1), float(FOE.halo), foe)).toVar();
+      { const v: N = max(max(c.r, c.g), c.b).mul(u.expo).toVar(), w: N = max(v.sub(FOE.from), 0), held: N = min(v, FOE.from).add(w.div(w.div(FOE.to - FOE.from).add(1)));
+        c.mulAssign(mix(float(1), held.div(v.max(1e-4)), foe.mul(shining(c, v).oneMinus()))); }
       c.addAssign(halo.div(max(halo.r, max(halo.g, halo.b)).div(GLARE.haze).mul(large).add(1))); // the library's flash of the whole screen (X.flashAmount) is left out on purpose
       // one ceiling for all light together: a large bright place is held back and takes the colour of the light round it.
       // `wide` is the light some metres about, from the glow's own small pictures

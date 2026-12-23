@@ -5,6 +5,8 @@
 // (HorizonMaterials.js: photon ring, accretion disc shear/bands, infall streaks; MIT, (c) 2026
 // mohamedachrefelouafi), rewritten in TSL for instancing.
 // Other fields (burn, ice, venom, static, arcane, gold) are composed from the shared pools.
+import { flatAt, land } from './land';
+import { floorAt } from '../../sim/map';
 import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import {
@@ -22,7 +24,7 @@ import type { FxPools } from './projectiles';
 import { ADD, ALPHA } from './particles';
 import { SPR } from './sprites';
 import { DGLOW } from './decals';
-import { GROUND, PatchRenderer, owns, sites, type Patch, type Site } from './patches';
+import { GROUND, PatchRenderer, foothold, owns, sites, type Patch, type Site } from './patches';
 import type { LightningSystem } from './lightning';
 import { Air, groundAir } from './air';
 import { BOIL, BoilPool } from './boil';
@@ -352,6 +354,7 @@ export class FieldRenderer {
   }
 
   private put(kind: number, x: number, y: number, z: number, seed: number, w: number, h: number, k: number, dx = 0, dy = 0, dz = 0, prm = 0): void {
+    if (kind !== SFX.DEBRIS && land.map && flatAt(x, z) < 0.35 && Math.abs(y - floorAt(land.map, x, z, y)) < 4) return; // nothing stands on a bank
     const p = this.stuff, n = p.count; if (n >= MAX_STUFF || !p.ensure(n)) return; p.count++;
     const D = p.data, o = n * 12;
     D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + 3] = seed; D[o + 4] = w; D[o + 5] = h; D[o + 6] = kind; D[o + 7] = k; D[o + 8] = dx; D[o + 9] = dy; D[o + 10] = dz; D[o + 11] = prm;
@@ -472,7 +475,7 @@ export class FieldRenderer {
         while (st.acc >= 1) {
           st.acc -= 1;
           const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * R * reach, x = f.x + Math.cos(a) * rr, z = f.z + Math.sin(a) * rr;
-          if (owns(own, x, z)) make(x, z);
+          if (owns(own, x, z) && foothold(own, x, z)) make(x, z);
         }
       };
       // where two kinds of ground meet, something happens between them

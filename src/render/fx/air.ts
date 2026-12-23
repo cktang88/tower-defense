@@ -11,7 +11,8 @@ import * as TSL from 'three/tsl';
 import { crowdSun } from '../horde/crowdlight';
 import { fxNoiseTexture } from './noise';
 import { puffTexture } from './puffs';
-import { follows, landHeight } from './land';
+import { flatAt, follows, land, landHeight, levelWith } from './land';
+import { floorAt } from '../../sim/map';
 import { InstPool } from '../horde/pool';
 import { seen } from './view';
 import { addGain, ss } from './tslutil';
@@ -117,7 +118,10 @@ export class Air {
       const b = j + 0.5 - HALF - z, left = R * R - b * b; if (left <= 0) continue;
       // only the part of the row that the circle covers
       const a = Math.sqrt(left), i1 = Math.min(SIDE - 2, Math.ceil(x + a + HALF - 0.5) - 1);
-      for (let i = Math.max(1, Math.floor(x - a + HALF - 0.5) + 1); i <= i1; i++) { const c = i + 0.5 - HALF - x; this.put(kind, i, j, Math.min(SPAN, R - Math.sqrt(b * b + c * c)) * env * UNIT, p, y, level); }
+      for (let i = Math.max(1, Math.floor(x - a + HALF - 0.5) + 1); i <= i1; i++) {
+        const c = i + 0.5 - HALF - x, far = Math.sqrt(b * b + c * c), on = !land.map ? 1 : flatAt(x + c, z + b) * levelWith(floorAt(land.map, x + c, z + b, y) - y, far); // it does not hang down a bank
+        if (on > 0.05) this.put(kind, i, j, Math.min(SPAN, R - far) * env * on * UNIT, p, y, level);
+      }
     }
   }
 
@@ -134,7 +138,7 @@ export class Air {
       const level = this.F[0] === 0;
       for (let e = bend.from[k]; e < bend.from[k + 1]; e++) {
         const f = bend.list[e], gx = bend.x[f] - 0.5, gz = bend.z[f] - 0.5, i = Math.floor(gx), j = Math.floor(gz), a = gx - i, b = gz - j; if (i < 1 || j < 1 || i >= n - 2 || j >= n - 2) continue;
-        const o = j * n + i, m = (v[o] * (1 - a) + v[o + 1] * a) * (1 - b) + (v[o + n] * (1 - a) + v[o + n + 1] * a) * b;
+        const o = j * n + i, m = (flatAt((f % SIDE) + 0.5 - HALF, ((f / SIDE) | 0) + 0.5 - HALF)) * (v[o] * (1 - a) + v[o + 1] * a) * (1 - b) + (v[o + n] * (1 - a) + v[o + n + 1] * a) * b;
         this.put(kind, f % SIDE, (f / SIDE) | 0, Math.max(0, 0.25 + m * 2.6) * UNIT, power * 127, h, level);
       }
     }

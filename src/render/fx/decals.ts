@@ -6,11 +6,11 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, uniform, vec2, vec3, vec4, float, uv, exp, max, min, mix, smoothstep, sin, cos, length, abs,
-  pow, atan, fract, floor, log, positionLocal, normalize, cameraPosition, renderGroup } from 'three/tsl';
+  pow, atan, fract, floor, log, positionLocal, varying, normalize, cameraPosition, renderGroup } from 'three/tsl';
 import { fnoise, noise } from './noise';
 import { Cover, far, seen } from './view';
 import { ss, capHDR, addGain, hem, PAD } from './tslutil';
-import { drape, follows } from './land';
+import { drape, follows, landFlat, levelNode } from './land';
 
 export const DGLOW = { SHOCK: 0, WARN: 1, RUNE: 2, GLOW: 3, VORTEX: 4, SPARKLE: 5, CRATER: 6 } as const;
 export const DDARK = { SCORCH: 0, SPLAT: 1, VOID: 2, RIME: 3, CRACK: 4 } as const;
@@ -48,7 +48,9 @@ export class DecalPool {
     mat.blending = kind === 'glow' ? THREE.AdditiveBlending : THREE.NormalBlending;
     // shock rings, warnings and rune circles have their rim at the full radius: they get a little more room around it
     const room = kind === 'glow' ? dC.x.lessThan(2.5).select(float(PAD), float(1)) : float(1), size = dA.w.mul(room);
-    const px = positionLocal.x.mul(size), pz = positionLocal.z.mul(size), wx = dA.x.add(px), wz = dA.z.add(pz), at = vec3(wx, dA.y.add(drape(dT, wx, wz)), wz);
+    const px = positionLocal.x.mul(size), pz = positionLocal.z.mul(size), wx = dA.x.add(px), wz = dA.z.add(pz), lie = drape(dT, wx, wz).toVar(), at = vec3(wx, dA.y.add(lie), wz);
+    // it ends where the ground turns into a bank; in the air and on a bridge nothing stops it
+    const holds = varying(dT.x.greaterThan(0).select(landFlat(wx, wz).mul(levelNode(lie, length(vec2(px, pz)))), float(1)));
     // brief rings and warnings are drawn a metre nearer than they are, on the same spot of the screen: small bumps do not cut them
     const near = kind === 'glow' ? dC.x.lessThan(1.5).select(float(1), float(0.5)) : float(0.35);
     mat.positionNode = at.add(normalize(cameraPosition.sub(at)).mul(near));
@@ -60,7 +62,7 @@ export class DecalPool {
       const rot = dC.z;
       const c = vec2(c0.x.mul(cos(rot)).sub(c0.y.mul(sin(rot))), c0.x.mul(sin(rot)).add(c0.y.mul(cos(rot)))).toVar();
       const r = length(c).toVar();
-      const edge = hem(r.div(room)).toVar(); // nothing reaches the border of the quad
+      const edge = hem(r.div(room)).mul(holds).toVar(); // nothing reaches the border of the quad
       const a = atan(c.y, c.x).toVar();
       const p = dC.y.toVar();
       const seed = dC.w.toVar();

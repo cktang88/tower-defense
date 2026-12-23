@@ -12,6 +12,8 @@ import { seen } from './view';
 import { SOOT } from './soot';
 import { getNoiseTexture } from '../environment/noiseTex';
 import { ss, capHDR, addGain } from './tslutil';
+import { land, landFlat, levelNode, levelWith, flatAt } from './land';
+import { floorAt } from '../../sim/map';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const tex = texture as N;
@@ -42,6 +44,13 @@ export interface Patch {
 /** where a patch is probed: the rim first, that is where most stick out */
 const RING: [number, number][] = [];
 for (const [n, r] of [[18, 0.99], [12, 0.72], [6, 0.36], [1, 0]]) for (let i = 0; i < n; i++) RING.push([Math.cos((i * 6.2832) / n) * r, Math.sin((i * 6.2832) / n) * r]);
+
+/** added to the kind of a patch that hangs in the air: no bank ends it */
+const ALOFT = 16;
+/** on the land, not on something above it */
+const lies = (p: Patch): boolean => !!land.map && Math.abs(p.y - floorAt(land.map, p.x, p.z, p.y)) < 1.2;
+/** what lies on a patch may stand here: not on a bank, not far above or below its middle */
+export const foothold = (p: { x: number; y: number; z: number }, x: number, z: number): boolean => !land.map || flatAt(x, z) * levelWith(floorAt(land.map, x, z, p.y) - p.y, hypot(x - p.x, z - p.z)) > 0.5;
 
 const holds = (p: Patch, x: number, z: number): boolean => (x - p.x) ** 2 + (z - p.z) ** 2 <= p.r * p.r;
 
@@ -87,7 +96,7 @@ export function sites(kept: Patch[], kind: number, cell: number, edge: number, i
   for (const p of kept) if (p.kind === kind && p.hurts) {
     for (let i = Math.floor((p.x - p.r) / cell); i <= Math.floor((p.x + p.r) / cell); i++) for (let j = Math.floor((p.z - p.r) / cell); j <= Math.floor((p.z + p.r) / cell); j++) {
       const h = frac(Math.sin(i * 127.1 + j * 311.7) * 43758.5453), x = (i + 0.15 + 0.7 * frac(h * 57.31)) * cell, z = (j + 0.15 + 0.7 * frac(h * 91.17)) * cell;
-      if (h > edge || !owns(p, x, z)) continue;
+      if (h > edge || !owns(p, x, z) || !foothold(p, x, z)) continue;
       const d = depthIn(p, x, z);
       if (d < 0.2 || (d > 1.3 && h > inner)) continue;
       out.push({ x, y: p.y, z, h: h / edge, d, env: p.env, pile: p.pile ?? 0 });
@@ -144,7 +153,7 @@ export class PatchRenderer {
     mat.blending = THREE.CustomBlending; mat.blendSrc = THREE.OneFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor;
     const l = (positionLocal as N).xz.mul(A.w).mul(1.08), at = vec3(A.x.add(l.x), A.y.add((textureLoad as N)(this.lands, (ivec2 as N)(vertexIndex, instanceIndex)).x), A.z.add(l.y));
     mat.positionNode = at.add(normalize((cameraPosition as N).sub(at)).mul(0.4)); // small bumps do not cut it
-    const w = varying(at.xz) as N, me = varying(A) as N, b = varying(B) as N;
+    const w = varying(at.xz) as N, up = varying(at.y.sub(A.y)) as N, me = varying(A) as N, b = varying(B) as N;
     const line = uniformArray(LINE.map((c) => new THREE.Vector3(c[0], c[1], c[2])), 'vec3') as N;
     mat.fragmentNode = Fn(() => {
       const c = w.sub(me.xz), own = me.w.sub(length(c)).toVar(), out = vec4(0).toVar(), env = abs(b.y);
@@ -161,7 +170,7 @@ export class PatchRenderer {
         });
       }); });
       If(mine.and(M.greaterThan(0.01)), () => {
-        const k = b.x.add(0.5).toInt().toVar(), C = line.element(k).toVar(), g = vec3(0).toVar();
+        const k = b.x.add(0.5).toInt().mod(ALOFT).toVar(), C = line.element(k).toVar(), g = vec3(0).toVar();
         const n = fnoise(vec3(w.mul(0.62), 3.1)).toVar(), low = noise(vec3(w.mul(0.23), 7.7)).toVar(), fine = fnoise(vec3(w.mul(2.1), 1.3)).toVar();
         // no drawn line: the stuff itself ends raggedly, never outside the circle that counts, at most half a metre inside it
         const round = fine.mul(0.17).add(n.mul(0.12)).add(0.25),
@@ -218,7 +227,8 @@ export class PatchRenderer {
           g.assign(C.mul(ss(0.2, 0, length(fract(p).sub(0.5)))).mul(pow(max(sin(t.mul(3).add(h.mul(40))), 0), 12)));
         });
         // a mark that does no harm thins out softly instead
-        const cover = harm.greaterThan(0).select(ss(0, k.equal(1).or(k.equal(2)).select(0.6, k.equal(4).select(0.22, 0.16)), de), ss(0.1, 1.2, de)).mul(M), al = a.mul(cover).mul(harm.lessThanEqual(0).and(k.equal(0)).select(SOOT.fresh / 0.67, 1)).min(0.98); // dense: sunlit snow must not shine through
+        const holds = b.x.lessThan(ALOFT - 0.5).select(landFlat(w.x, w.y).mul(levelNode(up, length(c))), float(1)); // it ends where the ground turns into a bank
+        const cover = holds.mul(harm.greaterThan(0).select(ss(0, k.equal(1).or(k.equal(2)).select(0.6, k.equal(4).select(0.22, 0.16)), de), ss(0.1, 1.2, de))).mul(M), al = a.mul(cover).mul(harm.lessThanEqual(0).and(k.equal(0)).select(SOOT.fresh / 0.67, 1)).min(0.98); // dense: sunlit snow must not shine through
         out.assign(vec4((col as N).mul(al).add(capHDR(g, 0.8).mul(max(addGain as N, 0.5)).mul(cover)), al));
       });
       return out;
@@ -263,7 +273,7 @@ export class PatchRenderer {
     let n = 0, m = 0;
     for (const p of this.kept) {
       const c = Math.min(p.near.length, MAX_NEAR - m);
-      this.A.set([p.x, p.y, p.z, p.r], n * 4); this.B.set([p.kind, p.hurts ? p.env : -p.env, m, c], n * 4);
+      this.A.set([p.x, p.y, p.z, p.r], n * 4); this.B.set([p.kind + (lies(p) ? 0 : ALOFT), p.hurts ? p.env : -p.env, m, c], n * 4);
       if (!p.land || Math.abs(p.landR! - p.r) > p.r * 0.02) this.lay(p);
       if (this.laid[n] !== p.land) { this.laid[n] = p.land; (this.lands.image.data as Float32Array).set(p.land!, n * GRID * GRID); this.lands.needsUpdate = true; }
       for (let i = 0; i < c; i++) { const q = p.near[i]; this.near[m++].set(q.x, q.z, q.slot < p.slot ? -q.r : q.r, q.hurts ? q.env : -q.env); }

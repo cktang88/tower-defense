@@ -4,7 +4,7 @@
 // hash, so a field of 5,000 burning cells thins out evenly instead of losing one side.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { floorAt, roadAt, CHASM_FLOOR, type MapData } from '../../sim/map';
+import { floorAt, heightAt, roadAt, CHASM_FLOOR, type MapData } from '../../sim/map';
 import { SURF_N, cellX } from '../../sim/surface';
 import { getNoiseTexture } from '../environment/noiseTex';
 import { InstPool } from '../horde/pool';
@@ -15,6 +15,7 @@ import { flameColour, flameHeat, flipOn } from '../fx/flame';
 import { ss, addGain, rim, pane } from '../fx/tslutil';
 import { AIR, groundAir } from '../fx/air';
 import { tall } from '../fx/view';
+import { flatAt } from '../fx/land';
 import { BOIL, BoilPool } from '../fx/boil';
 import { elementTime, ground, groundBend, FIRE, ICE, PLAGUE, FOG, SMOKE, type GroundLayers } from './ground';
 
@@ -182,6 +183,7 @@ export class GroundFx {
       const w = e[3] * cx + e[7] * y + e[11] * cz + e[15];
       if (w < 1 || Math.abs(e[0] * cx + e[4] * y + e[8] * cz + e[12]) > w * 1.1 + 6 || Math.abs(e[1] * cx + e[5] * y + e[9] * cz + e[13]) > w * 1.1 + 6) continue;
       const h = hash01(k, 1), h2 = hash01(k, 2), h3 = hash01(k, 3), jx = cx + (h - 0.5) * 1.7, jz = cz + (h2 - 0.5) * 1.7;
+      if (flatAt(jx, jz) < 0.5 && y - heightAt(this.map, cx, cz) < 1.2) continue; // nothing stands on a bank
       const pick = hash01(k, 9), pk = crowd.packed(cx, cz), // among a packed crowd everything stays below the shoulders
         room = 1 - crowd.thin(cx, cz) * 0.75; // and where foes stand at all, three flames in four and most of the steam stay away
       if (f > 0.02) {
