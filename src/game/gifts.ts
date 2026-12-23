@@ -11,6 +11,7 @@ export const GIFT_LINE: Record<string, string> = {
   'part:delivery:summon': 'Makes small creatures that hunt enemies.',
   'part:delivery:boulder': 'Rolls a huge boulder down the road.',
   'part:delivery:spring': 'A plate on the road that throws a crowd into the air.',
+  'part:delivery:wrecker': 'Swings a heavy ball through the crowd on the road.',
   'part:element:gold': 'Shakes coins out of enemies. Your gold adds damage.',
   'part:mod:resonator': 'Makes every other tower nearby stronger.',
   'part:mod:duplicate': 'Some shots fire twice. Familiars split in two.',
