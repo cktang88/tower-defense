@@ -30,12 +30,16 @@ const luma = (c: THREE.Color): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * 
 /** light on a foe seen from above, half of it turned to the sun */
 const onFoe = (sun: number, si: number, hemi: number, hi: number): number => luma(tmp.setHex(sun)) * si * 0.5 + luma(tmp.setHex(hemi)) * hi;
 /** how much brighter than that a foe is under an hour, so that every kind stands about 2:1 off the road (tools/lightrender) */
-const CLEAR: Record<string, number> = { barrows: 1.27, frost: 1.55, inferno: 1.08 };
+const CLEAR: Record<string, number> = { barrows: 1.27, frost: 1.95, inferno: 1.45 };
+/** ... and how strong the sun's edge round it is: small and thin foes are mostly outline */
+const EDGE: Record<string, number> = { barrows: 2, frost: 3.2, inferno: 2.6 };
+let edgeK = 1.5;
 /** Foes were painted for the plain light of their land (biomes.ts). An hour (hours.ts) brings a stronger sun and opens the film,
  *  and the crowd, which knows no shadow, would burn out to white. So it is lit in the hour's colours but as brightly as it was painted for.
  *  exposure: what the post stack multiplies a foe with before the film curve; 0 without hours. post false (Low): the renderer's own exposure. */
 export function exposeCrowd(biome: string, exposure: number, post = true): void {
   const B = BIOMES[biome as keyof typeof BIOMES] ?? BIOMES.barrows, G = GRADES[biome as keyof typeof GRADES] ?? GRADES.barrows;
+  edgeK = exposure ? EDGE[biome] ?? 1.5 : 1.5;
   if (!exposure || !rig?.sun || !rig.hemi) { crowdGain.value = 1; return; }
   const was = onFoe(B.sunColor, B.sunIntensity, B.hemiSky, B.hemiIntensity) * B.exposure * (post ? G.actorGain : 1);
   crowdGain.value = (CLEAR[biome] ?? 1) * was / ((luma(rig.sun.color) * rig.sun.intensity * 0.5 + luma(rig.hemi.color) * rig.hemi.intensity) * exposure);
@@ -54,6 +58,6 @@ export function updateCrowdLight(scene: THREE.Scene): void {
   if (rig.sun) set(sunDir, sunCol, rig.sun);
   if (rig.back) set(backDir, backCol, rig.back);
   const edge = rig.field?.edge.value, top = edge ? Math.max(edge.r, edge.g, edge.b) : 0;
-  if (top > 0) crowdEdgeTint.value.copy(edge!).multiplyScalar(1.5 / top); else crowdEdgeTint.value.setRGB(0.94, 0.97, 1);
+  if (top > 0) crowdEdgeTint.value.copy(edge!).multiplyScalar(edgeK / top); else crowdEdgeTint.value.setRGB(0.94, 0.97, 1);
   if (rig.hemi) { sky.value.copy(rig.hemi.color).multiplyScalar(rig.hemi.intensity); earth.value.copy(rig.hemi.groundColor).multiplyScalar(rig.hemi.intensity); }
 }
