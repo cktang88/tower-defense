@@ -619,6 +619,7 @@ export class Game {
     this.run.essence = 0; // paid out with the win: only what comes now is still owed
     this.nextSpoil();
     this.run.plan = this.planFor(this.nextWaveNumber, this.run.seed);
+    this.autosave(); // the win took the save away
     this.emit();
   }
 
