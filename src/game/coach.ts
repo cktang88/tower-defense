@@ -87,7 +87,7 @@ function levelCoach(g: Game, h: Hand & { forge?: { open: boolean; recipe: Recipe
       case 'build': return build && h.placing === null && !h.arming;
       case 'gone': return idle && unused(id) && !r.free.includes(id) && powerState(g, id).kind === 'ready';
       case 'fight': return !build && !g.lines.ward && w.towers.length > 0 && !(l.show && (g.met[l.show] !== undefined || g.knew.includes(l.show))); // nothing to look out for any more
-      case 'use': return h.arming !== id && unused(id) && (id !== 'barricade' || r.free.includes(id)) && powerState(g, id).kind === 'ready';
+      case 'use': return h.arming !== id && (q.every ? !build && powerOpen(g, id) && r.castIn !== r.wave : unused(id)) && (id !== 'barricade' || r.free.includes(id)) && (id !== 'meteorstorm' || !l.look || g.bossAt(l.look[0], l.look[1], 34)) && powerState(g, id).kind === 'ready';
       case 'aim': return h.arming === id;
       default: return false;
     }

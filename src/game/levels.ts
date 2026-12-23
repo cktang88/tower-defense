@@ -31,6 +31,8 @@ export interface LevelHint {
   wave?: number;
   when: 'empty' | 'placing' | 'rich' | /** its own tower may choose a path */ 'spec' | /** a rune is in one tower and not in the next */ 'again' | /** all are smashed, and the free one is spent */ 'gone:barricade' | /** the combination has happened here, or not yet */ `seen:${ComboId}` | `missing:${ComboId}` | /** the crystal's place is free */ 'crystal' | /** a boss stands behind his ward */ 'ward' | 'build' | 'fight' | 'upgrade' | 'forge' | 'forged' | /** a rune is at hand and a tower without one */ 'plain' | `use:${PowerId}` | `aim:${PowerId}`;
   text: string;
+  /** of a spell: said again in every wave until it is cast there, because the battle is lost without it */
+  every?: boolean;
   at?: string; spot?: [number, number];
 }
 export interface LevelDef {
@@ -253,7 +255,7 @@ export const LEVELS: LevelDef[] = [
     ],
     hints: [
       { when: 'aim:singularity', text: 'Click the middle of the <b>bridge</b> while they cross.', spot: [1, 18] },
-      { when: 'use:singularity', text: 'Wait until they cross the bridge, then press <kbd>X</kbd>.', at: '[data-act="power"][data-arg="singularity"]' },
+      { when: 'use:singularity', every: true, text: 'Wait until they cross the bridge, then press <kbd>X</kbd>.', at: '[data-act="power"][data-arg="singularity"]' },
       { when: 'empty', text: 'Build a <b>gravity</b> orb beside the bridge: it throws them into the chasm.', at: '[data-act="bp"][data-arg="1"]' },
       { when: 'rich', text: 'One more <b>gravity</b> orb by the bridge.', at: '[data-act="bp"][data-arg="1"]' },
     ],

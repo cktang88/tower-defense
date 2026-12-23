@@ -107,6 +107,8 @@ export interface RunState {
   free: PowerId[];
   /** a spell has been cast in this run: the hint about them stops */
   cast: boolean;
+  /** the wave a spell was last cast in */
+  castIn?: number;
   /** an upgrade has been bought in this run */
   bought: boolean;
   /** recipes the game put in the rack itself: an Evolution among them is no discovery */
@@ -259,6 +261,8 @@ export class Game {
     if (l.ward) w.bossWard = l.ward;
     if (l.waves[0].gives) give(this, l.waves[0].gives);
   }
+  /** a boss is within r metres of (x, z) */
+  bossAt(x: number, z: number, r: number): boolean { const w = this.world; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && ENEMY_TYPES[w.eType[i]].kind === 'boss' && (w.eX[i] - x) ** 2 + (w.eZ[i] - z) ** 2 < r * r) return true; return false; }
   /** a boss stands behind his ward */
   warded(): boolean { const w = this.world; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eShield[i] > 0 && ENEMY_TYPES[w.eType[i]].kind === 'boss') return true; return false; }
   /** a wave of a level is beaten: no spoils, no healing, and what the next one hands over */
@@ -1097,7 +1101,7 @@ export class Game {
     if (r.mana < a.cost || r.phase !== 'wave') return false;
     r.mana -= a.cost;
     r.deed.spells++;
-    r.cast = true;
+    r.cast = true; r.castIn = r.wave;
     const w = this.world;
     const y = floorAt(this.map, x, z, at);
     const power = 60 + r.wave * 28;

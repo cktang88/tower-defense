@@ -11,4 +11,5 @@
 .ts-both { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 4px 0 8px; }
 .ts-both > small { font-size: 16px; opacity: .85; } .ts-both > span { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; }
 .ts-both .art { width: 30px; height: 30px; } .ts-both em { font: 700 14px 'Alegreya Sans'; color: #1a1206; background: #ffd66a; border-radius: 4px; padding: 1px 6px; }
-button.say { border: 0; font-family: inherit; cursor: pointer; pointer-events: auto; } button.say:hover, button.say:focus-visible { filter: brightness(1.15); }
+.say .ask { flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle at 40% 32%, #8a6a2c, #3a2708); box-shadow: 0 0 0 2px #ffd66a, 0 2px 4px #000; cursor: var(--cursor-act); pointer-events: auto; }
+.say .ask .gi { width: 24px; height: 24px; } .say .ask:hover, .say .ask:focus-visible { filter: brightness(1.3); }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } }; // eslint-disable-line @typescript-eslint/no-explicit-any
 const { Game } = await import('../src/game/game');
-const { LEVELS, SIEGE_AFTER, levelOpen, levelPartsOk, levelPlan, nextLevel, winLevel } = await import('../src/game/levels');
+const { LEVELS, LEVEL_BY_ID, SIEGE_AFTER, levelOpen, levelPartsOk, levelPlan, nextLevel, winLevel } = await import('../src/game/levels');
 const { STEPS, enrol, met, open, unlockEverything } = await import('../src/game/stages');
 const { prog } = await import('../src/game/meta');
 const { coach } = await import('../src/game/coach');
@@ -105,4 +105,20 @@ test('advice to try both towers is for whoever has only one of them', () => {
   assert.match(coach(g, hand())!.text, both);
   assert.ok(g.placeTower(r.blueprints[1], ...sites[1]));
   assert.doesNotMatch(coach(g, hand())?.text ?? '', both);
+});
+
+test('The Drop asks for Collapse in every wave until it is cast, and The Warlord for meteors only once he is in the picture', () => {
+  const g = newcomer(); g.newRun(1, { level: 'drop' });
+  const l = LEVEL_BY_ID.drop;
+  g.world.gold = 1e5; for (const [x, z] of l.sites!) g.placeTower(g.run.blueprints[0], x, z);
+  const say = () => coach(g, hand())?.text ?? '';
+  g.run.steps.push('singularity'); g.run.phase = 'wave'; g.run.mana = 1000;
+  for (const wave of [2, 3, 4]) { g.run.wave = wave; assert.match(say(), /cross the bridge/); g.run.cast = true; g.run.castIn = wave; assert.doesNotMatch(say(), /cross the bridge/); }
+  const w = LEVEL_BY_ID.warlord, [x, z] = w.look!, o = newcomer(); o.newRun(1, { level: 'warlord' });
+  o.world.gold = 1e5; for (const [a, b] of w.sites!) o.placeTower(o.run.blueprints[0], a, b);
+  o.run.steps.push('meteorstorm'); o.run.phase = 'wave'; o.run.wave = 3; o.run.mana = 1000;
+  o.world.spawn(ENEMY_INDEX.boss, 0, 0);
+  const boss = o.world.eCount - 1, tells = () => coach(o, hand())?.text ?? '';
+  o.world.eX[boss] = x + 80; o.world.eZ[boss] = z; assert.doesNotMatch(tells(), /Meteors hurt/);
+  o.world.eX[boss] = x + 10; assert.match(tells(), /Meteors hurt/);
 });

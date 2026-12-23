@@ -4,7 +4,7 @@
 import type { Game } from '../game/game';
 import { specTier } from '../game/stages';
 import { urgent, type Toast } from '../game/notify';
-import { foundHTML } from './combos';
+import { askHTML, foundHTML } from './combos';
 
 const icon = (n: string) => `<i class="gi gi-${n}"></i>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -51,7 +51,7 @@ export function speak(g: Game, now: number, s: Sources): Said | null {
   }
   if (g.first && !s.tip) {
     if (g.first.at < 0) g.first.at = now;
-    if (now - g.first.at < FOUND_MS) return { by: 'tip', html: `<button class="say tip" data-act="book" data-arg="${g.first.page}"><span>${g.first.text}</span></button>` };
+    if (now - g.first.at < FOUND_MS) return { by: 'tip', html: `<div class="say tip"><span>${g.first.text}</span>${askHTML(g.first.page)}</div>` };
     g.first = null;
   }
   if (t && !s.tip) return line(t);

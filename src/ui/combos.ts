@@ -16,7 +16,9 @@ export const pairPic = (id: ComboId): string => `<span class="pair">${COMBO_TEXT
 /** the same as one picture for a list */
 const tile = (id: ComboId): string => { const [a, b] = COMBO_TEXT[id].halves.map((h) => (h.includes('/') ? h.split('/') : [`e-${h}`, h])); return `<span class="art two f-${a[1]}">${icon(a[0])}${icon(b[0])}</span>`; };
 
-export const foundHTML = (id: ComboId): string => `<button class="say found" data-act="book" data-arg="${pageOf(id)}">${pairPic(id)}<span><b>${esc(COMBO_TEXT[id].name)}</b> ${esc(COMBO_TEXT[id].brief)}</span></button>`;
+/** the way into the guide at the end of a message. The message itself lets a click through: it comes up by itself, often over a tower about to be clicked */
+export const askHTML = (page: string): string => `<button class="ask" data-act="book" data-arg="${page}" aria-label="Open its page in the Field Guide">${icon('codex')}</button>`;
+export const foundHTML = (id: ComboId): string => `<div class="say found">${pairPic(id)}<span><b>${esc(COMBO_TEXT[id].name)}</b> ${esc(COMBO_TEXT[id].brief)}</span>${askHTML(pageOf(id))}</div>`;
 
 /** in the report: what towers did together, new ones first, then the most damage */
 export function togetherHTML(rec: Pick<WaveRecord, 'combos' | 'fresh'> | undefined, num: (n: number) => string, found: readonly string[]): string {
