@@ -101,12 +101,19 @@ export function leafyTreeGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry 
   return gb.build();
 }
 
-/** Low shrub: three leaf clumps on the ground. */
+/** Undergrowth: two leaf clumps on the ground and a fern. */
 export function bushGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed), gb = new LeafBuilder(), mid = V(0, 0.1, 0);
   gb.swayPerY = 0.25;
   const la = hex(S.id === 'barrows' ? 0x3a5222 : S.leafA), lb = hex(S.id === 'barrows' ? 0x6a6a2a : S.leafB);
-  for (let k = 0; k < 3; k++) { const a = k * 2.1 + rnd(); gb.puff(V(Math.cos(a) * 0.6, 0.3 + rnd() * 0.3, Math.sin(a) * 0.6), 0.65 + rnd() * 0.25, 11, mixRGB(la, lb, rnd()), rnd, mid, 1.5); }
+  for (let k = 0; k < 2; k++) { const a = k * 2.1 + rnd(); gb.puff(V(Math.cos(a) * 0.55, 0.3 + rnd() * 0.3, Math.sin(a) * 0.55), 0.65 + rnd() * 0.25, 11, mixRGB(la, lb, rnd()), rnd, mid, 1.5); }
+  // a fern beside it: fronds that rise from one root and arch over
+  const root = V(Math.cos(5.2) * 0.95, -0.05, Math.sin(5.2) * 0.95), fern = S.id === 'barrows' ? hex(0x5a6e2c) : lb;
+  for (let k = 0; k < 9; k++) {
+    const a = k * 0.698 + rnd() * 0.3, l = 0.95 + rnd() * 0.35, rise = 0.5 + rnd() * 0.3, c = scaleRGB(fern, 0.85 + rnd() * 0.3), out = V(Math.cos(a), 0, Math.sin(a));
+    const u = out.clone().multiplyScalar(l).setY(l * rise), v = V(-out.z, 0, out.x).multiplyScalar(l * 0.5), up = V(-out.x * rise, 1, -out.z * rise).normalize();
+    gb.card(LEAF.BOUGH, root, u, v, up, l * 0.12, () => V(out.x * 0.35, 0.95, out.z * 0.35).normalize(), (s0) => scaleRGB(c, 0.5 + 0.7 * s0));
+  }
   return gb.build();
 }
 

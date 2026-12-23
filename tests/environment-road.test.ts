@@ -66,21 +66,20 @@ test('the light of a brazier lies on the land: a flat pool is cut off in a hard 
 });
 
 // Woods may stand close, but from the play camera's height, turned any way, no crown may come between the eye and a road.
-const WOODED = ['The Three Roads', 'The Quarry'];
 test('no tree hides a road, from any turn of the camera', () => {
   const m4 = new THREE.Matrix4(), down = Math.tan(PITCH);
-  for (const name of WOODED) for (const biome of ['barrows', 'frost', 'inferno'] as BiomeId[]) {
+  for (const { name } of LAYOUTS) for (const biome of ['barrows', 'frost', 'inferno'] as BiomeId[]) {
     const at = LAYOUTS.findIndex((l) => l.name === name); assert.ok(at >= 0, name);
     const map = generateMap(3, biome, at), L = computeLayout(map), props = buildProps(L, map, BIOMES[biome], [], false);
-    const bad: string[] = []; let trees = 0;
+    const bad: string[] = [], oaks: [number, number][] = []; let trees = 0;
     for (const o of props.objects) {
       const mesh = o as Scattered; if (!/^(pines|oaks|dead-|bleached-)/.test(mesh.name)) continue;
       mesh.geometry.computeBoundingBox(); const b = mesh.geometry.boundingBox!, fir = /pines/.test(mesh.name);
       for (let i = 0; i < shownOf(mesh); i++) {
         mesh.getMatrixAt(i, m4); const e = m4.elements, s = Math.hypot(e[0], e[1], e[2]); if (!s) continue;
-        trees++; let hit = false;
+        trees++; let hit = false; if (mesh.name === 'oaks') oaks.push([e[12], e[14]]);
         for (let a = 0; a < 24 && !hit; a++) for (let k = 1; k <= 4 && !hit; k++) {
-          const half = b.max.x * s * (fir ? (1 - k / 4) * 0.9 : k < 2 ? 0.1 : 0.7), top = e[13] + b.max.y * s * k / 4;
+          const half = b.max.x * s * (fir ? (1 - k / 4) * 0.9 : k < 2 ? 0.1 : 0.7), tall = Math.max(b.max.y * e[5], Math.min(1.6, b.max.y) * s), top = e[13] + tall * k / 4; // a fallen trunk is low
           for (let t = 0; t < 30; t += 0.7) {
             const x = e[12] + Math.cos(a * Math.PI / 12) * t, z = e[14] + Math.sin(a * Math.PI / 12) * t, y = top - t * down, deck = overAt(map, x, z), g = L.hAt(x, z);
             if (deck === deck && y > deck && y < deck + 2) { hit = true; break; }
@@ -91,6 +90,8 @@ test('no tree hides a road, from any turn of the camera', () => {
       }
     }
     props.dispose();
+    // the warm patch: three oaks or more close together, not at the rim of the board, on every map of the first land
+    if (biome === 'barrows') assert.ok(oaks.some((o) => Math.max(Math.abs(o[0]), Math.abs(o[1])) < 62 && oaks.filter((q) => Math.hypot(q[0] - o[0], q[1] - o[1]) < 9).length > 2), `${name}: no grove of oaks`);
     assert.ok(trees > 60, `${name} ${biome}: only ${trees} trees`);
     assert.equal(bad.length, 0, `${name} ${biome}: ${bad.length} of ${trees}, e.g. ${bad.slice(0, 4).join('; ')}`);
   }

@@ -404,52 +404,84 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   // ---------- trees
   // Woods, not an orchard: they stand close in groups with open ground between, big trees inside, small ones along the edge, and next to
-  // none alone. Oaks keep to groves of their own; towards the sides of the board the woods close up.
-  const woodAt = (x: number, z: number): number => density(x, z, 0.027, 5) + 0.09 * ss01(62, 90, edgeness(x, z)), oaksAt = (x: number, z: number): number => density(x, z, 0.03, 61);
-  const WOODS = map.layout === 0 || map.layout === 2; // Three Roads and The Quarry first; the other six keep the even scatter until these are approved
-  const scattered = (minD: number) => (x: number, z: number): Inst | null => {
-    if (!okGround(x, z, minD, 0.9)) return null;
-    // forests on the outer ring + noise groves; sparse inside the playfield
-    const grove = density(x, z, 0.035, 5);
-    const edge = ss01(68, 88, edgeness(x, z));
-    const steep = ss01(0.3, 0.7, L.slopeAt(x, z));
-    const prob = Math.max(edge * 0.9, steep * 0.35, grove > 0.66 ? 0.3 : 0.012);
-    if (rnd() > prob) return null;
-    return at(x, z, 0.62 + rnd() * 0.3 + edge * 0.08, { tilt: (rnd() - 0.5) * 0.08 });
+  // none alone. Every map has its one big wood in another place, and the noise that makes the smaller ones is another too.
+  const PLACES: Record<string, { wood: [number, number]; grove: [number, number] }> = {
+    'The Three Roads': { wood: [64, 42], grove: [-46, 0] }, 'The Two Gates': { wood: [70, -42], grove: [-50, 48] }, 'The Quarry': { wood: [68, -4], grove: [-49, -7] },
+    'The Crossing': { wood: [-68, -42], grove: [12, 35] }, 'The Coil': { wood: [32, -64], grove: [-20, 23] }, 'The Ring': { wood: [-34, -62], grove: [-44, -29] },
+    'The Descent': { wood: [-66, 40], grove: [17, -49] }, 'The Braid': { wood: [-68, 0], grove: [37, 23] },
   };
-  const treeAccept = (minD: number, kind: 'fir' | 'oak' | 'edge', tall = 8.8, wide = 4.4) => !WOODS ? scattered(minD) : (x: number, z: number): Inst | null => {
+  const place = PLACES[LAYOUTS[map.layout]?.name] ?? PLACES['The Three Roads'], shift = map.layout * 97.1 + 41;
+  const round = (c: [number, number], wide: number, x: number, z: number): number => Math.exp(-((x - c[0]) ** 2 + (z - c[1]) ** 2) / wide);
+  const inBig = (x: number, z: number): number => round(place.wood, 520, x, z), others = Object.values(PLACES).filter((q) => q !== place);
+  const elsewhere = (x: number, z: number): number => others.reduce((a, q) => Math.max(a, round(q.wood, 420, x, z)), 0); // where the other maps have theirs, this one has only a few trees
+  const woodAt = (x: number, z: number): number => { // over 0.58 is wood
+    const own = inBig(x, z), small = density(x + shift, z, 0.027, 5) + 0.02 + 0.03 * ss01(62, 90, edgeness(x, z)) - 0.22 * elsewhere(x, z);
+    return Math.max(small, 0.5 + 0.3 * own) - 0.25 * round(place.grove, 110, x, z);
+  };
+  const oaksAt = (x: number, z: number): number => density(x + shift, z, 0.03, 61) - 0.2 * inBig(x, z);
+  const stems: Inst[] = [];
+  const treeAccept = (minD: number, kind: 'fir' | 'oak', tall = 8.8, wide = 4.4, cone = kind === 'fir') => (x: number, z: number): Inst | null => {
     const w = woodAt(x, z), deep = ss01(0.58, 0.68, w), oak = oaksAt(x, z) > 0.56, chance = rnd();
-    if (chance > (kind === 'edge' ? (w > 0.525 && w < 0.6 ? 0.5 : 0.015) : w > 0.58 ? (oak === (kind === 'oak') ? 0.95 : 0.03) : 0.008) || !okGround(x, z, minD, 0.9)) return null;
-    const p = at(x, z, (kind === 'edge' ? 0.62 + rnd() * 0.3 : 0.56 + deep * 0.26 + rnd() * 0.22), { tilt: (rnd() - 0.5) * 0.08 });
-    return hidesRoad(map, L, p, tall * p.s, wide * p.s, kind === 'fir') ? null : p;
+    if (chance > (w > 0.58 ? (oak === (kind === 'oak') ? 0.95 : 0.03) : 0.008) || !okGround(x, z, minD, 0.9)) return null;
+    const p = at(x, z, 0.56 + deep * 0.26 + rnd() * 0.22, { tilt: (rnd() - 0.5) * 0.08 });
+    return hidesRoad(map, L, p, tall * p.s, wide * p.s, cone) ? null : p;
   };
-  const shrubs = treeAccept(6.5, 'edge', 1.5, 1.3);
+  // Where a wood ends: trees close by, and most of them on the same side. Undergrowth and fallen trunks lie there, so that no wood starts like a hedge.
+  const woodEnds = (x: number, z: number): boolean => {
+    let n = 0, sx = 0, sz = 0;
+    for (const t of stems) { const dx = t.x - x, dz = t.z - z, d = Math.hypot(dx, dz); if (d < 7.5) { n++; sx += dx / d; sz += dz / d; } }
+    return n > 2 && Math.hypot(sx, sz) > n * 0.42;
+  };
+  // the big wood first, then the smaller ones with what is left
+  const firs = function* (n: number, fir: (x: number, z: number) => Inst | null, r: number): Generator<void, Inst[]> {
+    const big = yield* pickN(Math.round(n * 0.42), 14000, (x, z) => (inBig(x, z) > 0.3 ? fir(x, z) : null), r);
+    return [...big, ...yield* pickN(n - big.length, 24000, fir, r)];
+  };
+  const edgeAccept = (minD: number, tall: number, wide: number, fallen = 0) => (x: number, z: number): Inst | null => {
+    if (rnd() > (woodEnds(x, z) ? 0.9 : 0.004) || !okGround(x, z, minD, 0.9)) return null;
+    const down = rnd() < fallen && L.slopeAt(x, z) < 0.4, p = at(x, z, 0.62 + rnd() * 0.32, { tilt: down ? 1.42 + rnd() * 0.12 : (rnd() - 0.5) * 0.08 });
+    if (down) p.y += 0.3 * p.s; // it lies on its trunk, not in the ground
+    return hidesRoad(map, L, p, (down ? 1.6 : tall) * p.s, (down ? tall : wide) * p.s, false) ? null : p;
+  };
+  // the warm patch of the paintings: a few yellow oaks by themselves in the middle of the board, where no road runs and nothing can be built
+  const grove = function* (): Generator<void, Inst[]> {
+    const out: Inst[] = [], want = 3 + (seed % 3), [cx, cz] = place.grove;
+    for (let i = 0; i < 1600 && out.length < want; i++) {
+      if (i % 300 === 299) yield;
+      const [x0, z0] = out.length ? [out[0].x, out[0].z] : [cx, cz], r = Math.sqrt(rnd()) * (out.length ? 6.5 + i / 200 : 5 + i / 40), a = rnd() * Math.PI * 2, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r;
+      if (!free(x, z, 1.5) || !okGround(x, z, 10, 0.9) || (i < 1100 && canBuild(map, x, z))) continue;
+      const p = at(x, z, 0.62 + rnd() * 0.2, { tilt: (rnd() - 0.5) * 0.08 });
+      if (!hidesRoad(map, L, p, 8.8 * p.s, 4.4 * p.s, false)) { out.push(p); occupied.push({ x, z, r: 1.5 }); }
+    }
+    return out;
+  };
   if (S.id === 'barrows') {
     yield;
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, yield* pickN(300, 30000, treeAccept(10, 'fir', 8.6, 2.95), WOODS ? 1.15 : 1.8));
+    const warm = yield* grove();
+    stems.push(...yield* firs(300, treeAccept(10, 'fir', 8.6, 2.95), 1.15)); addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, stems.slice());
     yield;
-    addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, yield* pickN(70, 9000, treeAccept(9, 'oak'), WOODS ? 1.9 : 2.6));
+    const oaks = [...warm, ...yield* pickN(70 - warm.length, 9000, treeAccept(9, 'oak'), 1.9)]; stems.push(...oaks); addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, oaks);
     yield;
-    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 5000, treeAccept(8, 'edge'), 2.2));
+    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 9000, edgeAccept(8, 5, 1.9, 0.6), 1.7));
     yield;
-    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, yield* pickN(160, 12000, (x, z) => (L.roadDistAt(x, z) < 9 && rnd() < 0.7 ? null : shrubs(x, z)), 1.0));
+    addFamily('bushes', G.bushGeo(S, seed + 13), matFoliage, yield* pickN(160, 12000, edgeAccept(6.5, 1.5, 1.3), 0.8));
   } else if (S.id === 'frost') {
     // conifers and snowy dead trees only (no broadleaf canopies in the frost biome)
     yield;
-    addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, yield* pickN(420, 30000, treeAccept(10, 'fir', 8.6, 2.95), WOODS ? 1.15 : 1.8));
+    stems.push(...yield* firs(420, treeAccept(10, 'fir', 8.6, 2.95), 1.15)); addFamily('pines', G.pineGeo(S, seed + 10), matFoliage, stems.slice());
     yield;
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(70, 5000, treeAccept(8, 'edge'), 2.0));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(70, 9000, edgeAccept(8, 8.6, 2.9), 1.5));
     yield;
-    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 5000, treeAccept(8, 'edge'), 2.2));
+    addFamily('dead-trees', G.deadTreeGeo(S, seed + 12), matWood, yield* pickN(40, 9000, edgeAccept(8, 5, 1.9, 0.6), 1.7));
     yield;
     addFamily('ice', G.spikeGeo(S, seed + 16, 'ice'), matStone, yield* pickN(30, 7000, (x, z) => (okGround(x, z, 6, 1) && rnd() < 0.35 ? at(x, z, 0.5 + rnd() * 0.7, { tilt: (rnd() - 0.5) * 0.3 }) : null), 2));
   } else {
     yield;
-    addFamily('bleached-trees', G.deadTreeGeo(S, seed + 12, true), matWood, yield* pickN(140, 14000, treeAccept(8, 'edge'), 2.2));
+    addFamily('bleached-trees', G.deadTreeGeo(S, seed + 12, true), matWood, yield* firs(140, treeAccept(8, 'fir', 5.2, 2, false), 1.7));
     yield;
     addFamily('obsidian', G.spikeGeo(S, seed + 17, 'obsidian'), matObsidian, yield* pickN(150, 12000, (x, z) => (okGround(x, z, 6, 1.2) ? at(x, z, 0.6 + rnd() * 0.9, { tilt: (rnd() - 0.5) * 0.35 }) : null), 2.2));
     yield;
-    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(90, 6000, treeAccept(8, 'edge'), 2.0));
+    addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(90, 9000, treeAccept(8, 'fir', 8.6, 2.95), 1.5));
   }
 
   // ---------- rocks
@@ -695,8 +727,8 @@ export function hidesRoad(map: MapData, L: Layout, p: { x: number; y: number; z:
     const half = fir ? wide * (1 - k / 4) : k < 2 ? 0.2 : wide * 0.75;
     for (let t = 0; t < 30; t += 0.7) { // down the line of sight that passes this height of the tree
       const x = p.x + c * t, z = p.z + d * t, y = p.y + H * k / 4 - t * DOWN, g = L.hAt(x, z), o = overAt(map, x, z);
-      if (o === o && y > o && y < o + 2) return true;
-      if (y < g + 2) { if (y > g - 1.5 && L.roadDistAt(x, z) < 2.6 + half) return true; break; }
+      if (o === o && y > o - 0.3 && y < o + 2.4) return true;
+      if (y < g + 2.2) { if (y > g - 1.7 && L.roadDistAt(x, z) < 3 + half) return true; break; }
     }
   } }
   return false;
