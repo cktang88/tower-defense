@@ -79,7 +79,7 @@ const has = async (sel) => !!(await free(sel));
 /** clears hands and panels (unless `keep`), brings the thing into view, waits until the camera stands still, and says where on the screen it is */
 async function aim(kind, n = 0, keep = false) {
   let last = '';
-  for (const [dx, dz] of [[0, 0], [-9, -5], [9, 5], [0, -12], [0, 12]]) {
+  for (const [dx, dz] of [[0, 0], [-9, -5], [9, 5], [0, -12], [0, 12], [-24, 0], [24, 0], [-32, -8], [32, 8], [0, -24], [0, 24]]) { // an open list may cover the middle: bring it out beside it
     await run(([kind, n, dx, dz, keep]) => {
       const a = window.app, s = a.ui.state, g = a.game, w = g.world; if (!keep) s.placing = s.arming = s.selected = s.grafting = s.moving = null; if (a.inspector.open) a.inspector.close(); a.inspector.follow = false; g.run.mana = 300; w.gold = 5000;
       if (kind === 'enemy') { let i = 0; while (i < w.eCount && !(w.eAlive[i] && Math.hypot(w.eX[i], w.eZ[i]) < 75)) i++; if (i === w.eCount) throw new Error('No enemy on the field'); window.__aim = () => [w.eX[i], w.eY[i] + 0.8, w.eZ[i]]; }

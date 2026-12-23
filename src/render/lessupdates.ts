@@ -2,7 +2,8 @@
 // what is worked out once a pass was so at the first draw, and what belongs to a texture, a light or the material cannot differ between two draws of it.
 // Here a shader's list is gone through whole at its first draw in a pass and whenever the material changes; between those only the values that belong to
 // the object. A node with an update or a reference of its own is left to three's way.
-import * as THREE from 'three/webgpu';
+// by name: `import * as THREE` read as a table keeps all of three in the download (+37 kB)
+import { Node, TextureNode, ReferenceNode, MaterialReferenceNode } from 'three/webgpu';
 
 type N = { updateType: string; update: unknown; updateReference(f: Frame): object; isTextureNode?: boolean; isMaterialReferenceNode?: boolean; object?: object | null };
 interface Maps { renderId: number; frameId: number }
@@ -12,8 +13,9 @@ interface State { updateNodes: N[] }
 interface Nodes { getNodeFrameForRender(o: Drawn): Frame; updateForRender(o: Drawn): void }
 interface Split { nodes: N[]; length: number; own: N[]; render: number; frame: number; material: object | null }
 
-const T = (THREE as unknown as Record<string, { prototype: N }>), plain = T.Node.prototype.updateReference, texUpdate = T.TextureNode.prototype.update, texRef = T.TextureNode.prototype.updateReference;
-const refUpdate = T.ReferenceNode.prototype.update, refRef = T.ReferenceNode.prototype.updateReference, matRef = T.MaterialReferenceNode.prototype.updateReference;
+const proto = (c: unknown): N => (c as { prototype: N }).prototype;
+const plain = proto(Node).updateReference, texUpdate = proto(TextureNode).update, texRef = proto(TextureNode).updateReference;
+const refUpdate = proto(ReferenceNode).update, refRef = proto(ReferenceNode).updateReference, matRef = proto(MaterialReferenceNode).updateReference;
 /** done for all once its first draw in a pass is? */
 const settled = (n: N): boolean => (n.isTextureNode === true && n.update === texUpdate && n.updateReference === texRef)
   || (n.update === refUpdate && ((n.updateReference === refRef && !!n.object) || n.updateReference === matRef)) // a value of a light, or of the material 
