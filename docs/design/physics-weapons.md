@@ -127,3 +127,21 @@ Cost: *sim* and *drawing* with 2,000 enemies on the road. "Contacts" are found t
 | Wrecking Ball | 2,510 | 2,407 | 6,959 | 2,600 | the narrow place: level with an orb there with a good set, less than half of one on open road |
 | Spring Plate | 2,096 | 2,197 | 4,249 | 4,152 | ogres on open road, and tough ones beside a drop |
 | Boulder Cradle | 4,586 | 3,594 | 7,741 | 4,539 | long rows, tough ones too, and roads by a drop; a little ahead of an orb on open road (damage 215 to 190) |
+
+## The Boulder Cradle in whole waves, after its throws were mended
+
+Until b7e5aaa everybody a boulder threw aside began the road anew, so every table above flatters it. `tools/balance/crowds.mts`: one
+tower at level 9 beside the same five others, waves 12 and 18 on four maps, best of three sets, health taken a second per 1,000 gold.
+
+| Weapon | all | off heavy enemies |
+|---|---|---|
+| Gatling | 3,114 | 377 |
+| Sky Anchor | 2,823 | 148 |
+| Siege Orb | 2,388 | 155 |
+| Mine Layer | 1,855 | 131 |
+| Pulse Obelisk | 1,518 | 70 |
+| Tesla Coil | 1,046 | 42 |
+| Boulder Cradle, damage 190 | 1,517 | 91 |
+| Boulder Cradle, damage 215 (now) | 1,846 | 123 |
+
+The middle of the other six is about 2,120. At 205 it stays just under 0.8 of that, at 215 it is 0.87.
