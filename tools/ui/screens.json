@@ -1,0 +1,6 @@
+{
+  "hud": "s=hud", "wave": "s=wave", "tower": "s=tower", "boss": "s=boss", "inspect": "s=inspect&kind=boss", "forge": "s=forge", "draft": "s=draft&at=9", "road": "s=road", "keystone": "s=keystone",
+  "settings": "s=settings", "menu": "s=menu", "campaign": "s=campaign", "level": "s=level", "maps": "s=maps", "guide": "s=book", "guidefoe": "s=book&p=foe:boss", "foundry": "s=foundry",
+  "goals": "s=foundry&tab=goals&save=veteran", "defeat": "s=defeat&at=9", "victory": "s=victory&at=9", "report": "s=report",
+  "warrens": "s=homeland&home=warrens", "tuskhold": "s=homeland&home=tuskhold", "barrow": "s=homeland&home=barrow", "hellgate": "s=homeland&home=hellgate", "anvilwrack": "s=homeland&home=anvilwrack"
+}

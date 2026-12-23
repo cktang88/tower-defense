@@ -15,6 +15,6 @@
 .cx-tile.unknown span { color: var(--dis); }
 .cx-one { padding: 16px 18px; font-size: 18px; line-height: 1.35; } .codex > :last-child { margin-top: 44px; }
 .cx-pic { display: grid; place-items: center; height: 150px; margin-bottom: 8px; } .cx-pic .art, .cx-pic .fp { width: 140px; height: 140px; } .cx-pic .art .gi { width: 92px; height: 92px; } .cx-pic .art.two .gi { width: 64px; height: 64px; }
-.cx-pic .fp { background-image: url("/assets/ui/foes@2x.webp"), radial-gradient(circle at 50% 40%, var(--f, #6a7480), var(--f2, #22282f)); } .cx-pic .art .tw { width: 138px; height: 138px; background-image: url("/assets/ui/towers@2x.webp"); }
+.cx-pic .fp { background-image: url("/assets/ui/foes@2x.webp"), radial-gradient(circle at 50% 40%, var(--f, #6a7480), var(--f2, #22282f)); } .cx-pic .art .tw { width: 138px; height: 138px; background: var(--big) center / contain no-repeat, url("/assets/ui/towers@2x.webp") calc(var(--tx) * 7.1429%) calc(var(--ty) * 16.6667%) / 1500% 700% no-repeat; }
 .cx-one h2 { margin: 0; font-size: 25px; text-align: center; color: var(--gold-hi); } .cx-one > small { display: block; text-align: center; font-size: 16px; color: var(--txt2); }
 .cx-one p { margin: 10px 0; } .cx-one p > b { color: var(--gold-hi); }

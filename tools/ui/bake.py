@@ -185,6 +185,13 @@ def save(name, rgb, a=None, lossless=False, q=88, sub='', png=False):
     small.save(os.path.join(d, f'{name}.{ext}'), **kw)
     return im.size
 
+def one(name, rgb, a, q):
+    """one file, as baked"""
+    f = os.path.join(OUT, f'{name}.webp'); os.makedirs(os.path.dirname(f), exist_ok=True)
+    Image.fromarray((np.dstack([np.clip(rgb, 0, 1), np.clip(a, 0, 1)]) * 255 + 0.5).astype(np.uint8), 'RGBA').save(f, quality=q, method=6)
+
+#: drawn larger than 1:1 on every screen: always the 2x file (tests/sharp-pictures.test.ts)
+SHARP = re.compile(r'(card-(full|back)|divider|socket-round|trough|btn-primary)')
 def css_url(name, sub='', ext='webp'):
     p = f'/assets/ui/{sub}{name}'
     return f'image-set(url("{p}.{ext}") 1x, url("{p}@2x.{ext}") 2x)'
@@ -416,10 +423,10 @@ def runestone(name, state, W=240, H=112, B=32):
 def bake_stones():
     for st in ('', 'hover', 'sel'): runestone('stone' + (f'-{st}' if st else ''), st)
 
-def bake_forge(W=1180, H=220):
+def bake_forge(W=2300, H=430):
     """The forge's own backdrop, cropped from the painted Anvilwrack (tools/keyart), dark enough for metal to stand on."""
-    im = Image.open(os.path.join(OUT, 'key', 'home-anvilwrack-0-1920.webp')).convert('RGB'); w, h = im.size
-    im = im.crop((0, int(h * 0.3), w, int(h * 0.3 + w * H / W))).resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.2))
+    im = painted('home-anvilwrack', 1); w, h = im.size
+    im = im.crop((0, int(h * 0.36), w, int(h * 0.36 + w * H / W))).resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.2))
     x = np.linspace(-1, 1, W, dtype=np.float32)[None, :]; y = np.linspace(0, 1, H, dtype=np.float32)[:, None]
     rgb = np.asarray(im, np.float32) / 255 * (0.34 + 0.3 * np.exp(-(x / 0.35) ** 2))[..., None]
     fire = np.exp(-(x / 0.2) ** 2) * y ** 1.6
@@ -528,13 +535,13 @@ def bake_bars():
     CSS.append(f'--rail: {css_url("rail")}; --rail-slice: {34 / H * 100:.2f}% {B / W * 100:.3f}%;')
 
 def bake_divider():
-    W, H = 640, 28
+    W, H = 960, 42
     sh = (H, W)
-    m = svgmask(f'<path fill="#fff" d="M8 {H/2} Q{W*0.25} {H/2-3} {W/2-26} {H/2-1.5} L{W/2-26} {H/2+1.5} Q{W*0.25} {H/2+3} 8 {H/2}Z'
-                f' M{W-8} {H/2} Q{W*0.75} {H/2-3} {W/2+26} {H/2-1.5} L{W/2+26} {H/2+1.5} Q{W*0.75} {H/2+3} {W-8} {H/2}Z'
-                f' M{W/2} 2 L{W/2+16} {H/2} L{W/2} {H-2} L{W/2-16} {H/2}Z"/>'
-                f'<circle cx="{W/2-24}" cy="{H/2}" r="3.5" fill="#fff"/><circle cx="{W/2+24}" cy="{H/2}" r="3.5" fill="#fff"/>', W, H)
-    h = bevel(m, 3) * 3
+    m = svgmask(f'<path fill="#fff" d="M12 {H/2} Q{W*0.25} {H/2-4.5} {W/2-39} {H/2-2.2} L{W/2-39} {H/2+2.2} Q{W*0.25} {H/2+4.5} 12 {H/2}Z'
+                f' M{W-12} {H/2} Q{W*0.75} {H/2-4.5} {W/2+39} {H/2-2.2} L{W/2+39} {H/2+2.2} Q{W*0.75} {H/2+4.5} {W-12} {H/2}Z'
+                f' M{W/2} 3 L{W/2+24} {H/2} L{W/2} {H-3} L{W/2-24} {H/2}Z"/>'
+                f'<circle cx="{W/2-36}" cy="{H/2}" r="5.2" fill="#fff"/><circle cx="{W/2+36}" cy="{H/2}" r="5.2" fill="#fff"/>', W, H)
+    h = bevel(m, 4) * 4
     col = shade(mat_bronze(sh, 51), normals(h, 1.5), metal=0.9, rough=0.35, env=0.7)
     save('divider', col, m, q=90)
     CSS.append(f'--divider: {css_url("divider")};')
@@ -1114,26 +1121,26 @@ def crest_sprite():
     save('crest', rgb, a, q=90)
     CSS.append(f'--crest: {css_url("crest")};')
 
-SCENES = {  # art behind the card icon: the game's own world, painted over; (screenshot, centre x, centre y, crop width) in 0..1
-    'forge': ('env-fortress', 0.5, 0.52, 0.62), 'peaks': ('env-mountains', 0.5, 0.42, 0.7), 'rift': ('env-portal-frost', 0.48, 0.5, 0.42),
-    'frost': ('env-frost', 0.52, 0.45, 0.66), 'inferno': ('env-inferno-cliff', 0.5, 0.42, 0.66),
+SCENES = {  # art behind the card icon, cut from the big paintings (tools/keyart): picture, centre x, centre y, width of the piece, in 0..1
+    'forge': ('home-anvilwrack', 0.70, 0.56, 0.52), 'peaks': ('battle-shelf', 0.42, 0.42, 0.56), 'rift': ('home-barrow', 0.50, 0.50, 0.50),
+    'frost': ('battle-winter', 0.50, 0.50, 0.56), 'inferno': ('home-hellgate', 0.50, 0.40, 0.50),
 }
-def card_scenes(W=460, H=400):
+def painted(name, n=9):
+    """a painting at its largest, its first n layers laid over each other"""
+    layers = json.loads(re.search(rf"'{name}': .*?layers: (.*?) \}},\n", open(os.path.join(ROOT, 'src', 'ui', 'paintings.ts')).read())[1]); out = None
+    for i, (top, h, _) in enumerate(layers[:n]):
+        im = Image.open(os.path.join(OUT, 'key', f'{name}-{i}-2560.avif')).convert('RGBA')
+        if out is None: out = im
+        else: out.alpha_composite(im, (0, round(out.height * top / 100)))
+    return out.convert('RGB')
+def card_scenes(W=800, H=696):
     for k, (f, cx, cy, cw) in SCENES.items():
-        im = Image.open(os.path.join(ROOT, 'docs', 'screenshots', f + '.png')).convert('RGB')
-        w = im.width * cw; hh = w * H / W
-        if hh > im.height: hh = im.height; w = hh * W / H
-        x0 = min(max(0, im.width * cx - w / 2), im.width - w); y0 = min(max(0, im.height * cy - hh / 2), im.height - hh)
-        im = im.crop((int(x0), int(y0), int(x0 + w), int(y0 + hh))).resize((W, H), Image.LANCZOS)
-        for r in (7, 5): im = im.filter(ImageFilter.ModeFilter(r))  # brush dabs
-        im = im.filter(ImageFilter.GaussianBlur(0.8)).filter(ImageFilter.UnsharpMask(4, 90, 2))
-        rgb = np.asarray(im, np.float32) / 255
-        lum = rgb.mean(-1); lo, hi = np.percentile(lum, 2), np.percentile(lum, 98)
-        rgb = np.clip((rgb - lo) / (hi - lo), 0, 1) ** 0.9
-        canvas = fit(acg('Fabric026', size=256), H, W).mean(-1, keepdims=True)
-        rgb = rgb * (0.9 + canvas * 0.2)
-        save(f'scene-{k}', rgb, q=82)
+        im = painted(f); w = im.width * cw; hh = w * H / W; x0 = min(max(0, im.width * cx - w / 2), im.width - w); y0 = min(max(0, im.height * cy - hh / 2), im.height - hh)
+        im = im.crop((int(x0), int(y0), int(x0 + w), int(y0 + hh))).resize((W, H), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2, 40, 2))
+        rgb = np.asarray(im, np.float32) / 255; lum = rgb.mean(-1); lo, hi = np.percentile(lum, 1), np.percentile(lum, 99)
+        save(f'scene-{k}', np.clip((rgb - lo) / (hi - lo), 0, 1), q=78)
         CSS.append(f'--scene-{k}: {css_url(f"scene-{k}")};')
+
 
 def bake_cards():
     god_rays()
@@ -1182,43 +1189,46 @@ CUT = {  # "folder/name+cut" in icons.json: the glyph struck through, only its u
     'ground': ('<path d="M0 300H512V512H0z" fill="#000"/>', '<path d="M40 390H472" stroke="#fff" stroke-width="64" stroke-linecap="round"/>'),
 }
 
-def bake_icons(names=None):
-    """ICONS=a,b bakes only those glyphs; the stylesheet and the name list always cover them all."""
+def bake_bigicons(): bake_icons(k=2)
+def bake_icons(names=None, k=1):
+    """k = 2: one file of 256 px each in icons/big, for the reward cards. ICONS=a,b bakes only those glyphs; the stylesheet and the name list always cover them all."""
     names = names or [x for x in os.environ.get('ICONS', '').split(',') if x]
     src = gameicons()
     every = json.load(open(os.path.join(ROOT, 'tools', 'ui', 'icons.json')))
     every = {k: v for k, v in every.items() if not k.startswith('_')}
     m = {k: v for k, v in every.items() if not names or k in names}
-    S = 128; G = 104  # glyph box inside the tile, leaves room for outline + shadow
+    S = 128 * k; G = 104 * k  # glyph box inside the tile, leaves room for outline + shadow
     jobs = []
-    for k, v in m.items():
+    for name, v in m.items():
         v, _, cut = v.partition('+')
         svg = open(os.path.join(ROOT, 'tools', 'ui', v[4:] + '.svg') if v.startswith('own/') else os.path.join(src, v + '.svg')).read()  # own/: drawn for this game, beside this file
         svg = svg.replace('<path d="M0 0h512v512H0z"/>', '')
         if cut:
             hole, extra = CUT[cut]
             svg = re.sub(r'(<svg[^>]*>)(.*)</svg>', lambda q: f'{q[1]}<mask id="c" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><path d="M0 0H512V512H0z" fill="#fff"/>{hole}</mask><g mask="url(#c)">{q[2]}</g>{extra}</svg>', svg, flags=re.S)
-        p = os.path.join(TMP, f'i-{k}')
+        p = os.path.join(TMP, f'i-{name}')
         open(p + '.svg', 'w').write(svg)
         jobs.append({'in': p + '.svg', 'out': p + '.png', 'w': G, 'h': G})
     rasterize(jobs)
-    for k in m:
-        g = np.asarray(Image.open(os.path.join(TMP, f'i-{k}.png')).convert('RGBA'), np.float32)[..., 3] / 255
+    for name in m:
+        g = np.asarray(Image.open(os.path.join(TMP, f'i-{name}.png')).convert('RGBA'), np.float32)[..., 3] / 255
         A = np.zeros((S, S), np.float32); o = (S - G) // 2
-        A[o - 3:o - 3 + G, o:o + G] = g  # nudge up a touch for the drop shadow
-        ramp = ramp_of(k)
+        A[o - 3 * k:o - 3 * k + G, o:o + G] = g  # nudge up a touch for the drop shadow
+        ramp = ramp_of(name)
         rows = np.where(A.max(1) > 0.3)[0]; t0, t1 = rows[0], max(rows[-1], rows[0] + 1)
         y = np.clip((np.mgrid[0:S, 0:S][0].astype(np.float32) - t0) / (t1 - t0), 0, 1)
         base = grad(y, [(0, ramp[0]), (0.12, ramp[0]), (0.5, ramp[1]), (1, ramp[2])])
-        n = normals(blur(A, 1.2) * 3 + bevel(A, 4) * 3, 1.3)
+        n = normals(blur(A, 1.2 * k) * 3 + bevel(A, 4 * k) * 3, 1.3 * k)
         col = base * (0.86 + 0.34 * np.clip(n @ LIGHT, 0, 1))[..., None]
-        rim = np.clip(A - np.roll(np.roll(A, 3, 0), 2, 1), 0, 1)  # light catches the upper left edges
+        rim = np.clip(A - np.roll(np.roll(A, 3 * k, 0), 2 * k, 1), 0, 1)  # light catches the upper left edges
         col = lerp(col, np.ones_like(col), (rim * 0.75)[..., None])
-        dil = np.clip(blur(A, 3) * 5, 0, 1)  # about 2 px of near-black at the size of a build slot
-        shadow = np.clip(blur(np.roll(A, 5, 0), 3.5) * 1.6, 0, 1) * 0.75
+        dil = np.clip(blur(A, 3 * k) * 5, 0, 1)  # about 2 px of near-black at the size of a build slot
+        shadow = np.clip(blur(np.roll(A, 5 * k, 0), 3.5 * k) * 1.6, 0, 1) * 0.75
         rgb, a = over(np.zeros((S, S, 3), np.float32), shadow, hexc('#05080d') * np.ones((S, S, 3), np.float32), dil)
         rgb, a = over(rgb, a, np.clip(col, 0, 1), A)
-        save(k, rgb, a, q=90, sub='icons')
+        if k > 1: one(f'icons/big/{name}', rgb, a, q=80)
+        else: save(name, rgb, a, q=90, sub='icons')
+    if k > 1: return
     open(os.path.join(ROOT, 'src', 'ui', 'icon-names.ts'), 'w').write(
         '// generated by tools/ui/bake.py: game-icons.net glyphs (CC BY 3.0), lit and tinted by meaning. ui.ts makes their .gi-* styles\nexport const ICON_NAMES = ' + json.dumps(sorted(every)) + ' as const;\n'
         'export type IconName = (typeof ICON_NAMES)[number];\n')
@@ -1231,38 +1241,41 @@ def cell_edge(cell, foot=0):
     b = np.clip((cell - 3 - y) / max(3, foot), 0, 1)
     return np.clip((s - 2) / 3, 0, 1) * b * b * (3 - 2 * b)
 
+def bake_bigtowers(): bake_portraits(256)
 def bake_portraits(cell=128):
     """Tower pictures rendered by tools/ui/towers.mts (TOWERS=<its folder>), outlined and packed: one column a weapon, one row an element."""
     src = os.environ.get('TOWERS', '/tmp/towers')
     D = ['bolt', 'cannon', 'beam', 'arc', 'nova', 'mine', 'summon', 'meteor', 'prism', 'bolt-long', 'bolt-spin', 'harpoon', 'boulder', 'spring', 'wrecker']; E = ['fire', 'frost', 'lightning', 'gravity', 'poison', 'arcane', 'gold']
     W, H = cell * len(D), cell * len(E)
-    rgb = np.zeros((H, W, 3), np.float32); al = np.zeros((H, W), np.float32); pad = 6
+    rgb = np.zeros((H, W, 3), np.float32); al = np.zeros((H, W), np.float32); k_ = cell // 128; pad = 6 * k_
     for i, d in enumerate(D):
         for j, e in enumerate(E):
             im = Image.open(os.path.join(src, f'{d}-{e}.png')).convert('RGBA')
             a = np.asarray(im)[..., 3] > 60; a[:, :4] = a[:, -4:] = False
             ys, xs = np.where(a); keep = np.where(a.sum(0) > 5)[0]
             x0, x1, y0, y1 = keep[0], keep[-1] + 1, ys.min(), ys.max() + 1
-            foot = 5 if d.startswith(('bolt', 'cannon', 'harpoon')) else 0  # guns stand on a whole mount, the others fade out below the weapon
+            foot = 5 * k_ if d.startswith(('bolt', 'cannon', 'harpoon')) else 0  # guns stand on a whole mount, the others fade out below the weapon
             k = min((cell - 2 * pad) / (x1 - x0), (cell - pad - foot) / (y1 - y0))  # fills the cell
             g = im.crop((x0, y0, x1, y1)).convert('RGBa').resize((max(1, round((x1 - x0) * k)), max(1, round((y1 - y0) * k))), Image.LANCZOS).convert('RGBA')
             t = np.zeros((cell, cell, 4), np.float32); gx = (cell - g.width) // 2; gy = cell - foot - g.height
             t[gy:gy + g.height, gx:gx + g.width] = np.asarray(g, np.float32) / 255
             c, A = t[..., :3], t[..., 3]
-            c = np.clip(c, 0, 1) ** (0.68 if d.startswith(('bolt', 'cannon', 'harpoon')) else 0.8); m = c.mean(-1, keepdims=True); c = np.clip(m + (c - m) * 1.4, 0, 1)  # lift the shadows, keep the colour
-            rim = np.clip(A - np.roll(np.roll(A, 2, 0), 2, 1), 0, 1); c = lerp(c, np.ones_like(c), (rim * 0.5)[..., None])
-            P = np.pad(A, ((0, 8), (0, 0)), mode='constant' if foot else 'edge')
-            line = np.clip(blur(P, 2)[:cell] * 7, 0, 1)
+            c = np.clip(c, 0, 1) ** (0.95 if d.startswith(('bolt', 'cannon', 'harpoon')) else 0.8); m = c.mean(-1, keepdims=True); c = np.clip(m + (c - m) * 1.4, 0, 1)  # lift the shadows, keep the colour
+            rim = np.clip(A - np.roll(np.roll(A, 2 * k_, 0), 2 * k_, 1), 0, 1); c = lerp(c, np.ones_like(c), (rim * 0.5)[..., None])
+            P = np.pad(A, ((0, 8 * k_), (0, 0)), mode='constant' if foot else 'edge')
+            line = np.clip(blur(P, 2 * k_)[:cell] * 7, 0, 1)
             cc, aa = over(hexc('#05080d') * np.ones((cell, cell, 3), np.float32), line, c, A)
             gly, ramp_ = SIGN[e]; back, ba = np.zeros((cell, cell, 3), np.float32), np.zeros((cell, cell), np.float32)
-            for sx, sz, gy in ((29, 50, 74), (98, 54, 68)):  # the element shows round the tower itself: flame, ice, sparks
+            for sx, sz, gy in ((np.array(((29, 50, 74), (98, 54, 68))) * k_).tolist()):  # the element shows round the tower itself: flame, ice, sparks
                 gl = np.zeros((cell, cell), np.float32); stamp(gl, glyph(gly, sz, sx > cell / 2, 0), sx, gy)
                 if e == 'gravity': gl *= np.clip(sz / 2 - np.hypot(*(np.mgrid[0:cell, 0:cell] - np.array([gy, sx])[:, None, None])), 0, 1).astype(np.float32)  # this glyph is cut square
                 rows = np.where(gl.max(1) > 0.3)[0]; yy = np.clip((np.mgrid[0:cell, 0:cell][0] - rows[0]) / max(1, rows[-1] - rows[0]), 0, 1).astype(np.float32); rp = RAMP[ramp_].split()
-                back, ba = over(back, ba, hexc('#05080d') * np.ones_like(back), np.clip(blur(gl, 1.5) * 3, 0, 1) * 0.7)
+                back, ba = over(back, ba, hexc('#05080d') * np.ones_like(back), np.clip(blur(gl, 1.5 * k_) * 3, 0, 1) * 0.7)
                 back, ba = over(back, ba, grad(yy, [(0, rp[0]), (0.35, rp[1]), (1, rp[2])]), gl)
-            cc, aa = over(back, ba, cc, aa); aa = aa * cell_edge(cell, 0 if foot else 16)
+            cc, aa = over(back, ba, cc, aa); aa = aa * cell_edge(cell, 0 if foot else 16 * k_)
+            if k_ > 1: one(f'towers/{d}-{e}', cc, aa, 80); continue
             rgb[j * cell:(j + 1) * cell, i * cell:(i + 1) * cell] = cc; al[j * cell:(j + 1) * cell, i * cell:(i + 1) * cell] = aa
+    if k_ > 1: return
     save('towers', rgb, al, q=74)
     CSS.append(f'--towers: {css_url("towers")};')
 
@@ -1375,18 +1388,23 @@ def bake_levers():
 # ----------------------------------------------------------------------------- main
 STEPS = {'tiles': bake_tiles, 'frames': bake_frames, 'buttons': bake_buttons, 'stones': bake_stones, 'forge': bake_forge, 'plaques': bake_plaques, 'bars': bake_bars,
          'divider': bake_divider, 'sockets': bake_sockets, 'tileframes': bake_tileframes, 'orbs': bake_orbs, 'banner': bake_banner, 'console': bake_console,
-         'gems': bake_gems, 'medals': bake_medals, 'smoke': bake_smoke, 'maps': bake_maps, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons,
+         'gems': bake_gems, 'medals': bake_medals, 'smoke': bake_smoke, 'maps': bake_maps, 'cursor': bake_cursor, 'vignette': bake_vignette, 'icons': bake_icons, 'bigtowers': bake_bigtowers, 'bigicons': bake_bigicons,
          'cards': bake_cards, 'faces': bake_faces, 'scenes': card_scenes, 'portraits': bake_portraits, 'foes': bake_foes, 'levers': bake_levers}
 
 if __name__ == '__main__':
     for k, f in STEPS.items():
-        if k not in ONLY if ONLY else k in ('faces', 'scenes', 'portraits', 'foes', 'maps'): continue  # the first two are part of 'cards'; the rest need towers.mts, foes.mts or maps.mts first
+        if k not in ONLY if ONLY else k in ('faces', 'scenes', 'portraits', 'bigtowers', 'foes', 'maps'): continue  # the first two are part of 'cards'; the rest need towers.mts, foes.mts or maps.mts first
         print('bake', k); f()
     # merge into skin.css: an entry is keyed by its first custom property, so partial bakes keep the rest
     path = os.path.join(ROOT, 'src', 'ui', 'skin.css')
-    old = [l.strip() for l in open(path).read().splitlines() if l.strip().startswith('--')] if os.path.exists(path) else []
+    old = [l.strip() for l in open(path).read().split('@media')[0].splitlines() if l.strip().startswith('--')] if os.path.exists(path) else []
     key = lambda l: l.split(':', 1)[0]
     entries = {key(l): l for l in old}
     entries.update({key(l): l for l in CSS})
+    sharp = lambda m: f'image-set(url("{m[1]}@2x.webp") 2x)' if SHARP.match(m[1].split('/')[-1]) else m[0]
+    entries = {k: re.sub(r'image-set\(url\("([^"]+)\.webp"\) 1x, url\("[^"]+"\) 2x\)', sharp, l) for k, l in entries.items()}
     open(path, 'w').write('/* generated by tools/ui/bake.py: baked skin bitmaps (1x/2x) and their 9-slice insets */\n:root {\n  '
-                          + '\n  '.join(entries.values()) + '\n}\n')
+                          + '\n  '.join(entries.values()) + '\n}\n'
+                          # a large screen that is not dense draws the interface and the cards larger than 1:1: it gets the 2x files as well
+                          + '@media (min-width: 2400px) and (min-height: 1300px) and (max-resolution: 1.4dppx) { :root {\n  '
+                          + '\n  '.join('; '.join(f'{m[0]}: image-set(url("{m[1]}") 2x)' for m in re.findall(r'(--[\w-]+): image-set\(url\("[^"]+"\) 1x, url\("([^"]+)"\) 2x\)', l)) + ';' for l in entries.values() if 'image-set' in l) + '\n} }\n')

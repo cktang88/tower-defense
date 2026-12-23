@@ -41,7 +41,7 @@
 .r3 .rw-art::after { content: ''; position: absolute; left: 50%; top: 50%; width: 420px; height: 420px; margin: -210px; background: var(--rays) center / contain no-repeat; mix-blend-mode: screen; opacity: 0.85; animation: rw-spin 18s linear infinite reverse; }
 .rw-ico { position: relative; z-index: 2; transform: translate(calc(var(--px) * 9px), calc(var(--py) * 9px)); transition: transform 0.14s ease-out; }
 .rw-ico .gi, .rw-ico .tw { display: block; width: 122px; height: 122px; animation: rw-float 3.4s ease-in-out infinite; filter: drop-shadow(0 6px 5px #000c) drop-shadow(0 0 10px var(--acc, var(--tc))); }
-.rw-ico .tw { width: 172px; height: 172px; background-image: url("/assets/ui/towers@2x.webp"); }
+.rw-ico .tw { width: 172px; height: 172px; background: var(--big) center / contain no-repeat, url("/assets/ui/towers@2x.webp") calc(var(--tx) * 7.1429%) calc(var(--ty) * 16.6667%) / 1500% 700% no-repeat; }
 /* a dark pool behind the picture, so a gold glyph on gold light still stands out */
 .rw-ico::before { content: ''; position: absolute; inset: -34px; z-index: -1; background: radial-gradient(closest-side, #060a12e6 42%, transparent); }
 

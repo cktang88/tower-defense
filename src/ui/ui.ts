@@ -50,6 +50,7 @@ import { TRAITS, ELEMENT_WORD, TRAIT_BY_ID, TRAIT_BULWARK, CENSER_TRAIT, VERB } 
 import { towerName } from '../game/circuit-text';
 import { routeHTML, lensStatsHTML, circuitHint } from './circuit';
 import { ICON_NAMES } from './icon-names';
+import { fine } from './scale';
 import { newsDue, newsHTML, newsRead } from './news';
 import { ASSET_ROOT } from './assets';
 import { Book } from './book';
@@ -125,6 +126,9 @@ const MAP_LINES = ['Three roads meet at the gate', 'One gate open, one shut', 'T
 /** how far the damage, speed and range bars fill */
 const BAR = [(v: number) => Math.log10(1 + v) / 3.5, (v: number) => Math.sqrt(v / 25), (v: number) => v / 45];
 
+/** glyphs that stand 84 px high and more somewhere: always the 128 px file */
+const LARGE = new Set<string>(['crown', 'dice', 'forge']);
+
 export class UI {
   state: UIState = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null, forge: null, screen: 'menu' };
   root: HTMLElement;
@@ -199,8 +203,8 @@ export class UI {
 
   constructor(game: Game, root: HTMLElement) {
     this.game = game;
-    const glyphs = document.createElement('style'), size = devicePixelRatio > 1 ? '@2x' : ''; // 170 rules out of a list of names: 4 kB less to download
-    glyphs.textContent = ICON_NAMES.map((n) => `.gi-${n}{background-image:url("${ASSET_ROOT}assets/ui/icons/${n}${size}.webp")}`).join('');
+    const glyphs = document.createElement('style'), size = fine() ? '@2x' : ''; // 170 rules out of a list of names: 4 kB less to download
+    glyphs.textContent = ICON_NAMES.map((n) => `.gi-${n}{background-image:url("${ASSET_ROOT}assets/ui/icons/${n}${LARGE.has(n) ? '@2x' : size}.webp")}.rw-ico .gi-${n}{background-image:url("${ASSET_ROOT}assets/ui/icons/big/${n}.webp"),url("${ASSET_ROOT}assets/ui/icons/${n}@2x.webp")}`).join('');
     document.head?.appendChild(glyphs);
     this.root = root;
     const ids = ['say', 'topbar', 'blueprints', 'towerpanel', 'wavepanel', 'abilities', 'fit', 'satchel', 'banner', 'bossbar', 'help', 'modal', 'tip'];
@@ -525,7 +529,7 @@ export class UI {
   private mapsHTML() {
     const card = (arg: string, img: string, name: string, line: string, tip: string, roads: string, record = '') =>
       `<button class="mapcard" data-act="startmap" data-arg="${arg}" title="${esc(tip)}">${img}<b>${esc(name)}</b><span>${esc(line)}</span>${roads ? `<em>${roads}</em>` : ''}${record ? `<i class="mapbest ${record.startsWith('Won') ? 'won' : ''}">${record}</i>` : ''}</button>`;
-    const maps = MAP_LAYOUTS.map((m) => card(String(m.id), `<i class="mapimg" style="--map:image-set(url('${ASSET_ROOT}assets/ui/maps/map-${m.id}.webp') 1x, url('${ASSET_ROOT}assets/ui/maps/map-${m.id}@2x.webp') 2x)"></i>`,
+    const maps = MAP_LAYOUTS.map((m) => card(String(m.id), `<i class="mapimg" style="--map:url('${ASSET_ROOT}assets/ui/maps/map-${m.id}@2x.webp')"></i>`,
       m.name, MAP_LINES[m.id] ?? '', m.blurb, `${m.roads} road${m.roads > 1 ? 's' : ''}`, mapRecord(this.game.meta, m.id))).join('');
     return `<div class="panel mapscreen" data-screen><button class="btn small close" data-act="screen" data-arg="menu" title="Back (Esc)">${icon('close')}</button>
       <h1>Choose the Battlefield</h1>${dangerHTML(this.game.meta)}

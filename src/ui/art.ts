@@ -1,11 +1,12 @@
 // Baked pictures and coloured fields shared by the interface (styles in hud.css; bakes in tools/ui/towers.mts and foes.mts).
+import { ASSET_ROOT } from './assets';
 import type { EnemyKind } from '../sim/enemies';
 import type { ElementId, ModId, TriggerWhat } from '../sim/components';
 
 /** the game's own model of a weapon in an element; a gatling's long shapes have pictures of their own */
 export const towerPic = (r: { delivery: string; element: string; mods?: readonly string[] }): string => {
   const m = r.mods ?? [], long = r.delivery !== 'bolt' ? '' : m.includes('spinup') ? '-spin' : m.includes('longshot') || m.includes('rail') ? '-long' : '';
-  return `<i class="tw d-${r.delivery}${long} te-${r.element}"></i>`;
+  return `<i class="tw d-${r.delivery}${long} te-${r.element}" style="--big:url(${ASSET_ROOT}assets/ui/towers/${r.delivery}${long}-${r.element}.webp)"></i>`; // --big: 256 px, loaded only where a rule asks for it
 };
 /** a foe's face on a coloured disc */
 export const foePic = (k: EnemyKind): string => `<i class="fp k-${k}"></i>`;
