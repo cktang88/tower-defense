@@ -312,3 +312,9 @@ test('what lightning has banked in a tower is still there after closing the page
   t!.bank = 0.7; t!.joltAt = 1.5; g.autosave(); const back = new Game(); assert.ok(back.loadSave());
   assert.deepEqual([back.world.towers[0].bank, back.world.towers[0].joltAt], [0.7, 1.5]);
 });
+
+test('the dice between two waves go on where they were after closing the page', () => {
+  const g = fresh(5); for (let k = 0; k < 7; k++) g.world.rnd();
+  g.autosave(); const back = new Game(); assert.ok(back.loadSave());
+  assert.deepEqual([back.world.rnd(), back.world.rnd()], [g.world.rnd(), g.world.rnd()]);
+});

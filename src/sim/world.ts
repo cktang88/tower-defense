@@ -12,7 +12,7 @@ import { compileRecipe, TRIAL, twin, refreshDps, NO_BONUS, AFFLICT, HARPOON, cri
 import { MAX_ENEMIES, PSTYLE, type HordeView, type Tower, type Projectile, type Field, type FxEvent, type BeamDraw, type DamageNumber } from './types';
 import { GROUND_ONLY } from './air';
 import { type MapData, type Path, type Fork, heightAt, floorAt, overAt, overEdge, levelAt, roadHere, sightFrom, pathPoint, pathPointHint, segHint, pathSeg, FORTRESS, CHASM_FLOOR, MAP_HALF, DECK_THICK, LEVEL_GAP } from './map';
-import { mulberry32, clamp } from './rng';
+import { type Dice, mulberry32, clamp } from './rng';
 import { asFractions, hypot2, hypot3 } from './fmath';
 import { MUZZLE, muzzlePose, newPose, turnToward, clampPitch, pitchToward, nearestComet, cometAngle, ringCentre, ringPoint, type MuzzleSpec } from './muzzles';
 import { PRISM_LENS_Y, MAX_LENSES, LENS_XP, FAN_SHARE, isRoutable, lensOf, applyLens, carrier, type Lens, type RouteBlock } from './refraction';
@@ -206,7 +206,7 @@ export const ELEMENTS_IN = (all: number) => { let l = IN.get(all); if (!l) IN.se
 const steady = (t: Tower) => Math.max(0.1, Math.min(2, t.stats.rate / CLOUD.rate));
 export class World implements HordeView {
   map: MapData;
-  rnd: () => number;
+  rnd: Dice;
   time = 0;
 
   // ---- horde SoA ----
@@ -5194,7 +5194,7 @@ export class World implements HordeView {
     return {
       corpses: this.strata.on ? this.surface.saveCorpses() : [], corpseHues: this.strata.on ? this.strata.hueSave() : [], torches: this.strata.torches,
       ledger: this.led.save(),
-      time: this.time, spawnClock: this.spawnClock, goldLooted: this.goldLooted, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
+      dice: this.rnd.at?.(), aimScan: this.aimScan, time: this.time, spawnClock: this.spawnClock, goldLooted: this.goldLooted, frenzyT: this.frenzyT, nextTowerId: this.nextTowerId,
       bridgeHp: [...this.bridgeHp], bridgeMax: [...this.bridgeMax], bridgeDown: [...this.bridgeDown], bridgeGrace: [...this.bridgeGrace], bridgesBroken: this.stats2.bridgesBroken,
       towers: this.towers.map((t) => ({ id: t.id, cooldown: t.cooldown, heat: t.heat, overclock: t.overclock, disabled: t.disabled, timer: t.timer, shotCounter: t.shotCounter, orbitAngle: t.orbitAngle, beamTarget: t.beamTarget, beamRamp: t.beamRamp, beamKept: t.beamKept, beamKeptAt: t.beamKeptAt, link: t.link, aimYaw: t.aimYaw, aimPitch: t.aimPitch, muzzleY: t.muzzleY, damageDealt: t.damageDealt,
         joltAt: t.joltAt, bank: t.bank, charge: t.charge, refracts: t.refracts, catalystN: t.catalystN, saved: t.saved, grown: t.grown, tolls: t.tolls, shells: t.shells, risen: t.risen, anvil: t.anvil && { ...t.anvil }, lanceT: t.lanceT, lanceSum: t.lanceSum, dark: t.dark, castReady: t.castReady, spin: t.spin, spinHeat: t.spinHeat, vent: t.vent, lastShot: t.lastShot, way: t.way, held: t.held, balls: t.balls?.map((b) => ({ ...b, hit: [], at: [] })), lead: t.lead, stream: t.stream, dealt: t.dealt, prey: t.prey, stray: t.stray, lensTarget: t.lensTarget })),
@@ -5210,6 +5210,7 @@ export class World implements HordeView {
   /** apply a snapshot() after the game layer has re-placed towers, barricades and posts in saved order */
   restore(s: ReturnType<World['snapshot']>) {
     this.surface.loadCorpses(s.corpses ?? []); this.strata.hueLoad(s.corpseHues ?? []); this.strata.torches = s.torches ?? this.strata.torches;
+    if (s.dice !== undefined) this.rnd = mulberry32(s.dice); this.aimScan = s.aimScan ?? 0; // between two waves too, a familiar flies out the same way
     this.time = s.time; this.spawnClock = s.spawnClock; this.goldLooted = s.goldLooted ?? 0; this.frenzyT = s.frenzyT;
     this.bridgeHp = [...s.bridgeHp]; this.bridgeMax = [...s.bridgeMax]; this.bridgeDown = [...s.bridgeDown]; this.bridgeGrace = [...s.bridgeGrace];
     this.stats2.bridgesBroken = s.bridgesBroken;
