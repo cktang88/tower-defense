@@ -99,7 +99,7 @@ export interface Meta {
   totalKills: number;
   /** the last What's new this player has read (ui/news.ts) */ news?: number;
   achievements: string[];
-  settings: { volume: number; music: number; /** all sound off, the two volumes stay as they are */ mute?: boolean; shake: boolean; numbers: boolean; quality: string; uiScale: number; /** how fast the view zooms, turns and moves by key: 1 when never set */ camSpeed?: number; /** arrows on the enemies' roads: while building, always, or off */ routes?: string; /** the hint about them has been shown */ routesTold?: boolean; /** the settings with Auto and Medium: before it, the quality choice was saved but did nothing */ gfx?: number };
+  settings: { volume: number; music: number; /** all sound off, the two volumes stay as they are */ mute?: boolean; shake: boolean; numbers: boolean; quality: string; uiScale: number; /** how fast the view zooms, turns and moves by key: 1 when never set */ camSpeed?: number; /** arrows on the enemies' roads: while building, always, or off */ routes?: string; /** the tower report stays closed after a wave */ quietReport?: boolean; /** the hint about them has been shown */ routesTold?: boolean; /** the settings with Auto and Medium: before it, the quality choice was saved but did nothing */ gfx?: number };
   /** highest Ascension opened and the one chosen, in saves from before Danger was one ladder: read once by carryDanger (goals.ts) */
   ascension?: number; asc?: number;
   daily: Record<string, number>; // best wave per daily seed

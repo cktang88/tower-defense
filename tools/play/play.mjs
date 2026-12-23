@@ -206,8 +206,7 @@ await part('the wave ends', async () => {
 });
 await look('reward');
 await part('read the tower report', async () => {
-  must(!(await run(() => window.app.ui.report.open)), 'The tower report opened by itself, on top of the reward');
-  await press('.rw-panel [data-act="rp-open"]'); must(await run(() => window.app.ui.report.open), 'The report did not open');
+  must(await run(() => window.app.ui.report.open), 'The tower report did not open by itself');
   for (const b of await run(() => [...document.querySelectorAll('[data-act="rp-view"]')].map((e) => e.dataset.arg))) await press(`[data-act="rp-view"][data-arg="${b}"]`);
   await press('[data-act="rp-run"], [data-act="rp-wave"]'); await press('[data-act="rp-close"]');
 });

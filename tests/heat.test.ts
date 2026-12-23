@@ -53,9 +53,9 @@ const fought = () => {
   return { G, S, put, end: () => { G.finishWave(); S.render(true); } };
 };
 
-test('after a wave only the reward asks; the report opens by its button, and Enter goes back to the cards', () => {
+test('the report opens when a wave ends, before the reward, and Enter goes on to the cards', () => {
   const { G, S, put, end } = fought(); assert.equal(S.open, false); end();
-  assert.equal(G.run.phase, 'draft'); assert.ok(!S.open && !S.holds, 'one screen at a time'); S.act('rp-open', ''); S.render(true); assert.ok(S.open && S.holds);
+  assert.equal(G.run.phase, 'draft'); assert.ok(S.open && S.holds);
   assert.match(S.el.innerHTML, /Wave 2/); assert.equal((S.el.innerHTML.match(/data-act="rp-tower"/g) ?? []).length, 3);
   for (const v of ['value', 'blueprint', 'damage']) { S.act('rp-view', v); S.render(true); assert.ok(!/NaN|undefined|Infinity/.test(S.el.innerHTML), v); }
   assert.ok(S.key('1') && S.open, 'number keys do not pick a card behind it');
@@ -68,18 +68,20 @@ test('after a wave only the reward asks; the report opens by its button, and Ent
   S.act('rp-map', ''); assert.ok(S.heatOn && S.holds);
 });
 
-test('a loaded run starts with the report closed', () => {
-  const { G, S, end } = fought(); end(); S.act('rp-open', ''); assert.ok(S.open);
-  G.world.led = Object.create(G.world.led); S.render(true); assert.equal(S.open, false);
+test('"Don\'t show automatically" is kept, and a loaded run starts quietly', () => {
+  const { G, S, end } = fought(); G.meta.settings.quietReport = true; end();
+  assert.equal(S.open, false); assert.equal(S.holds, false);
+  S.act('rp-open', ''); assert.ok(S.open, 'the button still opens it');
+  delete G.meta.settings.quietReport; G.world.led = Object.create(G.world.led); S.render(true); assert.equal(S.open, false);
 });
 
-test('it stays closed in a real run too, where the panels are redrawn whenever the game has news', () => {
+test('it opens in a real run too, where the panels are redrawn whenever the game has news', () => {
   store.clear();
   for (const wait of [false, true]) {
     const G = new Game() as Any, S = new Summary(G, el()) as Any; G.on(() => S.render(true)); G.newRun(3); S.render(true); G.world.gold = 1e5; G.run.wave = 1; G.run.plan = G.planFor(2, 3);
     let n = 0; for (let z = -30; z < 40 && n < 10; z += 7) for (let x = -36; x < 36 && n < 10; x += 9) if (G.canPlace(x, z) && G.placeTower(G.run.blueprints[n % 6], x, z)) n++;
     if (wait) S.render(true);
     G.startWave(); G.speed = 1; for (let k = 0; k < 8000 && G.run.phase === 'wave'; k++) G.update(0.05);
-    S.render(true); assert.equal(G.run.phase, 'draft'); assert.ok(!S.open); S.act('rp-open', ''); assert.equal(S.which, 2);
+    S.render(true); assert.equal(G.run.phase, 'draft'); assert.ok(S.open); assert.equal(S.which, 2);
   }
 });
