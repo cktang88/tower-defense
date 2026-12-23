@@ -79,8 +79,8 @@ export interface Proj extends Projectile {
   passed: number; // foes a shot has gone through or bounced off (familiars: bites taken)
   skim: boolean; // hugs the ground at chest height (Fracture shards of a pulse)
   orbit: boolean;
-  /** Halo on trial: how often this shot has hit whom (by eSerial) */
-  rung?: Map<number, number>;
+  /** Halo on trial: whom this shot has hit how often: eSerial, times, eSerial, times... Plain numbers, so that a save keeps it */
+  rung?: number[];
   orbitR: number;
   orbitA: number;
   lobbed: boolean;
@@ -1630,10 +1630,12 @@ export class World implements HordeView {
   private lump = 0; // how much of the next blow counts towards its tower's limit; 0: as usual
   /** Catalyst on trial: may this tower set this enemy off again? If so, its next time starts to count */
   private fused(i: number, t: Tower) {
-    const lit = (t.lit ??= new Map()), key = this.eSerial[i];
-    if ((lit.get(key) ?? 0) > this.time) return false;
-    if (lit.size > 100) for (const [k, until] of lit) if (until <= this.time) lit.delete(k);
-    lit.set(key, this.time + FUSE);
+    const lit = (t.lit ??= []), key = this.eSerial[i];
+    let n = 0; // who may go off again anyway drops out
+    for (let k = 0; k < lit.length; k += 2) if (lit[k + 1] > this.time) { lit[n++] = lit[k]; lit[n++] = lit[k + 1]; }
+    lit.length = n;
+    for (let k = 0; k < n; k += 2) if (lit[k] === key) return false;
+    lit.push(key, this.time + FUSE);
     return true;
   }
 
@@ -3338,7 +3340,7 @@ export class World implements HordeView {
     p.aoe = s.aoe; p.pierce = s.pierce; p.bounce = s.bounce; p.chain = s.chain;
     p.split = s.split; p.splitDepth = s.splitDepth; p.accel = s.accel; p.homing = s.homing;
     p.growing = s.growing; p.lingering = s.lingering; p.returns = s.returns; p.returning = false; p.skim = false; p.passed = 0;
-    p.orbit = false; p.rung?.clear(); p.orbitR = 0; p.orbitA = 0; p.lobbed = s.lobbed; p.crit = s.crit; p.critMult = critOf(s);
+    p.orbit = false; if (p.rung) p.rung.length = 0; p.orbitR = 0; p.orbitA = 0; p.lobbed = s.lobbed; p.crit = s.crit; p.critMult = critOf(s);
     p.knock = s.knockback; p.speed0 = hypot3(vx, vy, vz); p.ox = t.x; p.oz = t.z; p.hitN = 0; p.target = -1; p.retarget = 0; p.mate = false; p.prey = p.preyHp = 0;
     p.dupe = s.duplicate; p.oy = y; p.route = -1; p.lensN = 0; p.lensBy = 0; p.lensMul = 1; p.bleed = p.curse = p.catalyst = p.seen = p.worn = 0;
     p.style = (s.pierce > GATLING.pierce ? PSTYLE.PIERCE : 0) | (s.split > 0 ? PSTYLE.SPLIT : 0) | (s.homing > 0 ? PSTYLE.HOMING : 0) | (s.bounce > 0 ? PSTYLE.BOUNCE : 0)
@@ -3620,9 +3622,11 @@ export class World implements HordeView {
 
   /** Halo on trial: what the next lap of a shot still does to an enemy it has hit before */
   private wane(p: Proj, i: number) {
-    const rung = (p.rung ??= new Map()), key = this.eSerial[i], n = rung.get(key) ?? 0;
-    rung.set(key, n + 1);
-    return Math.max(WANE.least, Math.pow(WANE.keep, n));
+    const rung = (p.rung ??= []), key = this.eSerial[i];
+    let k = 0;
+    while (k < rung.length && rung[k] !== key) k += 2;
+    if (k === rung.length) rung.push(key, 0);
+    return Math.max(WANE.least, Math.pow(WANE.keep, rung[k + 1]++));
   }
 
   /** Fracture on trial: with nobody else near, its pieces hit the heavy enemy they broke on again */
@@ -4516,6 +4520,10 @@ export class World implements HordeView {
   }
 
   snapshot() {
+    const row = new Map<number, number>(); // enemies get new serials from a save: until then they go by their place in saveHorde()
+    for (let i = 0; i < this.eCount; i++) if (this.eAlive[i]) row.set(this.eSerial[i], row.size);
+    const place = (i: number) => (i >= 0 && this.eAlive[i] ? row.get(this.eSerial[i])! : -1);
+    const rows = (r: number[] = []) => r.flatMap((q, k) => (k % 2 === 0 && row.has(q) ? [row.get(q)!, r[k + 1]] : []));
     return {
       corpses: this.strata.on ? this.surface.saveCorpses() : [], corpseHues: this.strata.on ? this.strata.hueSave() : [], torches: this.strata.torches,
       ledger: this.led.save(),
@@ -4526,7 +4534,7 @@ export class World implements HordeView {
       posts: this.posts.map((p) => ({ id: p.id, soldiers: p.soldiers.map((so) => ({ ...so })) })), postId: this.postId,
       barricades: this.barricades.map((b) => ({ id: b.id, yaw: b.yaw, hp: b.hp })), barricadeId: this.barricadeId, smelterId: this.smelterId,
       // at most 1500 shots in flight, which keeps the save well inside the localStorage quota
-      projectiles: this.projectiles.filter((p) => p.active).slice(-1500).map((p) => ({ ...p, hit: Array.from(p.hit) })),
+      projectiles: this.projectiles.filter((p) => p.active).slice(-1500).map((p) => ({ ...p, hit: Array.from(p.hit, place), target: place(p.target), rung: rows(p.rung) })),
       fields: this.fields.filter((f) => f.active).map((f) => ({ ...f })),
       pending: this.pending.map((m) => ({ ...m })), stones: this.boulders.save(),
     };
@@ -4545,7 +4553,7 @@ export class World implements HordeView {
     this.postId = s.postId;
     s.barricades.forEach((sb, k) => { const b = this.barricades[k]; if (b) Object.assign(b, sb); });
     this.barricadeId = s.barricadeId; this.smelterId = s.smelterId;
-    this.projectiles = s.projectiles.map((p) => ({ ...p, hit: Int32Array.from(p.hit) }) as Proj);
+    this.projectiles = s.projectiles.map((p) => ({ ...p, hit: Int32Array.from(p.hit), rung: Array.isArray(p.rung) ? p.rung.map((q, k) => (k % 2 ? q : q + this.serialNext)) : [] }) as Proj); // loadHorde() comes next and hands out these serials
     this.familiarCount = this.projectiles.filter((p) => p.kind === 'familiar').length;
     this.fields = s.fields.map((f) => ({ ...f }));
     this.pending = s.pending.map((m) => ({ ...m })); this.boulders.load(s.stones ?? []);

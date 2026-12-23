@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { World } from '../src/sim/world';
-import { generateMap, pathPoint } from '../src/sim/map';
+import { canBuild, generateMap, pathPoint } from '../src/sim/map';
 import { ENEMY_INDEX } from '../src/sim/enemies';
 import { compileRecipe } from '../src/sim/recipe';
 import { RUNES, WANE, FUSE, BESIDE, MODS, slotsGained, ALL_DELIVERIES, ALL_ELEMENTS, type DeliveryId, type ModId, type Recipe } from '../src/sim/components';
@@ -249,4 +249,22 @@ test('Catalyst: the same enemy goes off at most once every half second', () => {
     const w = marked(R('bolt', ['catalyst']), 0, 2), t = w.towers[0], set = (i: number, by = t) => { w.eBurn[i] = 3; w.eBurnDps[i] = 10; w.eBleedN[i] = 2; w.eBleedPer[i] = 5; w.eBleedT[i] = 3; return w.detonate(i, by); };
     w.rebuildGrid(); assert.deepEqual([set(0), set(0), set(1)], [true, false, true]); const u = w.placeTower(t.recipe, t.x + 6, t.z); assert.ok(u); assert.equal(set(0, u), true, 'another tower'); w.time += FUSE + 0.01; assert.equal(set(0), true);
   });
+});
+
+test('Halo and Catalyst go on after a save in the middle of a wave', () => {
+  on('wane', () => on('catalyst', () => {
+    const recipes = [{ ...R('bolt', ['orbit', 'catalyst', 'serrated']), element: 'fire' as const }, R('cannon', ['orbit', 'multishot'])], at = generateMap(3), spots: [number, number][] = [], P = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (let s = 40; s < 120 && spots.length < 2; s += 9) { pathPoint(at.paths[0], s, P); for (const k of [7, -7]) if (spots.length < 2 && canBuild(at, P.x - P.tz * k, P.z + P.tx * k)) { spots.push([P.x - P.tz * k, P.z + P.tx * k]); break; } }
+    const world = () => { const w = new World(at, 3) as any; w.gold = 1e9; spots.forEach(([x, z], k) => { const t = w.placeTower(recipes[k], x, z); t.level = 5; w.recompile(t); }); return w; };
+    const step = (w: any, secs: number) => { for (let k = 0; k < secs * 30; k++) { w.tick(1 / 30); w.drain(); } return w; };
+    const a = world(); for (let k = 0; k < 12; k++) a.spawn(ENEMY_INDEX[k % 4 ? 'orc' : 'juggernaut'], 0, 0, 200, 40 + k * 4);
+    step(a, 6);
+    const rung = a.projectiles.filter((p: any) => p.active && p.rung?.length); assert.ok(rung.length > 3, 'shots on the ring that have hit somebody'); assert.ok(a.towers[0].lit?.length, 'and somebody set off');
+    const save = JSON.stringify([a.snapshot(), a.saveHorde()]);
+    const load = () => { const w = world(), [s, horde] = JSON.parse(save); w.restore(s); w.loadHorde(horde); return w; };
+    const b = load(), who = (w: any) => w.projectiles.filter((p: any) => p.active).map((p: any) => { const alive = [...Array(w.eCount).keys()].filter((i) => w.eAlive[i]).map((i) => w.eSerial[i]), r = p.rung ?? []; return r.flatMap((q: number, k: number) => (k % 2 || !alive.includes(q) ? [] : [alive.indexOf(q), r[k + 1]])).join(); });
+    assert.deepEqual(who(b), who(a), 'every shot still knows whom it has hit');
+    const dealt = (w: any) => { const d = w.stats.damage; return step(w, 10).stats.damage - d; }, x = dealt(b), y = dealt(load()), z = dealt(a);
+    assert.equal(x, y, 'the same save plays the same twice'); assert.ok(Math.abs(x / z - 1) < 0.15, `and much like the battle it was taken from: ${x.toFixed(0)} against ${z.toFixed(0)}`);
+  }));
 });
