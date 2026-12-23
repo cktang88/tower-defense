@@ -60,3 +60,7 @@ button.pk.sel { background: #5a4513; box-shadow: inset 0 0 0 3px var(--gold-hi);
 /* a won rune, and no room for it: which one gives way */
 .tp-swap { margin: 4px 0 2px; font-size: 17px; line-height: 1.2; color: #ffe2a0; } .tp-swap b { color: var(--gold-hi); }
 .tp-socks.swap .so.full[data-arg^='mod:'] { box-shadow: 0 0 0 2px var(--gold-hi), 0 0 12px 2px rgba(255, 200, 90, 0.7); }
+/* the seconds left to take a swap back in battle */
+.undo-s { display: inline-block; min-width: 34px; padding: 0 3px; border-radius: 10px; background: #0009; color: var(--gold-hi); text-align: center; font-variant-numeric: lining-nums tabular-nums; }
+.pk-head { min-height: 47px; box-sizing: border-box; } /* the same with and without Undo: the rows below must not move */
+#ui.phone .pk-head { min-height: 0; }

@@ -100,6 +100,16 @@ test('undo gives everything back while the build phase lasts, not after', () => 
   assert.equal(F.undoFit(g, v), false);
 });
 
+test('undo in battle: ten seconds of play, whatever the speed; one per swap; a pause does not use them up', () => {
+  const { g, t } = withTower(); g.run.unlocked.add('mod:rapid'); g.startWave(); g.world.gold = 1000;
+  const swap = () => F.applyFit(g, t, F.fitRune(g, t, 'mod:rapid'))!, play = (s: number) => { for (let i = 0; i < s * 20; i++) g.update(0.05); };
+  const was = recipeCost(t.recipe); let u = swap(); assert.ok(g.world.gold < 1000); g.speed = 3; play(9); assert.equal(g.run.phase, 'wave');
+  let gold = g.world.gold; assert.ok(F.undoFit(g, u)); assert.equal(g.world.gold, gold + u.paid); assert.equal(recipeCost(t.recipe), was);
+  assert.equal(F.undoFit(g, u), false, 'once'); g.world.gold = 1000;
+  u = swap(); g.paused = true; play(30); assert.ok(F.undoLeft(g, u) === F.UNDO_SECONDS); g.paused = false; g.speed = 1; play(10.2); assert.equal(g.run.phase, 'wave');
+  gold = g.world.gold; assert.equal(F.undoFit(g, u), false); assert.equal(g.world.gold, gold);
+});
+
 test('undo never leaves a debt, a tower worth less than was paid, or an older recipe', () => {
   const { g, t } = withTower({ mods: ['split', 'chain'] }); g.run.unlocked.add('mod:rapid');
   const u = F.applyFit(g, t, F.takeOut(g, t, 'mod:0')!)!; // gives gold back

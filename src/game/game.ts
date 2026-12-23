@@ -1325,7 +1325,10 @@ export class Game {
   }
 
   /** the panels refresh five times a second */
+  /** seconds played, whatever the game speed; a pause stops them */
+  played = 0;
   private uiTick(realDt: number) {
+    this.played += realDt;
     this.uiClock += realDt;
     this.goalClock += realDt;
     if (this.goalClock > 2) { this.goalClock = 0; if (this.run.phase === 'wave') this.announceGoals(); }
