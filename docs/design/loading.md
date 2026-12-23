@@ -57,6 +57,19 @@ Same page, same options (`?seed=3&quality=low&nofx=1&noshadows=1&post=0`, a tiny
 
 Of the 1.6 s between the last two titles, about 1.2 s is the step that builds the land, which holds no painting.
 
+That step is won back. In Node, one build per process, middle of seven, The Three Roads, all four measured in turns on the same machine:
+
+| Building the land | In all | Longest slice |
+|---|---|---|
+| `7d45a83`, 22 December | 1597 ms | 135 ms |
+| `f44ced1`, 23 December, early | 1716 ms | 82 ms |
+| `0093174`, before this change | 2166 ms | 117 ms |
+| After it | 1433 ms | 43 ms |
+
+What had grown: every try at placing a tree was compared with everything placed so far, and the dense woods made that thousands of tries against hundreds
+of trees; the far fir woods were built in one piece. Those are fixed, and the foot of the cliffs, the road distances and the shape builder are faster too.
+`tools/perf/landbench.mts` prints the steps and a hash of the map and of all that stands on it: 48 lands (8 maps, 3 biomes, 2 seeds) came out the same as before.
+
 ### What each step costs
 | Step | Script, ms | Longest slice, ms |
 |---|---|---|
@@ -140,3 +153,4 @@ Rules that came out of it:
 - `node tools/perf/shaderlog.mjs <url> --play` lists the shaders that held up a frame.
 - `node tools/perf/shaderaudit.mjs <url> [--list] [--gl] [--idle 60]` lists every shader before the title on real browser WebGPU without a graphics card, with cost and duplicates. `drawaudit.mjs` does the same for the draws in a frame at two zooms.
 - `node --import tsx tools/perf/loadbench.mts` gives processor time per job without a browser.
+- `node --import tsx tools/perf/landbench.mts [map] [land] [seed]` lists what building one land costs, step by step, its longest slices, and a hash to compare two versions by.

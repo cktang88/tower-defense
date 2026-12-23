@@ -114,8 +114,12 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const occupied: { x: number; z: number; r: number }[] = [];
   for (const b of map.blocked) if (b.r) occupied.push({ ...b, r: b.r + 0.6 }); // landmarks and town walls
   for (const l of map.landmarks) if (l.z === GORGE) for (let k = -2; k <= 2; k++) { const x = l.x + k * (l.kind === 'skeleton' ? 10 : 3); occupied.push({ x, z: map.chasmZ(x) + L.chasmHalfWidth(x) + 6, r: 6.5 }); } // no tree between it and the camera
+  // by squares of 8 m, each with the things that reach into it: a wood is hundreds of trees and thousands of tries
+  const squares: { x: number; z: number; r: number }[][] = Array.from({ length: 1024 }, () => []); let sorted = 0;
+  const sq = (v: number): number => Math.max(0, Math.min(31, Math.floor(v / 8) + 16));
   const free = (x: number, z: number, r: number) => {
-    for (const o of occupied) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) return false;
+    for (; sorted < occupied.length; sorted++) { const o = occupied[sorted]; for (let j = sq(o.z - o.r); j <= sq(o.z + o.r); j++) for (let i = sq(o.x - o.r); i <= sq(o.x + o.r); i++) squares[j * 32 + i].push(o); }
+    for (let j = sq(z - r); j <= sq(z + r); j++) for (let i = sq(x - r); i <= sq(x + r); i++) for (const o of squares[j * 32 + i]) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) return false;
     return true;
   };
   const inBoard = (x: number, z: number, m = 4) => Math.abs(x) < MAP_HALF - m && Math.abs(z) < MAP_HALF - m;
@@ -427,7 +431,8 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const oaksAt = (x: number, z: number): number => density(x + shift, z, 0.03, 61) - 0.2 * inBig(x, z);
   const stems: Inst[] = [];
   const treeAccept = (minD: number, kind: 'fir' | 'oak', tall = 8.8, wide = 4.4, cone = kind === 'fir') => (x: number, z: number): Inst | null => {
-    const w = woodAt(x, z), deep = ss01(0.58, 0.68, w), oak = oaksAt(x, z) > 0.56, chance = rnd();
+    const chance = rnd(); if (chance > 0.95) return null;
+    const w = woodAt(x, z), deep = ss01(0.58, 0.68, w), oak = w > 0.58 && oaksAt(x, z) > 0.56;
     if (chance > (w > 0.58 ? (oak === (kind === 'oak') ? 0.95 : 0.03) : 0.008) || !okGround(x, z, minD, 0.9)) return null;
     const p = at(x, z, 0.56 + deep * 0.26 + rnd() * 0.22, { tilt: (rnd() - 0.5) * 0.08 });
     return hidesRoad(map, L, p, tall * p.s, wide * p.s, cone) ? null : p;
@@ -435,7 +440,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   // Where a wood ends: trees close by, and most of them on the same side. Undergrowth and fallen trunks lie there, so that no wood starts like a hedge.
   const woodEnds = (x: number, z: number): boolean => {
     let n = 0, sx = 0, sz = 0;
-    for (const t of stems) { const dx = t.x - x, dz = t.z - z, d = Math.hypot(dx, dz); if (d < 7.5) { n++; sx += dx / d; sz += dz / d; } }
+    for (const t of stems) { const dx = t.x - x, dz = t.z - z; if (Math.abs(dx) > 7.5 || Math.abs(dz) > 7.5) continue; const d = Math.hypot(dx, dz); if (d < 7.5) { n++; sx += dx / d; sz += dz / d; } }
     return n > 2 && Math.hypot(sx, sz) > n * 0.42;
   };
   // the big wood first, then the smaller ones with what is left
@@ -444,7 +449,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     return [...big, ...yield* pickN(n - big.length, 24000, fir, r)];
   };
   const edgeAccept = (minD: number, tall: number, wide: number, fallen = 0) => (x: number, z: number): Inst | null => {
-    if (rnd() > (woodEnds(x, z) ? 0.9 : 0.004) || !okGround(x, z, minD, 0.9)) return null;
+    const chance = rnd(); if (chance > 0.9 || (chance > 0.004 && !woodEnds(x, z)) || !okGround(x, z, minD, 0.9)) return null;
     const down = rnd() < fallen && L.slopeAt(x, z) < 0.4, p = at(x, z, 0.62 + rnd() * 0.32, { tilt: down ? 1.42 + rnd() * 0.12 : (rnd() - 0.5) * 0.08 });
     if (down) p.y += 0.3 * p.s; // it lies on its trunk, not in the ground
     return hidesRoad(map, L, p, (down ? 1.6 : tall) * p.s, (down ? tall : wide) * p.s, false) ? null : p;

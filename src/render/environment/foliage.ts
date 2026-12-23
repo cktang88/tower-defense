@@ -101,8 +101,8 @@ export class LeafBuilder extends GeoBuilder {
   /** ... or bark, wrapped round the stem that starts at (x, z); the bark is as long as `tall` */
   bark(tall: number, x = 0, z = 0): void {
     for (let i = this.uv.length / 2; i < this.vertexCount; i++) {
-      const a = Math.abs(Math.atan2(this.pos[i * 3 + 2] - z, this.pos[i * 3] - x)) / Math.PI;
-      this.uv.push(0.02 + a * 0.46, 0.52 + 0.46 * Math.min(1, Math.max(0, this.pos[i * 3 + 1] / tall)));
+      const a = Math.abs(Math.atan2(this.pos.a[i * 3 + 2] - z, this.pos.a[i * 3] - x)) / Math.PI;
+      this.uv.push(0.02 + a * 0.46, 0.52 + 0.46 * Math.min(1, Math.max(0, this.pos.a[i * 3 + 1] / tall)));
     }
   }
   /** One card: from `from` along `u`, `v` to its side, bent by `fold` along the middle. `lit` gives the normal at a corner. */

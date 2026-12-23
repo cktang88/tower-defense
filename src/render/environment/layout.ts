@@ -60,9 +60,10 @@ export function* layoutJob(map: MapData): Generator<void, Layout> {
       const gz0 = Math.max(0, Math.floor((pz - R + MAP_HALF) / CELL)), gz1 = Math.min(GRID, Math.ceil((pz + R + MAP_HALF) / CELL));
       for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
         const wx = gx * CELL - MAP_HALF, wz = gz * CELL - MAP_HALF;
+        const k = gz * N + gx, was = roadDist[k];
+        if ((wx - px) ** 2 + (wz - pz) ** 2 > was * was * 1.000001) continue; // most are: no root for those
         const d = Math.hypot(wx - px, wz - pz);
-        const k = gz * N + gx;
-        if (d < roadDist[k]) roadDist[k] = d;
+        if (d < was) roadDist[k] = d;
       }
     }
   }

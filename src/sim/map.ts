@@ -468,6 +468,7 @@ function* mapJob(seed: number, biome: BiomeId, layout: number, roads?: number[])
   for (const p of paths) {
     const n = p.pts.length / 2, rise = risen[p.id];
     for (let i = 0; i < n; i++) {
+      if (i % 60 === 59) yield;
       if (p.lvl[i]) continue; // leaves the ground alone
       const up = rise ? rise[i] : 0;
       const px = p.pts[i * 2], pz = p.pts[i * 2 + 1];
@@ -475,8 +476,8 @@ function* mapJob(seed: number, biome: BiomeId, layout: number, roads?: number[])
       const gz0 = Math.max(0, Math.floor((pz - 18 + MAP_HALF) / CELL)), gz1 = Math.min(GRID, Math.ceil((pz + 18 + MAP_HALF) / CELL));
       for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
         const wx = gx * CELL - MAP_HALF, wz = gz * CELL - MAP_HALF;
+        const k = gz * N + gx; if (!storeys && (wx - px) ** 2 + (wz - pz) ** 2 > roadDist[k] * roadDist[k] * 1.000001) continue; // no root for those that are nearer to another point
         const d = hypot2(wx - px, wz - pz);
-        const k = gz * N + gx;
         if (d < roadDist[k]) roadDist[k] = d;
         if (storeys) { const w = Math.exp(-1.5 * d); wSum[k] += w; wRise[k] += w * up; }
       }

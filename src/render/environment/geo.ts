@@ -22,12 +22,17 @@ export function scaleRGB(a: RGB, s: number): RGB {
   return [a[0] * s, a[1] * s, a[2] * s];
 }
 
+/** a list of numbers that grows without boxing them: a land pushes millions */
+class Floats {
+  a = new Float64Array(360); length = 0;
+  room(n: number): void { if (this.length + n > this.a.length) { const b = new Float64Array(Math.max(this.a.length * 2, this.length + n)); b.set(this.a); this.a = b; } }
+  push(x: number, y: number, z: number): void { this.room(3); const a = this.a, n = this.length; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.length = n + 3; }
+  add(o: Floats): void { this.room(o.length); this.a.set(o.a.subarray(0, o.length), this.length); this.length += o.length; }
+  attribute(size: number): THREE.BufferAttribute { return new THREE.BufferAttribute(new Float32Array(this.a.subarray(0, this.length)), size); }
+}
+
 export class GeoBuilder {
-  pos: number[] = [];
-  nor: number[] = [];
-  col: number[] = [];
-  emi: number[] = [];
-  sway: number[] = [];
+  pos = new Floats(); nor = new Floats(); col = new Floats(); emi = new Floats(); sway = new Floats();
   /** current state applied to added vertices */
   color: RGB = [1, 1, 1];
   emissive: RGB = [0, 0, 0];
@@ -56,7 +61,7 @@ export class GeoBuilder {
     const c = col || this.color;
     this.col.push(c[0], c[1], c[2]);
     this.emi.push(this.emissive[0], this.emissive[1], this.emissive[2]);
-    this.sway.push(Math.max(0, this.swayBase + this.swayPerY * localY));
+    this.sway.room(1); this.sway.a[this.sway.length++] = Math.max(0, this.swayBase + this.swayPerY * localY);
   }
 
   /** Triangle in local coords (transformed by current matrix). Flat normal if none given. */
@@ -243,20 +248,20 @@ export class GeoBuilder {
   }
 
   append(o: GeoBuilder) {
-    this.pos.push(...o.pos);
-    this.nor.push(...o.nor);
-    this.col.push(...o.col);
-    this.emi.push(...o.emi);
-    this.sway.push(...o.sway);
+    this.pos.add(o.pos);
+    this.nor.add(o.nor);
+    this.col.add(o.col);
+    this.emi.add(o.emi);
+    this.sway.add(o.sway);
   }
 
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aEmissive', new THREE.Float32BufferAttribute(this.emi, 3));
-    g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
+    g.setAttribute('position', this.pos.attribute(3));
+    g.setAttribute('normal', this.nor.attribute(3));
+    g.setAttribute('color', this.col.attribute(3));
+    g.setAttribute('aEmissive', this.emi.attribute(3));
+    g.setAttribute('aSway', this.sway.attribute(1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;

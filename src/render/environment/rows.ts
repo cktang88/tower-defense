@@ -9,9 +9,9 @@ export class RowCull {
   private list: Land[] = []; private v = new THREE.Vector3(); /** what is seen of the land: x0, x1, z0, z1 */ readonly box = [0, 0, 0, 0];
   /** `half`: the land reaches from -half to half; `hole`: nothing of it lies within this many metres of the middle */
   add(mesh: THREE.Mesh, half: number, hole = 0): void {
-    const g = mesh.geometry, p = g.attributes.position, I = g.index, n = I ? I.count : p.count, first = new Uint32Array(ROWS).fill(n), last = new Uint32Array(ROWS);
+    const g = mesh.geometry, p = g.attributes.position, P = p.array, I = g.index?.array, n = I ? I.length : p.count, first = new Uint32Array(ROWS).fill(n), last = new Uint32Array(ROWS);
     for (let t = 0; t < n; t += 3) {
-      let a = 1e9, b = -1e9; for (let k = 0; k < 3; k++) { const z = p.getZ(I ? I.getX(t + k) : t + k); a = Math.min(a, z); b = Math.max(b, z); }
+      let a = 1e9, b = -1e9; for (let k = 0; k < 3; k++) { const z = P[(I ? I[t + k] : t + k) * 3 + 2]; if (z < a) a = z; if (z > b) b = z; }
       for (let r = this.row(a, half), e = this.row(b, half); r <= e; r++) { first[r] = Math.min(first[r], t); last[r] = Math.max(last[r], t + 3); }
     }
     this.list.push({ mesh, half, hole, first, last });

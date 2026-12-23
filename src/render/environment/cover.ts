@@ -74,33 +74,42 @@ export function* coverJob(L: Layout, map: MapData): Generator<void, Cover> {
     steep[j * G + i] = smoothstep(0.75, 1.15, Math.hypot(a, b) / (2 * CELL));
   }
   yield;
-  const R = 4;
+  const R = 4, near: [number, number, number][] = [];
+  for (let v = -R; v <= R; v += 1) for (let u = -R; u <= R; u += 1) { const d = Math.hypot(u, v); if (d <= R + 0.3) near.push([u, v, 1 - d / (R + 1.2)]); }
+  // from the steep places outwards: most of the land has none near
+  const up = new Float64Array(G * G);
   for (let j = 0; j < G; j++) {
     if (j % 32 === 31) yield;
     for (let i = 0; i < G; i++) {
-      let up = 0; const h = H[j * G + i];
-      for (let v = -R; v <= R; v += 1) for (let u = -R; u <= R; u += 1) {
-        const d = Math.hypot(u, v); if (d > R + 0.3) continue;
-        const k = clamp(j + v, 0, GRID) * G + clamp(i + u, 0, GRID);
-        if (steep[k] > 0 && H[k] > h) up = Math.max(up, steep[k] * smoothstep(0.5, 2.2, H[k] - h) * (1 - d / (R + 1.2)));
+      const at = j * G + i, much = steep[at], h = H[at]; if (!(much > 0)) continue;
+      for (const [u, v, w] of near) {
+        const x = i + u, z = j + v; if (x < 0 || z < 0 || x > GRID || z > GRID) continue;
+        const k = z * G + x, rise = h - H[k]; if (rise <= 0.5) continue;
+        const e = much * smoothstep(0.5, 2.2, rise) * w; if (e > up[k]) up[k] = e;
       }
-      foot[j * G + i] = up * (1 - steep[j * G + i] * 0.6);
     }
   }
+  for (let k = 0; k < up.length; k++) foot[k] = up[k] * (1 - steep[k] * 0.6);
   yield;
-  const grid = (a: Float32Array, x: number, z: number): number => {
-    const fx = clamp((x + MAP_HALF) / CELL, 0, GRID - 1e-3), fz = clamp((z + MAP_HALF) / CELL, 0, GRID - 1e-3), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * G + i;
-    return (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + G] * (1 - u) + a[k + G + 1] * u) * v;
+  // between the points of the coarse grid; where a dot lies in it is the same for every row and column of a picture n dots wide
+  const dots = (n: number) => {
+    const cell = new Int32Array(n), part = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const f = clamp(((i + 0.5) * (MAP_HALF * 2 / n) - MAP_HALF + MAP_HALF) / CELL, 0, GRID - 1e-3); cell[i] = Math.floor(f); part[i] = f - cell[i]; }
+    return (a: Float32Array, i: number, j: number): number => {
+      const u = part[i], v = part[j], k = cell[j] * G + cell[i];
+      return (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + G] * (1 - u) + a[k + G + 1] * u) * v;
+    };
   };
+  const grid = dots(COVER_N), fine = dots(SHADE_N);
   for (let j = 0; j < COVER_N; j++) {
     if (j % 24 === 23) yield;
     for (let i = 0; i < COVER_N; i++) {
-      const x = (i + 0.5) * K - MAP_HALF, z = (j + 0.5) * K - MAP_HALF, o = (j * COVER_N + i) * 4, road = grid(L.roadDist, x, z), cav = grid(L.cavity, x, z);
+      const x = (i + 0.5) * K - MAP_HALF, z = (j + 0.5) * K - MAP_HALF, o = (j * COVER_N + i) * 4, road = grid(L.roadDist, i, j), cav = grid(L.cavity, i, j);
       // carts and feet wander off the road, more in some stretches than in others
-      const reach = 4.0 + 3.2 * fbm(x * 0.07, z * 0.07, map.seed + 61, 2);
+      const reach = road < 3.1 || road > 7.2 ? 7.2 : 4.0 + 3.2 * fbm(x * 0.07, z * 0.07, map.seed + 61, 2);
       const court = Math.hypot(x - FORTRESS.x, z - FORTRESS.z) - FORTRESS.r;
       D[o + WORN] = 255 * Math.max(1 - smoothstep(3.1, reach, road), 1 - smoothstep(0, 4.5, court));
-      D[o + STONES] = 255 * clamp(grid(foot, x, z) * 1.25, 0, 1);
+      D[o + STONES] = 255 * clamp(grid(foot, i, j) * 1.25, 0, 1);
       D[o + LUSH] = 255 * smoothstep(0.1, 1.3, cav);
     }
   }
@@ -114,6 +123,7 @@ export function* coverJob(L: Layout, map: MapData): Generator<void, Cover> {
   // the map lies at CLOUDED throughout, so nothing shows where the two meet. Worked out on the coarse grid: it is soft anyway
   const sun = new Float32Array(G * G);
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    if (j % 64 === 63 && !i) yield;
     const x = i * CELL - MAP_HALF, z = j * CELL - MAP_HALF, home = Math.hypot(x - FORTRESS.x, z - FORTRESS.z) - FORTRESS.r;
     const open = fbm(x * 0.021, z * 0.021, map.seed + 97, 3) + 0.17 * Math.exp(-((L.roadDist[j * G + i] / 13) ** 2)) + 0.2 * Math.exp(-((Math.max(0, home) / 16) ** 2));
     const rim = smoothstep(MAP_HALF - 2, MAP_HALF - 16, Math.max(Math.abs(x), Math.abs(z)));
@@ -121,7 +131,7 @@ export function* coverJob(L: Layout, map: MapData): Generator<void, Cover> {
   }
   for (let j = 0; j < SHADE_N; j++) {
     if (j % 64 === 63) yield;
-    for (let i = 0; i < SHADE_N; i++) c.shadeData[(j * SHADE_N + i) * 2 + 1] = 255 * grid(sun, (i + 0.5) * MAP_HALF * 2 / SHADE_N - MAP_HALF, (j + 0.5) * MAP_HALF * 2 / SHADE_N - MAP_HALF);
+    for (let i = 0; i < SHADE_N; i++) c.shadeData[(j * SHADE_N + i) * 2 + 1] = 255 * fine(sun, i, j);
   }
   return c;
 }
