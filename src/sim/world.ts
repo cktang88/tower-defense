@@ -2,7 +2,7 @@
 // Thousands of enemies live in typed arrays; towers turn Recipes into projectiles, beams,
 // arcs, fields and bonus casts that can recurse into each other.
 import { SPEC_BY_ID, CATACLYSM_HIT } from './specs';
-import { NO_PATH, giantStage, AMBUSH, CLOSE, CROSSED, LANCE, FASTEST, GIANT, HOARD, PIT, RAIN, STORM, SWEEP, TOLLS, VULTURE, WALLS } from './paths';
+import { NO_PATH, giantStage, AMBUSH, CLOSE, CLOUD, CROSSED, LANCE, LEAP, WIRE, FASTEST, GIANT, HOARD, PIT, RAIN, STORM, SWEEP, TOLLS, VULTURE, WALLS } from './paths';
 import { COL, GEAR, Ledger, RESONANCE_R } from './ledger';
 import { CROWD_HELD } from './combos';
 import { CORE_BY_ID, rollKeystoneDrop } from './cores';
@@ -2575,6 +2575,8 @@ export class World implements HordeView {
       const range = this.effectiveRange(t);
       if (t.recipe.delivery === 'prism') { this.updateLens(t, dt, range); continue; }
       if (s.path.tolls) this.mourners.push(t);
+      if (s.path.wire) this.liveWires(t, dt);
+      if (s.path.cloud) this.storm(t, dt, range);
       const pace = this.pace(t, dt, range); if (t.force) t.force *= pace * (t.vastT! > this.time ? t.vast! : 1);
       const mx = t.x, my = t.y + t.muzzleY, mz = t.z;
       // Jolt: while banked lightning lasts, the tower lives twice as fast
@@ -3887,8 +3889,9 @@ export class World implements HordeView {
     let cx = x, cy = y, cz = z;
     const coil = t.recipe.delivery === 'arc';
     for (let j = 0; j < jumps + bonus && vn < cap; j++) {
-      const nxt = this.nearestExcept(cx, cy, cz, volt ? (wire ? VERB.wireHop : VERB.hop) : 7.5, visited, vn);
+      const nxt = this.nearestExcept(cx, cy, cz, (volt ? (wire ? VERB.wireHop : VERB.hop) : 7.5) * (coil ? t.stats.path.leap ?? 1 : 1), visited, vn);
       if (nxt < 0) break;
+      const span = coil && t.stats.path.leap ? 1 + hypot2(this.eX[nxt] - cx, this.eZ[nxt] - cz) / LEAP.metres : 1;
       visited[vn++] = nxt;
       const nx = this.eX[nxt], ny = this.hitY(nxt), nz = this.eZ[nxt];
       this.events.push({ t: 'arc', x0: cx, y0: cy, z0: cz, x1: nx, y1: ny, z1: nz, element, hop: j + 1 });
@@ -3906,7 +3909,7 @@ export class World implements HordeView {
       this.applyStatus(nxt, element, dmg * t.stats.beside * aside(t), this.led.row(t.id));
       if (t.stats.charge > 0) this.charge(nxt, t.stats.charge);
       this.share = t.stats.beside;
-      this.jump = true; this.hurt(nxt, dmg, element, t.id, false, gen + 1); this.jump = false;
+      this.jump = true; this.hurt(nxt, dmg * span, element, t.id, false, gen + 1); this.jump = false;
       if (last) break;
       cx = nx; cy = ny; cz = nz;
       // a Tesla's built-in jumps grow, in any element; crowd, Conductor and other jumps fall off
@@ -4592,6 +4595,55 @@ export class World implements HordeView {
     }
   }
 
+  /** the tower a Live Wire ends at */
+  wireTo(t: Tower): Tower | null {
+    let near = (t.stats.path.wire ?? 0) ** 2, best: Tower | null = null;
+    for (const o of this.towers) { const d = (o.x - t.x) ** 2 + (o.z - t.z) ** 2; if (o !== t && d < near) { near = d; best = o; } }
+    return best;
+  }
+  private liveWires(t: Tower, dt: number) {
+    const o = this.wireTo(t); if (!o) return;
+    const x0 = t.x, z0 = t.z, y0 = t.y + t.muzzleY, x1 = o.x, z1 = o.z, y1 = o.y + Math.max(2, o.muzzleY || 0), len = hypot2(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / len, uz = (z1 - z0) / len;
+    this.beams.push({ x0, y0, z0, x1, y1, z1, width: 0.12, element: t.recipe.element, intensity: 0.5, src: 2 });
+    if ((t.wireT = (t.wireT ?? 0) - dt) > 0) return;
+    t.wireT += WIRE.every;
+    this.near((x0 + x1) / 2, (z0 + z1) / 2, len / 2 + WIRE.near);
+    const hits = this.takeQuery(); let n = 0;
+    for (const i of hits) {
+      const dx = this.eX[i] - x0, dz = this.eZ[i] - z0, a = dx * ux + dz * uz;
+      if (a < 0 || a > len || Math.abs(dx * uz - dz * ux) > WIRE.near + ENEMY_TYPES[this.eType[i]].radius || !this.canHit(t, i)) continue;
+      if (n++ < 8) this.events.push({ t: 'arc', x0: x0 + ux * a, y0: y0 + ((y1 - y0) * a) / len, z0: z0 + uz * a, x1: this.eX[i], y1: this.hitY(i), z1: this.eZ[i], element: t.recipe.element, hop: 1 });
+      this.eLastTower[i] = t.id; this.applyStatus(i, t.recipe.element, t.stats.damage * WIRE.harder, this.led.row(t.id));
+      this.hurt(i, t.stats.damage * WIRE.harder, t.recipe.element, t.id, false, 1);
+    }
+    this.dropQuery();
+  }
+  /** Thunderhead: the cloud gathers over the thickest crowd in reach, drifts along with it and strikes */
+  private storm(t: Tower, dt: number, range: number) {
+    let c = t.cloud; t.cloudT = (t.cloudT ?? 0) - dt;
+    if (c && (!this.eAlive[c.i] || this.eSerial[c.i] !== c.serial)) { // whom it followed is dead: the next one near
+      const j = this.nearestExcept(c.x, c.y, c.z, CLOUD.next, null, 0);
+      if (j >= 0) { c.i = j; c.serial = this.eSerial[j]; } else { c = t.cloud = undefined; t.cloudT = CLOUD.gather; }
+    }
+    if (!c) {
+      if (t.cloudT > 0) return;
+      const i = this.pickTarget(t, range, 'crowd'); if (i < 0) { t.cloudT = 0.5; return; }
+      t.cloud = { x: this.eX[i], y: this.eY[i], z: this.eZ[i], i, serial: this.eSerial[i] }; return;
+    }
+    const dx = this.eX[c.i] - c.x, dz = this.eZ[c.i] - c.z, d = hypot2(dx, dz), step = Math.min(d, CLOUD.speed * dt);
+    if (d > 1e-6) { c.x += (dx / d) * step; c.z += (dz / d) * step; } c.y += (this.eY[c.i] - c.y) * Math.min(1, dt * 3);
+    if (t.cloudT > 0) return;
+    t.cloudT += CLOUD.every; if (t.cloudT < 0) t.cloudT = CLOUD.every;
+    this.nearAt(c.x, c.y, c.z, CLOUD.wide);
+    const hits = this.takeQuery(), n = Math.min(CLOUD.most, hits.length), from = (this.rnd() * hits.length) | 0;
+    for (let k = 0; k < n; k++) {
+      const i = hits[(from + ((k * hits.length) / n | 0)) % hits.length]; if (!this.eAlive[i]) continue;
+      this.events.push({ t: 'arc', x0: c.x + (this.eX[i] - c.x) * 0.3, y0: c.y + CLOUD.high, z0: c.z + (this.eZ[i] - c.z) * 0.3, x1: this.eX[i], y1: this.hitY(i), z1: this.eZ[i], element: t.recipe.element, hop: 0 });
+      this.eLastTower[i] = t.id; this.applyStatus(i, t.recipe.element, t.stats.damage, this.led.row(t.id));
+      this.hurt(i, t.stats.damage, t.recipe.element, t.id, false, 1);
+    }
+    this.dropQuery();
+  }
   /** Solar Lance: five seconds of heat, and then all of it again at once */
   private gather(t: Tower, i: number, dealt: number, dt: number, x: number, y: number, z: number) {
     t.lanceSum = (t.lanceSum ?? 0) + dealt; t.lanceT = (t.lanceT ?? 0) + dt;

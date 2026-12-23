@@ -105,7 +105,7 @@ export interface Tower {
   balls?: Ball[]; lead?: number; leadTo?: number; /** Wrecking Ball: how many it may still send over an edge, and who is in the air */ over?: number; flung?: Flung[];
   /** Spin-Up Barrels: 0..1 wind-up, heat at full spin (0..100) and seconds left venting */
   /** Ambush: seconds saved up. Sweep: the middle of its fan (yaw), found once */
-  saved?: number; fan?: number; /** Lone Giant: seconds it has grown. Cataclysm Engine: deaths counted */ grown?: number; tolls?: number; /** Solar Lance: seconds on its enemy, what it dealt there, seconds it stays dark */ lanceT?: number; lanceSum?: number; dark?: number; /** The Big One: shells saved, how many shots' worth is in the air, and until when */ shells?: number; vast?: number; vastT?: number;
+  saved?: number; fan?: number; /** Lone Giant: seconds it has grown. Cataclysm Engine: deaths counted */ grown?: number; tolls?: number; /** Live Wire: seconds to its next stroke. Thunderhead: its cloud, and seconds until it strikes or gathers */ wireT?: number; cloud?: { x: number; y: number; z: number; i: number; serial: number }; cloudT?: number; /** Solar Lance: seconds on its enemy, what it dealt there, seconds it stays dark */ lanceT?: number; lanceSum?: number; dark?: number; /** The Big One: shells saved, how many shots' worth is in the air, and until when */ shells?: number; vast?: number; vastT?: number;
   /** shots in the stream (STREAM): each shot adds one, and they drain away */
   stream?: number;
   /** Harpoon Gun: the enemies its last harpoons were aimed at (serials, newest first), and what is left of the damage one harpoon does to everybody else together */

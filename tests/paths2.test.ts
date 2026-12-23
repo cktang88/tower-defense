@@ -118,3 +118,17 @@ on('Solar Lance: after five seconds all of it again in one blow, then three dark
   const w = world(), t = put(w, 'beam', ['solarlance'], px, pz), c = crowd(w, [[px + 6, pz]]); run(w, c, 4.9); const before = c[0].lost; run(w, c, 0.3); const jump = c[0].lost - before; assert.ok(jump > 0.9 * before && jump < 1.2 * before, `${jump} after ${before}`);
   const a = c[0].lost; run(w, c, 2.5); assert.ok(c[0].lost - a < 0.02 * a, 'dark'); run(w, c, 2); assert.ok(c[0].lost > 1.05 * a, 'and back'); assert.ok(t);
 });
+
+// ---- Tesla Coil ----
+on('Live Wire: whoever stands on the line to the next tower is struck, and without a tower there is no wire', () => {
+  const play = (other: boolean) => { const w = world(), t = put(w, 'arc', ['overvolt'], px, pz); t.stats.range = 0.1; if (other) put(w, 'mine', [], px + 12, pz); t.stats.range = 0.1; const c = crowd(w, [[px + 6, pz], [px + 6, pz + 6]]); run(w, c, 3); return c; };
+  const [on1, off1] = play(true); assert.ok(on1.lost > 0); assert.equal(off1.lost, 0); assert.equal(play(false)[0].lost, 0);
+});
+on('Long Arc: it reaches the next road, and hits harder for the longer way', () => {
+  const play = (specs: string[], gap: number) => { const w = world(); put(w, 'arc', specs, px, pz); const c = crowd(w, [[px + 5, pz], [px + 5 + gap, pz]]); w.towers[0].stats.range = 8; run(w, c, 4); return c[1].lost; };
+  assert.equal(play([], 12), 0); assert.ok(play(['conductor'], 12) > 1.4 * play(['conductor'], 4));
+});
+on('Thunderhead: the cloud leaves with the crowd, out of its reach', () => {
+  const w = world(), t = put(w, 'arc', ['thunderhead'], px, pz), i = marching(w, 8, 'goblin', 54); go(w, 2); assert.ok(t.cloud, 'a cloud'); const r = w.effectiveRange(t); go(w, 14);
+  assert.ok(t.cloud && Math.hypot(t.cloud.x - px, t.cloud.z - pz) > r, 'it went along'); const hp = i.map((j) => w.eHp[j]); t.stats.range = 0.1; go(w, 2); assert.ok(i.some((j, k) => w.eHp[j] < hp[k] - 1), 'and strikes there');
+});

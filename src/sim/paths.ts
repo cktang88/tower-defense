@@ -22,6 +22,9 @@ export interface PathRules {
   /** Weld: how many times its reach it follows the enemy it holds */ weld?: number;
   /** Crossed Beams: twice as hot where another Lens burns too */ cross?: boolean;
   /** Solar Lance: gathers what it deals and strikes with it */ lance?: boolean;
+  /** Live Wire: how far off the tower at the other end may stand */ wire?: number;
+  /** Long Arc: how many times as far its lightning jumps */ leap?: number;
+  /** Thunderhead: a cloud goes with the crowd */ cloud?: boolean;
   /** The Big One: shells it saves for a crowd that cannot run */ hoard?: number;
 }
 export const NO_PATH: Readonly<PathRules> = Object.freeze({});
@@ -51,6 +54,12 @@ export const HOARD = { most: 6, harder: 2, held: 5, near: 4 } as const;
 /** seconds on one enemy, seconds it is dark afterwards */
 export const LANCE = { gather: 5, dark: 3 } as const;
 export const CROSSED = 2;
+/** metres to the other tower, seconds between two strokes, how hard against a zap, how near the wire */
+export const WIRE = { reach: 14, every: 0.5, harder: 2, near: 1.1 } as const;
+/** a jump gains its own strength again over `metres` */
+export const LEAP = { far: 2, metres: 8 } as const;
+/** radius of the cloud, enemies it strikes at once, seconds between strokes, how fast it drifts, how far it looks for the next one, seconds until a new one gathers */
+export const CLOUD = { wide: 5, most: 6, every: 0.5, speed: 7, next: 14, gather: 3, high: 11 } as const;
 
 export interface NewPath { name: string; icon?: string; blurb: string; apply: (s: TowerStats) => void; /** weapons it would do nothing for */ not?: DeliveryId[]; /** paths it would work against: a tower with one is not offered it */ against?: string[] }
 const rule = (r: PathRules) => (s: TowerStats) => { s.path = { ...s.path, ...r }; };
@@ -72,5 +81,8 @@ export const NEW_PATHS: Record<string, NewPath> = {
   lens: { name: 'Weld', icon: '⚭', blurb: 'Once it has an enemy, it follows it out to twice its normal reach.', apply: rule({ weld: 2 }) },
   prism: { name: 'Crossed Beams', icon: '✕', blurb: 'Burns twice as hot while another Focus Lens burns the same enemy.', apply: rule({ cross: true }) },
   solarlance: { name: 'Solar Lance', blurb: `After ${LANCE.gather} seconds on one enemy, deals all that damage again in one blow, then goes dark for ${LANCE.dark} seconds.`, apply: rule({ lance: true }) },
+  overvolt: { name: 'Live Wire', icon: '⌇', blurb: `Strings a wire to the nearest tower within ${WIRE.reach} m. Whoever crosses it is struck.`, apply: rule({ wire: WIRE.reach }) },
+  conductor: { name: 'Long Arc', blurb: 'Lightning jumps twice as far, from one road to the next. The longer the jump, the harder it hits.', apply: rule({ leap: LEAP.far }) },
+  thunderhead: { name: 'Thunderhead', blurb: 'A storm cloud gathers over the thickest crowd in reach and goes with it down the road, striking those under it.', apply: rule({ cloud: true }) },
   siegebreaker: { name: 'The Big One', blurb: `Saves up to ${HOARD.most} shells until small enemies are held, slowed or stopped. Then it fires them all where most of them stand, each twice as strong.`, apply: rule({ hoard: HOARD.most }) },
 };
