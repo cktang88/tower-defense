@@ -7,6 +7,7 @@ import type { Engine } from '../engine';
 import { heightAt, MAP_HALF, type BiomeId, type MapData } from '../../sim/map';
 import { BIOMES } from './biomes';
 import { layoutJob, type BridgeSpan, type Layout } from './layout';
+import { farWoods } from './farWoods';
 import { buildTerrainGeometry, skirtJob, buildTerrainMaterial, buildBakedMaterial, fillRoadMask, shadowGround, groundDetail, requestGround } from './terrain';
 import { bakeGrain, bakeGround, paintOnly, type BakedGround } from './terrainBake';
 import { coverJob } from './cover';
@@ -115,6 +116,9 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
   // terrain
   yield 'Hills and roads';
   const skirtGeo = yield* skirtJob(L, map, S);
+  const woods = farWoods(map, S, skirtGeo, SKIRT_HALF);
+  if (woods.mesh) objects.push(woods.mesh);
+  disposers.push(() => woods.dispose());
   // gorge
   yield 'The gorge';
   const chasm = buildChasm(L, map, S);

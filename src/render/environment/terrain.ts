@@ -142,7 +142,7 @@ export function* skirtJob(L: Layout, map: MapData, style: BiomeStyle): Generator
     m *= 1 - pass * 0.8;
     // Behind the castle the range steps back: from the field its crests stay below the castle's towers (tests/ridges.test.ts), and rise again to both sides.
     // `line` is the height of a sight line from a low eye on the field that just clears half the castle; the range keeps its shape and is only made small enough
-    const back = FORTRESS.z - z; if (back > 0) { const d = Math.hypot(x, z), line = 8 + d * 0.1, k = (1 - sstep(0.45, 0.85, Math.abs(x) / d)) * sstep(0, 25, back); m += (line * (0.25 + 0.75 * sstep(18, 95, m)) - m) * k; }
+    const back = FORTRESS.z - z; if (back > 0) { const d = Math.hypot(x, z), line = 8 + d * 0.1, k = (1 - sstep(0.45, 0.85, Math.abs(x) / d)) * sstep(0, 25, back); m += (line * Math.min(1, 0.06 + 0.5 * sstep(18, 95, m) + 0.5 * ridge2 * ridge2 * ridge2 + 0.25 * crag * crag * crag) - m) * k; }
     const h = base + (m - base) * t;
     // dip slightly under the board edge so the board mesh always wins the overlap
     return out < 0 ? base - 0.6 : h;
@@ -394,6 +394,13 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
   rock = rock.mul(mix(float(1), float(S.lava ? 0.85 : 0.4), ss(-2, CHASM_FLOOR, P.y)));
 
   let albedo: N = mix(ground, rock, rockAmt);
+  // beyond the board no meadow: heath, the dark floor of the woods, and scree under the crags
+  const beyond: N = max(abs(xz.x), abs(xz.y));
+  if (S.id === 'barrows') {
+    const hn: N = nz(xz, 67, 1.9).x.mul(0.6).add(rt.x.mul(0.4)), heath: N = mix(col(0x39402a), mix(col(0x5c4a35), col(0x6d5f3f), rt2.x), ss(0.4, 0.62, hn)).mul(det2.mul(0.5).add(0.72));
+    const scree: N = ss(0.05, 0.2, slope.add(hn.sub(0.5).mul(0.22))).mul(float(1).sub(rockAmt)), wild: N = mix(heath, col(0x77726a).mul(rt2.x.mul(0.6).add(0.62)).mul(DK), scree.mul(0.85));
+    albedo = mix(albedo, mix(wild, rock, rockAmt), ss(97, 116, beyond.add(rt.x.sub(0.5).mul(14))));
+  }
   // non-lava gorges: everything darkens with depth so the walls recede into the abyss
   if (!S.lava) albedo = albedo.mul(mix(float(1), float(0.45), ss(-3, CHASM_FLOOR + 4, P.y)));
 
@@ -423,7 +430,7 @@ export function groundNodes(style: BiomeStyle, seed: number, hubs: Hub[], camDis
 
   // ---- snow, ash, peaks
   const snowY = S.id === 'frost' ? 16 : S.id === 'barrows' ? 52 : 999;
-  const snowLine: N = ss(snowY, snowY + 14, P.y.add(det.mul(14)).add(rt.x.mul(8)));
+  const snowLine: N = ss(snowY, snowY + 14, P.y.add(det.mul(14)).add(rt.x.mul(8)).add(S.id === 'barrows' ? ss(-170, -330, xz.y).mul(24) : 0)); // the low range behind the castle passes for a high one far away
   // on the far peaks it lies on every shelf and runs down the gullies in streaks; the steep faces between are bare rock with a clear edge
   const gully: N = nz(vec2(xz.x.add(xz.y), P.y.mul(0.22)), 21, 0.6).x.sub(0.5);
   const peakFlat: N = ss(0.56, 0.66, nrm.y.add(gully.mul(0.5)).add(det.sub(0.5).mul(0.1)).add(P.y.sub(70).mul(0.0022).clamp(-0.05, 0.12)));
