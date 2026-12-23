@@ -691,7 +691,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
 
   const drawCalls = objects.filter((o) => !(o instanceof Lamp)).length;
   const base = lights.map((l) => l.intensity);
-  for (const { mesh } of registry) { cull.add(mesh, { thin: mesh.name === 'grass', cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : undefined }); yield; }
+  for (const { mesh } of registry) { cull.add(mesh, { thin: mesh.name === 'grass', far: mesh.name === 'grass' ? G.tuftGeo(seed + 40, true) : undefined, cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : undefined }); yield; }
   const whole = new Map<Scattered, Float32Array>();
   return {
     objects, lights, drawCalls,

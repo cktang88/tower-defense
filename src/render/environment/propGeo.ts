@@ -498,7 +498,8 @@ export function edgeStoneGeo(S: BiomeStyle, seed: number): THREE.BufferGeometry 
 }
 
 /** Grass tuft: crossed tapered blades; aSway 0 at root, 1 at tip. */
-export function tuftGeo(seed: number): THREE.BufferGeometry {
+/** `plain`: blades of one triangle, for when a blade is thinner than a pixel */
+export function tuftGeo(seed: number, plain = false): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
   const blades = 7;
@@ -518,6 +519,7 @@ export function tuftGeo(seed: number): THREE.BufferGeometry {
     const dark: RGB = [shade * 1.1, shade * 1.1, shade * 1.1], light: RGB = [1.25, 1.25, 1.1];
     gb.sway.length; // (keep builder state)
     gb.swayPerY = 1 / h;
+    if (plain) { const k = 0.25 * w; gb.tri(V(b0.x - ca * k, 0, b0.z - sa * k), V(b1.x + ca * k, 0, b1.z + sa * k), tip, up, up, up, [mixRGB(dark, light, 0.12), mixRGB(dark, light, 0.12), light]); continue; } // as much blade as the three
     gb.tri(b0, b1, m1, up, up, up, [dark, dark, mixRGB(dark, light, 0.6)]);
     gb.tri(b0, m1, m0, up, up, up, [dark, mixRGB(dark, light, 0.6), mixRGB(dark, light, 0.6)]);
     gb.tri(m0, m1, tip, up, up, up, [mixRGB(dark, light, 0.6), mixRGB(dark, light, 0.6), light]);

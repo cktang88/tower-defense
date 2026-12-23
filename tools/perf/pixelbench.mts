@@ -176,7 +176,7 @@ for (let z = 0; z < zooms.length; z++) {
   console.log(line);
   const triangles = (list: number): string => {
     const by = new Map<string, [number, number]>(), f = renderer.backend, d = f.draw;
-    f.draw = function (ro: any, info: any) { const o = ro.object, g = o.geometry, n = (g?.index?.count ?? g?.attributes.position?.count ?? 0) / 3 * (o.count ?? (g?.isInstancedBufferGeometry ? g.instanceCount : 1)), k = `${ro.camera?.isOrthographicCamera ? 'shadow' : 'scene '} ${o.name || o.parent?.name || o.material?.name || o.type}`, b = by.get(k) ?? [0, 0]; b[0]++; b[1] += Number.isFinite(n) ? n : 0; by.set(k, b); return d.call(this, ro, info); };
+    f.draw = function (ro: any, info: any) { const o = ro.object, g = o.geometry, n = Math.min(g?.drawRange?.count ?? Infinity, g?.index?.count ?? g?.attributes.position?.count ?? 0) / 3 * (o.count ?? (g?.isInstancedBufferGeometry ? g.instanceCount : 1)), k = `${ro.camera?.isOrthographicCamera ? 'shadow' : 'scene '} ${o.name || o.parent?.name || o.material?.name || o.type}`, b = by.get(k) ?? [0, 0]; b[0]++; b[1] += Number.isFinite(n) ? n : 0; by.set(k, b); return d.call(this, ro, info); };
     engine.render(); f.draw = d; let all = 0; for (const v of by.values()) all += v[1];
     return `${[...by.values()].reduce((a, v) => a + v[0], 0)} draws, ${(all / 1e6).toFixed(2)}M triangles` + [...by].sort((x, y) => y[1][1] - x[1][1]).slice(0, list).map(([k, v]) => `\n  ${String(v[0]).padStart(4)} ${(v[1] / 1000).toFixed(0).padStart(6)}k ${k}`).join('');
   };

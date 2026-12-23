@@ -27,7 +27,7 @@ export function farWoods(map: MapData, S: BiomeStyle, skirt: THREE.BufferGeometr
     const wood = ss(0.37, 0.55, fbm(x * 0.016, z * 0.016, map.seed + 73, 3)) * (1 - ss(line - 22, line, g.y)) * (1 - ss(0.65, 1.05, g.slope)), q = hash2(i, j, map.seed + 74);
     if (q < wood) spots.push({ x, y: g.y, z, r, s: (0.85 + hash2(i, j, map.seed + 75) * 0.6) * (1 - 0.35 * ss(line - 25, line, g.y)), rank: out * (0.6 + q), out });
   }
-  spots.sort((a, b) => a.rank - b.rank); spots.length = Math.min(spots.length, MOST);
+  spots.sort((a, b) => a.rank - b.rank); spots.length = Math.min(spots.length, MOST); spots.sort((a, b) => a.z - b.z); // row by row (rows.ts)
   const gb = new GeoBuilder(), lo = hex(S.id === 'frost' ? 0x26352c : 0x1c2c1c), snow = scaleRGB(hex(S.snowColor), 0.8), hi = hex(S.id === 'frost' ? 0x3d5145 : 0x35502c);
   for (const t of spots) {
     gb.setMatrix(trs(t.x, t.y, t.z, (t.r - 0.5) * 0.08, t.r * 6.28, 0, t.s)); const c = scaleRGB(mixRGB(lo, hi, t.r), 0.85), white = (k: number) => S.snow > 0 ? mixRGB(c, snow, k) : scaleRGB(c, 1 + k * 0.35); // snow lies thickest at the top

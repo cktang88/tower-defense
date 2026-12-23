@@ -16,8 +16,10 @@ export const setShape = (m: Scattered, g: THREE.BufferGeometry): void => { if (o
 /** beyond this distance to the ground the coarse shapes are used (metres) */
 const FAR = 88;
 const MARGIN = 11;
+/** what stands no higher than this casts no shadow from afar (metres) */
+const LOW = 1.3;
 
-interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean; cells?: number; at: Float32Array | null }
+interface Family { mesh: Scattered; matrix: Float32Array; colour: Float32Array | null; r: number; near: THREE.BufferGeometry; far: THREE.BufferGeometry | null; thin: boolean; /** it casts a shadow, and how high it stands (metres, the tallest of them) */ casts: boolean; tall: number; cells?: number; at: Float32Array | null }
 
 /** The same shape with vertices merged on a grid of `cells` steps across: about a quarter of the triangles for a tree. */
 export function coarse(g: THREE.BufferGeometry, cells = 11): THREE.BufferGeometry | null {
@@ -44,13 +46,18 @@ export class SceneryCull {
   /** instances drawn / known (stats) */
   readonly count = { drawn: 0, all: 0 };
 
-  add(mesh: Scattered, o: { thin?: boolean; /** how fine the far shape stays: walls laid in courses crumple at the usual 11 */ cells?: number } = {}): void {
+  add(mesh: Scattered, o: { thin?: boolean; /** how fine the far shape stays: walls laid in courses crumple at the usual 11 */ cells?: number; /** the shape for afar, if it is not to be made from the near one */ far?: THREE.BufferGeometry } = {}): void {
     const n = shownOf(mesh);
     this.fam.push({
       mesh, matrix: (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16), colour: tintsOf(mesh) ? (tintsOf(mesh)!.array as Float32Array).slice(0, n * 3) : null,
-      ...this.shapes(shapeOf(mesh), n, o.cells), thin: !!o.thin, cells: o.cells, at: null,
+      ...this.shapes(shapeOf(mesh), n, o.cells), ...(o.far && { far: o.far }), thin: !!o.thin, casts: mesh.castShadow, tall: this.height(mesh, n), cells: o.cells, at: null,
     });
     mesh.frustumCulled = false; // its instances are
+  }
+  private height(mesh: Scattered, n: number): number {
+    const g = shapeOf(mesh), M = mesh.instanceMatrix.array; g.computeBoundingBox(); const b = g.boundingBox!; let most = 0;
+    for (let i = 0; i < n * 16; i += 16) most = Math.max(most, Math.max(-b.min.x, b.max.x) * Math.abs(M[i + 1]) + b.max.y * Math.abs(M[i + 5]) + Math.max(-b.min.z, b.max.z) * Math.abs(M[i + 9]));
+    return most;
   }
   private shapes(g: THREE.BufferGeometry, n: number, cells?: number): Pick<Family, 'r' | 'near' | 'far'> {
     g.computeBoundingSphere();
@@ -84,6 +91,7 @@ export class SceneryCull {
     for (const f of this.fam) {
       const g = far && f.far ? f.far : f.near;
       if (shapeOf(f.mesh) !== g) setShape(f.mesh, g);
+      if (f.casts) f.mesh.castShadow = !far || f.tall > LOW; // a knee-high stone's shadow is a pixel or two from there
       const [w0, w1, w2, w3] = f.thin ? [0, 0, 0, 0] : this.reach;
       const M = f.matrix, out = f.mesh.instanceMatrix.array as Float32Array, C = f.colour, co = C ? tintsOf(f.mesh)!.array as Float32Array : null, n = M.length / 16;
       const at = f.at ??= placed(M), thinned = f.thin && thinTo < 1, off = MARGIN + 0.04 * look;
