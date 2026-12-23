@@ -74,6 +74,8 @@ if (WAVE) {
     return { w };
   };
   const { w } = process.env.LENS ? await lens() : lateGame(WAVE, { alive: Number(process.env.ALIVE ?? 1500), seed: Number(process.env.LR_SEED ?? 3) });
+  // FOES=600: only that many of them stay, evenly picked, so that two versions whose waves differ draw as many
+  if (process.env.FOES) { const W3 = w as any, live = [...Array(w.eCount).keys()].filter((i) => W3.eAlive[i]), k = Number(process.env.FOES) / live.length; if (k < 1) live.forEach((i, n) => { if (Math.floor((n + 1) * k) === Math.floor(n * k)) W3.eAlive[i] = 0; }); say(`${live.length} foes, ${Math.min(live.length, Number(process.env.FOES))} kept`); }
   const horde = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome as any); army = { horde, w };
   const towers = new TowerRenderer(engine), fx = new FxRenderer(engine), elements = new ElementFx(engine);
   elements.attach(horde); elements.setWorld(map); fx.groundAt = (x, z) => heightAt(map, x, z);
@@ -125,6 +127,7 @@ if (process.env.COUNT) {
       const o = ro.object, G = o.geometry, v = ro.getDrawParameters?.(), n = v ? v.vertexCount / 3 * v.instanceCount : 0, kind = ro.camera?.isOrthographicCamera ? (o.isQuadMesh || (G?.attributes.position?.count ?? 9) <= 4 ? 'screen' : 'shadow') : 'scene';
       const q = by[kind] ??= { draws: 0, tris: 0 }; q.draws++; q.tris += n;
       const name = `${kind} ${o.name || o.parent?.name || ro.material?.name || o.type}`, e = parts.get(name) ?? [0, 0]; e[0]++; e[1] += n; parts.set(name, e);
+      if (process.env.VERTS && /^scene (horde|trait)/.test(name)) { const g = o.geometry, vc = ro.pipeline?.vertexProgram?.code ?? '', one = g.index?.count ?? g.attributes.position.count; console.log(`  verts ${name}: ${one / 3} triangles from ${g.attributes.position.count} corners${g.index ? '' : ', not shared'}, ${Math.round(n * 3 / one)} drawn, ${(vc.match(/texture(Sample|Load)\w*\s*\(/g) ?? []).length} picture and ${(vc.match(/\.value\s*\[/g) ?? []).length} buffer reads a corner, ${vc.length} letters`); }
       const code = ro.pipeline?.fragmentProgram?.code; if (code && process.env.WGSL && name === `scene ${process.env.WGSL}`) fs.writeFileSync(process.env.WGSL_OUT!, code); if (code && kind !== 'shadow') { const c = (code.match(READS) ?? []).length; reads.set(name, Math.max(reads.get(name) ?? 0, c)); }
       return draw.call(this, ro, info);
     };
@@ -153,7 +156,9 @@ for (let z = 0; z < zooms.length; z++) {
   if (process.env.SPLIT) {
     const sun = scene.getObjectByName('sun');
     sun.shadow.autoUpdate = false; const noMap = await cost(); line += `\n    redrawing shadows ${(all - noMap).toFixed(0)}`;
-    const names: Record<string, (o: any) => boolean> = { terrain: (o) => /^terrain/.test(o.name), sky: (o) => o.name === 'sky' };
+    const names: Record<string, (o: any) => boolean> = { terrain: (o) => /^terrain/.test(o.name), sky: (o) => o.name === 'sky',
+      'foes near': (o) => /^(horde|trait).*(0|sculpt)$/.test(o.name), 'all foes': (o) => /^(horde|trait|body|far-)/.test(o.name), 'effects: soil and pools': (o) => /^fx-(fields|air)/.test(o.name), 'all effects': (o) => /^fx|^element/.test(o.name),
+      towers: (o) => o.name === 'towers', plants: (o) => /^(grass|pines|oaks|bushes|dead-trees|far-woods|birches)/.test(o.name) };
     for (const [k, f] of Object.entries(names)) { const hid: any[] = []; scene.traverse((o: any) => { if (f(o) && o.visible) { o.visible = false; hid.push(o); } }); await cost(1); line += `\n    ${k} ${(noMap - await cost()).toFixed(0)}`; hid.forEach((o) => { o.visible = true; }); }
     const kids = scene.children.filter((o: any) => o.visible && !o.isLight && o.name !== 'light-rig'); kids.forEach((o: any) => { o.visible = false; }); await cost(1);
     const empty = await cost(); line += `\n    everything drawn ${(noMap - empty).toFixed(0)}\n    post and an empty scene ${empty.toFixed(0)}`; kids.forEach((o: any) => { o.visible = true; });
