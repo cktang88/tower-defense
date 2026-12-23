@@ -52,9 +52,10 @@ export default async (THREE: typeof T) => {
   gun.cooldown = 1.2;
   if (process.env.HOLD) for (let i = 0; i < w.eCount; i++) w.eSpeed[i] = 0; // they stay where they are
   // NEAR=7,8: metres from the road the gun may stand, best first
+  // START=slide: when the boulders of a Landslide come back near the gun
   // NTH=2: the second event of the kind START  FOLLOW=1: the camera goes to where it happens (0.5: between there and the gun)
   let seen: any = null, nth = Number(process.env.NTH ?? 1);
-  for (let k = 0; k < (process.env.HOLD || process.env.START ? 2400 : 400) && !seen; k++) for (const e of step() as any[]) if (!seen && e.t === (process.env.START ?? 'muzzle') && (process.env.PLATE === undefined || e.plate === Number(process.env.PLATE)) && --nth <= 0) seen = e;
+  for (let k = 0; k < (process.env.HOLD || process.env.START ? 2400 : 400) && !seen; k++) for (const e of [...step(), ...(process.env.START === 'slide' ? w.boulders.stones.filter((o: any) => o.slide && Math.hypot(o.x - gun.x, o.z - gun.z) < 34).map((o: any) => ({ t: 'slide', x: o.x, z: o.z })) : [])] as any[]) if (!seen && e.t === (process.env.START ?? 'muzzle') && (process.env.PLATE === undefined || e.plate === Number(process.env.PLATE)) && --nth <= 0) seen = e;
   if (!seen) console.log(`never saw a ${process.env.START ?? 'muzzle'}`);
   if (process.env.FOLLOW && seen) { const ex = seen.x ?? gun.x, ez = seen.z ?? gun.z, f = Number(process.env.FOLLOW), cx = gun.x + (ex - gun.x) * f, cz = gun.z + (ez - gun.z) * f, cy = heightAt(map, ex, ez); camera.position.set(cx, cy + Math.sin(0.98) * D, cz + Math.cos(0.98) * D); camera.lookAt(cx, cy, cz); camera.updateMatrixWorld(); env.clearArea(cx, cz + 5, 17); }
   env.setShadowFocus?.(tx, tz, 80);

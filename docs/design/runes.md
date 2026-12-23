@@ -144,3 +144,53 @@ Goals to test against. A star marks sets that a search before the final numbers 
 - Neighbours with different runes help each other: two cheap towers full of odd runes pay for ten identical ones.
 - A cap or a price on the same rune in many towers: a finished tower costs so much that a bearable price moves nothing. Path of Exile 2 tried a cap and withdrew it.
 - Hasten as two weaker shots: Hasten is in no weapon's best three.
+
+## The new tower paths (`PATHS2`): paused on 23 December 2026
+
+The user paused all balance work until they ask for it again. `PATHS2` is off, so players still have the old paths. The code is complete: every weapon has its paths (`src/sim/paths.ts`), its tests (`tests/paths2.test.ts`, `tests/paths3.test.ts`) and keeps the old ids, so saves work. To play with them: `?paths2=1` in the browser, `PATHS2=1` in Node.
+
+### Rules agreed
+
+- A path changes how a tower is used, in one plain sentence, and has a price where it is strong.
+- Crowd weapons stay weak against bosses: under 0.4 of a Focus Lens for the same gold on one big enemy, and what their paths add to a hit counts a quarter on anyone big (`TOUGH`).
+- No path may be right for every tower. Lookout and Vulture were, before their prices.
+- The best new set of a weapon should do 1 to 1.5 times the best old set in whole waves.
+
+### Where each weapon stands
+
+Whole waves 15 and 18, maps 0 and 5, one seed, one tower at level 9 beside five plain ones. Numbers are times the same tower without paths; one seed is noisy, so differences under about 20% mean little.
+
+| Weapon | Best old set | Best new sets measured | Verdict |
+|---|---|---|---|
+| Gatling | 3.8 | 5.7 Sweep, Vulture, Storm of Steel; 4.6 Close Quarters, Vulture, Storm of Steel; 2.3 Lookout, Vulture, Cataclysm | Storm of Steel a little strong |
+| Tesla | 3.3 | 3.5 Live Wire, Vulture, Cataclysm; 3.1 Live Wire, Long Arc, Thunderhead | good, its own paths are worth taking |
+| Siege Orb | 5.6 | **19.3 Crater, Cluster Shells, The Big One**; 7.6 Crater, Vulture, The Big One | Cluster Shells with The Big One far too strong |
+| Focus Lens | 9.0 | 5.1 Lookout, Vulture, Cataclysm; 3.5 Weld, Vulture, Solar Lance | too weak since Vulture lost strength |
+| Harpoon Gun | 1.4 | **3.4 Barbs, Winch, Whaler** | too strong since Whaler shares 1.4 |
+
+Alone in whole waves: Lookout 1.3 to 1.4, Vulture 1.4 to 1.7 (1.1 on a Lens), Close Quarters 1.7 to 1.8, Ambush 1.5 (0.8 on a Siege Orb, where it does nothing useful), Cataclysm Engine 1.7 on a Gatling and 1.8 on a Siege Orb. Cataclysm on a Tesla (2.3) and on a Lens (8.8) was measured before its last change and not since.
+
+Obelisk, Mine, Kiln, Sky Anchor, Boulder, Spring Plate, Wrecking Ball and Prism are only measured in small scenes (`tools/balance/paths2.mts`): there each path does at least what the old one did in the situation it is made for. They have not been in whole waves since the last changes, and the Cataclysm Engine's strength on them (`TOLLS.by`) is an estimate.
+
+### Next steps, in this order
+
+1. Siege Orb: `RAIN.harder` 3.3 to about 1.4. Harpoon: `TIE.share` 1.4 to about 0.9. Gatling: `STORM.share` 0.3 to 0.26. None of the three is measured yet.
+2. Focus Lens and Harpoon Gun: let Vulture hit twice as hard for these two, and nobody weaker. Tried on the Lens, not committed: Weld, Vulture, Solar Lance came to 5.3, and Weld, Vulture, Lone Giant to 6.7, or 9.2 with no other tower near. Solar Lance needs a little more as well.
+3. Ambush on slow weapons.
+4. The other eight weapons and the Cataclysm Engine on all of them in whole waves.
+5. The same tables once more by somebody who did not write the paths.
+6. 48 games on GitHub, both sides on the same commit: in `tools/balance/job.json` the variants `{"now": {"PATHS2": "0"}, "paths": {"PATHS2": "1"}}`. The planning player picks from fixed lists of paths (`tools/balance/synergy.mts`), so look at them first. The short check (`tools/balance/quick.mts`) said on 23 December, before the last changes: the horde comes 623 of 1000 of the way instead of 634, the boss 1212 instead of 1349.
+7. Each level 9 must be recognisable from the play camera. Then switch it on in one go.
+
+Whole waves: `node --import tsx tools/balance/paths.mts <weapon> wave <old|new> <a+b+c, or none> - 15,18 0,5`.
+
+### What each level 9 looks like
+
+`PATHS2=1 LEVEL=9 GUN=nova SPECS=heartquake START=quake FOLLOW=1 LR_SEED=5 NEAR=8,9,10 T=0.15,0.45 LR_ACES=1 node --import tsx tools/lightrender/shot.mts tools/fx-scenes/siege.mts out.png 640 360`
+
+- `src/render/fx/paths3.ts`. Seen in pictures and clear: Minefield, Standing Stone, Extinction Event, Relay, Full Circle, White Light. Seen, but easy to miss in a crowd: Heartquake, Powder Kegs. Not seen in a picture yet: the rubble of a Landslide.
+- `src/render/fx/paths2.ts` has Gatling, Siege Orb, Focus Lens, Tesla, Harpoon Gun and Lone Giant.
+
+### Frame cost
+
+2,500 enemies and 16 towers, one step of the simulation, on a busy machine: median 1.5 to 4.0 ms for the 13 paths measured, Storm of Steel the highest. White Light is not measured.

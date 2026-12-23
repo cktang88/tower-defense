@@ -34,7 +34,7 @@ export const kegGeo = () => build(93, (b) => {
 /** a broken boulder, about a metre across from its middle */
 export const rockGeo3 = () => build(94, (b) => {
   b.add(sphere(0.86, 0), T(0, -0.1, 0, 0.3, 0.5, 0, 1, 1.05, 0.9), { ...stone, j: 0.4 }); b.add(cone(0.62, 1.7, 5), T(-0.12, 0.35, 0.05, 0.14, 0.4, 0.12), { ...stone, c: 0xa09383 }); b.add(cone(0.42, 1.2, 4), T(0.42, 0.2, -0.1, -0.1, 1, -0.3), stone); b.add(sphere(0.62, 1), T(0.45, -0.25, 0.3, 1, 0.2, 0), dark); b.add(sphere(0.55, 1), T(-0.5, 0.2, -0.15, 0.4, 2, 0), stone);
-  for (const [x, y, z, a] of [[0.1, 0.72, 0.42, 0.5], [-0.4, 0.1, 0.75, 1.4], [0.72, 0.3, 0.1, 0.2]]) b.add(chamferBox(0.6, 0.08, 0.12, 0.02), T(x, y, z, 0.4, a, a), glow);
+  for (const [x, y, z, a] of [[0.1, 0.5, 0.5, 0.5], [-0.4, 0.05, 0.62, 1.4], [0.55, 0.2, 0.25, 0.2]]) b.add(chamferBox(0.4, 0.08, 0.12, 0.02), T(x, y, z, 0.4, a, a), glow);
 });
 /** a splinter of one element, a metre long along z */
 export const splinterGeo = () => build(95, (b) => { b.add(octa(0.5), T(0, 0, 0, 0, 0, 0, 0.36, 0.36, 1), { ...glow, c: 0x404040 }); });
@@ -98,7 +98,7 @@ export class PathParts {
       if (!p.active) continue;
       if (p.kind === 'mine') { if (by.get(p.towerId)?.stats.path.field && (p as { hunt?: number }).hunt === undefined && p.vy === 0) this.put('flag', p.x + 0.45, p.y - 0.25, p.z, 0.06, 0.25 * Math.sin(time * 3 + p.x), 0.05, 1, 1, 1, 0xff3a18, 1.1); }
       else if (p.kind === 'familiar') { if (!by.get(p.towerId)?.stats.path.keg) continue;
-        const S = Math.max(0.9, p.size * 2.4), yaw = Math.atan2(p.vx, p.vz); this.put('keg', p.x, ground(p.x, p.z) + 1.02 * S, p.z, 0, yaw, 0, S * 1.05, S * 1.05, S * 1.05, 0xffa030, 2 + 1.2 * Math.sin(time * 31 + p.x)); }
+        const S = Math.max(0.9, p.size * 2.4), yaw = Math.atan2(p.vx, p.vz); this.put('keg', p.x, ground(p.x, p.z) + 1.3 * S, p.z, 0, yaw, 0, S * 2, S * 2, S * 1.9, 0xffa030, 3 + 1.6 * Math.sin(time * 31 + p.x)); }
       else if (p.all) { const L = ELEMENTS_IN(p.all), v = Math.hypot(p.vx, p.vy, p.vz) || 1, ux = p.vx / v, uz = p.vz / v, yaw = Math.atan2(p.vx, p.vz), pitch = -Math.asin(p.vy / v), r = 0.55 + p.size * 0.5;
         for (let k = 0; k < L.length; k++) { const a = p.age * 13 + (k / L.length) * 6.283, c = Math.cos(a) * r, s = Math.sin(a) * r; this.put('splinter', p.x + uz * c, p.y + s, p.z - ux * c, pitch, yaw, 0, 0.55, 0.55, 1.25, L[k], 1.6); } }
     }

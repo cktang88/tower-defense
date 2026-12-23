@@ -22,5 +22,6 @@ test('pennants, kegs and splinters go only with their own path', () => {
   p.frame({ projectiles: shots, towers: [tower({ path: { field: 40, keg: true, white: true } })] }, 1, flat); assert.deepEqual([now(p, 'flag'), now(p, 'keg'), now(p, 'splinter')], [1, 1, ELEMENTS_IN(all).length]);
   p.frame({ projectiles: Array.from({ length: 900 }, () => shot({ all })), towers: [tower({ path: { white: true } })] }, 1, flat); assert.equal(now(p, 'splinter'), 420);
 });
+test('rubble tumbles only beside the boulders of a Landslide', () => { const p = new PathParts(), s = (slide: boolean): any => ({ id: 1, state: 1, wait: 0, slide, x: 0, y: 1, z: 0, r: 1.5, yaw: 0, went: 3, element: 'fire' }); p.frame({ projectiles: [], stones: [s(false)] }, 1, flat); assert.equal(now(p, 'rock'), 0); p.frame({ projectiles: [], stones: [s(true)] }, 1, flat); assert.equal(now(p, 'rock'), 7); });
 test('every piece is light: under 700 triangles', () => { for (const g of [slabGeo(), rockGeo3(), kegGeo(), flagGeo(), splinterGeo()]) assert.ok((g.index?.count ?? g.attributes.position.count) / 3 < 700); });
 test('a slab shoots out, stands and sinks', () => { assert.equal(standing(0, 1), 0); assert.ok(standing(0.13, 1) > 1); assert.ok(Math.abs(standing(0.9, 1) - 1) < 0.01); assert.equal(standing(1.8, 1), 0); });
