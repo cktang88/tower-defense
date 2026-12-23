@@ -160,8 +160,7 @@ export const LEVELS: LevelDef[] = [
       { when: 'rich', wave: 2, text: 'You have gold for another spot.', at: '[data-act="bp"]' },
     ],
     lost: 'One kind of tower cannot do it. Let two <b>different</b> ones shoot at the same enemies.',
-    giftLine: 'The whole horde: 21 waves. New tools join you on the way.',
-    gives: ['siege', 'frost', 'move'],
+    gives: ['tesla', 'frost', 'move'],
   },
   {
     id: 'tide', name: 'Goblin Tide', line: 'More goblins than your towers can shoot. Change how they shoot.', teaches: 'Runes change how a tower shoots',
@@ -184,7 +183,8 @@ export const LEVELS: LevelDef[] = [
       { when: 'upgrade', wave: 2, text: 'Spend what is left: click a <b>tower</b>, then <b>Upgrade</b>.' },
     ],
     lost: 'A <b>rune</b> changes how a tower shoots: fit <b>Volley</b> to every tower. Click a tower, then its empty slot.',
-    gives: ['modifier'],
+    giftLine: 'The whole horde: 21 waves. New tools join you on the way.',
+    gives: ['siege', 'modifier'],
   },
   {
     id: 'lean', name: 'Lean Years', line: 'The dead carry no gold, and the last waves are heavy.', teaches: 'Earn more gold',
@@ -291,7 +291,7 @@ export const ringsOf = (l: LevelDef): [number, number][] => {
 };
 export const LEVEL_BY_ID: Record<string, LevelDef> = Object.fromEntries(LEVELS.map((l) => [l.id, l]));
 /** the long siege opens after this many levels */
-export const SIEGE_AFTER = 4;
+export const SIEGE_AFTER = 5;
 export const NEXT = (id: string): LevelDef | undefined => LEVELS[LEVELS.findIndex((l) => l.id === id) + 1];
 
 /** hearts left when a level was won best; undefined: not won */

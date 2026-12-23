@@ -533,7 +533,7 @@ export class Game {
     r.menace = nextMenace(faced, r.wave, this.world.stats.leaked - this.waveFrom.leaked, this.waveFrom.lives - this.world.lives, this.world.maxLives);
     this.discoverTried();
     this.noteWave();
-    siegeSteps(this, r.wave + 1); noticeSteps(this, true);
+    noticeSteps(this, true); siegeSteps(this, r.wave + 1);
     let adapted = adaptResistances(this.world);
     if (!open(this, 'gear')) { this.world.adaptive.fill(0); adapted = null; }
     r.adapted = adapted;

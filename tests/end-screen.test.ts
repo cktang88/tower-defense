@@ -1,6 +1,8 @@
 // The end of a run says one thing (src/ui/end.ts): who got through, what was won, one orange button. No DOM.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+registerHooks({ load: (url, ctx, next) => (url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, ctx)) });
 const store: Record<string, string> = {};
 (globalThis as any).localStorage ??= { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
 const { Game } = await import('../src/game/game');
@@ -9,6 +11,9 @@ const { prog, recordRun, mapRecord, keepsakeInReach } = await import('../src/gam
 const { goalState, handleGoalAct } = await import('../src/ui/goals');
 const { giftChoices, rewardKey } = await import('../src/game/goals');
 const { ENEMY_INDEX } = await import('../src/sim/enemies');
+const { LEVELS, SIEGE_AFTER, winLevel } = await import('../src/game/levels');
+const { siegeOver } = await import('../src/game/stages');
+const { foundryHTML, metaState } = await import('../src/ui/meta');
 const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 test('enemies that reach the gate are counted by kind, and a new wave starts the count again', () => {
@@ -36,6 +41,16 @@ test('what was won is counted in words', () => {
 
 /** a lost run that reached `wave`, added to the lifetime of `g` */
 const lose = (g: any, wave: number, won = false, danger = 0) => recordRun(g.meta, { wave, win: won, danger, master: 'engineer', keystones: 0, laws: 0, tally: { ...g.tally(won, wave - 1), waves: wave - 1, kills: wave * 400, danger, layout: '2' } } as any, 10);
+test('after a first siege one thing is proposed: the next battle and the tool it gives. No gifts, no Goals, nothing locked in the Foundry', () => {
+  const g = new Game(), p = prog(g.meta); p.steps = []; for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(g.meta, l, 12);
+  g.newRun(3); g.run.phase = 'defeat'; g.run.wave = 9; g.run.recap = lose(g, 9); siegeOver(g.meta, false);
+  const h = endHTML(g, false); assert.match(text(h), /Try this next: a short battle Lean Years Win it, and you have the Smelter in your next siege/);
+  for (const d of [false, true]) assert.deepEqual([...endHTML(g, d).matchAll(/btn primary" data-act="([\w-]+)"/g)].map((m) => m[1]), ['level-go']);
+  assert.doesNotMatch(h, /data-act="gift"|gm-end|data-act="newrun"/); assert.match(h, /data-act="retry"/);
+  for (const t of ['masters', 'runes'] as const) { metaState.foundryTab = t; assert.doesNotMatch(foundryHTML(g), /st-locked/); }
+  siegeOver(g.meta, false); assert.match(endHTML(g, false), /btn primary" data-act="retry"/); assert.match(foundryHTML(g), /st-locked/); metaState.foundryTab = 'masters';
+  for (const k of Object.keys(store)) delete store[k];
+});
 test('the end says how the run compares with the best before it, and nothing after the first run', () => {
   const g = new Game(); g.newRun(3); g.run.phase = 'defeat'; g.run.wave = 5; g.run.recap = lose(g, 5);
   assert.doesNotMatch(text(endHTML(g, false)), /Your best(?! tower)/);

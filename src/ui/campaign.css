@@ -26,6 +26,7 @@
 .cp-pin em, .lv-bell { width: 24px; height: 26px; background: #ffd34a; clip-path: path('M12 0c1.6 0 2.6 1 2.6 2.5C18.500 3.700 20 7 20 11v5l3 4H1l3-4v-5c0-4 1.500-7.300 5.400-8.500C9.400 1 10.400 0 12 0zM8.500 21.500h7a3.500 3.500 0 0 1-7 0z'); }
 .cp-pin em { position: absolute; right: -10px; top: -8px; filter: drop-shadow(0 1px 1px #000); }
 .modal .panel.cp-card { position: absolute; right: 26px; bottom: 14px; width: 462px; padding: 16px 28px 14px; text-align: left; } /* low and wide: every pin stays in view */
+@media (max-width: 1240px) { .modal .panel.cp-card { width: 384px; right: 18px; padding-inline: 20px; } } /* the pin of the siege stays free */
 .cp-card h2 { font-size: 26px; line-height: 1.1; color: #4a1208; letter-spacing: 0.02em; } .cp-card h2 small, .lv-gift small, .cp-gift small { display: block; font: 700 16px 'Alegreya Sans', sans-serif; letter-spacing: 0; }
 .cp-card h2 small { color: #6d4312; } .cp-card p { margin: 5px 0 8px; font-size: 17px; line-height: 1.25; color: var(--inkbrown); }
 .cp-card .cp-go { display: flex; gap: 8px; margin-top: 8px; } .cp-card .btn { flex: 1; min-width: 0; padding-inline: 8px; } .cp-go .cp-gift, .cp-go .cp-best { flex: 1.25; margin: 0; } .cp-card .btn.primary { font-size: 20px; min-height: 50px; }

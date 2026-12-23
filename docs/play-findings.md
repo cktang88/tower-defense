@@ -42,3 +42,35 @@ were told nothing. The Field Guide has eleven moving drawings (`src/ui/book-draw
 Two agents who knew nothing of the game put ten situations to the search in their own words. For the first, the preview page never loaded the
 search's word list (a fault of the tool, repaired), so its clicks do not count; its complaints about the texts led to most rewrites. For the second the right page came first in 9 of 10, and the tenth took
 one click: a shaman whom that save had not met yet is a riddle. Five pages answered in full and four in part; those four were rewritten afterwards and not tried again.
+
+## The first hour of a new player
+
+From an empty save to the end of the first siege. Minutes come from `tools/balance/hour.mts` (a sloppy beginner, 20 s for a break); an agent who knew
+nothing of the game then played it in the browser from pictures alone. **Bold**: more than two new things at once.
+
+| Minute | Moment | New, before | New, now |
+|---|---|---|---|
+| 1 | First Light | Gatling, goblins; upgrades in its third wave | the same |
+| 3 | Black Wings | Lightning, the Forge, imps | the same |
+| 7 | The Last Shelf | Siege Orb, barricade | the same |
+| 11 | The Old Mine | **Tesla Coil, frost, two towers that work together**; then five minutes without a new tool | the same; winning it now keeps the Tesla Coil |
+| 16 | the prize | the siege, while the orange button said "Next: Goblin Tide" | Goblin Tide: runes. Its prize is the siege, and its one orange button begins it |
+| 21 | siege, waves 1 to 3 | **shaman, Specialise, Tesla Coil, reward cards, Smelter, a second road** | shaman, Specialise, reward cards with the second road |
+| 27 | waves 4 to 7 | **runes, Harpoon Gun, Keystones, Freeze, the Warlord, three roads to choose from** | Harpoon Gun, then the Warlord; then the three roads |
+| 34 | waves 8 to 14 | **slots 1 to 8, Militia, Meteor Storm, bonus effects, Tempest, Collapse: one every wave** | Freeze (9), three slots (11), Meteor Storm (13) |
+| 38 | the end | **four gifts, two Goals, the Foundry, battlefields, Greed, Crossroads** | one proposal, and the Foundry |
+
+The three worst moments for that player, and what was done. Nothing was explained more; everything was cut, merged or put off:
+
+1. *Two new things on top of each other in the first breaks.* One card a break, none in a break with a new road, and it waits while a tower or the Forge is open.
+2. *Something new in every wave from 8 to 13:* "I stopped reading and stopped building", with 5,700 gold unspent. A first siege now has a card every second
+   wave at most (`SIEGE` in `src/game/stages.ts`). Smelter, Keystones, bonus effects, two spells and the rest come in the second one (`SECOND`) or from the battles
+   on the road. A tower takes one rune, then three; all slots once everything is open or the last battle is won.
+3. *The wave panel grew off the screen.* One who still learns sees the four toughest kinds, one warning and no Report.
+
+After a first lost siege the screen proposes one thing: the next battle on the road, with the tool it gives for the next siege. Gifts won meanwhile are kept
+for later, Goals and Danger too. The Foundry shows only what can be had, what is for sale first.
+
+The horde is unchanged. The careless beginner of `FRESH=1 bot.mts <seed> novice` reached wave 10.8 on average before and 12.0 after (seeds 1 to 6).
+
+Open: a click that cannot build ("On road", "Too steep") leaves no trace, and cost that player about ten clicks. Nobody has played the new order from pictures yet.

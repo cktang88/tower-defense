@@ -3,6 +3,7 @@
 import './campaign.css';
 import type { Game } from '../game/game';
 import type { Meta } from '../game/run';
+import { prog } from '../game/meta';
 import { type LevelDef, LEVELS, LEVEL_BY_ID, NEXT, SIEGE_AFTER, bell, levelOpen, nextLevel, wonWith } from '../game/levels';
 import { STEPS, everything, met, type StepId } from '../game/stages';
 import { towerPic } from './art';
@@ -15,8 +16,8 @@ export const PINS: Record<string, [number, number]> = { light: [11.9, 71.5], win
 export const SIEGE_ID = 'siege';
 export const campaign: { at: string; /** the question before everything opens */ sure: boolean } = { at: '', sure: false };
 
-/** the pin the map opens on: the next battle, and once all ten are won the siege */
-export const nextStop = (m: Meta): string => nextLevel(m)?.id ?? SIEGE_ID;
+/** the pin the map opens on: the next battle, but the first siege as soon as it is won, and the siege again once all ten are */
+export const nextStop = (m: Meta): string => { const l = nextLevel(m); return !l || !everything(m) && siegeOpen(m) && !prog(m).sieges && LEVELS.indexOf(l) >= SIEGE_AFTER ? SIEGE_ID : l.id; };
 /** how far along the road: said on the title and over the map */
 export const roadSoFar = (m: Meta): string => `${LEVELS.filter((l) => wonWith(m, l.id) !== undefined).length} of ${LEVELS.length} battles won`;
 const siegeOpen = (m: Meta) => met(m, 'siege');
@@ -71,6 +72,6 @@ export function levelEndHTML(g: Game): string {
   return `<div class="panel parch lv-end won" data-screen><h1 class="end-title">${esc(l.name)}: won</h1>
       <div class="lv-lives">${bell(g.meta, l) && lives >= l.hearts * 0.75 ? '<em class="lv-bell"></em>' : ''}${lives} of ${l.hearts} lives left</div>
       ${had ? '' : `<div class="lv-gift slab f-${s.field}">${art(id)}<div><small>You get</small><h2>${esc(s.name)}</h2><p>${esc(s.line || l.giftLine || '')}</p></div></div>`}
-      ${l.gives.includes('siege') && next ? `<p>${WORDS[LEVELS.length - LEVELS.indexOf(l) - 1]} more battles follow on the road. The siege stays open.</p>` : ''}
-      <div class="btnrow"><button class="btn" data-act="to-map">Map</button>${l.gives.includes('siege') || !next ? `<button class="btn ${next ? '' : 'primary'}" data-act="siege-go" ${next ? '' : 'autofocus'}>Begin the Long Siege</button>` : ''}${!next ? '' : `<button class="btn primary" data-act="level-go" data-arg="${next.id}" autofocus>Next: ${esc(next.name)}</button>`}</div></div>`;
+      ${l.gives.includes('siege') && next ? `<p>${WORDS[LEVELS.length - LEVELS.indexOf(l) - 1]} more battles wait on the road, each with a new tool.</p>` : ''}
+      <div class="btnrow"><button class="btn" data-act="to-map">Map</button>${l.gives.includes('siege') || !next ? `<button class="btn primary" data-act="siege-go" autofocus>Begin the Long Siege</button>` : `<button class="btn primary" data-act="level-go" data-arg="${next.id}" autofocus>Next: ${esc(next.name)}</button>`}</div></div>`;
 }

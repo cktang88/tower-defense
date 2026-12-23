@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const mem: Record<string, string> = {};
 (globalThis as unknown as { localStorage: unknown }).localStorage = { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => { mem[k] = v; }, removeItem: (k: string) => { delete mem[k]; } };
 const { Game } = await import('../src/game/game');
-const { ALL_STEPS, SIEGE, enrol, give, open, siegeOver, siegeSteps, slotCap, unlockEverything, powerOpen, news, named, startRack, PLAIN_RELICS } = await import('../src/game/stages');
+const { ALL_STEPS, SECOND, SIEGE, enrol, give, open, siegeOver, siegeSteps, slotCap, unlockEverything, powerOpen, news, named, startRack, PLAIN_RELICS } = await import('../src/game/stages');
 const { LEVELS, SIEGE_AFTER, winLevel } = await import('../src/game/levels');
 const { MASTERS, prog } = await import('../src/game/meta');
 const { evolutionOf } = await import('../src/game/run');
@@ -63,14 +63,23 @@ test('the schedule opens every tool once, and a tool stays open', () => {
   const inSiege = SIEGE.flatMap(([, s]) => s);
   assert.equal(new Set(inSiege).size, inSiege.length);
   for (const s of inSiege) assert.ok(open(g, s), s);
-  assert.equal(slotCap(g, 4), 4);
+  assert.equal(slotCap(g, 8), 3, 'three runes a tower, not a row of empty rings'); winLevel(g.meta, LEVELS.at(-1)!, 12); assert.equal(slotCap(g, 8), 8);
   assert.ok(g.run.blueprints.length <= 6);
 });
 
-test('someone who won the four battles before the siege has met every tool when the last wave comes, and the Harpoon Gun before the first Warlord', () => {
+test('someone who won the battles before the siege has met every tool of a first siege when the last wave comes, and the Harpoon Gun before the first Warlord', () => {
   const g = fresh(); for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(g.meta, l, 12);
   for (let n = 2; n <= 21; n++) { g.run.opened = []; siegeSteps(g, n); if (n === 7) assert.ok(open(g, 'harpoon')); }
   for (const s of SIEGE.flatMap(([, q]) => q)) assert.ok(open(g, s), s);
+});
+test('a first siege keeps back what does not help there; the second one goes on, never with a card on top of a new road', () => {
+  const g = fresh(), m = g.meta; for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(m, l, 12);
+  const cards = (): number[] => { const at: number[] = []; for (let n = 2; n <= 21; n++) { g.run.opened = []; siegeSteps(g, n); if (g.run.opened.length) at.push(n); } return at; };
+  const one = cards(); assert.ok(one.length <= 6, `${one}`); assert.ok(one.every((n) => n !== 3 && n !== 5 && n !== 7), `another road or a Warlord is enough: ${one}`);
+  assert.ok(one.every((n, k) => !k || n - one[k - 1] >= 2), `a quiet break after each: ${one}`);
+  for (const id of ['smelter', 'keystones', 'bonus', 'tempest', 'singularity', 'overclock', 'experiments'] as const) assert.ok(!open(g, id), id);
+  prog(m).sieges = 1; const two = cards(); assert.ok(two.length > 4 && !two.includes(3) && !two.includes(5), `${two}`); for (const s of SECOND.flatMap(([, q]) => q)) assert.ok(open(g, s), s);
+  g.run.opened = ['spec']; prog(m).steps = ['siege']; siegeSteps(g, 6); assert.deepEqual(g.run.opened, ['spec'], 'one card a break');
 });
 test('a card goes once its tool is used or named, and one with a button comes first', () => {
   const g = fresh(); give(g, ['aim', 'smelter', 'zero', 'spec']);

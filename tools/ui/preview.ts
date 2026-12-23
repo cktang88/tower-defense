@@ -134,6 +134,7 @@ else {
     if (third) { r.wave = 8; r.essence = 41; Object.assign(w.stats, { kills: 3920, damage: 7.1e5, goldEarned: 3100 }); game.meta.runs++; game.meta.essence += 41;
       if (q.get('got')) (await import('../../src/ui/goals')).goalState.got = q.get('got')!;
       r.recap = recordRun(game.meta, { wave: 8, win: false, danger: 0, master: r.master, keystones: 1, laws: 0, tally: { ...t, waves: 7, kills: 3920, gold: 3100, damage: 7.1e5, champions: 6, keystones: 1, streak: 5, combos: 90 } } as never, 41); }
+    if (q.get('first')) { const { LEVELS, SIEGE_AFTER, winLevel } = await import('../../src/game/levels'), { siegeOver } = await import('../../src/game/stages'), { prog } = await import('../../src/game/meta'); prog(game.meta).steps = []; for (const l of LEVELS.slice(0, SIEGE_AFTER)) winLevel(game.meta, l, 12); siegeOver(game.meta, false); } // ?s=defeat&first=1: the end of a first siege
     if (q.get('most')) { const { GOALS } = await import('../../src/game/goals'); r.recap.gains = GOALS.map((x) => ({ id: x.id, level: 1, reward: x.rewards[0], tool: false })); } // every goal rises at once: no run can win more
   }
   if (s === 'report') { // a real wave, fought to its end: ?view=damage|value|blueprint  ?which=-1 the whole run  ?heat=1 the legend  ?phase=build

@@ -47,7 +47,7 @@ export const STEPS: Record<StepId, Step> = {
   gravity: { name: 'Gravity', ico: 'e-gravity', field: 'gravity', line: 'It throws enemies about. Beside a bridge it throws them into the chasm.', use: { card: true }, button: 'Build one', parts: ['element:gravity'], card: tower('cannon', 'gravity') },
   prism: { name: 'Prism', ico: 'd-prism', field: 'frost', line: 'It never shoots. Other towers shoot through it, and their shots come out stronger.', use: { card: true }, button: 'Build one', parts: ['delivery:prism'], card: tower('prism', 'frost') },
   modifier: { name: 'Runes', ico: 'm-split', field: 'arcane', line: 'A rune in a tower changes how it shoots. For now one fits in each tower.', use: { forge: 'mod' }, button: 'Fit one', parts: ['mod:multishot', 'mod:split', 'mod:rapid', 'mod:pierce'] },
-  slots: { name: 'More rune slots', ico: 'reforge', field: 'arcane', line: 'Every slot of a tower is open now. Runes work together.', use: { forge: 'mod' }, button: 'Open the Forge', parts: ['mod:multishot', 'mod:chain', 'mod:explosive'] },
+  slots: { name: 'More rune slots', ico: 'reforge', field: 'arcane', line: 'A tower takes three runes now. Runes work together.', use: { forge: 'mod' }, button: 'Open the Forge', parts: ['mod:multishot', 'mod:chain', 'mod:explosive'] },
   bonus: { name: 'Bonus effects', ico: 'w-kill', field: 'arcane', line: 'A tower can cast a small spell for free, for example each time it kills.', use: { forge: 'trigger' }, button: 'Add one', parts: ['when:kill', 'when:hit', 'what:nova', 'what:recast', 'what:chain'] },
   aim: { name: 'Aim', ico: 'target', field: 'stone', line: 'Click a tower and press T, or open More and click Aim: choose whom it shoots first.' },
   overclock: { name: 'Overclock', ico: 'overclock', field: 'fire', line: 'Click a tower and press O, or open More: it shoots twice as fast, until it overheats.' },
@@ -67,14 +67,18 @@ export const STEPS: Record<StepId, Step> = {
 };
 export const ALL_STEPS = Object.keys(STEPS) as StepId[];
 
-/** a first long siege opens what the levels did not, before wave n at the earliest. What has a card opens one at a time (siegeSteps), so it is explained the moment it is there */
+/** a first long siege opens what the levels did not, before wave n at the earliest, and only what helps there: one card every second wave.
+ *  What has a card opens one at a time (siegeSteps), so it is explained the moment it is there */
 export const SIEGE: [before: number, steps: StepId[]][] = [
-  [1, ['upgrade', 'move', 'siege']], [2, ['tesla', 'cannon']], [3, ['smelter', 'lightning', 'forge', 'drafts']], [4, ['modifier', 'barricade']], [5, ['harpoon']],
-  [6, ['keystones', 'gear']], [7, ['zero']], [8, ['slots']], [9, ['frost']], [10, ['militia']], [11, ['meteorstorm']], [12, ['bonus']],
-  [13, ['tempest']], [14, ['singularity']], [15, ['prism']], [16, ['aim']], [17, ['overclock']], [18, ['experiments']],
+  [1, ['upgrade', 'move', 'siege']], [2, ['tesla', 'cannon']], [3, ['lightning', 'forge', 'drafts']], [4, ['modifier', 'barricade']],
+  [6, ['harpoon', 'gear']], [9, ['zero', 'frost']], [11, ['slots']], [13, ['meteorstorm']], [16, ['militia']],
 ];
-/** and once it is over, won or lost, everything around the battle */
-const AFTER: StepId[] = ['goals', 'foundry', 'maps', 'greed', 'crossroads'];
+/** the rest waits for the second siege, or for the battles further down the road */
+export const SECOND: typeof SIEGE = [
+  [2, ['smelter']], [6, ['keystones']], [8, ['bonus']], [10, ['tempest']], [12, ['singularity']], [14, ['prism']], [16, ['aim']], [17, ['overclock']], [18, ['experiments']],
+];
+/** and once it is over, won or lost: the place where Essence is spent. Goals, battlefields, Greed and the Crossroads come with everything else */
+const AFTER: StepId[] = ['foundry'];
 /** sieges after which nothing is held back any more */
 const SIEGES = 2;
 
@@ -107,8 +111,9 @@ export const powerOpen = (g: Game, id: PowerId): boolean => open(g, POWER_STEP[i
 export const spellsOpen = (g: Game): boolean => (['zero', 'tempest', 'singularity', 'meteorstorm'] as const).some((s) => open(g, s));
 /** the specialisation a tower may choose now, -1: none */
 export const specTier = (g: Game, t: Tower): number => (open(g, 'spec') ? pendingSpecTier(t.level, t.specs) : -1);
-/** how many modifiers the Forge lets one tower carry */
-export const slotCap = (g: Game, slots: number): number => (open(g, 'slots') ? slots : open(g, 'modifier') ? Math.min(1, slots) : 0);
+/** how many runes one tower may carry: one, then three, and all it has once nothing is held back or the last battle on the road is won */
+const MORE_SLOTS = 3;
+export const slotCap = (g: Game, slots: number): number => (open(g, 'slots') ? (everything(g.meta) || prog(g.meta).campaign?.warlord !== undefined ? slots : Math.min(MORE_SLOTS, slots)) : open(g, 'modifier') ? Math.min(1, slots) : 0);
 
 /** the steps whose parts and cards belong to this player at the start of a run */
 function known(m: Meta): StepId[] { const s = prog(m).steps ?? []; return ALL_STEPS.filter((id) => s.includes(id)); }
@@ -160,8 +165,10 @@ export const firstRoads = (wave: number): number => (wave <= 2 ? 1 : wave <= 4 ?
 /** the tools a first siege hands over before wave n: everything that needs no words, and one that does. Late steps catch up, so nothing is ever skipped */
 export function siegeSteps(g: Game, n: number): void {
   if (g.run.level || g.run.daily || everything(g.meta)) return;
-  const due = SIEGE.filter(([w]) => w <= n).flatMap(([, ids]) => ids).filter((id) => !open(g, id)), speaks = (id: StepId) => !!STEPS[id].line && n > 1;
-  const next = g.run.opened.some((id) => id !== 'spec') ? undefined : due.find(speaks);
+  const plan = prog(g.meta).sieges ? [...SIEGE, ...SECOND].sort((a, b) => a[0] - b[0]) : SIEGE;
+  const due = plan.filter(([w]) => w <= n).flatMap(([, ids]) => ids).filter((id) => !open(g, id)), speaks = (id: StepId) => !!STEPS[id].line && n > 1;
+  // one new thing a break: a card that is still up, or a road the horde has just found, is enough
+  const next = g.run.opened.length || firstRoads(n) > firstRoads(n - 1) ? undefined : due.find(speaks);
   give(g, due.filter((id) => !speaks(id) || id === next));
 }
 

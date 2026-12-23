@@ -3,6 +3,7 @@
 .wp-more { display: none; padding-bottom: 6px; }
 .wp.open .wp-more, .wp:has(.wp-say:hover, .wp-more:hover) .wp-more { display: block; }
 /* with the roads open the faces shrink to one row */
+.foe.rest { align-content: center; } .foe.rest b { font-size: 21px; }
 .wp.open .foes-list, .wp:has(.wp-say:hover, .wp-more:hover) .foes-list { grid-template-columns: repeat(9, 1fr); }
 .wp.open .foe .fp, .wp:has(.wp-say:hover, .wp-more:hover) .foe .fp { width: 31px; height: 31px; }
 .wp.open .foe small, .wp:has(.wp-say:hover, .wp-more:hover) .foe small { display: none; }

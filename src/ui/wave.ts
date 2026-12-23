@@ -3,7 +3,7 @@
 import { todoHTML } from './voice';
 import './wave.css';
 import type { Game } from '../game/game';
-import { open } from '../game/stages';
+import { gentle, open } from '../game/stages';
 import { ENEMY_TYPES, ENEMY_INDEX, type EnemyKind } from '../sim/enemies';
 import { roadName } from '../sim/map';
 import { partKey } from '../game/run';
@@ -57,10 +57,10 @@ export function waveWarning(g: Game, plan: WavePlan): string {
   const heavy = (!lords && !big) || quiet ? '' : `<div class="gearwarn${built ? ' met' : ''}">${icon('j-one')}<span>${who} <b>${lords + big > 1 ? 'They take' : 'It takes'} a weapon for one tough enemy${built ? '.</b> You have one.' : mine.length ? `:</b> ${mine.map((d) => DELIVERIES[d].name).join(' or ')}.` : '.</b>'}</span></div>`;
   const geared = plan.lanes.filter((l) => l.equipped).sort((a, b) => b.equipped!.count - a.equipped!.count)[0];
   const soon = gatherLine(g, plan);
-  if (geared) return heavy + gearLine(g, plan, geared, 'div') + soon;
+  if (geared) { const gear = gearLine(g, plan, geared, 'div'); return gentle(g) ? (built ? gear : heavy || gear) : heavy + gear + soon; } // one who still learns hears one thing
   const fly = plan.lanes.reduce((s, l) => s + l.fliers, 0), guns = g.world.towers.filter((t) => t.recipe.delivery !== 'prism');
   if (fly && guns.length && guns.every((t) => recipeAir(t.recipe, t.stats).level === 'no')) return `<div class="gearwarn">${icon('air-no')}<span>${fly.toLocaleString('en')} of them fly. <b>None of your towers can hit flyers.</b></span></div>${soon}`;
-  return heavy + soon;
+  return gentle(g) ? heavy || soon : heavy + soon;
 }
 
 /** `live`: numbers that change without a redraw */
@@ -69,8 +69,9 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
   const r = g.run, w = g.world, plan = r.plan, inWave = r.phase === 'wave';
   const counts = new Map<string, number>();
   for (const gr of plan.groups) counts.set(gr.kind, (counts.get(gr.kind) ?? 0) + gr.count);
-  const foes = [...counts.entries()].map(([k, n]) => ({ k: k as EnemyKind, n, d: ENEMY_TYPES[ENEMY_INDEX[k as EnemyKind]] })).sort((a, b) => b.d.hp - a.d.hp) // worst first
-    .map(({ k, n, d }) => `<span class="foe ${d.hp >= 1000 ? 'big' : ''}" title="${n.toLocaleString('en')} ${esc(d.name)}">${foePic(k)}<b>${num(n)}</b><small>${esc(d.name.split(' ').pop()!)}</small></span>`).join('');
+  const kinds = [...counts.entries()].map(([k, n]) => ({ k: k as EnemyKind, n, d: ENEMY_TYPES[ENEMY_INDEX[k as EnemyKind]] })).sort((a, b) => b.d.hp - a.d.hp); // worst first
+  const few = gentle(g) && !s.more && !inWave && kinds.length > 5, foes = (few ? kinds.slice(0, 4) : kinds)
+    .map(({ k, n, d }) => `<span class="foe ${d.hp >= 1000 ? 'big' : ''}" title="${n.toLocaleString('en')} ${esc(d.name)}">${foePic(k)}<b>${num(n)}</b><small>${esc(d.name.split(' ').pop()!)}</small></span>`).join('') + (few ? `<span class="foe rest"><b>+${kinds.length - 4}</b><small>kinds</small></span>` : '');
   const hillLine = (path: number) => { // Corpse Strata: what lies on the road, and the torch
     const q = g.hillNews(path);
     return !q ? '' : `<small class="hill ${q.undead ? 'rise' : ''}">${icon('skull')} ${esc(q.text)}${r.phase === 'build' && w.strata.torches > 0 ? ` <button class="btn small" data-act="torch" data-arg="${path}" title="One torch a wave, for all roads. Burn this road now, or keep the torch and blow up one hill during the wave by clicking it.">Burn</button>` : ''}</small>`;
@@ -98,5 +99,5 @@ export function wavePanelHTML(g: Game, s: { more: boolean; tab: boolean }): { ht
     <div class="wp-more">${lanes}${menace}${greed}</div>
     <button class="wp-say" data-act="wavemore" data-tip="bar:roads" aria-expanded="${s.more}"><span>${waveSentence(g, plan)}${r.greed ? ` <b>Greed ${r.greed}.</b>` : ''}</span><i class="v">${s.more ? '▼' : '▲'}</i></button>
     ${waveWarning(g, plan)}${stone}${todoHTML(g)}
-    <div class="ts-go">${w.led.waves.length && open(g, 'report') ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}${BEGIN}</div></div>` };
+    <div class="ts-go">${w.led.waves.length && open(g, 'report') && !gentle(g) ? '<button class="btn" data-act="rp-open" data-tip="bar:report">Report</button>' : ''}${BEGIN}</div></div>` };
 }

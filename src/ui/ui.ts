@@ -727,6 +727,7 @@ export class UI {
     const g = this.game, id = news(g), s = id && STEPS[id];
     // never over a fight, and one a break: the next waits for the next one. A path to choose is the player's own doing, and comes at once
     if (!s || g.run.phase !== 'build' || this.report.open || id !== 'spec' && this.newsRead?.run === g.run && this.newsRead.wave === g.run.wave) return '';
+    if (this.state.selected !== null || this.state.forge) return ''; // it waits while a tower or the Forge is open: it would lie over what one reads
     if (holding(this.state)) { // the card never lies over the spot to click, and is done once its tool is in hand
       const st = this.state, held = st.placing === null ? null : g.run.blueprints[st.placing];
       if (s.use && 'power' in s.use ? st.arming === s.use.power : held && s.card && held.delivery === s.card.delivery && held.element === s.card.element) this.readNews();
