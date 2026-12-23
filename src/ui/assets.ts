@@ -4,4 +4,4 @@
  * './assets/…' path turns into assets/assets/… and 404s.
  */
 const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
-export const ASSET_ROOT = typeof document === 'undefined' ? base : new URL(base, document.baseURI).href;
+export const ASSET_ROOT = typeof document === 'undefined' || !document.baseURI ? base : new URL(base, document.baseURI).href;
