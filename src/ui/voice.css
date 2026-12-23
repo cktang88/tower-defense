@@ -5,7 +5,7 @@
 .say > span { flex: 0 1 auto; } .say b { color: #ffe08a; font-weight: 800; } .say .gi { flex: none; width: 26px; height: 26px; }
 .say.tip { box-shadow: 0 0 0 2px #ffd66a, 0 3px 12px #000a; }
 /* why a click on the ground did nothing: a cross on the spot, the word above it (ui.ts, spot) */
-.nospot { position: absolute; z-index: 30; pointer-events: none; translate: -50% calc(-100% - 16px); max-width: 260px; padding: 4px 12px; font-size: 18px; font-weight: 700; line-height: 1.2; text-align: center; color: #fff; background: #3a0d08f2; border-radius: 6px; box-shadow: 0 0 0 2px #ff8d78, 0 3px 10px #000a; animation: nospot var(--long, 1.2s) ease-in both; }
+.nospot { position: absolute; z-index: 30; pointer-events: none; translate: -50% calc(-100% - 16px); width: max-content; max-width: 260px; padding: 4px 12px; font-size: 18px; font-weight: 700; line-height: 1.2; text-align: center; color: #fff; background: #3a0d08f2; border-radius: 6px; box-shadow: 0 0 0 2px #ff8d78, 0 3px 10px #000a; animation: nospot var(--long, 1.2s) ease-in both; }
 .nospot::after { content: '✕'; position: absolute; left: 50%; bottom: -28px; translate: -50% 0; font-size: 24px; line-height: 1; color: #ff8d78; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 @keyframes nospot { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 .say.warn, .say.act.bad { box-shadow: 0 0 0 2px #ff8d78, 0 3px 12px #000a; } .say.act.bad b { color: #ffb3a4; }

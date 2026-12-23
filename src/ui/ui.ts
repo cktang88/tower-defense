@@ -808,8 +808,8 @@ export class UI {
     const long = why.length > 24 ? 2600 : 1200; // a sentence needs longer than two words
     e.textContent = why; e.style.setProperty('--long', `${long}ms`);
     this.root.append(e);
-    const w = e.offsetWidth / 2 + 8;
-    e.style.left = `${Math.max(w, Math.min(innerWidth - w, at.x))}px`; e.style.top = `${Math.max(e.offsetHeight + 22, at.y)}px`;
+    const z = uiZoom(this.game.meta.settings), w = e.offsetWidth / 2 + 8; // the interface is drawn at a scale of its own, the click is not
+    e.style.left = `${Math.max(w, Math.min(innerWidth / z - w, at.x / z))}px`; e.style.top = `${Math.max(e.offsetHeight + 22, at.y / z)}px`;
     window.setTimeout(() => { e.remove(); if (this.spotEl === e) this.spotEl = null; }, long); // not animationend: with less motion there is none
   }
 
