@@ -229,7 +229,7 @@ export class Plates {
   private lie(): number {
     let h = 7;
     const add = (v: number) => { h = (Math.imul(h, 31) + Math.round(v * 16)) | 0; };
-    for (const t of this.w.towers) if (t.recipe.delivery === 'spring') { add(t.id); add(t.x); add(t.z); add(t.way ?? -2); add(reachOf(t.stats)); add(t.stats.projectiles); add(t.stats.size); }
+    for (const t of this.w.towers) if (t.recipe.delivery === 'spring') { add(t.id); add(t.x); add(t.z); add(t.way ?? -2); add(this.w.effectiveRange(t)); add(reachOf(t.stats)); add(t.stats.projectiles); add(t.stats.size); }
     for (const b of this.w.barricades) { add(b.id); add(b.x); add(b.z); }
     return h;
   }

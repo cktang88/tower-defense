@@ -196,3 +196,15 @@ test('ten plates and three hundred enemies cost next to nothing', () => {
   assert.ok(ten < without + 1.5, `${ten.toFixed(2)} ms a step against ${without.toFixed(2)}`);
   assert.ok(reachOf(new World(map, 1).placeTower(R(), -60, 40)?.stats ?? ({ speed: 13, knockback: 0, accel: 0 } as never)) >= 13);
 });
+
+test('a plate that found no road in reach is laid as soon as its tower reaches one, not only after closing the page', async () => {
+  const { World } = await import('../src/sim/world'), { generateMap, canBuild } = await import('../src/sim/map');
+  const map = generateMap(5, 'barrows', 0), w = new World(map, 5); let seen = 0;
+  for (let k = 0; k < 4000 && !seen; k++) {
+    const x = ((k * 37) % 150) - 75, z = ((k * 53) % 140) - 60; if (!canBuild(map, x, z)) continue;
+    const t = w.placeTower({ delivery: 'spring', element: 'fire', mods: [], when: 'none', what: 'nova' }, x, z);
+    if (!w.plates.platesOf(t).length) { t.stats.range += 12; if (w.plates.waysAt(-1, x, t.y, z, w.effectiveRange(t), 7).length) { seen++; assert.ok(w.plates.platesOf(t).length, 'laid'); } }
+    w.towers.splice(w.towers.indexOf(t), 1);
+  }
+  assert.ok(seen, 'found such a place');
+});
