@@ -1,7 +1,7 @@
 // Plays whole runs at random through the functions the interface itself uses (hand.ts, fitting.ts, Game), legal moves and
 // illegal ones alike, and checks after every step that nothing was lost, doubled or broken. Then plays the same run again,
 // closing and continuing it in awkward places: the result has to be the same.
-//   node --import tsx tools/fuzz/player.mts [seeds=4] [steps=250] [first seed=1] [late=0] [map]     late: endless lives, from wave 12 on; map: always this one
+//   node --import tsx tools/fuzz/player.mts [seeds=4] [steps=250] [first seed=1] [late=0] [map]     late: endless lives, from wave 12 on, with Kiln, Halo, Catalyst and what goes with them; map: always this one
 // A short version runs in tests/player-fuzz.test.ts.
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +14,7 @@ const Hand = await import('../../src/game/hand');
 const { unlockEverything } = await import('../../src/game/stages');
 const { POWERS } = await import('../../src/game/powers');
 const { mulberry32 } = await import('../../src/sim/rng');
+const { RELIC_BY_ID } = await import('../../src/game/run');
 const { SPEC_BY_ID, pendingSpecTier, specsForTier } = await import('../../src/sim/specs');
 const C = await import('../../src/sim/components');
 const { LAYOUTS } = await import('../../src/sim/map');
@@ -51,15 +52,23 @@ function broken(o: object, path: string, out: string[], depth = 0) {
   }
 }
 
-export function playRandom(seed: number, steps: number, reloads: boolean, late = false, layout = seed % LAYOUTS.length): { errors: string[]; sign: string; wave: number; phase: string } {
+export function playRandom(seed: number, steps: number, reloads: boolean, late = false, layout = seed % LAYOUTS.length, /** a stored run to go on with instead of a new one */ from?: Record<string, string>): { errors: string[]; sign: string; wave: number; phase: string } {
   for (const k in store) delete store[k];
   const rnd = mulberry32(seed * 991 + 7), pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)], errors: string[] = [];
   const quiet = (g: G) => { g.toast = () => {}; return g; };
   let g = quiet(new Game());
+  if (from) { Object.assign(store, from); g = quiet(new Game()); if (!g.loadSave()) return { errors: ['the stored run does not open'], sign: '', wave: 0, phase: 'menu' }; }
+  else {
   unlockEverything(g.meta);
   g.newRun(seed * 37 + 2, { layout, startWave: late ? 12 : undefined, loadout: { master: 'engineer', keepsakes: seed % 3 ? [] : ['locket'] } });
   if (seed % 2) for (const [cat, ids] of [['mod', C.ALL_MODS], ['element', C.ALL_ELEMENTS], ['delivery', C.ALL_DELIVERIES], ['when', C.ALL_WHEN], ['what', C.ALL_WHAT]] as const) for (const id of ids) g.run.unlocked.add(`${cat}:${id}`);
   if (seed % 4 === 0) g.world.gold += 3000;
+  if (late) { // the rules with the most moving parts, always there
+    for (const p of ['mod:orbit', 'mod:catalyst', 'delivery:summon', 'element:poison', 'element:fire']) g.run.unlocked.add(p);
+    for (const id of ['plague', 'twinsouls', 'pyre']) if (rnd() < 0.7) { g.run.relics.push(id); RELIC_BY_ID[id].apply(g.world); }
+    g.run.cores.echo = 2;
+  }
+  }
   if (late) g.world.lives = g.world.maxLives = 1e6;
   const h: Parameters<typeof Hand.takeTower>[1] = { placing: null, selected: null, arming: null, grafting: null, routing: null, moving: null };
   let undo: ReturnType<typeof Fit.applyFit> = null, began = ''; // the run as the wave that is on began
@@ -73,7 +82,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
   const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
   const acts: Record<string, () => void> = {
     build() { if (Hand.takeTower(g, h, Math.floor(rnd() * 7)).did === 'took') Hand.useAt(g, h, ...(rnd() < 0.6 ? beside() : spot()), rnd() < 0.3); Hand.drop(h); },
-    plan() { const all = g.run.blueprints, m = owned('mod', C.ALL_MODS), d = owned('delivery', C.ALL_DELIVERIES), e = owned('element', C.ALL_ELEMENTS); if (all.length && d.length && e.length) all[Math.floor(rnd() * all.length)] = { delivery: rnd() < 0.5 && d.includes('spring') ? pick(['spring', 'boulder', 'cannon'] as const) : pick(d), element: pick(e), mods: m.length ? [pick(m), pick(m)].slice(0, Math.floor(rnd() * 3)) : [], when: 'none', what: 'nova' }; },
+    plan() { const all = g.run.blueprints, m = owned('mod', C.ALL_MODS), d = owned('delivery', C.ALL_DELIVERIES), e = owned('element', C.ALL_ELEMENTS); if (all.length && d.length && e.length) all[Math.floor(rnd() * all.length)] = { delivery: rnd() < 0.5 && d.includes('spring') ? pick(['spring', 'boulder', 'cannon'] as const) : late && rnd() < 0.3 ? 'summon' : pick(d), element: pick(e), mods: m.length ? [late && rnd() < 0.5 ? pick(['orbit', 'catalyst'] as const) : pick(m), pick(m)].slice(0, Math.floor(rnd() * 3)) : [], ...(late && rnd() < 0.5 ? { when: pick(C.ALL_WHEN), what: pick(C.ALL_WHAT) } : { when: 'none' as const, what: 'nova' as const }) }; },
     turn() { const t = pick(g.world.towers.filter((t) => t.recipe.delivery === 'spring' || t.recipe.delivery === 'boulder')); if (t) g.cycleTarget(t.id); },
     sell() { const t = tower(); if (!t || rnd() > 0.4) return; const v = g.sellValue(t), paid = g.invested(t), gold = g.world.gold; g.sellTower(t.id); expect(near(g.world.gold - gold, v) && v <= paid / 2, `sold for ${v} of ${paid}`); },
     move() { const t = tower(); if (!t) return; h.selected = t.id; const cost = g.moveCost(t), gold = g.world.gold; if (Hand.takeMove(g, h).did === 'took') { const s = rnd() < 0.6 ? beside() : spot(), r = Hand.useAt(g, h, ...s, false); if (r?.did !== 'refused' && t.x === s[0]) expect(near(gold - g.world.gold, cost), 'moving took another price'); } Hand.drop(h); },
@@ -108,6 +117,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late =
     wave() { if (g.run.phase === 'build' && rnd() < 0.6) g.startWave(); },
     time() { for (let k = 0, n = 5 + Math.floor(rnd() * 60); k < n; k++) g.update(0.05); },
   };
+  if (late && !from) { g.world.gold += 9000; for (let k = 0; k < 14; k++) { acts.plan(); acts.build(); acts.level(); acts.path(); acts.fit(); acts.keystone(); } }
   const names = Object.keys(acts), close = mulberry32(seed * 7919);
   for (let s = 0; s < steps && errors.length < 6; s++) {
     if (g.run.phase === 'victory') g.continueEndless();

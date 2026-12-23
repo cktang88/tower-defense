@@ -1,17 +1,25 @@
 {
- "note": "Random play on each map after the fixes to the militia and to closing the page: new seeds.",
+ "note": "The harder siege of d3b3a71: random play with companies, Kiln, Halo, Catalyst, the new relics and Echo Chamber on each map, and runs from just before it gone on with in it.",
  "runs": [
-  "tools/fuzz/player.mts 8 260 200 0 0",
-  "tools/fuzz/player.mts 8 260 210 1 1",
-  "tools/fuzz/player.mts 8 260 220 0 2",
-  "tools/fuzz/player.mts 8 260 230 1 3",
-  "tools/fuzz/player.mts 8 260 240 0 4",
-  "tools/fuzz/player.mts 8 260 250 1 5",
-  "tools/fuzz/player.mts 8 260 260 0 6",
-  "tools/fuzz/player.mts 8 260 270 1 7",
-  "tools/fuzz/player.mts 8 260 300 1 0",
-  "tools/fuzz/player.mts 8 260 320 1 2",
-  "tools/fuzz/player.mts 8 260 340 1 4",
-  "tools/fuzz/player.mts 8 260 360 1 6"
+  "tools/fuzz/player.mts 8 260 500 1 0",
+  "tools/fuzz/player.mts 8 260 510 1 1",
+  "tools/fuzz/player.mts 8 260 520 1 2",
+  "tools/fuzz/player.mts 8 260 530 1 3",
+  "tools/fuzz/player.mts 8 260 540 1 4",
+  "tools/fuzz/player.mts 8 260 550 1 5",
+  "tools/fuzz/player.mts 8 260 560 1 6",
+  "tools/fuzz/player.mts 8 260 570 1 7",
+  "tools/fuzz/player.mts 8 260 610 0 1",
+  "tools/fuzz/player.mts 8 260 630 0 3",
+  "tools/fuzz/player.mts 8 260 650 0 5",
+  "tools/fuzz/player.mts 8 260 670 0 7",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 0 5 6 1",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 1 5 6 11",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 2 5 6 21",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 3 5 6 31",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 4 5 6 41",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 5 5 6 51",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 6 5 6 61",
+  "tools/fuzz/oldsaves.mts 6413436867442577a581c5fd759689735471664f 7 5 6 71"
  ]
 }
