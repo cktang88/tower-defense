@@ -60,6 +60,7 @@ import { towerName } from './game/circuit-text';
 import { drop, handKey, handLine, handThrow, handWays, holding, stepBack, takePower, turnWay, useAt, useOn } from './game/hand';
 import { aimAt, type Aim } from './game/powers';
 import { enrol, open, firstView } from './game/stages';
+import { OPENING, openingCamera, sightOf } from './render/opening';
 import { AimRenderer } from './render/aim';
 import { drawnX, drawnZ } from './render/horde/place';
 import { lieOn, MarkerRenderer } from './render/markers';
@@ -266,9 +267,10 @@ export class App {
     this.enterWorld();
     if (this.quick) this.towers.prewarmBlueprints(g.run.blueprints); else blueprints(this);
     this.rig.giveBack();
-    this.rig.target.set(0, 0, -16); // the roads on their way to the gate: where the first towers go
-    this.rig.wantDist = 92;
-    const look = g.level?.look ?? firstView(g); if (look) { this.rig.target.set(look[0], 0, look[1]); this.rig.wantDist = look[2]; }
+    const look = g.level?.look ?? firstView(g) ?? OPENING;
+    this.rig.target.set(look[0], 0, look[1]); this.rig.wantDist = look[2];
+    const opens = sightOf(openingCamera(g.map, look, this.engine.camera.aspect)); // the player may look elsewhere now: whatever is in either picture is not skipped
+    g.sight = (x, y, z) => opens(x, y, z) || sightOf(this.engine.camera)(x, y, z);
     if (flags.demo) {
       this.demo(flags.demo);
       const ts = this.game.world.towers;

@@ -6,19 +6,11 @@ const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } }; // eslint-disable-line @typescript-eslint/no-explicit-any
 const { Game } = await import('../src/game/game');
 const { LEVELS } = await import('../src/game/levels');
-const { enrol, firstView } = await import('../src/game/stages');
+const { enrol, firstView, unlockEverything } = await import('../src/game/stages');
 const { STEP } = await import('../src/game/clock');
-const { CameraRig } = await import('../src/render/camera');
+const { OPENING, openingCamera: view, sightOf } = await import('../src/render/opening');
 const { heightAt, pathPoint } = await import('../src/sim/map');
-type MapData = import('../src/sim/map').MapData;
 
-/** the camera as a battle starts, at 16:9 */
-function view(map: MapData, at: [number, number, number]) {
-  const rig = new CameraRig(new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 900));
-  rig.ground = (x, z) => heightAt(map, x, z); rig.target.set(at[0], 0, at[1]); rig.dist = rig.wantDist = at[2];
-  for (let k = 0; k < 90; k++) rig.update(1 / 60);
-  rig.cam.updateMatrixWorld(); rig.cam.updateProjectionMatrix(); return rig.cam;
-}
 /** share of the first wave that falls in view at 16:9, with towers on the spots the level offers */
 function fallsInView(id: string): { share: number; n: number; towers: number } {
   const g = new Game(); enrol(g.meta, false); g.newRun(1, { level: id });
@@ -77,5 +69,28 @@ test('the ring of a building spot lies on the slope: no part of its line is unde
       airs.sort((a, b) => a - b); // over the edge of the chasm it hangs free, and that is not counted
       assert.ok(airs[0] > 0.1 && airs[airs.length >> 1] < 2, `${l.id} ${x},${z}: ${airs[0].toFixed(2)} to ${airs[airs.length >> 1].toFixed(2)} m`);
     }
+  }
+});
+
+/** seconds from Begin wave to the first enemy in the opening picture, with the unseen march or played out; and what had happened by then */
+function firstSeen(layout: number, wave: number, towers: boolean, skip: boolean, learner = false) {
+  const g = new Game(); if (learner) enrol(g.meta, false); else unlockEverything(g.meta); g.newRun(3, { layout }); g.run.wave = wave - 1; const w = g.world, sight = sightOf(view(g.map, firstView(g) ?? OPENING)); w.gold = 1e5;
+  if (towers) for (const p of g.map.paths) for (const d of [30, 60, 110]) { const q = pathPoint(p, Math.max(8, p.length - d), { x: 0, z: 0, tx: 0, tz: 0 }); for (const r of [7, 9, 11]) if (g.placeTower(g.run.blueprints[0], q.x - q.tz * r, q.z + q.tx * r)) break; }
+  if (skip) g.sight = sight;
+  g.startWave(); const t0 = w.time;
+  const seen = () => { for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && sight(w.eX[i], w.eY[i] + 1, w.eZ[i])) return true; return false; };
+  let real = 0; for (; real < 120 && !seen(); real += STEP) g.frame(STEP);
+  return { real, world: w.time - t0, w, g };
+}
+test('in a siege the first enemy is in view 5 to 10 seconds after Begin wave, on every map', () => {
+  for (let layout = 0; layout < 8; layout++) for (const [wave, learner] of [[1, true], [2, true], [4, true], [1, false], [9, false], [14, false], [19, false]] as [number, boolean][]) { const { real } = firstSeen(layout, wave, false, true, learner); assert.ok(real >= 5 && real <= 10, `map ${layout}, wave ${wave}${learner ? ', a first siege' : ''}: ${real.toFixed(1)} s`); }
+});
+test('the march nobody sees changes nothing: the same battle as when every second of it is waited for', () => {
+  const sum = (w: { eCount: number; eAlive: Uint8Array; eX: Float32Array; eZ: Float32Array; eHp: Float32Array; gold: number; lives: number }) => { let s = w.gold * 7 + w.lives; for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) s = (s * 31 + w.eX[i] * 3 + w.eZ[i] * 5 + w.eHp[i]) % 1e9; return s; };
+  for (const [layout, wave] of [[0, 6], [3, 3], [7, 9]]) {
+    const a = firstSeen(layout, wave, true, true), b = firstSeen(layout, wave, true, false), end = Math.max(a.w.time, b.w.time) + 20;
+    assert.ok(b.real - a.real > 3, `map ${layout}: ${a.real.toFixed(1)} s in place of ${b.real.toFixed(1)}`);
+    for (const g of [a.g, b.g]) while (g.world.time < end - STEP / 2) g.frame(STEP);
+    assert.equal(a.w.time, b.w.time); assert.equal(sum(a.w), sum(b.w), `map ${layout}, wave ${wave}`); assert.equal(a.g.run.mana, b.g.run.mana);
   }
 });

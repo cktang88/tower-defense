@@ -3,6 +3,7 @@ import { SPEC_BY_ID, pendingSpecTier, specFits } from '../sim/specs';
 import { mergeTowers } from './absorb';
 import { CORE_BY_ID, CORE_SLOTS, rollKeystoneOffer, turnRecipe } from '../sim/cores';
 import { Blend, StepClock, STEP } from './clock';
+import { arriving, calmOf, LONGEST, LOOK_EVERY, type Sight } from './approach';
 import { Notifier, classifyAnnouncement, defaultTier, type Tier, type ToastKind } from './notify';
 import { LADDER, clampDanger, dangerEssence, hardshipsAt, oldHardships, pactPoints, stepOfBoth } from './danger';
 import { prog, MASTER_BY_ID, runRules, keystonePool, partKnown, SEALED_PARTS, recordRun, recordBestiary, bankAbandoned, rewardInfo, type Recap } from './meta';
@@ -166,6 +167,8 @@ export const REFORGE_FEE = 15;
 const ONCE: ComboId[] = ['shatter', 'flashfire', 'grounding', 'anvil', 'packed'];
 /** foes from which a step is spread over the frames up to it (Game.frame) */
 const SPREAD_FROM = 1000;
+/** how much of a frame the unseen march may take, ms */
+const MARCH_MS = 11;
 export class Game {
   map!: MapData;
   world!: World;
@@ -328,7 +331,8 @@ export class Game {
     const r = this.run;
     if (r.phase !== 'build' && r.phase !== 'wave') return;
     // the pre-wave state is the save point: quitting mid-wave replays this wave rather than skipping it
-    if (r.phase === 'build') this.autosave();
+    const fresh = r.phase === 'build'; // not called early: then the last wave is still about
+    if (fresh) this.autosave();
     r.opened = []; // the card had its whole break
     const n = this.nextWaveNumber;
     const plan = this.planFor(n, r.seed, r.greed);
@@ -352,12 +356,30 @@ export class Game {
     r.wave = n;
     this.toast(plan.boss ? `☠ ${plan.label} approaches!` : `Wave ${n}: ${plan.label} — ${plan.total.toLocaleString()} enemies`, plan.boss ? 'epic' : 'info', plan.boss ? 3 : 0);
     if (this.level) this.marchOn(this.level);
+    else if (this.sight && fresh) this.offstage = { left: LONGEST, calm: calmOf(this.world), w: this.world };
     this.emit();
   }
   /**
    * An opening battle does not show an empty road: the walk from the mouth of the road to just below the opening view passes at once, up to a
    * minute of it. The same steps run as if one had waited, so the company arrives as it always did.
    */
+  /** set by the screen: is this place in the picture, now or as the battlefield opens? Without it (tools, tests) every step is played out */
+  sight: Sight | null = null;
+  private offstage: { left: number; calm: number; w: World } | null = null;
+  /** the part of the march nobody sees, a slice a frame (approach.ts); true while it lasts */
+  private marchUnseen(): boolean {
+    const u = this.offstage, w = this.world;
+    if (!u) return false;
+    const said = w.events.length, shown = w.numbers.length, t0 = performance.now();
+    while (this.sight && u.w === w && this.run.phase === 'wave' && u.left > 0 && calmOf(w) === u.calm && !arriving(w, this.sight)) {
+      for (let k = 0; k < LOOK_EVERY; k++) this.runSteps(1, STEP); // one by one, as in play: sums of time come out the same to the last digit
+      u.left -= LOOK_EVERY * STEP;
+      w.events.length = Math.min(said, w.events.length); w.numbers.length = Math.min(shown, w.numbers.length); // nobody hears or sees what passed
+      if (performance.now() - t0 > MARCH_MS) return true;
+    }
+    this.offstage = null;
+    return false;
+  }
   private marchOn(l: LevelDef) {
     const w = this.world, near = () => { for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && (w.eS[i] >= (l.from[w.ePath[i]] ?? l.from[0]) || w.eHp[i] < w.eMaxHp[i])) return true; return false; };
     const said = w.events.length, shown = w.numbers.length;
@@ -1112,6 +1134,7 @@ export class Game {
   frame(realDt: number, lateBy = 0) {
     this.blend.end(); // only if the last frame failed half way
     if (!this.live()) return;
+    if (this.marchUnseen()) { this.uiTick(realDt); return; }
     const slow = this.hitStop > 0 ? 0.12 : this.slowFor > 0 ? 0.3 : 1;
     if (this.hitStop > 0) this.hitStop -= realDt; else if (this.slowFor > 0) this.slowFor -= realDt;
     const steps = this.clock.owe(realDt + lateBy, this.speed * slow);
