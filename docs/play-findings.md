@@ -138,3 +138,16 @@ Plans of 150 seeds on every map, a returning player, no Danger or Greed. Flyers,
   that no tower meets one wave earlier ("Wave 7 brings about 35 flyers from the west and the east"). Before, nothing was said ahead of the wave itself.
 - Not solved by that: wave 8 still costs more than 15 in 20 of 48 battles with mixed weapons, and Orbs only need two new towers by wave 7.
 - A late wave with one theme on every road (Rime Host, Black Wings) puts 3,200 to 3,600 of about 4,500 lives in the air in wave 17; any other wave 17 puts 130 to 230 there.
+
+## A siege on High with two Focus Lenses, no Bolt Gatling (The Quarry, one run)
+
+Defeat in wave 10. The Lens is a reward card; for this test it was given at the start. One Siege Orb, two Lenses, one Tesla, one Harpoon, everything but Orb and Harpoon with Lightning.
+
+- Until wave 9 the best run so far: 9 lives lost to flyers in waves 1 and 2, none after the second Lens stood (it covers one side each), where the run before had lost 80 by wave 8.
+- Wave 10 was a host of 253 Rime Wraiths from both sides. 38 got through and took all 75 lives. The panel had said "At least 2 of your 5 towers can hit them", which sounds like enough, and nothing said that
+  Lightning hurts wraiths less. Replayed in the sim without spells: 333 lives lost with Lightning, 146 with Arcane on the same towers. About one wave 10 in five is such a flock (87 of 400 plans).
+  *Now* the panel says it one wave earlier: "Wave 10 comes through the air: about 251 Rime Wraiths. Frost, Poison and Lightning hurt them less." The count is unchanged; the fight is still hard.
+- The new light: the crowd burnt out to white by its sun edge (fixed by 9734f53, seen right afterwards). Road and enemies read well before a battle.
+- Open: scorch marks. With one fire Siege Orb the whole land between the towers is black by the end of a wave and the road can no longer be seen, only its pale kerb (waves 7 and 8, Barrows and snow).
+- Open: Rime Wraiths, pale blue, are hard to see against snow. Imps and burning wraiths are easy.
+- No grey dust over the road. In wave 8 a few round white puffs and one bright "Steam" cloud covered an ogre and part of a tower for a moment (Siege Orb and Harpoon fire on wet or frozen foes).

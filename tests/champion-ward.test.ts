@@ -83,3 +83,10 @@ test('a swarm of flyers that no tower meets is announced one wave earlier', asyn
   T('arc', 16, -46); assert.equal(airSoon(g), '', 'both sides are met');
   g.world.towers.length = 1; g.run.phase = 'wave'; assert.equal(airSoon(g), '', 'not in battle');
 });
+test('a wave that comes mostly through the air is announced even when towers meet it, with what hurts it less', async () => {
+  const { airSoon } = await import('../src/ui/wave');
+  const g = new Game(); g.newRun(468841, { layout: 2 }); g.world.gold = 1e5; g.run.wave = 8; // 9 is next, 10 is a host of wraiths
+  for (const [x, z] of [[-17, -52.5], [16, -46]]) assert.ok(g.world.placeTower({ delivery: 'arc', element: 'lightning', mods: [], when: 'none', what: 'nova' }, x, z));
+  assert.match(airSoon(g), /Wave 10 comes through the air: about 2\d\d Rime Wraiths\. <b>Frost, Poison and Lightning hurt them less/);
+  g.run.wave = 7; assert.equal(airSoon(g), '', 'wave 9 is on foot');
+});

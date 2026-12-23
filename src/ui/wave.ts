@@ -14,7 +14,7 @@ import { TRAITS, ELEMENT_WORD } from '../sim/surface';
 import { flyerLines } from './air';
 import { foePic } from './art';
 import { FOR_ONE } from './jobs';
-import { DELIVERIES } from '../sim/components';
+import { ELEMENTS, DELIVERIES, type ElementId } from '../sim/components';
 import { DEAR, livesOf } from '../game/warnings';
 import { AFFIX } from '../sim/enemies';
 
@@ -72,6 +72,15 @@ function unmet(g: Game, plan: WavePlan): { n: number; from: string } {
   const free = flyerRoads(g.map, plan, g.world.towers, (t) => g.world.effectiveRange(t)).filter((q) => !q.near && q.flyers >= FLOCK && g.map.paths[q.path]).sort((a, b) => b.flyers - a.flyers);
   return { n: free.reduce((s, q) => s + q.flyers, 0), from: free.map((q) => roadName(g.map.paths[q.path]).toLowerCase()).join(' and the ') };
 }
+/** a wave that comes mostly through the air ends runs even where towers meet it: its kind, and what hurts that kind less */
+const FLOCKS = 100;
+function flock(n: number, plan: WavePlan): string {
+  const by = new Map<EnemyKind, number>();
+  for (const q of plan.groups) if (ENEMY_TYPES[ENEMY_INDEX[q.kind]].flying) by.set(q.kind, (by.get(q.kind) ?? 0) + q.count);
+  const top = [...by].sort((x, y) => y[1] - x[1])[0]; if (!top || top[1] < FLOCKS || top[1] < plan.total * 0.3) return '';
+  const d = ENEMY_TYPES[ENEMY_INDEX[top[0]]], less = (Object.entries(d.resist) as [ElementId, number][]).filter(([, v]) => v >= 0.3).map(([e]) => ELEMENTS[e].name);
+  return airWarn(`Wave ${n} comes through the air: about ${top[1].toLocaleString('en')} ${esc(d.name)}s.${less.length ? ` <b>${less.join(', ').replace(/, ([^,]*)$/, ' and $1')} ${less.length > 1 ? 'hurt' : 'hurts'} them less.</b>` : ''}`);
+}
 /** so many flyers that nothing meets are worth a word one wave earlier, while there is gold to come for a tower */
 const SWARM = 15;
 const later = new WeakMap<object, { wave: number; plan: WavePlan }>(); // the panel is drawn often, a plan is not free
@@ -80,7 +89,8 @@ export function airSoon(g: Game): string {
   if (r.level || r.phase !== 'build' || (n > TOTAL_WAVES && !r.endless) || !g.world.towers.some((t) => t.recipe.delivery !== 'prism')) return '';
   let q = later.get(r); if (q?.wave !== n) later.set(r, q = { wave: n, plan: g.planFor(n, r.seed) });
   const free = unmet(g, q.plan);
-  return free.n < SWARM ? '' : airWarn(`Wave ${n} brings about ${free.n.toLocaleString('en')} flyers from the ${free.from}. <b>${groundOnly(g) ? 'None of your towers can hit flyers' : 'No tower of yours reaches them there yet'}.</b>`);
+  if (free.n < SWARM) return flock(n, q.plan);
+  return airWarn(`Wave ${n} brings about ${free.n.toLocaleString('en')} flyers from the ${free.from}. <b>${groundOnly(g) ? 'None of your towers can hit flyers' : 'No tower of yours reaches them there yet'}.</b>`);
 }
 /** the one thing worth saying aloud before this wave */
 export function waveWarning(g: Game, plan: WavePlan): string {
