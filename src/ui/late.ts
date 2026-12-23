@@ -30,4 +30,4 @@ export const homelandOpen = (): boolean => !!got?.homelandOpen();
 const no = (..._: unknown[]): boolean => false, nothing = (..._: unknown[]): void => {};
 export const noReport = { open: false, holds: false, heatOn: false, heatBy: 'damage' as HeatBy, onTower: (_id: number): void => {}, render: nothing, begin: nothing, toggleHeat: nothing, act: no, key: no, tip: (..._: unknown[]) => '' };
 export const noFx = { onSting: undefined as ((k: UiSting) => void) | undefined, scan: nothing, evolution: nothing };
-export const noInspector = { open: false, weFroze: false, follow: false, idx: -1, serial: 0, type: 0, close: nothing, inspect: nothing, update: nothing, focus: () => null, setLive: nothing, enter: no, portraitRect: () => null };
+export const noInspector = { open: false, weFroze: false, buried: false, follow: false, idx: -1, serial: 0, type: 0, close: nothing, inspect: nothing, update: nothing, focus: () => null, setLive: nothing, enter: no, portraitRect: () => null };

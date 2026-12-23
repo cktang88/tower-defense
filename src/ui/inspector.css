@@ -13,9 +13,9 @@
   border-image: var(--frame-iron) var(--frame-iron-slice) / var(--fr) round; }
 .insp-portrait.elite::after { --fr: 24px; border-image: var(--frame-bronze) var(--frame-bronze-slice) / var(--fr) round; }
 .insp-portrait.boss::after { --fr: 24px; border-image: var(--frame-bronze) var(--frame-bronze-slice) / var(--fr) round; filter: sepia(0.5) hue-rotate(-28deg) saturate(2.2) drop-shadow(0 0 8px #ff4a2a99); }
-/* stand-in until the live view is up (UI harness, first frame): the kind's glyph on dark stone */
-.insp-fallback { position: absolute; inset: 6px; display: grid; place-items: center; background: var(--tex-stone) center / 128px; filter: brightness(0.5); }
-.insp-fallback .gi { width: 84px; height: 84px; filter: drop-shadow(0 2px 4px #000); }
+/* stand-in until the live view is up (UI harness, first frame), and while a foe is underground: its painted face on dark stone */
+.insp-fallback { position: absolute; inset: 6px; display: grid; place-items: center; background: linear-gradient(#0009, #0009), var(--tex-stone) center / 128px; }
+.insp-fallback .fp { width: auto; height: 94%; aspect-ratio: 1; align-self: end; border: 0; border-radius: 0; box-shadow: none; background-color: transparent; background-image: url("/assets/ui/foes@2x.webp"); }
 .insp-portrait.live .insp-fallback { display: none; }
 .insp-slain { position: absolute; left: 20px; right: 20px; top: 62px; text-align: center; font: 400 38px/1.2 'Pirata One', 'Cinzel', serif; letter-spacing: 0.08em; color: #ff7a5a; z-index: 2;
   text-shadow: 0 2px 0 #000, 0 0 14px #000, 0 0 4px #000; background: var(--rar-plate-r0, none); transform: rotate(-4deg); }

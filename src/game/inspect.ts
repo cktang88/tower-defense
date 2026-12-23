@@ -155,7 +155,7 @@ export function statuses(w: World, i: number): Status[] {
   const T = TRAIT_BY_ID[w.eTrait[i]];
   if (T) { out.push({ id: 'trait', name: T.name, icon: 'warning', t: 0, detail: T.text, tone: 'bad' }); }
   if (w.eShield[i] > 0) out.push({ id: 'ward', name: 'Warded', icon: 'shield', t: 0, detail: `${Math.round(w.eShield[i])} ward`, tone: 'bad' });
-  if (w.eBuried[i]) out.push({ id: 'buried', name: 'Burrowed', icon: 'warning', t: 0, detail: 'cannot be hit', tone: 'bad' });
+  if (w.eBuried[i]) out.push({ id: 'buried', name: 'Underground', icon: 'warning', t: 0, detail: 'cannot be hit', tone: 'bad' });
   return out;
 }
 

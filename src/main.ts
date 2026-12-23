@@ -1193,7 +1193,7 @@ export class App {
     this.sleeper.frame(this.settled && !this.quick);
     perf.time('render', () => this.engine.render());
     if (!this.quick) health.frame(this.engine);
-    this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.horde.closeUpMesh(this.inspector.type))));
+    this.inspector.setLive(perf.time('portrait', () => this.inspectView.render(this.inspector.portraitRect(), this.inspector.buried ? null : this.horde.closeUpMesh(this.inspector.type))));
     g.blend.end();
     if (++this.frames === 3) {
       const ready = () => { window.__ready = true; }; // for the tools: from here on beginRun() starts at once

@@ -14,6 +14,7 @@ import { KIND_ICON, showHomeland } from './homeland';
 export { showHomeland, hideHomeland, homelandOpen } from './homeland';
 import { saveMeta } from '../game/run';
 import { gloss, glossed } from './glossary';
+import { foePic } from './art';
 import {
   affixTitles, AFFIX_ICON, AFFIX_TEXT, resistances, statuses, vitals, damageTaken, kin, bossPhases, visualSize,
 } from '../game/inspect';
@@ -137,6 +138,9 @@ export class Inspector {
 
   private live = false;
   /** the canvas now shows the close-up: drop the glyph stand-in */
+  /** it digs: nothing to see through the lens, so the card shows its painted face */
+  get buried(): boolean { return this.idx >= 0 && !this.fallen && this.w.eBuried[this.idx] !== 0; }
+
   setLive(on: boolean) { if (on !== this.live) { this.live = on; this.nodes.portrait?.classList.toggle('live', on); } }
 
   /** where the unit is this frame (its last spot once it has fallen) */
@@ -273,7 +277,7 @@ export class Inspector {
     const ticks = boss ? '<i class="tick" style="left:66%"></i><i class="tick" style="left:33%"></i>' : '';
     return `
       <div class="insp-portrait ${this.live ? 'live' : ''} ${this.fallen ? 'fallen' : ''} ${boss ? 'boss' : elite ? 'elite' : ''}" data-n="portrait">
-        <div class="insp-fallback">${icon(KIND_ICON[kind])}</div>
+        <div class="insp-fallback">${foePic(kind)}</div>
         <div class="insp-vitals">
           <span title="Ground speed (chill and stuns apply)">${icon('speed')}<b data-n="speed"></b></span>
           <span title="Lives it costs if it reaches the gate">${icon('heart')}<b data-n="threat"></b></span>
