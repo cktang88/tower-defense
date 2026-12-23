@@ -5,10 +5,9 @@
 // filter at a noise-warped position, so nothing on the ground shows a 2 m square.
 //
 //   A: r fire   g ice   b water  a plague
-//   B: r burnt  g fog   b corpse a smoke (Censer-bearers)
+//   B: r burnt  g fog   b something lies near (GroundLayers.stir)  a smoke (Censer-bearers)
 //
-// Adding a layer (Corpse Strata): call `ground.setLayer(CORPSE, k, 0..1)` for each cell that changed, then draw it at
-// LAYER HOOK below, where `B.z` is the smooth 0..1 value. Easing and upload happen by themselves.
+// The corpse layer (setLayer(CORPSE, ...)) is kept on the processor only: nothing draws it from the picture.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { SOOT } from '../fx/soot';
@@ -45,6 +44,8 @@ export const texA = mkTex(), texB = mkTex();
 
 export const FIRE = 0, ICE = 1, WATER = 2, PLAGUE = 3, BURNT = 4, FOG = 5, CORPSE = 6, SMOKE = 7;
 const LAYERS = 8;
+/** cells: the ragged warp of the shader moves a read by 1.2 at most, its smooth filter looks 2 further */
+const REACH = 4;
 /** what is left of a layer off the road */
 const SMOULDER = 0.14;
 /** seconds to appear and to fade, per layer */
@@ -71,14 +72,25 @@ export class GroundLayers {
   /** milliseconds the last update took */
   ms = 0;
 
-  private wake(k: number) { if (!this.on[k]) { this.on[k] = 1; this.live.push(k); } }
+  private wake(k: number) { if (!this.on[k]) { this.on[k] = 1; this.live.push(k); this.stir(k, 1); } }
+
+  /** how many live cells lie within REACH of each; the picture has a one (B.z) where any does. The rest of the ground, most of the
+   *  screen in a fight, sees with one read that nothing lies there, instead of working out fifteen */
+  private round = new Uint8Array(CELLS);
+  private stir(k: number, by: 1 | -1): void {
+    const cx = k % SURF_N, cz = (k / SURF_N) | 0, D = texB.image.data as Uint8Array, x1 = Math.min(SURF_N - 1, cx + REACH);
+    for (let z = Math.max(0, cz - REACH); z <= Math.min(SURF_N - 1, cz + REACH); z++) for (let x = Math.max(0, cx - REACH); x <= x1; x++) {
+      const q = z * SURF_N + x, n = this.round[q] += by; if (n === 0 || (n === 1 && by > 0)) { D[q * 4 + 2] = n ? 255 : 0; this.moved = true; }
+    }
+  }
+  private moved = false;
 
   /** set the target of an extra layer (0..1); the cell eases to it and the textures upload by themselves */
   setLayer(layer: number, k: number, value: number) { this.goal[layer][k] = value; if (value > 0) this.wake(k); }
 
   clear() {
     for (const k of this.live) { this.on[k] = 0; for (let l = 0; l < LAYERS; l++) this.v[l][k] = this.goal[l][k] = 0; }
-    this.live.length = 0;
+    this.live.length = 0; this.round.fill(0);
     (texA.image.data as Uint8Array).fill(0); (texB.image.data as Uint8Array).fill(0);
     texA.needsUpdate = texB.needsUpdate = true; groundLive.value = 0;
   }
@@ -117,13 +129,14 @@ export class GroundLayers {
         any += n + g; changed = true;
         // the outermost cells stay empty in the picture: the land beyond the board repeats them, as strips to the horizon
         const cx = k % SURF_N, cz = (k / SURF_N) | 0; if (cx < 1 || cz < 1 || cx >= SURF_N - 1 || cz >= SURF_N - 1) continue;
-        (l < 4 ? A : B)[k * 4 + (l & 3)] = n * 255;
+        if (l !== CORPSE) (l < 4 ? A : B)[k * 4 + (l & 3)] = n * 255;
       }
-      if (any > 0) L[w++] = k; else this.on[k] = 0;
+      if (any > 0) L[w++] = k; else { this.on[k] = 0; this.stir(k, -1); }
     }
     L.length = w;
     groundLive.value = 1;
-    if (changed) texA.needsUpdate = texB.needsUpdate = true;
+    if (changed || this.moved) texA.needsUpdate = texB.needsUpdate = true;
+    this.moved = false;
     this.ms = performance.now() - t0;
   }
 }
@@ -188,7 +201,9 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
     col.assign(o.color); rough.assign(o.rough); emi.assign(o.emissive); nrm.assign(o.normal);
     const rd: N = saturate(o.road).toVar(), pixV = pix.toVar();
     // the gorge floor under a bridge shares its cells with the deck: nothing lands down there
-    If(groundLive.greaterThan(0.5).and(P.y.greaterThan(CHASM_FLOOR + 8)), () => {
+    const near: N = float(0).toVar();
+    If(groundLive.greaterThan(0.5).and(P.y.greaterThan(CHASM_FLOOR + 8)), () => { near.assign((texture(texB, xz.add(MAP_HALF).div(MAP_HALF * 2)) as N).level(0).z); });
+    If(near.greaterThan(0.01), () => {
       const nz = (p: N, s: number, rot = 0): N => { // explicit mip: we are inside a branch
         const q = rot ? mat2(Math.cos(rot), -Math.sin(rot), Math.sin(rot), Math.cos(rot)).mul(p.div(s)) : p.div(s);
         return texture(getNoiseTexture(), q).level(max(log2(pixV.mul(512 / s)), 0));
@@ -290,7 +305,6 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
         col.assign(mix(col, c3(0xb9a8e0), hem.mul(dash).mul(0.6)));
       });
 
-      // ---- LAYER HOOK: B.z is the corpse layer (see the top of this file)
     });
     return mat4(vec4(col, rough), vec4(emi, 1), vec4(nrm, 0), vec4(0, 0, 0, 1));
   })();

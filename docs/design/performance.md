@@ -158,3 +158,20 @@ Measured on WebGL2 with software drawing. At normal speed (47 minutes, before th
 - Every foe a black hole threw looked along its whole road from the start. It starts from its own place now (`roadNextTo`, same result, `tests/road-next-to.test.ts`).
 - The damage numbers read the size of the page in every frame, which makes the browser lay it out first.
 - The interface is not worth more work: with the panel shut it costs the same.
+
+## The new light against the day before, on GitHub (December 2026)
+`.github/workflows/framecost.yml` compares the commits named in `tools/perf/framecost.json` by turns on one quiet machine: processor time of
+the software card, middle value, spread at most 4%. It ranks two versions; it says nothing about milliseconds on a real card. Here
+e623f46 against 0621e14 on High, zoom 62 and 120 (run 51272595028).
+
+| cpu ms | 62 before | 62 after | | 120 before | 120 after | |
+|---|---|---|---|---|---|---|
+| land, 320 x 180 | 7247 | 5003 | -31% | 6879 | 3933 | -43% |
+| wave 16, 600 foes in both | 12353 | 7806 | -37% | 9886 | 5560 | -44% |
+| the same, 960 x 540 | 27134 | 24120 | -11% | 20315 | 17354 | -15% |
+| wave 16 as each build plays it, 960 x 540 | 26624 | 32669 | +23% | 20110 | 18984 | -6% |
+
+- The last row does not compare like with like: wave 16 left 613 foes before and 3,305 after, 71 and 358 of them in view at zoom 62.
+- What fell is shapes: land in rows, simpler shapes for towers and buildings in the shadow map. **A pixel got about 10% dearer at 62 and 13% at 120**
+  (the difference between the two picture sizes), so whatever is added to the look now has to be paid for per pixel.
+- The bench redraws the shadow map every time; the game does so every second frame from the play camera.

@@ -163,6 +163,11 @@ for (let z = 0; z < zooms.length; z++) {
     const kids = scene.children.filter((o: any) => o.visible && !o.isLight && o.name !== 'light-rig'); kids.forEach((o: any) => { o.visible = false; }); await cost(1);
     const empty = await cost(); line += `\n    everything drawn ${(noMap - empty).toFixed(0)}\n    post and an empty scene ${empty.toFixed(0)}`; kids.forEach((o: any) => { o.visible = true; });
     const P = (engine as any).post; // contact shading over bare ground: in the full view it drowns in the noise of everything else
+    if (P?.setSteady) { // the whole view, by turns
+      const mid = (v: number[]): number => v.sort((a, b) => a - b)[v.length >> 1], on: number[] = [], off: number[] = [];
+      for (let k = 0; k < 5; k++) for (const s of [true, false]) { P.setSteady(s); await cost(1); (s ? on : off).push(await cost(2)); }
+      P.setSteady(true); line += `\n    the steady picture ${(mid(on) - mid(off)).toFixed(0)} of ${mid(on).toFixed(0)}`;
+    }
     if (P?.setAO) {
       const hid: any[] = []; scene.traverse((o: any) => { if ((o.isMesh || o.isSprite || o.isPoints) && o.visible && !/^terrain/.test(o.name)) { o.visible = false; hid.push(o); } });
       const on: number[] = [], off: number[] = []; for (let k = 0; k < 5; k++) for (const ao of [true, false]) { P.setAO(ao); await cost(1); (ao ? on : off).push(await cost(2)); }
