@@ -1,6 +1,6 @@
 // Loading timeline in a real browser: requests, bytes, and every main-thread block over 50 ms with what caused it.
 //   npx vite build --minify false --outDir <dist> && npx vite preview --outDir <dist> --port 4391 --strictPort &
-//   node tools/perf/loadtrace.mjs "http://localhost:4391/?seed=3&fast=1" [--play] [--waves 2] [--kbps 1600] [--shots dir] [--json out.json] [--warm]
+//   node tools/perf/loadtrace.mjs "http://localhost:4391/?seed=3&fast=1" [--play] [--waves 2] [--kbps 1600] [--cpu 4] [--shots dir] [--json out.json] [--warm]
 // --play starts a run from the title and follows it to the first playable frame; --waves N then plays N waves.
 // --runs N then starts N more runs and reports what stays in memory. The window is tiny (--w, --h) so that software pixels
 // don't drown the script time. Rendering here is software: GPU and shader-driver times mean nothing, script blocks and bytes do.
@@ -20,6 +20,7 @@ page.on('pageerror', (e) => console.log('pageerror', e.message));
 page.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text().slice(0, 300)); });
 if (has('warm')) { await page.goto(url); await page.waitForFunction(() => window.__ready, null, { timeout: 300000 }); await page.goto('about:blank'); reqs.clear(); }
 if (arg('kbps')) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: arg('kbps') * 128, uploadThroughput: 1e5 });
+if (arg('cpu')) await cdp.send('Emulation.setCPUThrottlingRate', { rate: +arg('cpu') }); // --cpu 4: a processor four times slower
 await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
 await cdp.send('Profiler.start');
 t0 = Date.now();
