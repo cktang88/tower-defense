@@ -29,7 +29,7 @@ export default async (THREE: typeof T) => {
     if (m) sprites = new m.GroundFx(base.scene, base.map);
   }
   let t = 0;
-  const run = (to: number) => { while (t < to) { S.update(1 / 30, rnd); t += 1 / 30; ground.update(S, 1 / 30, 1); } elementTime.value = 4 + t; sprites?.update(ground, base.camera, 1 / 30); };
+  const run = (to: number) => { while (t < to) { S.update(1 / 30, rnd); t += 1 / 30; ground.update(S, 1 / 30); } elementTime.value = 4 + t; sprites?.update(ground, base.camera, 1 / 30); };
   const deck = (u: number, r: number, f: (k: number) => void) => { const x0 = br!.x + Math.sin(br!.angle) * u, z0 = br!.z + Math.cos(br!.angle) * u; for (let z = -r; z <= r; z++) for (let x = -r; x <= r; x++) if (x * x + z * z <= r * r) f(S.cell(x0 + x, z0 + z)); };
   const lay = () => {
     if (br) { deck(-8, 3.5, (k) => S.ignite(k, 9, 1)); deck(0, 3.5, (k) => S.glaze(k, 1)); deck(8, 3.5, (k) => S.shed(k, 5, 6, 1)); return; }

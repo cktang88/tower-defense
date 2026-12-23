@@ -19,38 +19,38 @@ import { gameplayCamera } from '../tools/lightrender/metrics.mts';
 const map = generateMap(3, 'barrows');
 const p = pathPoint(map.paths[0], 70, { x: 0, z: 0, tx: 0, tz: 0 });
 
-test('ground cells ease in and out, scorched earth stays for the wave and heals at the next', () => {
+test('ground cells ease in and out, scorched earth fades once the fire is out', () => {
   const S = new Surface(map), g = new GroundLayers(), k = S.cell(p.x, p.z);
   S.fuel.fill(0); // nothing for the fire to creep over
   S.ignite(k, 10, 1);
-  g.update(S, 0.05, 1);
+  g.update(S, 0.05);
   assert.ok(g.v[FIRE][k] > 0.1 && g.v[FIRE][k] < 0.6, 'fire does not pop in');
-  for (let t = 0; t < 8; t += 0.1) { S.update(0.1, () => 0.99); g.update(S, 0.1, 1); }
+  for (let t = 0; t < 8; t += 0.1) { S.update(0.1, () => 0.99); g.update(S, 0.1); }
   assert.equal(S.kind[k], SURF.NONE);
-  assert.equal(g.v[FIRE][k], 0); assert.equal(g.v[BURNT][k], 1);
-  for (let t = 0; t < 7; t += 0.1) g.update(S, 0.1, 2);
+  assert.equal(g.v[FIRE][k], 0); assert.ok(g.v[BURNT][k] > 0.05, 'the mark is still there');
+  for (let t = 0; t < 13; t += 0.1) g.update(S, 0.1);
   assert.equal(g.v[BURNT][k], 0); assert.equal(g.live.length, 0, 'a clean field costs nothing');
 });
 
 test('another agent can add a ground layer with setLayer alone', () => {
   const S = new Surface(map), g = new GroundLayers(), k = S.cell(p.x, p.z);
   g.setLayer(CORPSE, k, 0.5);
-  for (let t = 0; t < 1; t += 0.1) g.update(S, 0.1, 1);
+  for (let t = 0; t < 1; t += 0.1) g.update(S, 0.1);
   assert.equal(g.v[CORPSE][k], 0.5);
   g.setLayer(CORPSE, k, 0);
-  for (let t = 0; t < 2; t += 0.1) g.update(S, 0.1, 1);
+  for (let t = 0; t < 2; t += 0.1) g.update(S, 0.1);
   assert.equal(g.live.length, 0);
 });
 
 test('a field of fire and ice stays inside the sprite caps and cost little CPU time', () => {
   const S = new Surface(map), g = new GroundLayers(), fx = new GroundFx(new THREE.Scene(), map), cam = gameplayCamera(new THREE.Vector3(0, 0, 0), 120);
   for (let k = 0; k < SURF_N * SURF_N; k++) if (k % 100 < 50) S.ignite(k, 10, 1); else S.glaze(k, 1);
-  for (let f = 0; f < 20; f++) { g.update(S, 0.05, 1); fx.update(g, cam); }
+  for (let f = 0; f < 20; f++) { g.update(S, 0.05); fx.update(g, cam); }
   assert.ok(g.v[ICE].some((v) => v > 0.9));
   assert.ok(fx.sprites.count > 40 && fx.sprites.count < 700, `sprites ${fx.sprites.count}`);
   assert.ok(fx.crystals.count > 100 && fx.crystals.count < 550, `crystals ${fx.crystals.count}`);
   const ms: number[] = [];
-  for (let f = 0; f < 30; f++) { g.update(S, 0.001, 1); fx.update(g, cam); ms.push(g.ms + fx.ms); }
+  for (let f = 0; f < 30; f++) { g.update(S, 0.001); fx.update(g, cam); ms.push(g.ms + fx.ms); }
   const med = ms.sort((a, b) => a - b)[15];
   console.log(`# ground: 10,000 live cells cost ${med.toFixed(2)} ms`);
   assert.ok(med < 8, `${med} ms`);
@@ -168,7 +168,7 @@ test('fire on the outermost cells never reaches the picture\'s border, which is 
   const { GroundLayers } = await import('../src/render/elements/ground'), { Surface, SURF_N, SURF } = await import('../src/sim/surface'), { generateMap } = await import('../src/sim/map');
   const g = new GroundLayers(), S = new Surface(generateMap(3, 'barrows'));
   for (const k of [0, SURF_N * 40, SURF_N * 40 + 1, SURF_N * 41 - 1]) { S.kind[k] = SURF.FIRE; S.life[k] = 5; if (!S.active.includes(k)) S.active.push(k); }
-  g.update(S, 1, 1);
+  g.update(S, 1);
   const { texA } = await import('../src/render/elements/ground') as any, A = texA.image.data as Uint8Array;
   assert.ok(A[(SURF_N * 40 + 1) * 4] > 100, 'one cell in, it burns');
   for (let i = 0; i < SURF_N; i++) for (const k of [i, i * SURF_N, i * SURF_N + SURF_N - 1, (SURF_N - 1) * SURF_N + i]) for (let c = 0; c < 4; c++) assert.equal(A[k * 4 + c], 0);

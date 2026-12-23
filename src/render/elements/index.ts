@@ -66,7 +66,7 @@ export class ElementFx {
   update(w: World, wave: number, dt: number, events: readonly FxEvent[]) {
     const t0 = performance.now();
     this.marks.open(); this.units.endUnits(w);
-    ground.update(w.surface, dt, wave);
+    ground.update(w.surface, dt);
     this.groundFx?.update(ground, this.engine.camera);
     let bursts = 0, back = 0;
     for (const e of events) {

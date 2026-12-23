@@ -9,6 +9,7 @@ import {
 import { fnoise, noise } from './noise';
 import { LOOK } from './palette';
 import { seen } from './view';
+import { SOOT } from './soot';
 import { getNoiseTexture } from '../environment/noiseTex';
 import { ss, capHDR, addGain } from './tslutil';
 
@@ -217,7 +218,7 @@ export class PatchRenderer {
           g.assign(C.mul(ss(0.2, 0, length(fract(p).sub(0.5)))).mul(pow(max(sin(t.mul(3).add(h.mul(40))), 0), 12)));
         });
         // a mark that does no harm thins out softly instead
-        const cover = harm.greaterThan(0).select(ss(0, k.equal(1).or(k.equal(2)).select(0.6, k.equal(4).select(0.22, 0.16)), de), ss(0.1, 1.2, de)).mul(M), al = a.mul(cover).min(0.98); // dense: sunlit snow must not shine through
+        const cover = harm.greaterThan(0).select(ss(0, k.equal(1).or(k.equal(2)).select(0.6, k.equal(4).select(0.22, 0.16)), de), ss(0.1, 1.2, de)).mul(M), al = a.mul(cover).mul(harm.lessThanEqual(0).and(k.equal(0)).select(SOOT.fresh / 0.67, 1)).min(0.98); // dense: sunlit snow must not shine through
         out.assign(vec4((col as N).mul(al).add(capHDR(g, 0.8).mul(max(addGain as N, 0.5)).mul(cover)), al));
       });
       return out;

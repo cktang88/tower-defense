@@ -37,6 +37,8 @@ import { ProjectileRenderer } from './projectiles';
 import { FieldRenderer } from './fields';
 import { GROUND } from './patches';
 import { DamageNumbers } from './numbers';
+import { SOOT as DARK, settle, soot, type Mark } from './soot';
+import { burntAt } from '../elements/ground';
 import { AreaTowerFx } from './areafx';
 import { emitterWorld, meteorSkyOrigin } from '../../sim/muzzles-area';
 import { MUZZLE, muzzlePose, newPose, nearestComet, ringCentre, ringPoint, cometAngle, RING_COMETS } from '../../sim/muzzles';
@@ -71,7 +73,7 @@ const LOCAL_FREE = 3;     // bursts allowed in a neighbourhood before fading
 type CastSpell = Extract<FxEvent, { t: 'cast' }>['spell'];
 
 interface TFlash { active: boolean; x: number; y: number; z: number; s0: number; s1: number; col: RGB; int: number; life: number; age: number; shape: number; param: number }
-interface TDecal { active: boolean; dark: boolean; x: number; y: number; z: number; r: number; col: RGB; int: number; life: number; age: number; kind: number; rot: number; seed: number; progress: boolean; turn: number }
+interface TDecal { active: boolean; dark: boolean; x: number; y: number; z: number; r: number; col: RGB; int: number; life: number; age: number; kind: number; rot: number; seed: number; progress: boolean; turn: number; /** the most darkness its place may take; what it covers this frame */ cap?: number; show?: number }
 interface TWall { active: boolean; x: number; y: number; z: number; r0: number; r1: number; h: number; col: RGB; int: number; life: number; age: number; kind: number; seed: number }
 interface TMeteor { active: boolean; x: number; y: number; z: number; radius: number; element: ElementId; age: number; delay: number; seed: number; proj: Projectile; fell: boolean; sx: number; sy: number; sz: number; hop: boolean; big: number; slam: boolean }
 interface TLight { light: Lamp; int: number; decay: number }
@@ -467,11 +469,11 @@ export class FxRenderer {
   }
 
   private decal(dark: boolean, x: number, y: number, z: number, r: number, col: RGB, int: number, life: number, kind: number, progress = false, rot = rnd() * 6.28, turn = 0) {
-    if (dark && kind === DDARK.SCORCH) int *= this.bare(x, z);
+    if (dark) life = Math.min(life, DARK.secs);
     // marks of one kind on one place do not pile up: the next blast refreshes the one that is there
     if (!progress) for (const o of this.decals) if (o.active && o.kind === kind && o.dark === dark && !o.progress && !turn && o.r >= r * 0.8 && hypot(o.x - x, o.z - z) < o.r * 0.35) { o.age = Math.min(o.age, 0.12); o.life = Math.max(o.life, life); return; }
     const d = this.decals[this.dCur]; this.dCur = (this.dCur + 1) % this.decals.length;
-    d.active = true; d.dark = dark; d.x = x; d.y = y; d.z = z; d.r = r; d.col = col; d.int = dark ? int : int * this.iMul; d.life = life; d.age = 0; d.kind = kind; d.progress = progress; d.rot = rot; d.turn = turn; d.seed = rnd();
+    d.active = true; d.dark = dark; d.x = x; d.y = y; d.z = z; d.r = r; d.col = col; d.int = dark ? int : int * this.iMul; d.life = life; d.age = 0; d.kind = kind; d.progress = progress; d.rot = rot; d.turn = turn; d.seed = rnd(); d.cap = d.show = undefined;
   }
 
   private wall(x: number, y: number, z: number, r0: number, r1: number, h: number, col: RGB, int: number, life: number, kind: number) {
@@ -497,6 +499,23 @@ export class FxRenderer {
     best.int = int; best.decay = decay;
   }
 
+  /** the marks on the ground share what darkness it may take (fx/soot.ts) */
+  private marks: Mark[] = []; private markOf: number[] = []; private covers = new Float32Array(400);
+  private sootAt(x: number, z: number, r: number): number { // a mark that touches the road counts as one on it
+    let w = 0; if (this.paved) { w = this.paved(x, z); for (let k = 0; k < 4 && w < 1; k++) w = Math.max(w, this.paved(x + (k < 2 ? (k * 2 - 1) * r * 0.6 : 0), z + (k > 1 ? (k * 2 - 5) * r * 0.6 : 0))); }
+    const road = Math.min(1, w); return soot(road, burntAt(x, z), DARK.fresh * (1 - 0.65 * road));
+  }
+  private darken() {
+    let n = 0;
+    for (let i = 0; i < this.decals.length; i++) {
+      const d = this.decals[i]; if (!d.active || !d.dark || (d.kind !== DDARK.SCORCH && d.kind !== DDARK.CRACK)) continue;
+      const k = d.age / d.life, m = this.marks[n] ??= { x: 0, z: 0, r: 0, a: 0, cap: 0 };
+      m.x = d.x; m.z = d.z; m.r = d.r; m.a = Math.min(1, d.int) * (d.kind === DDARK.CRACK ? 0.5 : 0.85) * (k < 0.4 ? 1 : (1 - k) / 0.6); m.cap = d.cap ??= this.sootAt(d.x, d.z, d.r); this.markOf[n++] = i;
+    }
+    settle(this.marks, n, this.covers);
+    for (let i = 0; i < n; i++) { const d = this.decals[this.markOf[i]]; d.show = this.covers[i] / (d.kind === DDARK.CRACK ? 0.5 : 0.85); }
+  }
+
   private updateTimed(dt: number) {
     for (const f of this.flashes) {
       if (!f.active) continue;
@@ -510,13 +529,15 @@ export class FxRenderer {
       if (it > 0.15) this.addCovNext += this.share(f.x, f.y, f.z, s * 0.35) * Math.min(1, it);
       this.sprites.add(f.x, f.y, f.z, s, f.col[0], f.col[1], f.col[2], it, f.shape, f.param, 1, f.param);
     }
+    this.darken();
     for (const d of this.decals) {
       if (!d.active) continue;
       d.age += dt;
       if (d.age >= d.life) { d.active = false; continue; }
       const k = d.age / d.life;
       const pool = d.dark ? this.darkDecals : this.glowDecals;
-      if (d.progress) pool.add(d.x, d.y, d.z, d.r, d.col[0], d.col[1], d.col[2], d.int, d.kind, k, d.rot, d.seed);
+      if (d.show !== undefined) pool.add(d.x, d.y, d.z, d.r, d.col[0], d.col[1], d.col[2], d.show, d.kind, d.progress ? k : 0, d.rot, d.seed);
+      else if (d.progress) pool.add(d.x, d.y, d.z, d.r, d.col[0], d.col[1], d.col[2], d.int, d.kind, k, d.rot, d.seed);
       else {
         const fade = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
         const grow = Math.min(1, d.age / 0.12);

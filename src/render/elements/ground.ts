@@ -11,6 +11,7 @@
 // LAYER HOOK below, where `B.z` is the smooth 0..1 value. Easing and upload happen by themselves.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { SOOT } from '../fx/soot';
 import { SURF, SURF_N, type Surface } from '../../sim/surface';
 import { MAP_HALF, CHASM_FLOOR, roadAt, type MapData } from '../../sim/map';
 import { getNoiseTexture } from '../environment/noiseTex';
@@ -47,7 +48,7 @@ const LAYERS = 8;
 /** what is left of a layer off the road */
 const SMOULDER = 0.14;
 /** seconds to appear and to fade, per layer */
-const UP = [0.18, 0.3, 0.25, 0.45, 0.5, 0.35, 0.4, 0.3], DOWN = [0.55, 0.9, 1.4, 0.9, 6, 1.0, 1.5, 0.45];
+const UP = [0.18, 0.3, 0.25, 0.45, 0.5, 0.35, 0.4, 0.3], DOWN = [0.55, 0.9, 1.4, 0.9, SOOT.secs, 1.0, 1.5, 0.45];
 
 export class GroundLayers {
   /** eased value of every cell, 0..1: v[layer][cell] */
@@ -67,7 +68,6 @@ export class GroundLayers {
   blaze(k: number): number { return Math.max(0, (this.v[FIRE][k] - SMOULDER) / (1 - SMOULDER)); }
   /** cells holding anything (the sprites iterate this) */
   readonly live: number[] = [];
-  private wave = -1;
   /** milliseconds the last update took */
   ms = 0;
 
@@ -85,12 +85,11 @@ export class GroundLayers {
 
   private due = 0; private odd = false;
   /** every other frame, with the time of both: things here fade over a good part of a second */
-  update(S: Surface, dt: number, wave: number) {
-    this.due += dt; this.odd = !this.odd; if (this.odd && this.due < 0.03 && wave === this.wave && this.live.length) { this.ms = 0; return; }
+  update(S: Surface, dt: number) {
+    this.due += dt; this.odd = !this.odd; if (this.odd && this.due < 0.03 && this.live.length) { this.ms = 0; return; }
     dt = this.due; this.due = 0;
     const t0 = performance.now();
     const G = this.goal, V = this.v, L = this.live;
-    if (wave !== this.wave) { this.wave = wave; G[BURNT].fill(0); } // the grass has grown back
     for (const k of S.active) this.wake(k);
     // smoke is a state: a cell is smoked while its stamp is this tick's
     const sm = S.smoke, tick = S.smokeTick;
@@ -108,7 +107,7 @@ export class GroundLayers {
       G[PLAGUE][k] = S.plagueT[k] > 0 ? 0.3 + 0.7 * way : 0;
       G[FOG][k] = S.fog[k] > 0 ? Math.min(1, S.fog[k]) : 0;
       G[SMOKE][k] = sm[k] === tick ? 1 : 0;
-      if (kind === SURF.FIRE) G[BURNT][k] = 1;
+      G[BURNT][k] = kind === SURF.FIRE ? 1 : 0; // once the fire is out the char fades: the land is never black by the end of a wave
       let any = 0;
       for (let l = 0; l < LAYERS; l++) {
         const g = G[l][k], v = V[l][k];
@@ -131,6 +130,8 @@ export class GroundLayers {
 
 /** the one grid of the running game */
 export const ground = new GroundLayers();
+/** how burnt the ground is there, 0..1 */
+export function burntAt(x: number, z: number): number { const i = Math.floor((x + MAP_HALF) / 2), j = Math.floor((z + MAP_HALF) / 2); return i < 0 || j < 0 || i >= SURF_N || j >= SURF_N ? 0 : ground.v[BURNT][j * SURF_N + i]; }
 
 /** B-spline read of a grid texture at grid coordinates `g` (texels): four bilinear taps, no visible cells */
 function smoothGrid(tex: THREE.Texture, g: N): N {
@@ -206,10 +207,11 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
       If(B.x.add(A.x).greaterThan(0.01), () => {
         const b = max(B.x, A.x).toVar(), m = mask(b).toVar();
         const ash = ss(0.52, 0.72, big.w.mul(0.5).add(mid.x.mul(0.5)));
-        const char = mix(c3(0x1a1512), c3(0x7b746a), ash.mul(0.5)).mul(mid.w.mul(0.7).add(0.65));
+        const old = max(B.x, ss(0, 0.2, A.x)).toVar(), most = mix(float(SOOT.dark), float(SOOT.road), rd); // it only takes a share of the ground's own light, so the land and the road stay what they are
+        const char = col.mul(mix(vec3(1.02, 1, 0.98), vec3(1.12, 1.12, 1.14), ash)).mul(float(1).sub(most));
         const singe = ss(0.05, 0.2, ragged(b)).mul(up).mul(float(1).sub(m)); // a browner, wider scorched rim
-        col.assign(mix(col, col.mul(vec3(0.62, 0.48, 0.34)), singe.mul(0.8)));
-        col.assign(mix(col, char, m.mul(mix(float(0.86), float(0.32), rd))));
+        col.assign(mix(col, col.mul(vec3(0.86, 0.78, 0.68)), singe.mul(old).mul(mix(float(1), float(0.5), rd))));
+        col.assign(mix(col, char, m.mul(old)));
         rough.assign(mix(rough, float(0.97), m));
         const f = ss(0.22, 0.34, ragged(A.x)).mul(up).toVar();
         const vein = ss(0.42, 0.04, nz(xz, 6.2, 0.7).y);
