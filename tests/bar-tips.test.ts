@@ -84,3 +84,21 @@ test('resting the mouse on a tower works when no won rune is waiting', async () 
   let t; for (let x = -30; x < 30 && !t; x += 3) for (let z = -30; z < 30 && !t; z += 3) if (g.canPlace(x, z)) t = g.placeTower(g.run.blueprints[0], x, z);
   assert.equal(hoverFit(g, g.world.towers[0]), '');
 });
+
+test('what a path would do to the bars is gone once nothing under the cursor offers it: the next tower is not judged by it', () => {
+  const g = new Game(); g.newRun(3, { layout: 2 }); g.world.gold = 1e4;
+  const ui = new UI(g, new El() as any) as any, t = g.placeTower(g.run.blueprints[0], 6, -39)!;
+  ui.state.screen = 'game'; ui.state.selected = t.id;
+  const was = G.document.elementFromPoint, shown: string[] = [];
+  try {
+    ui.showTry = (to: string) => { ui.tried = to; shown.push(to); };
+    ui.tried = '28,9,30';
+    G.document.elementFromPoint = () => ({ closest: () => null });
+    ui.render();
+    assert.deepEqual(shown, ['']);
+    ui.tried = '28,9,30'; ui.last.towerpanel = '';
+    G.document.elementFromPoint = () => ({ closest: () => ({ dataset: { try: '29,9,30' } }) });
+    ui.render();
+    assert.equal(shown.at(-1), '29,9,30');
+  } finally { G.document.elementFromPoint = was; }
+});

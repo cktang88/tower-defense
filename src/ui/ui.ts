@@ -394,7 +394,7 @@ export class UI {
             <div class="row three">${choose || !open(g, 'move') ? '' : `<button class="btn small ${this.state.moving === t.id ? 'on' : ''} ${g.moveBlock(t) ? 'disabled' : ''}" data-act="move" title="${esc(g.moveBlock(t) ?? 'Move it to another spot (N). It keeps its level, runes and kills.')}">${r.phase === 'build' ? `Move ${pay(g.moveCost(t))}` : 'Move<small>between waves</small>'}</button>`}
             ${choose ? '' : `<button class="btn small sell" data-act="sell" title="Sell it for half of all the gold spent on it (Delete)">Sell ${coin(g.sellValue(t))}</button>`}
             ${!choose && !open(g, 'forge') && !open(g, 'aim') && !open(g, 'overclock') ? '' : `<button class="btn small ${more ? 'on' : ''}" data-act="more" aria-expanded="${more}" title="${more ? 'Back to the short view' : 'Overclock, aim, the Forge, and every number'}">${more ? 'Less' : 'More'}</button>`}</div>${t.overclock && !more ? `<div class="tp-tiles one">${act('overclock', 'overclock', 'Overclock is on', 'click to stop', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', true)}</div>` : ''}</div>`);
-        if (this.tried && drawn !== this.last.towerpanel) this.showTry(this.tried);
+        if (this.tried && drawn !== this.last.towerpanel) this.showTry(document.elementFromPoint(this.mx, this.my)?.closest<HTMLElement>('#towerpanel [data-try]')?.dataset.try ?? ''); // the choice may be gone, or the panel another tower's
       }
     }
 
