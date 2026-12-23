@@ -46,21 +46,30 @@ These are artwork, not screenshots: the same towers, monsters and landmarks as i
 
 ## In the game
 
-Real screenshots from here on.
+Real screenshots from here on, taken in the running game. The battle pictures were set up for the camera: we picked the towers and the wave, and hid the interface and, in most of them, the health bars.
 
-![The Hellgate of Ash, home of the Abyssal Warlord](docs/screenshots/inspector-homeland-hellgate.jpg)
+![Goblins, imps and wraiths pour down the road to the castle in the Barrows, under fire from fully upgraded towers](docs/screenshots/battle-barrows.webp)
+<sub>Screenshot: the Barrows, with a late wave on the road and fully upgraded towers.</sub>
 
-![A wave of goblins on the Frostbitten Wastes, with poison spreading along the road](docs/screenshots/element-game-wave9.jpg)
+![Ice, lightning and fire towers hold the road through the snow](docs/screenshots/battle-frost.webp)
+<sub>Screenshot: the Frostbitten Wastes. Ice towers slow the crowd in front of the castle.</sub>
+
+![Two bosses tower over a burning crowd in the Canyon](docs/screenshots/battle-canyon.webp)
+<sub>Screenshot: bosses in the Canyon. We thinned the crowd to about a sixth so that you can see them.</sub>
 
 ## Forge your own towers
 
 Pick a delivery, an element, a stack of modifiers and a trigger. The Forge tells you in plain words what you just made. Order matters, and some recipes evolve into something with its own name.
 
-![The Arcane Forge building a Stormgun](docs/screenshots/ui-forge-after.png)
+![The Arcane Forge building a Stormgun](docs/screenshots/forge.webp)
 
 Snipers, machine guns, artillery, damage over time, summons, and towers that hunt only elites or flyers are all buildable. **Prisms** go further: route a gun through one and every shot comes out changed, bent toward enemies the gun could never reach.
 
-![A fire Gatling routed through two Prisms](docs/screenshots/novel-circuit.png)
+![A fire Gatling routed through two Prisms](docs/screenshots/prism-circuit.webp)
+
+After each wave a report shows what every tower did, and which towers helped each other.
+
+![The tower report after a wave](docs/screenshots/tower-report.webp)
 
 ## Seven elements, seven ways to fight
 
@@ -74,7 +83,7 @@ Snipers, machine guns, artillery, damage over time, summons, and towers that hun
 | **Arcane** | Sends a foe back to where it stood a few seconds ago |
 | **Gold** | Scatters coins they cannot resist leaving the road for |
 
-![Fire, ice, plague and steam on the ground](docs/screenshots/element-ground.jpg)
+![Fire burns on a bridge while the horde marches over it](docs/screenshots/road-bridge.webp)
 
 Lean on one element and part of the horde turns up in gear made to stop it. The wave preview warns you which road, and what to use instead.
 
@@ -82,15 +91,17 @@ Lean on one element and part of the horde turns up in gear made to stop it. The 
 
 Click any monster for a live close-up, what has hurt it, what it resists, its friends and its story. Then visit its home.
 
-![All ten monsters up close](docs/screenshots/monsters-closeups.jpg)
+![Skeletons with shields, shamans and wraiths on the road, seen from close by](docs/screenshots/monsters-road.webp)
 
-![The Warrens of Gutterdeep, home of the goblins](docs/screenshots/inspector-homeland-warrens.jpg)
+![The Hellgate of Ash, home of the Abyssal Warlord](docs/screenshots/homeland-hellgate.webp)
+
+![The Warrens of Gutterdeep, home of the goblins](docs/screenshots/homeland-warrens.webp)
 
 ## Every run is different
 
 Between waves you choose reward cards: runes, relics and Keystones that rewrite the rules, then choose which road to take into the next act. Losing unlocks new options for next time, not bigger numbers.
 
-![A legendary Keystone reveal](docs/screenshots/reward-full-build.png)
+![Keystone cards, one of them legendary](docs/screenshots/keystone-cards.webp)
 
 - Three acts of seven waves, then endless mode
 - Eight road layouts across three lands, with bridges you can bring down
