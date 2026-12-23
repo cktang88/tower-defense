@@ -344,3 +344,10 @@ on('a Prism does not take a sweeping Gatling by itself: it would stop sweeping; 
   const L = put(w, 'prism', [], px, pz); assert.ok(!(t.link >= 0)); assert.equal(plain.link, L.id);
   t.link = L.id; w.recompileAll(); assert.ok(!t.stats.path.sweep); t.link = -1; w.recompileAll(); assert.ok(t.stats.path.sweep);
 });
+on('who dies under the meteor of a Cataclysm Engine rises for Carrion, and does not feed the Engine', () => {
+  const w = world(), bell = put(w, 'nova', ['cataclysm'], px, pz + 3), kiln = put(w, 'summon', ['brood'], px + 3, pz); for (const u of w.towers) { u.stats.rate = 1e-6; u.cooldown = 1e6; }
+  const c = crowd(w, [[px + 4, pz + 4], [px + 4.5, pz + 4], [px + 4, pz + 4.5], [px + 4.5, pz + 4.5]], 1, 'goblin'); let rose = 0, tolled = 0; const rise = w.rise.bind(w), toll = w.toll.bind(w);
+  w.rise = (t: any, ...a: any[]) => { assert.equal(t, kiln); rose++; rise(t, ...a); }; w.toll = (t: any) => { tolled++; toll(t); };
+  w.meteor(bell, px + 4, pz + 4, 5, 1e6, 1); w.pending[w.pending.length - 1].toll = true; run(w, c, 3);
+  assert.ok(c.every((q) => !w.eAlive[q.i])); assert.deepEqual([rose, tolled], [4, 0]);
+});

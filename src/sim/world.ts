@@ -2388,8 +2388,8 @@ export class World implements HordeView {
     }
     this.eDmgAcc[i] = 0;
     this.events.push({ t: 'death', x, y, z, type: this.eType[i], element, scale: this.eScale[i], fell });
-    let bell: Tower | null = null; // a death counts for one Cataclysm Engine, the one that is nearest to its meteor
-    if (!this.bell) for (const m of this.mourners) if ((x - m.x) ** 2 + (z - m.z) ** 2 < this.effectiveRange(m) ** 2) { if (m.stats.path.tolls && (!bell || (m.tollT ?? 0) - (m.tolls ?? 0) < (bell.tollT ?? 0) - (bell.tolls ?? 0))) bell = m; if (m.stats.path.carrion) this.rise(m, x, y, z); }
+    let bell: Tower | null = null; // a death counts for one Cataclysm Engine, the one that is nearest to its meteor; those its own meteor kills for none, or it would feed itself
+    for (const m of this.mourners) if ((x - m.x) ** 2 + (z - m.z) ** 2 < this.effectiveRange(m) ** 2) { if (m.stats.path.tolls && !this.bell && (!bell || (m.tollT ?? 0) - (m.tolls ?? 0) < (bell.tollT ?? 0) - (bell.tolls ?? 0))) bell = m; if (m.stats.path.carrion) this.rise(m, x, y, z); }
     if (bell) this.toll(bell);
     this.eAlive[i] = 0;
     this.aliveCount--;
