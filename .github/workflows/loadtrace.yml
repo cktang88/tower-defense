@@ -30,7 +30,7 @@ jobs:
             echo "$ref $port" >> out/refs.txt; port=$((port + 1))
           done
           cp /tmp/loadtrace.mjs tools/perf/; npm install --no-save --legacy-peer-deps playwright@1.63.0 > /dev/null; npx playwright install --with-deps --only-shell chromium > /dev/null
-          while read -r ref port; do (npx vite preview --outDir "/tmp/dist-$port" --port "$port" --strictPort > /dev/null 2>&1) & done < out/refs.txt; sleep 8
+          while read -r ref port; do (npx vite preview --outDir "/tmp/dist-$port" --port "$port" --strictPort --bypass-lock > /dev/null 2>&1) & done < out/refs.txt; sleep 8
           for n in 1 2 3; do while read -r ref port; do
             timeout 540 node tools/perf/loadtrace.mjs "http://localhost:$port/" --cpu 4 --kbps 20000 --nocard --play --level light > "out/$ref-$n.txt" 2>&1 < /dev/null || true
             echo "$ref"; grep -E "^  (title|first|noise|land|ground)" "out/$ref-$n.txt" | cut -c1-80 || tail -5 "out/$ref-$n.txt"
