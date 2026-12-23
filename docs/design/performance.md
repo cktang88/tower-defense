@@ -175,7 +175,10 @@ Unminified builds by turns, four runs each, mean ms a frame. Runs of one build l
 - The sim got dearer with c525114 (roads run straight over bridges): 6.4 to 8.2 ms a step in Node, best of six. Its code only shapes the map, so the
   battle differs: the profile grows where black holes and burning ground hurt whoever stands in them.
 - three went through about 100 values before every draw, 12,000 a frame. `render/lessupdates.ts` looks at what belongs to the pass, a light, a
-  texture or the material once per shader and pass. The picture is the same to the last bit.
+  texture once per shader and pass. The first version (1307f98, which the table shows) did the same for the material and could draw with another
+  material's opacity, or another pass's camera; corrected in 35eeda9. Corrected, it saves about 0.7 of 8.8 ms of drawing at 2,500 foes (four runs
+  each by turns, ranges overlap). The picture is the same to the last bit: WebGL2 in the game (wave 16), WebGPU in `tools/lightrender/world.mts`
+  (battle and shots, two zooms; `LR_THREE=1` draws three's own way).
 - Garbage at 4,600 foes: 2,060 to 1,800 KiB a frame, the horde's drawing 498 to 200. Collecting it costs 0.1 to 0.2 ms a frame, so the rest (the sim,
   about 600) is left: mostly numbers handed from one function to another.
 - Tried and dropped: one loop per row of the grid in `near()`. No faster.
@@ -188,7 +191,12 @@ Wave 16 to the card after it. Let the calm before the wave finish first: a tool 
 | wave start: where the ground bends, worked out in one go | 105 ms | 36 ms |
 | a boss's war cry: two beams nobody had made ahead | 85 ms | under 30 ms |
 | the report after the wave: drawn twice, laid out on the spot | 64 to 76 ms | 48 ms |
-| in the calm after it: a boss's shape and shadow shader for the next wave | 80 to 105 ms | the same |
+| in the calm after it: a boss's shape and shadow shader for the next wave | 80 to 105 ms | under 30 ms in three runs of four, 35 in one |
+
+three has one material for all shadows and lends it each object's shape while drawing, so `compileAsync` cannot build a shadow shader by itself.
+`Warmer.warmShadow` builds it from a copy (`shadowCopy`). Every value of the copy is in three's key, null and false apart: one wrong and the shader
+is written again in the frame. After an update of three, `tests/hitches.test.ts` says whether that still holds.
+
 ## The new light against the day before, on GitHub (December 2026)
 `.github/workflows/framecost.yml` compares the commits named in `tools/perf/framecost.json` by turns on one quiet machine: processor time of
 the software card, middle value, spread at most 4%. It ranks two versions; it says nothing about milliseconds on a real card. Here
