@@ -1,7 +1,6 @@
 // What a run counts, pays and keeps: found by playing at random and by reloading in awkward places.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PATHS } from '../src/sim/paths';
 
 const store: Record<string, string> = {};
 (globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
@@ -380,4 +379,28 @@ test('after closing the page a clicked mine still goes off, and nobody new is ta
   g.autosave(); const L = new Game(); assert.ok(L.loadSave()); const v = L.world as any, [A, B, C] = v.projectiles, k = [...v.eAlive].indexOf(1); // one enemy is still there, and is gone on with
   assert.equal(v.aliveCount, 1); assert.equal(B.hunt, undefined); assert.equal(B.prey, 0); assert.deepEqual([C.hunt, C.huntS], [k, v.eSerial[k]]); assert.deepEqual(v.towers[0].prey, [v.eSerial[k]]);
   assert.ok(A.target >= 0); for (let s = 0; s < 10; s++) v.tick(1 / 40); assert.ok(!A.active, 'it went off'); assert.ok(B.active);
+});
+
+test('a black hole throws nobody back by where it had hold of whoever had their place before them', () => {
+  const thrown = (left: number) => {
+    const g = fresh(5), w = g.world as any; w.eGripS.fill(left); w.eGripT.fill(-9); w.eChargeBy.fill(left); w.eWallT.fill(left);
+    const i = w.spawn(1, 0, 60); w.castOut(i, 1, 0, 8, 9); return [w.eVx[i], w.eVy[i], w.eVz[i], w.eChargeBy[i], w.eWallT[i]];
+  };
+  assert.deepEqual(thrown(0), thrown(45));
+});
+
+test('fragments that pierce a packed horde do not break into more fragments without end', () => {
+  const g = fresh(5), w = g.world as any; w.gold = 1e6; let t: any = null;
+  for (let k = 0; k < 4000 && !t; k++) t = g.placeTower({ delivery: 'cannon', element: 'poison', mods: ['split', 'split', 'explosive', 'pierce'], when: 'none', what: 'nova' } as never, ((k * 37) % 120) - 60, ((k * 53) % 120) - 60);
+  assert.ok(t); let most = 0;
+  for (let k = 0; k < 1500; k++) { const i = w.spawn(1, 0, 60 + (k % 12)); if (i < 0) break; w.eHp[i] = w.eMaxHp[i] = 1e9; }
+  w.tick(1 / 40); const at = w.eAlive.indexOf(1), born = w.newProj.bind(w); let n = 0; w.newProj = (...a: unknown[]) => { n++; return born(...a); };
+  for (let k = 0; k < 40; k++) { const q = born(t, w.eX[at], w.eY[at] + 1, w.eZ[at], 0, -1, 0, 0); q.kind = 'orb'; q.damage = 10; q.aoe = 4; q.split = 6; q.splitDepth = 5; q.life = 3; }
+  for (let s = 0; s < 30; s++) { n = 0; w.tick(1 / 40); most = Math.max(most, n); }
+  console.log('most', most); assert.ok(most < 1000, `${most} in one step`);
+});
+
+test('an endless run can be gone on with from the moment it begins', () => {
+  const g = fresh(5); at(g, 21); g.world.spawnQueue.length = 1; allIn(g); clear(g); assert.equal(g.run.phase, 'victory'); assert.ok(!g.hasSave());
+  g.continueEndless(); const b = new Game(); assert.ok(b.loadSave()); assert.deepEqual([b.run.wave, b.run.endless], [21, true]);
 });

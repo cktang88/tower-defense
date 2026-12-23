@@ -42,6 +42,8 @@ const MAX_PROJECTILES = 6000;
 /** half the lane a piercing round clears beyond its own body, m */
 const SWEEP_SIDE = 0.8;
 const MAX_FIELDS = 400;
+/** Fracture: pieces of pieces in one step, more than any battle but the thickest has */
+export const BREAKS = 600;
 const MAX_FAMILIARS = 500;
 /** how much of poison at work counts towards that: it is meant to grow and pass from one to the next, but not without end */
 const PLAGUE_COUNTS = 0.5;
@@ -419,6 +421,8 @@ export class World implements HordeView {
   private spareBoss = false;
   private familiarCount = 0;
   private triggerBudget = 0;
+  /** how many of them this step has left */
+  private breaks = 0;
   /** Tesla Coil On Hit / On Crit internal cooldown: world time each arc tower may next fire its bonus cast */
   private arcTrigReady = new Map<number, number>();
   private roadSamples: { x: number; y: number; z: number }[] = [];
@@ -532,7 +536,7 @@ export class World implements HordeView {
     this.eDmgAcc[i] = 0; this.eDmgT[i] = 0; this.eDmgCrit[i] = 0; this.eDmgStop[i] = 0;
     this.eGoldMul[i] = 1;
     this.eVuln[i] = 0; this.eShock[i] = 0; this.eGrav[i] = 0;
-    this.eGripT[i] = -9; this.eBleedN[i] = 0; this.eBleedPer[i] = 0; this.eBleedT[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0; this.eHook[i] = 0; this.eCharge[i] = 0; this.eLimp[i] = 0; this.eRansom[i] = 0;
+    this.eGripT[i] = this.eWallT[i] = -9; this.eGripS[i] = s; this.eChargeBy[i] = 0; this.eBleedN[i] = 0; this.eBleedPer[i] = 0; this.eBleedT[i] = 0; this.eCurse[i] = 0; this.eCurseT[i] = 0; this.eHook[i] = 0; this.eCharge[i] = 0; this.eLimp[i] = 0; this.eRansom[i] = 0;
     this.eDmgTaken[i] = 0; this.eBigHit[i] = 0; this.eDmgEl.fill(0, i * 7, i * 7 + 7); this.eTopTower[i] = -1; this.eTopW[i] = 0;
     this.eKick[i] = this.eTurn[i] = this.eDown[i] = this.eSteady[i] = this.eMire[i] = 0;
     this.eDelay[i] = 0; this.eFury[i] = 0; this.strata.spawned(i); this.boulders.fresh(i); this.plates.fresh(i);
@@ -1390,7 +1394,7 @@ export class World implements HordeView {
     const m = this.map, road = this.ePath[i], x = this.eX[i], y = this.eY[i], z = this.eZ[i];
     this.eAir[i] = 1; this.eVx[i] = dx * sp; this.eVz[i] = dz * sp; this.eVy[i] = up;
     if (road < 0) return;
-    const p = m.paths[road], home = Math.min(this.eS[i], this.eGripS[i]);
+    const p = m.paths[road], home = this.time - this.eGripT[i] < 4 ? Math.min(this.eS[i], this.eGripS[i]) : this.eS[i]; // what seized it long ago, or who had its place before it, does not count
     const fall = (to: number) => (up + Math.sqrt(Math.max(0, up * up + 2 * GRAVITY * (y - to)))) / GRAVITY, floor = (a: number, b: number, top: number) => (m.over !== null ? floorAt(m, a, b, top) : this.groundH(a, b));
     let air = fall(floor(x, z, y + 1)), ahead = false;
     for (const top of m.over !== null ? [y + 1, y + 1 + (up * up) / (2 * GRAVITY)] : [y + 1]) { // it may come down on a deck it was under
@@ -2382,7 +2386,7 @@ export class World implements HordeView {
     this.eDmgAcc[i] = 0;
     this.events.push({ t: 'death', x, y, z, type: this.eType[i], element, scale: this.eScale[i], fell });
     let bell: Tower | null = null; // a death counts for one Cataclysm Engine, the one that is nearest to its meteor
-    if (!this.whole) for (const m of this.mourners) if ((x - m.x) ** 2 + (z - m.z) ** 2 < this.effectiveRange(m) ** 2) { if (m.stats.path.tolls && (!bell || (m.tollT ?? 0) - (m.tolls ?? 0) < (bell.tollT ?? 0) - (bell.tolls ?? 0))) bell = m; if (m.stats.path.carrion) this.rise(m, x, y, z); }
+    if (!this.bell) for (const m of this.mourners) if ((x - m.x) ** 2 + (z - m.z) ** 2 < this.effectiveRange(m) ** 2) { if (m.stats.path.tolls && (!bell || (m.tollT ?? 0) - (m.tolls ?? 0) < (bell.tollT ?? 0) - (bell.tolls ?? 0))) bell = m; if (m.stats.path.carrion) this.rise(m, x, y, z); }
     if (bell) this.toll(bell);
     this.eAlive[i] = 0;
     this.aliveCount--;
@@ -4085,7 +4089,7 @@ export class World implements HordeView {
     if (idx >= 0 && p.gen === 0 && t.stats.stick > 0) this.spear(t, idx);
     if (p.lingering > 0 && !stray) this.addField(fieldKindFor(el), el, x, Math.max(floorAt(this.map, x, z, y), y - 1), z, 2.8 + p.aoe * 0.3, p.lingering, t.id);
     // FRACTURE: split into smaller copies of itself (recursive)
-    if (p.split > 0 && p.splitDepth > 0 && p.gen < 7) {
+    if (p.split > 0 && p.splitDepth > 0 && p.gen < 7 && (p.gen === 0 || (this.breaks -= p.split) > 0)) { // pieces of pieces that pierce would break by the ten thousand in the thick of a horde
       if (p.gen === 0) this.again(t, lone, p.aoe > 0 && !sting ? d * packed(1) : d, el);
       const n = p.split;
       for (let k = 0; k < n; k++) {
@@ -5168,7 +5172,7 @@ export class World implements HordeView {
       if (this.bridgeDown[b] <= 0) { this.bridgeDown[b] = 0; this.bridgeHp[b] = this.bridgeMax[b]; this.bridgeGrace[b] = BRIDGE_GRACE; this.announcements.push('The Foundry has rebuilt a bridge'); }
       else this.bridgeDownCount++;
     }
-    this.triggerBudget = 260;
+    this.triggerBudget = 260; this.breaks = BREAKS;
     // spawner
     this.spawnClock += dt;
     // spawnQueue is sorted by time DESCENDING so the next order is popped from the end in O(1)

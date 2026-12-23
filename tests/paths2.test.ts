@@ -1,10 +1,10 @@
 // The second set of tower paths (src/sim/paths.ts): each does what its card says, in the situation it is for.
-import { HOARD, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOARD, World } from '../src/sim/world';
-import { HOARD, generateMap } from '../src/sim/map';
-import { HOARD, ENEMY_INDEX } from '../src/sim/enemies';
-import { HOARD, SPECS, SIGNATURE_SPECS, specsForTier } from '../src/sim/specs';
+import { World } from '../src/sim/world';
+import { generateMap } from '../src/sim/map';
+import { ENEMY_INDEX } from '../src/sim/enemies';
+import { SPECS, SIGNATURE_SPECS, specsForTier } from '../src/sim/specs';
 import { HOARD, AMBUSH, FASTEST, GIANT, NEW_PATHS, PATHS, STORM, TOLLS } from '../src/sim/paths';
 import type { DeliveryId, ElementId, ModId } from '../src/sim/components';
 
@@ -315,4 +315,18 @@ on('Cataclysm Engine: one meteor in ten seconds, however many die, and it breaks
   const w = world(), t = put(w, 'nova', ['cataclysm'], px, pz); t.stats.rate = 1e-6; t.stats.range = 30; let warned = 0;
   for (let s = 0; s < 19; s++) { const i = marching(w, 60, 'goblin', 60, 0.2); w.tick(1 / 30); for (const j of i.slice(0, 55)) w.hurt(j, 1e9, 'gold', 0, false, 9); go(w, 1); for (const e of w.drain().events) if (e.t === 'meteorWarn') { warned++; assert.ok(e.toll); } }
   assert.ok(warned <= 2, `${warned} meteors`); assert.ok((t.tolls ?? 0) <= 50);
+});
+on('every way a path kills counts for the Cataclysm Engine and for Carrion, whoever it belongs to', () => {
+  const dead = (d: DeliveryId, id: string, slay: (w: W, t: any, i: number) => void) => {
+    const w = world(), bell = put(w, 'nova', ['cataclysm'], px, pz + 3), kiln = put(w, 'summon', ['brood'], px + 3, pz), t = put(w, d, [id], px + 6, pz + 6); for (const u of w.towers) { u.stats.rate = 1e-6; u.cooldown = 1e6; }
+    const [c] = crowd(w, [[px + 4, pz + 4]], 1, 'goblin'); w.eX[c.i] = c.x; w.eZ[c.i] = c.z; w.eY[c.i] = w.groundH(c.x, c.z); w.mourners = [bell, kiln]; w.stepGrid?.(); let tolled = 0, rose = 0; w.toll = () => { tolled++; }; w.rise = () => { rose++; };
+    slay(w, t, c.i); for (let s = 0; s < 20 && w.eAlive[c.i]; s++) { w.eX[c.i] = c.x; w.eZ[c.i] = c.z; w.tick(1 / 40); w.mourners = [bell, kiln]; }
+    assert.equal(w.eAlive[c.i], 0, `${id}: it lives`); return [tolled, rose];
+  };
+  const shot = (w: W, t: any, i: number, kind: string) => { const p = w.newProj(t, w.eX[i], w.eY[i] + 0.4, w.eZ[i], 0, kind === 'orb' ? -5 : 0, 0, 0); p.kind = kind; p.life = kind === 'familiar' ? 0.01 : 9; p.damage = 1e6; p.homing = 0; return p; };
+  assert.deepEqual(dead('beam', 'solarlance', (w, t, i) => { t.lanceT = 9; t.lanceSum = 1e6; w.gather(t, i, 1e4, 1, 1 / 30, px, 5, pz); }), [1, 1], 'Solar Lance');
+  assert.deepEqual(dead('harpoon', 'whaler', (w, t, i) => { const o = w.spawn(ENEMY_INDEX.ogre, 0, 0, 1, K); w.eHp[o] = w.eMaxHp[o] = 1e9; w.ties.push({ a: o, sa: w.eSerial[o], b: i, sb: w.eSerial[i], left: 9, tick: 9, towerId: t.id }); w.hurt(o, 1e5, 'gold', 0, false, 9); }), [1, 1], 'Whaler');
+  assert.deepEqual(dead('summon', 'alpha', (w, t, i) => { shot(w, t, i, 'familiar'); w.familiarCount++; }), [1, 1], 'Powder Kegs');
+  assert.deepEqual(dead('mine', 'clustermine', (w, t, i) => { shot(w, t, i, 'mine').passed = 2; }), [1, 1], 'Daisy Chain');
+  assert.deepEqual(dead('cannon', 'siegebreaker', (w, t, i) => { shot(w, t, i, 'orb').aoe = 3; }), [1, 1], 'The Big One');
 });
