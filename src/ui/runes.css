@@ -1,17 +1,30 @@
 /* Sockets on the tower panel, the list behind each, the "Fit it now?" tray and the satchel (src/ui/runes.ts). */
-.tp-socks { display: flex; flex-wrap: wrap; gap: 4px 0; justify-content: space-between; margin-top: 6px; }
-.tp-socks > div { display: flex; flex-direction: column; } .tp-socks small { font-size: 14px; font-weight: 700; line-height: 1.1; color: var(--txt2); } .tp-socks > div > span { display: flex; gap: 2px; }
-.so { position: relative; flex: none; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; font: 800 22px/1 'Alegreya Sans'; color: var(--gold-hi); border: 0; border-radius: 50%; background: radial-gradient(#0b0d10 55%, #26231f); box-shadow: inset 0 3px 6px #000, 0 0 0 2px #8d7750, 0 0 0 3px #17130f; }
-.so .art { width: 34px; height: 34px; border-radius: 50%; box-shadow: none; } .so .art .gi { width: 27px; height: 27px; }
+.tp-socks { display: flex; flex-wrap: wrap; gap: 7px 14px; justify-content: space-between; margin-top: 7px; }
+.tp-socks > div { display: flex; flex-direction: column; } .tp-socks small { font-size: 14px; font-weight: 700; line-height: 1.1; color: var(--txt2); } .tp-socks > div > span { display: flex; gap: 9px; padding: 4px 3px 2px; }
+.so { position: relative; flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; font: 800 22px/1 'Alegreya Sans'; color: var(--gold-hi); border: 0; border-radius: 50%; background: radial-gradient(#0b0d10 55%, #26231f); box-shadow: inset 0 3px 6px #000, 0 0 0 2px #8d7750, 0 0 0 3px #17130f; }
+.so .art { width: 42px; height: 42px; border-radius: 50%; box-shadow: none; } .so .art .gi { width: 33px; height: 33px; }
+button.so::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; } /* a near miss still counts */
 button.so:hover { box-shadow: 0 0 0 2px #fff, 0 0 8px #ffd45a; } .so.on { box-shadow: 0 0 0 3px var(--gold-hi), 0 0 10px #ffc84a; }
-.tp-socks.many .so { width: 33px; height: 33px; } .tp-socks.many .so .art { width: 31px; height: 31px; } .tp-socks.many > div > span { gap: 1px; }
+.tp-socks.many > div:nth-child(2) > span { gap: 6px; } .tp-socks.many > div:nth-child(2) .so { width: 40px; height: 40px; } .tp-socks.many > div:nth-child(2) .so .art { width: 38px; height: 38px; }
 .tp-socks.two { justify-content: flex-start; column-gap: 16px; } .tp-socks.two > div:nth-child(2) { order: -1; width: 100%; } /* a high tower's runes get a row of their own */
 /* while a socket is open the list takes the room of the buttons; warnings stay */
 #towerpanel:has(.pk-head) .tp-acts { display: none; }
+.tp-body:has(> .pk-head) { display: flex; flex-direction: column; overflow: hidden; padding-right: 0; }
+.pk-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1px 4px 1px 1px; scrollbar-width: thin; scrollbar-color: #8f9396 #0c0e11; }
+/* low windows: while a list is open it gets the room of the picture and the other slots. Done brings them back */
+@container ui (max-height: 900px) {
+  #towerpanel:has(.pk-head) :is(.tp-socks, .tp-head > .art) { display: none; } #towerpanel:has(.pk-head) .tp-head { display: block; }
+}
 /* the list */
 .pk-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 0 0 4px; font-size: 17px; background: #26292d; } .pk-head > b { flex: 1; color: var(--gold-hi); }
-.pk { width: 100%; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin: 0 0 4px; padding: 4px 7px 4px 5px; text-align: left; font: inherit; font-size: 16px; line-height: 1.12; color: var(--txt); background: #0f1114; border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px #9a9d9f88; }
+.pk { width: 100%; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 9px; align-items: center; min-height: 54px; margin: 0 0 7px; padding: 5px 9px 5px 6px; text-align: left; font: inherit; font-size: 16px; line-height: 1.12; color: var(--txt); background: #0f1114; border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px #9a9d9f88; }
 button.pk:hover:not(:disabled) { background: #3a3324; box-shadow: inset 0 0 0 2px var(--gold-hi); }
+button.pk.sel { background: #5a4513; box-shadow: inset 0 0 0 3px var(--gold-hi); }
+/* what is in the slot now, and the one button that pays */
+.pk-in { flex: none; display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 10px; align-items: center; margin: 2px 0 9px; padding: 6px 8px; background: #1c2a1c; border-radius: 6px; box-shadow: inset 0 0 0 1px #7fae78; }
+.pk-in .art { width: 46px; height: 46px; } .pk-in .art .gi { width: 38px; height: 38px; } .pk-in small { display: block; font-size: 14px; color: #cfe6c8; } .pk-in b { font-size: 18px; font-weight: 800; line-height: 1.1; } .pk-in .btn { min-height: 40px; }
+.pk-foot { flex: none; padding-top: 7px; border-top: 1px solid #9a9d9f77; } .pk-foot small { display: block; min-height: 18px; margin-bottom: 4px; font-size: 15px; line-height: 1.15; color: #e4dccd; } .pk-foot .btn { width: 100%; min-height: 46px; margin: 0; font-size: 18px; }
+.pk-foot .btn .pr { margin-left: 6px; color: inherit; } .pk-foot .btn:disabled { filter: grayscale(0.75) brightness(0.8); cursor: default; }
 .pk .art { width: 40px; height: 40px; } .pk .art .gi { width: 33px; height: 33px; } .pk b { font-weight: 800; } .pk small { display: block; font-size: 15px; color: #e4dccd; }
 .pk.cannot { background: none; box-shadow: none; } .pk.cannot .art { filter: grayscale(1) brightness(0.7); } .pk.cannot small { color: #ffb8aa; } .pk:has(.pr.no) .art { filter: grayscale(0.7) brightness(0.75); }
 .pk-none { padding: 8px; font-size: 16px; color: var(--txt2); }

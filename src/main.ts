@@ -9,8 +9,7 @@ import "@fontsource/cinzel/900.css";
 import "./ui/routes.css";
 // Cataclysm Foundry — entry point: wires engine, game, renderers, camera and input.
 import * as THREE from 'three/webgpu';
-import { fitRune } from './game/fitting';
-import { closeSatchel, hoverFit, runeAct, runeState } from './ui/runes';
+import { closeSatchel, hoverFit, offerFresh, runeAct, runeState } from './ui/runes';
 import { createEngine, type Engine } from './render/engine';
 import { markInk, INK } from './render/post/ink';
 import { buildEnvironment, type EnvironmentHandle } from './render/environment';
@@ -924,9 +923,8 @@ export class App {
       return;
     }
     const hit = this.towerUnder()?.id ?? null;
-    if (g.fresh && !g.fresh.startsWith('delivery:') && hit !== null && !holding(st)) { // a rune in hand goes into the tower
-      if (fitRune(g, g.world.towerById(hit)!, g.fresh).why) { runeAct(g, 'fitto', String(hit), null); st.selected = hit; } // it says why; the panel shows the rest
-      else { runeAct(g, 'fitto', String(hit), null); this.sfx.play('build'); }
+    if (g.fresh && !g.fresh.startsWith('delivery:') && hit !== null && !holding(st)) { // the tower's panel opens with the won rune picked; its button pays, a click on a tower never does
+      offerFresh(g, g.world.towerById(hit)!); st.selected = hit; this.inspector.close();
       this.ui.render(); return;
     }
     if (hit === null && !holding(st) && g.world.gate >= 0 && nearGate(g.map, x, z)) g.swingGates(); // says why when it does not

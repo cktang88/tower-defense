@@ -38,6 +38,7 @@ export interface ForgeState {
   walk?: boolean; reach?: number;
   /** "All numbers" is open */ nums?: boolean;
   /** the part just seated, for its little drop into the ring */ just?: string;
+  /** the recipes before each change, for Undo */ past?: Recipe[];
 }
 /** what each step asks; `first` is said once, the first time anyone gets there */
 const STEP: Record<ForgeTab, { label: string; ask: string; first: string }> = {
@@ -115,7 +116,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
     const m = r.mods[i];
     if (!m) return '<div class="ring s"><span class="hole">+</span></div>';
     const dead = inertReason(r, m, stats);
-    return `<div class="ring s full ${payIdx.includes(i) ? 'payload' : ''} ${dead ? 'dead' : ''} ${i >= slots ? 'over' : ''} ${f.just === `mod:${m}` && i === r.mods.length - 1 ? 'in' : ''}" ${tab === 'mod' ? `data-act="unmod" data-arg="${i}" data-prev="unmod:${i}"` : ''} data-tip="slot:${i}">${partTile('mod', m)}${i > 0 && tab === 'mod' ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move earlier">‹</span>` : ''}${dead ? `<span class="x">${icon('warning')}</span>` : ''}</div>`;
+    return `<div class="ring s full ${payIdx.includes(i) ? 'payload' : ''} ${dead ? 'dead' : ''} ${i >= slots ? 'over' : ''} ${f.just === `mod:${m}` && i === r.mods.length - 1 ? 'in' : ''}" ${tab === 'mod' ? `data-act="unmod" data-arg="${i}" data-prev="unmod:${i}"` : ''} data-tip="slot:${i}">${partTile('mod', m)}${i > 0 && tab === 'mod' ? `<span class="mv" data-act="modleft" data-arg="${i}" title="Move it one place to the left">‹</span>` : ''}${tab === 'mod' ? `<span class="rm">${icon('close')}</span>` : ''}${dead ? `<span class="x">${icon('warning')}</span>` : ''}</div>`;
   }).join('');
   const body: Record<ForgeTab, () => [string, string]> = {
     delivery: () => [ring(`delivery:${r.delivery}`), DELIVERIES[r.delivery].name],
@@ -136,26 +137,26 @@ export function forgeHTML(g: Game, f: ForgeState): string {
   const card = (cat: PartCat, id: string, sel: boolean, extra = '') => {
     const key = `${cat}:${id}`, p = partInfo(partKey(cat, id))!, air = partAir(cat, id, r), tip = tips.get(partKey(cat, id));
     const dead = cat === 'mod' ? inertReason({ ...r, mods: [...r.mods, id as ModId] }, id as ModId) : cat === 'when' ? whenInertReason({ ...r, when: id as Recipe['when'] }) : null;
-    return `<div class="fg-card ${sel ? 'sel' : ''} ${dead ? 'dead' : ''} ${tip ? 'tipped' : ''}" data-act="pick" data-arg="${key}" data-tip="part:${key}" data-prev="${key}"${num()}
-      ${partTile(cat, id, el)}<span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : esc(partTag(cat, id, r.delivery))}</small>${dead ? '' : `<span class="c">${plus(key)}${jobBadge(cat, id)}${air && air.level !== 'yes' && cat !== 'element' ? ` ${airBadge(air)}` : ''}</span>`}</span>${extra}${tip ? `<em class="fg-tip">${esc(tip)}</em>` : ''}</div>`;
+    return `<div class="fg-card ${sel ? 'sel' : ''} ${dead ? 'dead' : ''} ${tip ? 'tipped' : ''}" data-act="pick" data-arg="${key}" data-tip="part:${key}" data-prev="${cat === 'mod' && sel ? `unmod:${r.mods.lastIndexOf(id as ModId)}` : key}" aria-pressed="${sel}"${num()}
+      ${partTile(cat, id, el)}<span class="t"><b>${esc(p.name)}</b><small>${dead ? `${icon('warning')} No effect here` : esc(partTag(cat, id, r.delivery))}</small>${dead ? '' : `<span class="c">${cat === 'mod' && sel ? `<b class="isin">${icon('check')} In</b>` : plus(key)}${jobBadge(cat, id)}${air && air.level !== 'yes' && cat !== 'element' ? ` ${airBadge(air)}` : ''}</span>`}</span>${extra}${tip ? `<em class="fg-tip">${esc(tip)}</em>` : ''}</div>`;
   };
   const find = (cat: PartCat, ids: readonly string[]) => {
     const out = open(g, 'slots') ? ids.filter((id) => !has(cat, id)) : [];
     return out.length ? `<div class="fg-find">${icon('lock')} ${out.length} to find ${out.slice(0, 8).map((id) => `<span data-tip="part:${cat}:${id}">${icon(`${PREFIX[cat]}-${id}`)}</span>`).join('')}${out.length > 8 ? `and ${out.length - 8} more` : ''}</div>` : '';
   };
   const own = <T extends string>(cat: PartCat, ids: readonly T[]) => ids.filter((id) => has(cat, id));
-  const grid = (b: string, cls = '') => `<div class="fg-scroll"><div class="fg-cards ${cls}">${b}</div></div>`;
+  const grid = (b: string, cls = '') => `<div class="fg-scroll" data-keep="${tab}"><div class="fg-cards ${cls}">${b}</div></div>`;
   let cards = '';
   if (tab === 'delivery') { const o = own('delivery', ALL_DELIVERIES); cards = grid(o.map((d) => card('delivery', d, r.delivery === d)).join(''), o.length > 6 ? 'c4 mid' : '') + find('delivery', ALL_DELIVERIES); }
   if (tab === 'element') { const o = own('element', ALL_ELEMENTS); cards = grid(o.map((e) => card('element', e, r.element === e)).join(''), o.length > 6 ? 'c4 mid' : '') + find('element', ALL_ELEMENTS); }
   if (tab === 'mod') { // in order of the job they do; the colour behind the picture says which
     const mine = own('mod', ALL_MODS), count = (m: ModId) => r.mods.filter((x) => x === m).length;
-    cards = grid(JOBS.map(([j]) => mine.filter((m) => MOD_JOB[m] === j).map((m) => card('mod', m, count(m) > 0, count(m) > 1 ? `<span class="n">×${count(m)}</span>` : '')).join('')).join(''), mine.length > 9 ? 'c4' : '') + find('mod', ALL_MODS);
+    cards = grid(JOBS.map(([j]) => mine.filter((m) => MOD_JOB[m] === j).map((m) => card('mod', m, count(m) > 0, (count(m) > 1 ? `<span class="n">×${count(m)}</span>` : '') + (count(m) > 0 && previewRecipe(g, r, `mod:${m}`) ? `<button class="again" data-act="again" data-arg="mod:${m}" data-prev="mod:${m}" title="Put in a second ${esc(MODS[m].name)}">+1 ${plus(`mod:${m}`)}</button>` : ''))).join('')).join(''), mine.length > 9 ? 'c4' : '') + find('mod', ALL_MODS);
   }
   if (tab === 'trigger') { // first when, then what
     const whens = own('when', ALL_WHEN).map((w) => card('when', w, r.when === w)), whats = own('what', ALL_WHAT).map((w) => card('what', w, r.what === w && r.when !== 'none'));
     const wide = whens.length > 3 || r.when !== 'none' ? 'c4' : '';
-    cards = `<div class="fg-scroll"><div class="fg-cards ${wide}">${whens.join('')}</div>${r.when === 'none' ? '' : `<div class="fg-sub">What should happen?</div><div class="fg-cards ${wide}">${whats.join('')}</div>`}</div>${r.when === 'none' ? find('when', ALL_WHEN) : find('what', ALL_WHAT)}`;
+    cards = `<div class="fg-scroll" data-keep="${tab}"><div class="fg-cards ${wide}">${whens.join('')}</div>${r.when === 'none' ? '' : `<div class="fg-sub">What should happen?</div><div class="fg-cards ${wide}">${whats.join('')}</div>`}</div>${r.when === 'none' ? find('when', ALL_WHEN) : find('what', ALL_WHAT)}`;
   }
   if (tab === 'target') cards = grid(ALL_TARGETS.map((m) => { const air = partAir('target', m); return `<div class="fg-card ${aim === m ? 'sel' : ''}" data-act="forge-target" data-arg="${m}" title="${esc(TARGET_MODES[m].blurb)}"${num()}<span class="art f-stone tm">${TARGET_MODES[m].icon}</span><span class="t"><b>${esc(TARGET_MODES[m].name)}</b><small>${AIM_WORDS[m]}${air && air.level !== 'yes' ? ` ${airBadge(air)}` : ''}</small></span></div>`; }).join(''), 'aim');
   if (tab === 'all') cards = grid(steps.map((t) => { const name = body[t]()[1], [c, id] = t === 'delivery' ? ['delivery', r.delivery] : t === 'element' ? ['element', r.element] : t === 'mod' ? ['mod', r.mods[0] ?? ''] : t === 'trigger' ? ['what', r.when === 'none' ? '' : r.what] : ['', ''];
@@ -182,7 +183,7 @@ export function forgeHTML(g: Game, f: ForgeState): string {
     ${pipe}
     <div class="fg-body"><div class="fg-pick">${ask}${cards}</div><div class="fg-out">${outHTML(g, f)}</div></div>
     <div class="btnrow forge-actions">${back ? `<button class="btn" data-act="forge-back">${f.walk ? 'Back' : 'All parts'}</button>` : ''}
-      <span class="fg-help">${!lost && tab === 'mod' && r.mods.length ? 'Click a rune above to take it out.' : ''}</span>${lost ? `<span class="fg-loss" role="status">${icon('warning')} ${esc(lost)}</span>` : ''}${tower && poor && !same ? '<span class="fg-cost bad">Not enough gold</span>' : ''}${go}</div>
+      <span class="fg-help">${!lost && tab === 'mod' && r.mods.length ? 'Click a rune again to take it out.' : ''}</span>${lost ? `<span class="fg-loss" role="status">${icon('warning')} ${esc(lost)}</span>` : ''}${tower && poor && !same ? '<span class="fg-cost bad">Not enough gold</span>' : ''}${go}</div>
   </div>`;
 }
 
@@ -223,7 +224,7 @@ function outHTML(g: Game, f: ForgeState): string {
     <div class="fg-tags"><span style="color:${ELC[show.element]}">${icon('e-' + show.element)} ${ELEMENT_WORD[show.element]}${show.element2 ? ` + ${ELEMENT_WORD[show.element2]}` : ''}</span>${S.statuses.map((k) => (KEYWORDS[k] ? `<span class="kw" data-tip="kw:${k}">${esc(KEYWORDS[k].name)}</span>` : '')).join('')}</div>
     <div class="fg-sentence">${glossed(ex.sentence)}</div>${recipeAirLine(show, compile, (k) => g.run.unlocked.has(k))}${bars}${all}
     <div class="fg-calls">${calls.slice(0, most).map(call).join('')}${f.nums && more.length ? `<div class="fg-more" data-tip="calls:${more.map((c) => `${c.title}: ${c.text}`).join('|')}">+${more.length} more: ${esc(more.map((c) => c.title).join(', '))}</div>` : ''}</div>
-    <div class="fg-links"><button data-act="forge-nums">${f.nums ? 'Fewer numbers' : 'All numbers'}</button><button data-act="forge-random">Surprise me</button>${r.mods.length ? '<button data-act="forge-clear">Clear runes</button>' : ''}</div>`;
+    <div class="fg-links"><button data-act="forge-nums">${f.nums ? 'Fewer numbers' : 'All numbers'}</button><button data-act="forge-random">Surprise me</button>${r.mods.length ? '<button data-act="forge-clear">Clear runes</button>' : ''}${f.past?.length ? '<button data-act="forge-undo">Undo</button>' : ''}</div>`;
 }
 
 /** what a click or key does inside the Forge; false when it is not the Forge's. Saving and closing stay with ui.ts */
@@ -231,25 +232,28 @@ export function forgeAct(g: Game, f: ForgeState, act: string, arg: string): bool
   const steps = () => forgeSteps(g, f.recipe, f.walk), goTo = (t: ForgeTab | 'all') => { f.tab = t; f.preview = null; if (t !== 'all') f.reach = Math.max(f.reach ?? 0, steps().indexOf(t)); };
   const told = () => { const s = settings(g), t = f.tab; if (!f.walk || !t || t === 'all' || (s.forgeSeen ?? '').split(',').includes(t)) return; s.forgeSeen = [s.forgeSeen, t].filter(Boolean).join(','); saveMeta(g.meta); };
   const onward = () => { told(); if (!f.walk) { goTo('all'); return; } const s = steps(), i = s.indexOf(f.tab as ForgeTab); if (i < s.length - 1) goTo(s[i + 1]); };
+  const keep = () => { (f.past ??= []).push({ ...f.recipe, mods: [...f.recipe.mods] }); };
   f.just = '';
   switch (act) {
     case 'forge-next': onward(); return true;
     case 'forge-back': { const s = steps(), i = s.indexOf(f.tab as ForgeTab); goTo(f.walk && i > 0 ? s[i - 1] : 'all'); return true; }
     case 'forge-tab': { const t = arg as ForgeTab; if (f.walk && steps().indexOf(t) > (f.reach ?? 0)) { f.walk = false; f.reach = 9; } goTo(t); return true; } // jumping ahead ends the walk
     case 'forge-target': f.recipe.target = arg as TargetMode; if (!f.walk) goTo('all'); return true;
-    case 'pick': {
-      const [cat, id] = arg.split(':'), n = previewRecipe(g, f.recipe, arg);
+    case 'forge-undo': { const was = f.past?.pop(); if (was) f.recipe = was; f.preview = null; return true; }
+    case 'pick': case 'again': {
+      const [cat, id] = arg.split(':'), at = cat === 'mod' && act === 'pick' ? f.recipe.mods.lastIndexOf(id as ModId) : -1;
+      if (at >= 0) { keep(); f.recipe.mods.splice(at, 1); f.preview = null; return true; } // a chosen rune comes out again; its +1 puts in another
+      const n = previewRecipe(g, f.recipe, arg);
       if (!n) { f.preview = arg; return true; } // the right side says the slots are full
-      f.recipe = n; f.just = arg; f.preview = null;
+      keep(); f.recipe = n; f.just = arg; f.preview = null;
       if (cat === 'delivery' || cat === 'element' || cat === 'what' || (cat === 'when' && id === 'none')) onward();
-      else if (cat === 'mod' && f.walk && n.mods.length >= slotCap(g, g.compile(n).slots)) onward();
       return true;
     }
-    case 'unmod': f.recipe.mods.splice(Number(arg), 1); f.preview = null; return true;
-    case 'modleft': { const ms = f.recipe.mods, k = Number(arg); if (k > 0) [ms[k - 1], ms[k]] = [ms[k], ms[k - 1]]; return true; }
-    case 'forge-clear': f.recipe.mods = []; return true;
+    case 'unmod': keep(); f.recipe.mods.splice(Number(arg), 1); f.preview = null; return true;
+    case 'modleft': { keep(); const ms = f.recipe.mods, k = Number(arg); if (k > 0) [ms[k - 1], ms[k]] = [ms[k], ms[k - 1]]; return true; }
+    case 'forge-clear': keep(); f.recipe.mods = []; return true;
     case 'forge-nums': f.nums = !f.nums; return true;
-    case 'forge-random': { const n = randomRecipe(mulberry32((Math.random() * 1e9) | 0), g.run.unlocked, slotCap(g, g.compile(f.recipe).slots)); f.recipe = { ...n, element2: f.recipe.element2 }; return true; }
+    case 'forge-random': { keep(); const n = randomRecipe(mulberry32((Math.random() * 1e9) | 0), g.run.unlocked, slotCap(g, g.compile(f.recipe).slots)); f.recipe = { ...n, element2: f.recipe.element2 }; return true; }
   }
   return false;
 }

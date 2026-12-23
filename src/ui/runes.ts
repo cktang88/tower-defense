@@ -17,7 +17,23 @@ const coin = (n: number | string) => `<i class="coin"></i>${n}`;
 const coreOf = (key: string) => (key.startsWith('core:') ? CORE_BY_ID[key.slice(5)] : undefined);
 
 /** what is open; the towers a tray offers are worked out once per change, never per frame */
-export const runeState = { slot: null as Slot | null, satchel: false, undo: null as Undo | null };
+export const runeState = { slot: null as Slot | null, satchel: false, undo: null as Undo | null,
+  /** the part picked in the open list, or 'none' to take out what is in. Nothing is paid before the button at the foot */ pick: null as string | null,
+  /** a won rune was carried to this tower: its panel opens with the rune picked */ offer: null as { id: number; slot: Slot; key: string } | null };
+
+/** where a part would go in this tower; null when the player has to say which one gives way */
+export const slotFor = (g: Game, t: Tower, key: string): Slot | null => { const c = key.split(':')[0]; return c === 'mod' ? (t.recipe.mods.length < slotsOf(t, g) ? `mod:${t.recipe.mods.length}` : null) : c === 'core' || c === 'element' || c === 'when' || c === 'what' ? c : null; };
+/** for main.ts: a click on a tower with a won rune in the hand opens its panel with the rune picked. It never pays by itself */
+export function offerFresh(g: Game, t: Tower): void {
+  const key = g.fresh; if (!key) return;
+  const why = fitRune(g, t, key).why, slot = slotFor(g, t, key);
+  if (why || !slot) g.toast(why || 'Choose the rune to swap', 'bad'); else runeState.offer = { id: t.id, slot, key };
+}
+/** the panel is about to be drawn: another tower closes the list, a carried rune opens it */
+export function settleSlot(changed: boolean, id: number | null): void {
+  const s = runeState; if (changed) s.slot = s.pick = null;
+  if (s.offer) { if (s.offer.id === id) { s.slot = s.offer.slot; s.pick = s.offer.key; } s.offer = null; }
+}
 
 /** put away and looked through: nothing in it is new any more */
 export function closeSatchel(g: Game): void { if (runeState.satchel) { runeState.satchel = false; g.unseen.clear(); } }
@@ -48,10 +64,10 @@ export function socketRowHTML(g: Game, t: Tower): string {
   const r = t.recipe, n = slotsOf(t, g), prism = r.delivery === 'prism', open = runeState.slot;
   if (!met(g, 'forge') && !n) return '';
   const so = (slot: Slot, inner: string, title: string, full: boolean, act = 'slot') => `<button class="so ${full ? 'full' : ''} ${open === slot ? 'on' : ''}" data-act="${act}" data-arg="${slot}" title="${esc(title)}" aria-label="${esc(title)}">${inner}</button>`;
-  const mods = Array.from({ length: n }, (_, i) => r.mods[i] ? so(`mod:${i}`, partTile('mod', r.mods[i]), `${MODS[r.mods[i]].name}: ${MODS[r.mods[i]].blurb} Click to swap or take out.`, true) : so(`mod:${i}`, '+', 'Empty: choose a rune', false)).join('');
+  const mods = Array.from({ length: n }, (_, i) => r.mods[i] ? so(`mod:${i}`, partTile('mod', r.mods[i]), `${MODS[r.mods[i]].name}: ${MODS[r.mods[i]].blurb} Click to swap it or take it out.`, true) : so(`mod:${i}`, '+', 'Empty: choose a rune', false)).join('');
   const cores = Array.from({ length: CORE_SLOTS }, (_, i) => { const id = t.cores?.[i]; return id ? `<span class="so full" data-tip="ks:${id}">${runeTile(`core:${id}`)}</span>` : so('core', '+', 'Empty Keystone slot', false).replace(' on"', i === (t.cores?.length ?? 0) ? ' on"' : '"'); }).join('');
   const bonus = r.when === 'none' ? so('what', '+', 'Empty: add a trigger and its bonus effect', false) : so('when', partTile('when', r.when), 'Trigger: when the bonus happens. Click to change.', true) + so('what', partTile('what', r.what), 'Bonus effect: what happens. Click to change.', true);
-  return `<div class="tp-socks ${n > 4 ? 'two' : n > 3 ? 'many' : ''}"><div><small>Element</small><span>${so('element', partTile('element', r.element), `${ELEMENTS[r.element].name}. Click to change.`, true)}</span></div>
+  return `<div class="tp-socks ${n > 1 ? 'two' : ''} ${n > 5 ? 'many' : ''}"><div><small>Element</small><span>${so('element', partTile('element', r.element), `${ELEMENTS[r.element].name}. Click to change.`, true)}</span></div>
     ${n ? `<div><small>Runes ${r.mods.length} of ${n}</small><span>${mods}</span></div>` : ''}${prism || !met(g, 'bonus') && r.when === 'none' ? '' : `<div><small>Bonus</small><span>${bonus}</span></div>`}${met(g, 'keystones') ? `<div><small>Keystones</small><span>${cores}</span></div>` : ''}</div>`;
 }
 
@@ -65,11 +81,19 @@ export function pickerHTML(g: Game, t: Tower): string | null {
   const what = slot === 'element' ? 'an element' : slot === 'core' ? 'a Keystone' : slot === 'when' ? 'a trigger' : slot === 'what' ? 'a bonus effect' : 'a rune';
   const line = slot.startsWith('mod') && !out ? surchargeLine(t.recipe) : ''; // only an empty socket adds one
   const say = (f: Fit) => { const k = coreOf(f.key); if (k) return `${k.blurb} ${k.price}`; const [c, id] = f.key.split(':'); return `${partTag(c, id, t.recipe.delivery)}${c === 'what' && t.recipe.when === 'none' && f.recipe ? `, ${partInfo(`when:${f.recipe.when}`)!.name.toLowerCase()}` : ''}`; };
-  const row = (f: Fit) => `<button class="pk" data-act="fitin" data-arg="${slot}|${f.key}"${tryAttr(f, t)} data-tip="${coreOf(f.key) ? `ks:${f.key.slice(5)}` : `part:${f.key}`}">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b>${f.evolution ? ` <b class="dl evo">Becomes ${esc(f.evolution)}</b>` : ''}<small>${esc(say(f))}</small></span>${priceHTML(g, f)}</button>`;
-  return `<div class="pk-head"><b>Choose ${what}</b>${undoHTML(g, t)}<button class="btn small" data-act="slot" data-arg="">Back</button></div>
-    ${out ? `<button class="pk take" data-act="fitin" data-arg="${slot}|none"${tryAttr(out, t)}><span class="art f-stone">${icon('close')}</span><span><b>Take it out</b><small>You keep it for other towers.</small></span>${priceHTML(g, out)}</button>` : ''}
-    ${line ? `<p class="pk-note">${line}</p>` : ''}${ok.map(row).join('')}${rest.map((f) => `<div class="pk cannot">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b><small>${esc(f.why)}</small></span></div>`).join('')}
-    ${all.length ? '' : `<div class="pk-none">${slot === 'core' ? 'No Keystones to place. Champions and bosses drop them.' : 'You own none yet. Win them between waves.'}</div>`}`;
+  const tip = (key: string) => (coreOf(key) ? `ks:${key.slice(5)}` : `part:${key}`), picked = runeState.pick === 'none' ? out : ok.find((f) => f.key === runeState.pick) ?? null;
+  if (!picked) runeState.pick = null;
+  const row = (f: Fit) => `<button class="pk ${f === picked ? 'sel' : ''}" data-act="pickrune" data-arg="${f.key}" aria-pressed="${f === picked}"${tryAttr(f, t)} data-tip="${tip(f.key)}">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b>${f.evolution ? ` <b class="dl evo">Becomes ${esc(f.evolution)}</b>` : ''}<small>${esc(say(f))}</small></span>${priceHTML(g, f)}</button>`;
+  // what is in the slot now, apart from the list: taking it out is a button of its own, never a row among the others
+  const r = t.recipe, now = slot === 'element' ? `element:${r.element}` : slot === 'when' || slot === 'what' ? (r.when === 'none' ? '' : `${slot}:${r[slot]}`) : slot.startsWith('mod') && r.mods[Number(slot.slice(4))] ? `mod:${r.mods[Number(slot.slice(4))]}` : '';
+  const inNow = now ? `<div class="pk-in"><span data-tip="${tip(now)}">${runeTile(now, t)}</span><span><small>In this slot</small><b>${esc(runeName(now))}</b></span>${out ? `<button class="btn small ${runeState.pick === 'none' ? 'on' : ''}" data-act="pickrune" data-arg="none" aria-pressed="${runeState.pick === 'none'}"${tryAttr(out, t)}>Take out</button>` : ''}</div>` : '';
+  // the only button here that pays. It stays in one place, and says what it will do
+  const n = picked ? picked.cost - picked.back : 0, poor = g.world.gold < n, name = picked ? esc(runeName(picked.key === 'none' ? now : picked.key)) : '';
+  const diff = picked ? (coreOf(picked.key) ? 'A Keystone stays in this tower.' : picked.key === 'none' ? 'You keep the rune for other towers.' : changes(g, t, picked).join(', ')) : '';
+  const foot = `<div class="pk-foot"><small>${picked ? esc(diff) : all.length ? 'Nothing is paid until you press the button.' : ''}</small>${all.length || out ? `<button class="btn primary" data-act="fitin" data-arg="${slot}|${picked?.key ?? ''}" ${picked && !poor ? '' : 'disabled'}>${!picked ? `Choose ${what}` : `${picked.key === 'none' ? 'Take out' : now ? 'Swap in' : 'Put in'} ${name} ${priceHTML(g, picked)}`}</button>` : ''}</div>`;
+  return `<div class="pk-head"><b>${now ? 'Change' : 'Choose'} ${now ? what.replace(/^an? /, 'the ') : what}</b>${undoHTML(g, t)}<button class="btn small" data-act="slot" data-arg="">Done</button></div>${inNow}
+    ${line ? `<p class="pk-note">${line}</p>` : ''}<div class="pk-list" data-keep="${t.id}${slot}">${ok.map(row).join('')}${rest.map((f) => `<div class="pk cannot">${runeTile(f.key, t)}<span><b>${esc(runeName(f.key))}</b><small>${esc(f.why)}</small></span></div>`).join('')}
+    ${all.length ? '' : `<div class="pk-none">${slot === 'core' ? 'No Keystones to place. Champions and bosses drop them.' : 'You own none yet. Win them between waves.'}</div>`}</div>${foot}`;
 }
 
 // ================================================================================== "Fit it now?"
@@ -80,7 +104,7 @@ export function trayHTML(g: Game): string {
   if (core && !(g.run.cores[core.id] > 0)) { g.fresh = null; return ''; }
   const room = weapon ? 0 : markedTowers(g).size, name = esc(key.startsWith('element:') ? `the ${runeName(key)} rune` : runeName(key));
   const full = !room && !weapon && g.world.towers.some((t) => fitRune(g, t, key).why.startsWith('Its rune slots'));
-  const say = weapon ? `${name} is a new weapon` : used ? `${name.replace(/^t/, 'T')} is in` : !g.world.towers.length ? `Build a tower for ${name}` : room ? `Click a tower to put in ${name}` : full ? `Click a tower to swap in ${name}` : `No tower can take ${name} yet`;
+  const say = weapon ? `${name} is a new weapon` : used ? `${name.replace(/^t/, 'T')} is in` : !g.world.towers.length ? `Build a tower for ${name}` : room ? `Click a tower for ${name}` : full ? `Click a tower to swap in ${name}` : `No tower can take ${name} yet`;
   return `<span class="ft-pic" data-tip="${core ? `ks:${core.id}` : `part:${key}`}">${runeTile(key, g.world.towers[0])}</span><b class="ft-say">${say}</b>
       <span class="btnrow">${used ? undoHTML(g) : ''}${weapon ? '<button class="btn small" data-act="fitbp">Add to a blueprint</button>' : ''}<button class="btn small" data-act="fitlater">${used ? 'Done' : 'Later'}</button></span>`;
 }
@@ -136,19 +160,17 @@ export function runeAct(g: Game, act: string, arg: string, selected: number | nu
   const s = runeState;
   const put = (t: Tower, f: Fit) => { s.undo = applyFit(g, t, f) ?? s.undo; g.world.events.push({ t: 'levelup', towerId: t.id }); g.notifier.drop('runecost'); };
   switch (act) {
-    case 'slot': s.slot = (arg && s.slot !== arg ? arg : null) as Slot | null; return true;
-    case 'fitin': {
-      const t = selected === null ? undefined : g.world.towerById(selected), [slot, key] = arg.split('|') as [Slot, string];
-      const f = t && (key === 'none' ? takeOut(g, t, slot) : optionsFor(g, t, slot).find((x) => x.key === key));
-      if (t && f && !f.why) { if (g.world.gold < f.cost - f.back) { g.toast('Not enough gold', 'bad', undefined, 'runecost'); return true; } put(t, f); s.slot = null; if (g.fresh === key) g.fresh = null; }
+    case 'slot': {
+      const t = selected === null ? undefined : g.world.towerById(selected);
+      s.slot = (arg && s.slot !== arg ? arg : null) as Slot | null;
+      s.pick = s.slot && t && g.fresh && optionsFor(g, t, s.slot).some((f) => f.key === g.fresh && !f.why) ? g.fresh : null; // the rune just won is what they came with
       return true;
     }
-    case 'fitto': {
-      const t = g.world.towerById(Number(arg)); if (!t || !g.fresh) return true;
-      const f = fitRune(g, t, g.fresh);
-      if (f.why) g.toast(f.why, 'bad');
-      else if (g.world.gold < f.cost - f.back) g.toast(`It costs ${f.cost - f.back} gold`, 'bad', undefined, 'runecost');
-      else put(t, f);
+    case 'pickrune': s.pick = s.pick === arg ? null : arg; return true; // a second click lets go again
+    case 'fitin': {
+      const t = selected === null ? undefined : g.world.towerById(selected), [slot, key] = arg.split('|') as [Slot, string];
+      const f = t && key && (key === 'none' ? takeOut(g, t, slot) : optionsFor(g, t, slot).find((x) => x.key === key));
+      if (t && f && !f.why) { if (g.world.gold < f.cost - f.back) { g.toast('Not enough gold', 'bad', undefined, 'runecost'); return true; } put(t, f); s.pick = null; if (g.fresh === key) g.fresh = null; } // the list stays: nothing else moves under the pointer
       return true;
     }
     case 'unfit': if (s.undo && undoFit(g, s.undo)) s.undo = null; return true;

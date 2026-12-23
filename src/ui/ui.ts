@@ -11,7 +11,7 @@ import type { Tower } from '../sim/types';
 // DOM UI: HUD, Arcane Forge, drafts, tower panel, menus, codex, meta unlocks.
 // Rendering is string-based with delegated click handlers (data-act / data-arg).
 import { goalPlaqueHTML, goalState } from './goals';
-import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
+import { cardFitHTML, cardPrice, closeSatchel, markedTowers, pickerHTML, runeAct, runeState, settleSlot, satchelCount, satchelHTML, socketRowHTML, trayHTML } from './runes';
 import { keystoneModalHTML, metaTipHTML, chronicleHTML, menuLoadoutHTML, foundryHTML, handleMetaAct, metaState, spendTab } from './meta';
 import { goHTML, wavePanelHTML } from './wave';
 import './coach.css';
@@ -226,6 +226,9 @@ export class UI {
     this.applyScale();
     window.addEventListener('resize', () => this.applyScale());
     for (const ev of ['pointerdown', 'click', 'contextmenu']) window.addEventListener(ev, (e) => this.menuShield(e), true);
+    root.addEventListener('pointerdown', (e) => { this.down = e.target as Element; }, true);
+    const up = () => { this.down = null; if (this.late) { this.late = false; setTimeout(() => this.render()); } }; // after the click
+    for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, up, true);
     root.addEventListener('click', (e) => {
       const b = document.activeElement; // a button clicked with the mouse lets go of the keyboard, or Space would press it again instead of pausing
       if (e.detail && b instanceof HTMLButtonElement && root.contains(b)) b.blur();
@@ -250,12 +253,18 @@ export class UI {
     game.on(() => this.render());
   }
 
+  /** what the mouse button went down on, until it comes up; `late`: something waited for that */
+  private down: Element | null = null;
+  private late = false;
   private set(id: string, html: string) {
     if (this.last[id] === html) return;
+    if (this.down && this.els[id].contains(this.down)) { this.late = true; return; } // the mouse button is down on it: a redraw now would swallow the click
     this.last[id] = html;
     // keyboard: whatever can be clicked can be reached with Tab, and a redraw keeps the focus where it was
     const el = this.els[id], was = document.activeElement as HTMLElement | null, at = was && el.contains(was) && was.matches(':focus-visible') ? was.dataset : null;
+    const kept = [...el.querySelectorAll<HTMLElement>('[data-keep]')].map((n) => [n.dataset.keep!, n.scrollTop] as const).filter(([, y]) => y > 0);
     el.innerHTML = html;
+    for (const [k, y] of kept) { const n = el.querySelector<HTMLElement>(`[data-keep="${CSS.escape(k)}"]`); if (n) n.scrollTop = y; } // a list that jumps to its top puts another row under the pointer
     el.querySelectorAll<HTMLElement>('[data-act]:not(button):not([data-act=""])').forEach((n) => { n.tabIndex = 0; n.setAttribute('role', 'button'); });
     if (at?.act) el.querySelector<HTMLElement>(`[data-act="${at.act}"]${at.arg ? `[data-arg="${CSS.escape(at.arg)}"]` : ''}`)?.focus();
   }
@@ -311,7 +320,7 @@ export class UI {
     if (!r.keystoneOffer || r.phase !== 'build') this.stone = false;
     const fell = tidy(g, this.state, !!this.state.forge || this.stone);
     this.tell(fell);
-    if (this.state.selected !== this.slotOf) { this.slotOf = this.state.selected; runeState.slot = null; this.more = false; if (this.slotOf !== null) closeSatchel(g); } // an open slot belongs to its tower
+    if (this.state.selected !== this.slotOf) { this.slotOf = this.state.selected; settleSlot(true, this.slotOf); this.more = false; if (this.slotOf !== null) closeSatchel(g); } else if (runeState.offer) settleSlot(false, this.slotOf); // an open slot belongs to its tower
 
     // ---------------- top bar
     const lifeFrac = Math.max(0, w.lives) / w.maxLives;
@@ -678,7 +687,7 @@ export class UI {
   /** a level has just begun: one of them begins in the Forge */
   levelBegun() {
     // nothing of the last battle stays on the screen, and its undo must not pay out in this one
-    Object.assign(runeState, { slot: null, satchel: false, undo: null });
+    Object.assign(runeState, { slot: null, pick: null, offer: null, satchel: false, undo: null });
     this.more = this.endDetails = this.stone = false; goalState.got = ''; this.refusal = null; this.els.banner.classList.remove('show'); this.report.begin();
     const l = this.game.level; if (l?.forge && !this.game.world.towers.length) { this.openForge({ kind: 'blueprint', index: this.game.run.blueprints.length }); Object.assign(this.state.forge!, { tab: l.forge, walk: true, reach: 1 }); }
   }
