@@ -111,10 +111,10 @@ export class LeafBuilder extends GeoBuilder {
     }
   }
   /** One card: from `from` along `u`, `v` to its side, bent by `fold` along the middle. `lit` gives the normal at a corner. */
-  card(cell: Cell, from: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, up: THREE.Vector3, fold: number, lit: (p: THREE.Vector3) => THREE.Vector3, tone: (s: number, t: number) => RGB): void {
+  card(cell: Cell, from: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, up: THREE.Vector3, fold: number, lit: (p: THREE.Vector3) => THREE.Vector3, tone: (s: number, t: number) => RGB, /** two triangles instead of a folded four, for afar */ flat = false): void {
     const at = (s: number, t: number): THREE.Vector3 => new THREE.Vector3().copy(from).addScaledVector(u, s).addScaledVector(v, t - 0.5).addScaledVector(up, (0.25 - (t - 0.5) ** 2) * 4 * fold);
     const c: [number, number][] = [[0, 0], [1, 0], [1, 0.5], [0, 0.5], [0, 1], [1, 1]], pt = c.map(([s, t]) => at(s, t));
-    for (const f of [[0, 1, 2], [0, 2, 3], [3, 2, 5], [3, 5, 4]]) {
+    for (const f of flat ? [[0, 1, 5], [0, 5, 4]] : [[0, 1, 2], [0, 2, 3], [3, 2, 5], [3, 5, 4]]) {
       const [a, b, e] = f; this.solid();
       this.tri(pt[a], pt[b], pt[e], lit(pt[a]), lit(pt[b]), lit(pt[e]), [tone(...c[a]), tone(...c[b]), tone(...c[e])]);
       for (const i of f) this.uv.push(cell[0] + 0.004 + c[i][0] * 0.492, cell[1] + 0.004 + c[i][1] * 0.492);

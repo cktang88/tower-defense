@@ -803,7 +803,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     grass: () => G.tuftGeo(seed + 40, true), outcrops: () => G.topFirst(G.outcropGeo(seed + 71, true)),
     ...(shadows && S.hour && { pines: () => G.topFirst(G.pineGeo(S, seed + 10, false, true, true)), ...(S.id !== 'inferno' && { firs: () => G.topFirst(G.pineGeo(S, seed + 19, false, true, true)) }) }),
   };
-  for (const { mesh } of registry) { cull.add(mesh, { veils: mesh.name === 'firs' ? veilNow : undefined, thin: /^(grass|tufts|cobbles)$/.test(mesh.name), far: afar[mesh.name]?.(), cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : mesh.name === 'fallen-stones' ? 3 : undefined }); yield; }
+  for (const { mesh } of registry) { cull.add(mesh, { veils: mesh.name === 'firs' ? veilNow : undefined, thin: /^(grass|tufts|cobbles)$/.test(mesh.name), sparse: /^(tufts|cobbles)$/.test(mesh.name), far: afar[mesh.name]?.(), cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : mesh.name === 'fallen-stones' ? 2 : undefined }); yield; }
   const whole = new Map<Scattered, Float32Array>();
   return {
     objects, lights, drawCalls,

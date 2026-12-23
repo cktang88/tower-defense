@@ -30,14 +30,14 @@ export function pineGeo(S: BiomeStyle, seed: number, dead = false, full = true, 
   lb.color = bark; lb.lathe([[0.28, -0.4], [0.2, 1.2], [0.1, 5]], 6); lb.bark(9);
   lb.color = scaleRGB(needleA, 0.6); lb.lathe(rich ? [[0.75, 1.5], [0.55, 4], [0.05, 7.6]] : [[0.5, 1.3], [0.3, 3.6], [0.02, 7.2]], 6); lb.solid();
   // under a low sun, tiers as in the battle paintings: more of them, closer, hanging further, each dark within and pale only at its hem
-  const tiers = far ? 7 : rich ? 13 : 10, up = V(0, 1, 0), hang = rich ? 0.16 : 0;
+  const tiers = far ? 6 : rich ? 13 : 10, up = V(0, 1, 0), hang = rich ? 0.16 : 0;
   for (let i = 0; i < tiers; i++) {
-    const f = i / (tiers - 1), y = 1.75 + f * 5.9 + (rnd() - 0.5) * 0.12, len = 2.25 * (1 - f) ** (rich ? 0.68 : 0.85) * (rich && !far && i % 2 ? 0.84 : 1) + (rich ? 0.34 : 0.42), n = Math.round(far ? 6.4 - f * 3 : 8 - f * 4), a0 = rnd() * 6.28;
+    const f = i / (tiers - 1), y = 1.75 + f * 5.9 + (rnd() - 0.5) * 0.12, len = 2.25 * (1 - f) ** (rich ? 0.68 : 0.85) * (rich && !far && i % 2 ? 0.84 : 1) + (rich ? 0.34 : 0.42), n = Math.round(far ? 5.4 - f * 2.4 : 8 - f * 4), a0 = rnd() * 6.28;
     for (let k = 0; k < n; k++) {
       const a = a0 + (k / n) * Math.PI * 2 + (rnd() - 0.5) * 0.4, l = len * (0.82 + rnd() * 0.36), droop = 0.34 - f * (0.55 - hang) + rnd() * 0.18 + hang;
-      const u = V(Math.cos(a), -droop, Math.sin(a)).multiplyScalar(l), v = V(-Math.sin(a), (rnd() - 0.5) * 0.3, Math.cos(a)).multiplyScalar((l * 0.62 + 0.25) * (far ? 1.4 : 1)), c = mixRGB(needleA, needleB, 0.2 + f * 0.4 + rnd() * 0.35);
-      const from = V(0, y, 0), lit = (p: THREE.Vector3): THREE.Vector3 => V(p.x, 0.75 + f * 0.3, p.z).normalize();
-      lb.card(LEAF.BOUGH, from, u, v, up, l * (rich ? 0.24 : 0.13), lit, (s0) => scaleRGB(c, rich ? 0.3 + 1.05 * s0 * s0 : 0.6 + 0.72 * s0));
+      const u = V(Math.cos(a), -droop, Math.sin(a)).multiplyScalar(l), v = V(-Math.sin(a), (rnd() - 0.5) * 0.3, Math.cos(a)).multiplyScalar((l * 0.62 + 0.25) * (far ? 1.65 : 1)), c = mixRGB(needleA, needleB, 0.2 + f * 0.4 + rnd() * 0.35);
+      const from = V(0, y + (far ? l * 0.12 : 0), 0), lit = (p: THREE.Vector3): THREE.Vector3 => V(p.x, 0.75 + f * 0.3, p.z).normalize();
+      lb.card(LEAF.BOUGH, from, u, v, up, l * (rich ? 0.24 : 0.13), lit, (s0) => scaleRGB(c, rich ? 0.3 + 1.05 * s0 * s0 : 0.6 + 0.72 * s0), far);
     }
   }
   for (let k = 0; k < 3; k++) { const a = k * 2.1; lb.card(LEAF.BOUGH, V(0, 7.2, 0), V(0, 1.25, 0), V(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.5), up, 0, (p) => V(p.x, 0.8, p.z).normalize(), () => needleB); }
@@ -167,7 +167,7 @@ export function outcropGeo(seed: number, far = false): THREE.BufferGeometry {
     if (far) { // seen from afar and for shadows: the same outline from every second corner, each step one slab
       for (let i = 0; i < n; i += 2) {
         const back = -y - h - 0.7, a = top[i], c = top[i + 2]; shade((rnd() + rnd()) * 0.13 + 0.36); rnd(); rnd(); gb.quad(low[i], low[i + 2], c, a);
-        shade(0.62); const d = V(c.x, y + h * 1.02 + 0.06, back), e = V(a.x, y + h * 1.02 + 0.06, back); gb.tri(a, c, d, UP, UP, UP); gb.tri(a, d, e, UP, UP, UP);
+        shade(0.56); const d = V(c.x, y + h * 1.02 + 0.06, back), e = V(a.x, y + h * 1.02 + 0.06, back); gb.tri(a, c, d, UP, UP, UP); gb.tri(a, d, e, UP, UP, UP);
       }
     } else for (let i = 0; i < n; i++) {
       shade(0.36 + rnd() * 0.26); gb.quad(low[i], low[i + 1], top[i + 1], top[i]);
@@ -175,7 +175,7 @@ export function outcropGeo(seed: number, far = false): THREE.BufferGeometry {
       const back = -y - h - 0.7, a = top[i], c = top[i + 1], in0 = V(a.x * 0.97, a.y + 0.1, a.z - rim[i]), in1 = V(c.x * 0.97, c.y + 0.1, c.z - rim[i + 1]);
       shade(0.54 + rnd() * 0.16); gb.tri(a, c, in1, RIM, RIM, UP); gb.tri(a, in1, in0, RIM, UP, UP); gb.quad(in0, in1, V(c.x, y + h * 1.02 + 0.06, back), V(a.x, y + h * 1.02 + 0.06, back));
     }
-    shade(0.45); const k = -y - h - 0.7, a = top[0], c = top[n]; gb.quad(V(c.x, y - 0.6, k), V(a.x, y - 0.6, k), V(a.x, y + h * 1.02, k), V(c.x, y + h * 1.02, k)); // its back, where it stands over a crest
+    shade(0.45); const k = -y - h - 0.7, a = top[0], c = top[n]; gb.quad(V(c.x, y - 0.6, k), V(a.x, y - 0.6, k), V(a.x, y + h * 1.02, k), V(c.x, y + h * 1.02, k)); // its back, where it stands over a crest, and what throws its shadow
     y += h * 0.95;
   }
   return gb.build();
