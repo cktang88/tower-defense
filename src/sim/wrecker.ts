@@ -271,7 +271,7 @@ export class Wreckers {
   /** Swell */
   grown(t: Tower, b: Ball): number { return t.stats.growing > 1 ? 1 + 0.4 * (b.big - 1) : 1; }
   /** Flywheel: what an empty swing saves, the next one with somebody in its way spends */
-  private idled(t: Tower, b: Ball) { if (t.stats.path.idle) b.idle = b.n > 0 ? 0 : Math.min(IDLE.most, (b.idle ?? 0) + 1); }
+  private idled(t: Tower, b: Ball) { if (t.stats.path.idle) b.idle = b.n > 0 ? Math.max(0, (b.idle ?? 0) - 1) : Math.min(IDLE.most, (b.idle ?? 0) + 1); }
   private wound(t: Tower, b: Ball) { if (t.stats.spinup) b.wind = b.n > 0 ? Math.min(WRECK.turns, (b.wind ?? 0) + 1) : 0; }
   private fatter(t: Tower, b: Ball) { b.big = t.stats.growing > 1 ? Math.min(t.stats.growing, b.big + WRECK.swell) : 1; }
 
@@ -319,6 +319,7 @@ export class Wreckers {
     const x = w.eX[i], y = w.eY[i], z = w.eZ[i];
     const homeward = s.returns && b.pass % 2 === 1 ? 1 + 2 * HOMEWARD : 1;
     let hit = plain || s.damage * Math.min(s.path.round ? ROUND.hard : WRECK.hard, Math.max(0.3, quick)) * homeward * b.big * (1 + WRECK.rush * s.accel) * (s.beside < 1 && !first ? s.beside : 1) * (heavy && s.bounce > 0 ? 1 + WRECK.kick : 1) * (heavy && s.path.plough ? PLOUGH.harder : 1) * (1 + IDLE.each * (b.idle ?? 0));
+    if (gen === 0 && first && b.idle === IDLE.most) w.explode(O.x, w.eY[i] + 0.5, O.z, IDLE.quake, hit * IDLE.share, el, t.id, 1, 3, false);
     if (b.idle) { t.vast = 1 + IDLE.each * b.idle; t.vastT = w.time + 0.5; }
     w.eLastTower[i] = t.id;
     if (gen === 0 && s.duplicate && h.rnd() < WRECK.twice * s.duplicate) hit *= 2;

@@ -423,6 +423,7 @@ export class Boulders {
       const wh = s.trigger.when;
       if ((wh === 'hit' && h.rnd() < s.trigger.chance) || (wh === 'crit' && crit)) w.fireTrigger(t, x, y, z, st.gen, i);
       if (!heavy && s.path.snow) st.fat = Math.min(SNOW.most, st.fat + SNOW.each);
+      else if (!heavy && s.path.run && st.trek > CHUTE.strong) { /* nothing small stops it now */ }
       else if (!heavy) st.v *= (st.weight * big) / (st.weight * big + def.mass);
       else if (dead) st.v *= 0.6;
       else if (st.through > 0) { st.through--; st.v *= 0.6; }
@@ -441,7 +442,8 @@ export class Boulders {
   /** Boomerang: instead of ending it comes home, once */
   private turn(st: Stone, off = -1): boolean {
     if (!st.back || !st.turns.length) return false;
-    this.reverse(st, 1, off); st.gen = 1; st.v = Math.max(st.v, st.turns[0] === SLIDE.harder ? SLIDE.kick : ROLL.kick); st.dmg *= st.turns.shift()!; const from = st.home ?? st.s0; st.home = st.s; st.s0 = from; // it ends where it started; after a second turn, where it turned first
+    this.reverse(st, 1, off); st.gen = 1; st.v = Math.max(st.v, st.turns[0] === SLIDE.harder ? SLIDE.kick : ROLL.kick); const slide = st.turns[0] === SLIDE.harder; st.dmg *= st.turns.shift()!; const from = st.home ?? st.s0; st.home = st.s; st.s0 = from; // it ends where it started; after a second turn, where it turned first
+    if (slide) for (let k = 1; k < SLIDE.stones; k++) { const q: Stone = { ...st, id: this.next, mark: this.next++, u: (k % 2 ? 1 : -1) * SLIDE.apart, uv: 0, s: st.s - st.dir * 1.5 * k, turns: [], back: false, hole: false, split: 0 }; this.stones.push(q); this.place(q, this.w.map.paths[q.path]); }
     return true;
   }
   /** came to a stop, or to the end of its road */

@@ -127,6 +127,7 @@ export interface Projectile {
   active: boolean;
   element: ElementId;
   element2?: ElementId;
+  /** Crawlers: it has gone off once */ again?: boolean;
   /** White Light: every element it carries (a bit for each) */ all?: number;
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;

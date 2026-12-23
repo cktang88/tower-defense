@@ -2308,7 +2308,9 @@ export class World implements HordeView {
     }
     this.eDmgAcc[i] = 0;
     this.events.push({ t: 'death', x, y, z, type: this.eType[i], element, scale: this.eScale[i], fell });
-    if (!this.whole) for (const m of this.mourners) if ((x - m.x) ** 2 + (z - m.z) ** 2 < this.effectiveRange(m) ** 2) { if (m.stats.path.tolls) this.toll(m); if (m.stats.path.carrion) this.rise(m, x, y, z); }
+    let bell: Tower | null = null; // a death counts for one Cataclysm Engine, the one that is nearest to its meteor
+    if (!this.whole) for (const m of this.mourners) if ((x - m.x) ** 2 + (z - m.z) ** 2 < this.effectiveRange(m) ** 2) { if (m.stats.path.tolls && (!bell || (m.tolls ?? 0) > (bell.tolls ?? 0))) bell = m; if (m.stats.path.carrion) this.rise(m, x, y, z); }
+    if (bell) this.toll(bell);
     this.eAlive[i] = 0;
     this.aliveCount--;
     this.eDying[i] = fell ? 0 : DEATH_WINDOW[def.kind];
@@ -3628,7 +3630,7 @@ export class World implements HordeView {
     const p = this.projFree.pop() ?? ({ hit: new Int32Array(24) } as Proj);
     p.active = true; p.element = t.recipe.element; p.element2 = t.recipe.element2;
     p.x = p.px = x; p.y = p.py = y; p.z = p.pz = z; p.vx = vx; p.vy = vy; p.vz = vz;
-    p.size = s.size; p.age = 0; p.hunt = undefined; p.ran = 0; p.all = 0;
+    p.size = s.size; p.age = 0; p.hunt = undefined; p.ran = 0; p.all = 0; p.again = false;
     p.life = s.lobbed ? 6 : (s.range * 1.6) / Math.max(4, s.speed) + 0.4;
     p.kind = t.recipe.delivery === 'cannon' ? 'orb' : 'bolt';
     p.gen = gen; p.towerId = t.id;
@@ -3695,7 +3697,8 @@ export class World implements HordeView {
         if (p.target >= 0) { // it has clicked: a moment later it goes off, under the one who stepped on it if he is still near
           if ((p.retarget -= dt) > 0) continue;
           const i = p.target, on = this.eAlive[i] === 1 && hypot2(this.eX[i] - p.x, this.eZ[i] - p.z) < 3 && Math.abs(this.eY[i] - p.y) < 3;
-          this.mine = true; p.damage *= MINE.blow; this.extra = Math.min(CRAWL.most, (1 + (mp.field ? CRAWL.pack : CRAWL.harder) * Math.min(1, (p.ran ?? 0) / 10)) * DAISY.harder ** (p.passed || 0)); this.impact(p, t, on ? i : -1); this.extra = 1; this.mine = false; if (mp.daisy) this.setOff(p); this.killProj(p);
+          this.mine = true; p.damage *= MINE.blow; this.extra = Math.min(CRAWL.most, (1 + (mp.field ? CRAWL.pack : CRAWL.harder) * Math.min(1, (p.ran ?? 0) / 10)) * DAISY.harder ** (p.passed || 0)); this.impact(p, t, on ? i : -1); this.extra = 1; this.mine = false; if (mp.daisy) this.setOff(p);
+          if (mp.crawl && !mp.field && !p.again) { p.again = true; p.damage *= CRAWL.again / MINE.blow; p.target = -1; p.hunt = undefined; p.passed = 0; p.hitN = 0; p.life = p.age + 12; } else this.killProj(p);
         } else if (((p.age * 10) | 0) % 2 === 0) {
           this.nearAt(p.x, p.y, p.z, 1.3);
           if (this.query.length && (!mp.crawl || p.hunt === undefined || this.query.includes(p.hunt))) { if (mp.field && p.hunt === undefined && ENEMY_TYPES[this.eType[this.query[0]]].mass >= 6) this.leapAt(p, this.query[0]); p.target = this.query[0]; p.retarget = MINE.fuse; p.life = Math.max(p.life, p.age + 1); this.events.push({ t: 'click', x: p.x, y: p.y, z: p.z, element: p.element }); }
@@ -4730,9 +4733,11 @@ export class World implements HordeView {
   private toll(t: Tower) {
     if ((t.tolls = (t.tolls ?? 0) + 1) < TOLLS.deaths) return;
     t.tolls = 0;
-    const i = this.thickest(), s = t.stats, one = s.damage * s.rate * (t.recipe.delivery === 'beam' ? 0.1 : s.projectiles);
+    const i = GIANT.single.includes(t.recipe.delivery) ? this.strongest() : this.thickest(), s = t.stats, one = s.damage * s.rate * (t.recipe.delivery === 'beam' ? 0.1 : s.projectiles);
     if (i >= 0) this.meteor(t, this.eX[i], this.eZ[i], TOLLS.radius, one * TOLLS.worth * (TOLLS.by[t.recipe.delivery] ?? 1), 1); if (i >= 0) this.pending[this.pending.length - 1].toll = true;
   }
+  /** the enemy with the most health on the map, or -1 */
+  private strongest(): number { let b = -1; for (let i = 0; i < this.eCount; i++) if (this.eAlive[i] && !this.eBuried[i] && (b < 0 || this.eHp[i] > this.eHp[b])) b = i; return b; }
   /** somebody in the thickest crowd on the map, or -1 */
   private thickest(): number {
     const N = GRID_N, c = this.cellStart; let most = 0, best = -1;

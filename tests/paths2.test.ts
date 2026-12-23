@@ -197,8 +197,8 @@ on('Guard Post: familiars keep to the road beside the Kiln and hold small enemie
   const pass = (n: number) => { const v = world(); for (let k = 0; k < n; k++) put(v, 'summon', ['pack'], px + 6, pz + 6 + 4 * k); const j = marching(v, 1, 'goblin', 40)[0]; let s = 0; while (v.eAlive[j] && v.eS[j] < 90 && s < 200) { go(v, 1); s++; } return s; };
   const free = pass(0), held = pass(3); assert.ok(held > free + 1 && held < free * 2.5 + 10, `${held} s instead of ${free}`);
 });
-on('Carrion: every third of the dead near the Kiln rises, whoever killed it', () => {
-  const w = world(), t = put(w, 'summon', ['brood'], px, pz); t.stats.range = 14; t.stats.rate = 1e-6; t.cooldown = 1e6; const i = marching(w, 9, 'goblin', 60, 0.3); w.tick(1 / 30); for (const j of i) w.hurt(j, 1e9, 'gold', 0, false, 9); assert.equal(pets(w).length, 3);
+on('Carrion: every second of the dead near the Kiln rises, whoever killed it', () => {
+  const w = world(), t = put(w, 'summon', ['brood'], px, pz); t.stats.range = 14; t.stats.rate = 1e-6; t.cooldown = 1e6; const i = marching(w, 9, 'goblin', 60, 0.3); w.tick(1 / 30); for (const j of i) w.hurt(j, 1e9, 'gold', 0, false, 9); assert.equal(pets(w).length, 4);
 });
 on('Powder Kegs: one goes up, and those beside it too', () => {
   const w = world(), t = put(w, 'summon', ['alpha'], px, pz); t.stats.rate = 1e-6; t.cooldown = 1e6; const c = crowd(w, [[px + 9, pz]]); const make = (x: number) => { const p = w.newProj(t, x, w.groundH(x, pz) + 0.6, pz, 0, 0, 0, 0); p.kind = 'familiar'; p.life = 9; p.pierce = 13; p.homing = 0; w.familiarCount++; return p; };
@@ -228,8 +228,8 @@ on('Long Chute: the same stone hits far harder after thirty metres', () => {
 on('Snowball: small enemies make it stronger and do not slow it', () => {
   const a = roll(['ironbound'], 12), b = roll([], 12); go(a.w, 2); go(b.w, 2); assert.ok(a.st.fat > 1.5 && a.st.fat <= 2.5); assert.ok(a.st.v > b.st.v + 0.3, `${a.st.v} ${b.st.v}`);
 });
-on('Landslide: it rolls back once, more than twice as strong, and then it is gone', () => {
-  const { w, st } = roll(['landslide']), dir = st.dir, d = st.dmg; let turned = 0; go(w, 60, () => { if (st.dir !== dir) turned++; }); assert.ok(turned > 10); assert.ok(Math.abs(st.dmg / d - 2.4) < 0.01); assert.equal(st.turns.length, 0); assert.equal(st.id, -1);
+on('Landslide: three roll back over the road, once, and then they are gone', () => {
+  const { w, st } = roll(['landslide']), dir = st.dir, d = st.dmg; let turned = 0, most = 0, wide = 0; go(w, 60, () => { if (st.dir !== dir) { turned++; const l = w.boulders.stones; most = Math.max(most, l.length); if (l.length > 1) wide = Math.max(wide, Math.max(...l.map((q: any) => q.u)) - Math.min(...l.map((q: any) => q.u))); } }); assert.ok(turned > 10); assert.equal(most, 3); assert.ok(wide > 3, `${wide}`); assert.ok(Math.abs(st.dmg / d - 1.1) < 0.01); assert.equal(st.turns.length, 0); assert.equal(w.boulders.stones.length, 0);
 });
 
 // ---- Spring Plate ----
@@ -259,6 +259,14 @@ on('Full Circle: the ball goes round the crane, and faster', () => {
   const w = world(), t = put(w, 'wrecker', ['twinballs'], px + 6, pz + 6), at = { x: 0, y: 0, z: 0 }, seen = new Set<number>(); w.spawn(ENEMY_INDEX.goblin, 0, 0, 1, 1); go(w, 30, () => { if (w.wreckers.where(t, 0, at)) { const a = Math.atan2(at.x - t.x, at.z - t.z); seen.add(Math.floor(((a + Math.PI) / Math.PI) * 3.999)); const d = Math.hypot(at.x - t.x, at.z - t.z); assert.ok(d > 5 && d < 10.5); } });
   assert.equal(seen.size, 8); assert.ok(t.balls[0].gear > 2);
 });
+
+on('Flywheel: at its strongest the blow shakes the ground round it', () => {
+  const v = world(), u = put(v, 'wrecker', ['flywheel'], px + 6, pz + 6); go(v, 12); const q = v.wreckers.lineOf(u), c = crowd(v, [[q.x, q.z]], 1e6, 'goblin'); let n = 0; run(v, c, 1.5, (e) => { n += e.filter((x) => x.t === 'explode').length; }); assert.ok(n >= 1);
+});
+on('Crawlers: a mine goes off twice', () => {
+  const w = world(), t = put(w, 'mine', ['shapedcharge'], px, pz), c = crowd(w, [[px + 9, pz], [px + 9, pz + 1]]); t.cooldown = 0; const own = () => w.projectiles.filter((p: any) => p.active && p.kind === 'mine'); for (let k = 0; k < 90 && !own().length; k++) run(w, c, 0.04); t.cooldown = 1e9; own().slice(1).forEach((p: any) => w.killProj(p)); let n = 0; const p = own()[0]; assert.ok(p); run(w, c, 8, () => { if (p.active && p.again) n++; }); assert.ok(n > 0, 'it ran on'); assert.equal(own().length, 0);
+});
+on('Cataclysm Engine: a death counts for one of them only', () => { const w = world(), a = put(w, 'nova', ['cataclysm'], px, pz), b = put(w, 'nova', ['cataclysm'], px + 5, pz + 5); a.stats.rate = b.stats.rate = 1e-6; a.stats.range = b.stats.range = 30; const i = marching(w, 10, 'goblin', 60, 0.3); w.tick(1 / 30); for (const j of i) w.hurt(j, 1e9, 'gold', 0, false, 9); assert.equal((a.tolls ?? 0) + (b.tolls ?? 0), 10); });
 
 // ---- Prism ----
 const circuit = (specs: string[], guns: [string, number, number, string?][], who: [number, number][], kind = 'ogre', before?: string) => {

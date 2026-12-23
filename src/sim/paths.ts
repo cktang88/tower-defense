@@ -69,7 +69,7 @@ export const GIANT = { alone: 12, step: 12, most: 5, harder: 0.27, lone: 0.13, f
 /** how often a Lone Giant has grown after so many seconds */
 export const giantStage = (grown = 0) => Math.min(GIANT.most, Math.floor(grown / GIANT.step + 1e-9));
 /** the meteor does what the tower does in `worth` seconds; and every how many shots a small one falls on its own target */
-export const TOLLS = { deaths: 50, worth: 12, radius: 6, shots: 20, by: { bolt: 0.2, cannon: 6, nova: 4, beam: 3, harpoon: 0.8, spring: 0.12, arc: 0.4 } as Partial<Record<DeliveryId, number>>, /** and its small ones */ small: { arc: 0.4 } as Partial<Record<DeliveryId, number>> } as const;
+export const TOLLS = { deaths: 50, worth: 12, radius: 6, shots: 20, by: { bolt: 0.2, cannon: 6, nova: 4, beam: 9,  harpoon: 0.8, spring: 0.12, arc: 0.4 } as Partial<Record<DeliveryId, number>>, /** and its small ones */ small: { arc: 0.4 } as Partial<Record<DeliveryId, number>> } as const;
 /** half the fan in radians at its widest and its narrowest, seconds for one way across it, how far off the line it still finds somebody */
 export const SWEEP = { half: Math.PI / 3, least: 0.2, time: 1.5, slice: 0.12, fast: 2 } as const;
 /** a round looks for a tower this near to where it struck, and from there for an enemy */
@@ -103,14 +103,14 @@ export const CHOIR = { each: 0.67, most: 3 } as const;
 /** the great pulse: how much further and harder, seconds they lie, seconds of silence after it */
 export const QUAKE = { every: 5, wide: 1.5, harder: 12, lie: 1.2, silent: 4 } as const;
 /** metres a mine sees, how fast it runs, how much harder at most it hits for running all that way: this, and its own */
-export const CRAWL = { reach: 14, speed: 9, harder: 4, /** in a Minefield, where a pack runs at once */ pack: 1, /** the most a run and a chain make of one mine together */ most: 6 } as const;
+export const CRAWL = { reach: 14, speed: 9, harder: 4, /** in a Minefield, where a pack runs at once */ pack: 1, /** what is left of a mine when it runs on after its first blast */ again: 0.6, /** the most a run and a chain make of one mine together */ most: 6 } as const;
 /** metres to the next mine, seconds until it goes, how much harder each is than the one before, and after how many it is at its strongest */
 export const DAISY = { reach: 5, wait: 0.12, harder: 1.5, most: 4, row: 3, share: 0.75 } as const;
 /** mines that lie, seconds they last, how much faster it lays them, metres from which they leap at a big one, how many of them, metres a second */
 export const FIELD40 = { most: 40, life: 120, fast: 2, leap: 12, pack: 10, speed: 16 } as const;
 /** metres round its post a familiar goes for somebody, seconds a small enemy stands to fight it, how long it lives and how much harder it bites there */
 export const GUARD = { reach: 8, hold: 1, life: 26, harder: 3.5 } as const;
-export const CARRION = { deaths: 3, reach: 14, life: 14, harder: 2 } as const;
+export const CARRION = { deaths: 2, reach: 14, life: 14, harder: 3 } as const;
 /** a burst: metres, bites' worth and so much more for every bite it had left; metres to the next one, seconds until that goes */
 export const KEG = { radius: 3, worth: 26, left: 1, next: 3, wait: 0.12 } as const;
 /** metres of road they fall on, how wide and how hard each is against the whole one, seconds between two */
@@ -122,7 +122,7 @@ export const AGAIN = { most: 4, wide: 0.12, crowd: 3, lone: 2 } as const;
 /** share of the blow up to `weak` metres, and from `strong` metres on */
 export const CHUTE = { weak: 10, soft: 0.8, strong: 25, hard: 4 } as const;
 export const SNOW = { each: 0.12, most: 2.5 } as const;
-export const SLIDE = { harder: 2.4, big: 0.5, slow: 0.25, tired: 6, kick: 17 };
+export const SLIDE = { /** that many come back, each with this share of the blow on small enemies */ stones: 3, harder: 1.1, apart: 2.4, big: 0.3, slow: 0.15, tired: 6, kick: 17 };
 /** how much further, how many */
 /** how often a body is thrown on, and how much harder it falls each time */
 export const PASS = { times: 2, harder: 1.1, slow: 0.05 } as const;
@@ -130,7 +130,7 @@ export const LEVER = { far: 2, few: 5, harder: 1.3 } as const;
 /** the bomb a body is: metres, share of its fall's blow */
 export const SHOT = { radius: 3, share: 0.75 } as const;
 /** gain for every empty swing, and how many count */
-export const IDLE = { each: 0.67, most: 3 } as const;
+export const IDLE = { each: 0.67, most: 3, /** the blow with all of them behind it: metres it shakes, and the share */ quake: 5, share: 0.6 } as const;
 /** speed the ball keeps after a big one, how much harder it hits those, how much further it shoves them */
 export const PLOUGH = { keep: 0.6, harder: 2, shove: 1.5, weight: 1.6 } as const;
 /** gain in speed with every half round, at most; nearest and farthest way round, metres; how much harder it hits */
@@ -154,7 +154,7 @@ export const NEW_PATHS: Record<string, NewPath> = {
   ruin: { name: 'Vulture', icon: '⚚', blurb: 'Hits twice as hard on an enemy that another tower has set on fire or frozen. Burns, poison and chill of its own help it a little too.', apply: (s) => { s.ail += VULTURE.ail; rule({ vulture: true })(s); } },
   tempest: { name: 'Ambush', icon: '⌛', blurb: `Every second with nobody in reach stores a second of triple speed, up to ${AMBUSH.most}.`, apply: rule({ ambush: true }) },
   apotheosis: { name: 'Lone Giant', icon: '☖', blurb: `Grows in battle while no other tower stands within ${GIANT.alone} m. After ${GIANT.step * GIANT.most} seconds it is a giant that reaches half as far again and hits small enemies twice as hard. A Focus Lens or Harpoon Gun hits everyone two thirds harder.`, against: ['resonantpulse'], apply: (s) => { s.slow += GIANT.slow; rule({ giant: true })(s); } },
-  cataclysm: { name: 'Cataclysm Engine', blurb: `Every ${TOLLS.deaths}th enemy that dies in its reach, whoever killed it, calls a meteor onto the thickest crowd on the map. Every ${TOLLS.shots}th shot calls a small one. Slow weapons hit harder.`, apply: (s) => { s.slow += GIANT.slow; s.cataclysmEvery = TOLLS.shots; rule({ tolls: true })(s); } },
+  cataclysm: { name: 'Cataclysm Engine', blurb: `Every ${TOLLS.deaths}th enemy that dies in its reach, whoever killed it, calls a meteor onto the thickest crowd on the map. A Focus Lens or Harpoon Gun calls it onto the strongest enemy. Every ${TOLLS.shots}th shot calls a small one. Slow weapons hit harder.`, apply: (s) => { s.slow += GIANT.slow; s.cataclysmEvery = TOLLS.shots; rule({ tolls: true })(s); } },
   beltfed: { name: 'Sweep', icon: '⌔', blurb: 'Stops aiming. It sprays from side to side across everyone in front of it, over up to a third of a circle, at twice the rate.', apply: rule({ sweep: true }) },
   ricochet: { name: 'Ricochet Rounds', blurb: `Rounds bounce off other towers and fly on at a new enemy, twice as strong after each bounce, up to ${WALLS.most} times.`, apply: rule({ walls: WALLS.most }) },
   steelstorm: { name: 'Storm of Steel', blurb: `Shoots with ${STORM.barrels} barrels at once, all round, no more than ${STORM.each} at one enemy. Each round does a third of its damage.`,
@@ -173,22 +173,22 @@ export const NEW_PATHS: Record<string, NewPath> = {
   widepulse: { name: 'Undertow', icon: '⊚', blurb: 'Every third pulse drags small enemies towards it. The closer they stand, the harder it hits, up to three times as hard.', apply: (s) => { rule({ pull: PULL.every })(s); } },
   resonantpulse: { name: 'Chorus', blurb: `Beats faster for every other tower inside its circle, three times as fast with ${CHOIR.most}.`, against: ['apotheosis'], apply: rule({ choir: true }) },
   heartquake: { name: 'Heartquake', blurb: `Every fifth pulse is an earthquake: it reaches half as far again, hits ${QUAKE.harder} times as hard and throws small enemies to the ground. Then the Obelisk is silent for ${QUAKE.silent} seconds.`, apply: rule({ quake: QUAKE.every }) },
-  shapedcharge: { name: 'Crawlers', icon: '⁂', blurb: `Its mines do not wait on the road. They run from the tower into the thickest crowd in reach, and hit harder the farther they ran, up to five times as hard.`, apply: rule({ crawl: CRAWL.reach }) },
+  shapedcharge: { name: 'Crawlers', icon: '⁂', blurb: `Its mines do not wait on the road. They run from the tower into the thickest crowd in reach, and hit harder the farther they ran, up to five times as hard. Each does it twice: after the first blast it runs on.`, apply: rule({ crawl: CRAWL.reach }) },
   clustermine: { name: 'Daisy Chain', icon: '⚯', blurb: `Lays ${DAISY.row} mines at a time. One sets off every mine within ${DAISY.reach} m, and each hits half again as hard as the one before.`, apply: (s) => { s.projectiles += DAISY.row - 1; s.damage *= DAISY.share; rule({ daisy: true })(s); } },
   minefield: { name: 'Minefield', blurb: `Keeps laying while nobody is there, twice as fast, up to ${FIELD40.most} mines on every road in its reach. When a big enemy steps among them, the nearest ${FIELD40.pack} leap at it.`, apply: (s) => { s.rate *= FIELD40.fast; rule({ field: FIELD40.most })(s); } },
   pack: { name: 'Guard Post', icon: '⛨', blurb: 'Familiars stand guard on the road beside the Kiln. Small enemies have to stop and fight them. There they live twice as long and bite small enemies more than three times as hard.', apply: rule({ guard: true }) },
-  brood: { name: 'Carrion', icon: '☠', blurb: `Every third enemy that dies within ${CARRION.reach} m, whoever killed it, rises as a familiar twice as strong.`, apply: rule({ carrion: CARRION.deaths }) },
+  brood: { name: 'Carrion', icon: '☠', blurb: `Every second enemy that dies within ${CARRION.reach} m, whoever killed it, rises as a familiar three times as strong.`, apply: rule({ carrion: CARRION.deaths }) },
   alpha: { name: 'Powder Kegs', icon: '✹', blurb: `Familiars burst when they die, like small bombs, and every other one within ${KEG.next} m bursts too.`, apply: rule({ keg: true }) },
   starfall: { name: 'Starfall', blurb: `Instead of one meteor, six small ones fall in a row along ${ROW.road} m of road.`, apply: rule({ row: 6 }) },
   crater: { name: 'Standing Stone', icon: '▲', blurb: `The meteor stays as a rock and blocks the road for ${ROCK.secs} seconds. Small enemies pile up behind it, and the next meteor hits those five times as hard. The road can have one rock at a time, and none for ${ROCK.free} seconds after it.`, apply: rule({ rock: ROCK.secs }) },
   extinction: { name: 'Extinction Event', blurb: `Its meteors keep falling on the same place while anyone is there, each stronger and wider than the last: up to four times as strong on a crowd, twice on one or two.`, apply: rule({ again: AGAIN.most }) },
-  longchute: { name: 'Long Chute', blurb: `Weak for the first ${CHUTE.weak} m, four times as strong after ${CHUTE.strong} m.`, apply: rule({ run: true }) },
+  longchute: { name: 'Long Chute', blurb: `Weak for the first ${CHUTE.weak} m, four times as strong after ${CHUTE.strong} m. From there on small enemies cannot slow it any more.`, apply: rule({ run: true }) },
   ironbound: { name: 'Snowball', icon: '❄', blurb: 'Every small enemy it rolls over makes it bigger and stronger instead of slower, up to two and a half times as strong.', apply: rule({ snow: true }) },
-  landslide: { name: 'Landslide', blurb: 'The boulder turns round at the end of its run and rolls back, and hits small enemies more than twice as hard.', apply: (s) => { s.slow += SLIDE.slow; rule({ back: SLIDE.harder })(s); } },
+  landslide: { name: 'Landslide', blurb: `Where its boulder comes to rest the slope gives way: ${SLIDE.stones} boulders roll back over the road, side by side. Each hits small enemies as hard as the first.`, apply: (s) => { s.slow += SLIDE.slow; rule({ back: SLIDE.harder })(s); } },
   longlever: { name: 'Long Lever', blurb: `Throws twice as far, but only the first ${LEVER.few}.`, apply: (s) => { s.speed *= LEVER.far; s.damage *= LEVER.harder; rule({ few: LEVER.few })(s); } },
   counterweight: { name: 'Human Cannonballs', icon: '✹', blurb: 'Whoever it throws lands like a small bomb.', apply: rule({ shot: true }) },
   twinplates: { name: 'Relay', icon: '⇉', blurb: 'Where it throws small enemies a second plate throws them on, and then a third. They fall harder every time.', apply: (s) => { s.slow += PASS.slow; rule({ relay: true })(s); } },
-  flywheel: { name: 'Flywheel', blurb: 'Every swing that hits nothing makes the next hit stronger, up to three times.', apply: rule({ idle: true }) },
+  flywheel: { name: 'Flywheel', blurb: `Every swing that hits nothing makes the next one stronger, up to three times, and each that hits uses some of it up. At its strongest the blow shakes the ground and strikes everyone within ${IDLE.quake} m.`, apply: rule({ idle: true }) },
   deadweight: { name: 'Dead Weight', blurb: 'Ogres and other big enemies no longer stop the ball. It hits them twice as hard and knocks them back.', apply: (s) => { s.weight *= PLOUGH.weight; rule({ plough: true })(s); } },
   twinballs: { name: 'Full Circle', icon: '◯', blurb: 'The ball flies all the way round the crane, faster with every round, up to three times as fast, and strikes harder the faster it flies. Something big slows it down again.', apply: (s) => { s.orbit = true; rule({ round: true })(s); } },
   beamsplitter: { name: 'Beamsplitter', blurb: 'Every shot leaves with a copy just as strong, for a second enemy.', apply: rule({ twins: true }) },

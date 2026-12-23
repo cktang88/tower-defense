@@ -4,11 +4,12 @@
 import { World } from '../../src/sim/world';
 import { canBuild, generateMap, heightAt, pathPoint } from '../../src/sim/map';
 import { ENEMY_INDEX } from '../../src/sim/enemies';
+import { goldOf } from './jobs.mts';
 import { NEW_PATHS, PATHS } from '../../src/sim/paths';
 import { SPEC_BY_ID, specsForTier } from '../../src/sim/specs';
 import type { DeliveryId, ElementId, ModId } from '../../src/sim/components';
 type W = any; type T = any;
-export interface Scene { /** metres from the road */ far?: number; who: [string, number][]; /** metres between two of them along the road */ gap?: number; walk?: boolean; secs?: number; /** quiet seconds before */ rest?: number;
+export interface Scene { /** metres from the road */ far?: number; who: [string, number][]; /** metres between two of them along the road */ gap?: number; /** they come in squads of so many, half a metre apart, `gap` metres between squads */ squad?: number; walk?: boolean; secs?: number; /** quiet seconds before */ rest?: number;
   /** other towers: weapon, metres along the road, metres off it (minus: the other side), path */ mates?: [DeliveryId, number, number, string?][]; each?: (w: W, ids: number[], t: T) => void; start?: (w: W, t: T) => void; hp?: number; /** they come again when they are through */ again?: boolean; wide?: number }
 const map = generateMap(5, 'barrows', 0), road = map.paths[0], P = { x: 0, z: 0, tx: 0, tz: 0 };
 /** a straight, level stretch */
@@ -22,8 +23,8 @@ export function play(d: DeliveryId, specs: string[], on: boolean, sc: Scene, see
   for (const [k, s, o, path] of sc.mates ?? []) { const [a, b] = near(MID + s, o), u = w.placeTower({ ...r, mods: [], delivery: k }, a, b) as T; u.level = 9; u.specs = path ? [path] : []; u.maxHp = u.hp = 1e12; }
   w.recompileAll(); sc.start?.(w, t);
   for (let k = 0; k < (sc.rest ?? 0) * 30; k++) { w.tick(1 / 30); w.drain(); }
-  const list = sc.who.flatMap(([k, n]) => Array<string>(n).fill(k)), gap = sc.gap ?? 0.5, len = (list.length - 1) * gap, wide = sc.wide ?? 4;
-  const born = (k: string, j: number) => { const s = sc.walk ? MID - 45 - len + j * gap : MID - len / 2 + j * gap, i = w.spawn((ENEMY_INDEX as any)[k], 0, 0, 1, Math.max(1, s)), o = list.length > 1 ? (((j * 7) % 11) / 11 - 0.5) * wide : 0;
+  const list = sc.who.flatMap(([k, n]) => Array<string>(n).fill(k)), gap = sc.gap ?? 0.5, squad = sc.squad ?? 1, len = (Math.ceil(list.length / squad) - 1) * gap, wide = sc.wide ?? 4;
+  const born = (k: string, j: number) => { const s = sc.walk ? MID - 45 - len + Math.floor(j / squad) * gap + (j % squad) * 0.5 : MID - len / 2 + j * gap, i = w.spawn((ENEMY_INDEX as any)[k], 0, 0, 1, Math.max(1, s)), o = list.length > 1 ? (((j * 7) % 11) / 11 - 0.5) * wide : 0;
     w.eHp[i] = w.eMaxHp[i] = sc.hp ?? 1e6; w.eGoldMul[i] = 0; pathPoint(road, Math.max(1, s), P); w.eX[i] = P.x - P.tz * o; w.eZ[i] = P.z + P.tx * o; w.eY[i] = heightAt(map, w.eX[i], w.eZ[i]); w.eLane[i] = o; if (!sc.walk) w.eSpeed[i] = 0; return i; };
   let ids = list.map(born); const at = ids.map((i) => [w.eX[i], w.eZ[i]]), secs = sc.secs ?? (sc.walk ? 45 : 15), from = t.damageDealt;
   for (let k = 0; k < secs * 30; k++) {
@@ -44,8 +45,8 @@ export const MADE: Record<string, (d: DeliveryId) => Scene> = {
   barrage: (d) => ({ who: own(d), gap: 0.3, far: 6 }),
   ruin: (d) => ({ who: own(d), gap: 0.3, each: (w, ids) => { for (const i of ids) { w.kindled(i, 999); w.eBurn[i] = 3; if (!(w.eBurnDps[i] > 0.01)) { w.eBurnDps[i] = 0.01; w.led.burnBy[i] = 999; } } } }),
   tempest: (d) => ({ who: own(d), rest: 11, gap: 0.3 }),
-  apotheosis: (d) => ({ who: own(d), gap: 0.3, start: (w, t) => { t.grown = 60; w.recompile(t); } }),
-  cataclysm: () => ({ who: CROWD, again: true, gap: 0.3, hp: 600, secs: 20, mates: [['bolt', 8, 7], ['cannon', -8, 7]] }),
+  apotheosis: (d) => ({ who: own(d), gap: 0.3, walk: SINGLE.includes(d), start: (w, t) => { t.grown = 60; w.recompile(t); } }),
+  cataclysm: (d) => ({ each: SINGLE.includes(d) ? (w, ids) => { const i = ids[ids.length - 1]; w.eMaxHp[i] = w.eHp[i] = 1e6; } : undefined, who: SINGLE.includes(d) ? [...CROWD, ['juggernaut', 1]] : CROWD, again: true, gap: 0.3, hp: 600, secs: 20, mates: [['bolt', 8, 7], ['cannon', -8, 7]] }),
   beltfed: () => ({ who: [['goblin', 60]], gap: 0.5, far: 6 }),
   ricochet: () => ({ who: CROWD, gap: 0.4, mates: [['mine', -3, -6], ['mine', 5, -6], ['mine', -8, 6]] }),
   steelstorm: () => ({ who: [['goblin', 40]], gap: 0.9 }),
@@ -78,7 +79,7 @@ export const MADE: Record<string, (d: DeliveryId) => Scene> = {
   longlever: () => ({ who: [['goblin', 8]], walk: true, gap: 3 }),
   counterweight: () => ({ who: CROWD, walk: true, gap: 0.3 }),
   twinplates: () => ({ who: CROWD, walk: true }),
-  flywheel: () => ({ who: [['goblin', 20]], walk: true, gap: 13, secs: 120 }),
+  flywheel: () => ({ who: [['goblin', 20]], walk: true, gap: 26, squad: 5, secs: 90 }),
   deadweight: () => ({ who: [['ogre', 6]], walk: true, gap: 2 }),
   twinballs: () => ({ who: [['goblin', 60]], walk: true }),
   whaler: () => ({ who: [['ogre', 2]], gap: 5 }),
@@ -95,6 +96,8 @@ if (process.argv[1]?.endsWith('paths2.mts')) {
       const made = vs(`made ${id}`, MADE[id](d)), rest = Object.entries(PLAIN).map(([k, sc]) => `${k} ${vs(k, sc).toFixed(2)}`);
       console.log(`${made < 1.3 || made > 1.8 ? '!' : ' '} ${d.padEnd(7)} ${String(tier * 3 + 3)} ${SPEC_BY_ID[id].name.padEnd(17)} made for it ${made.toFixed(2)}   ${rest.join('  ')}`);
     } }
-    if (sets) for (const [k, sc] of Object.entries({ ...PLAIN, 'big one 40 s': { who: BIG, far: 11, secs: 40 }, 'big one, grown': { who: BIG, far: 11, secs: 40, start: (w: W, t: T) => { if (t.stats.path.giant) { t.grown = 60; w.recompile(t); } } } } as Record<string, Scene>).filter(([k]) => sets === 'all' || k.startsWith('big one 40') || k.endsWith('grown'))) for (const strong of [false, true]) for (const on of [false, true]) { PATHS.on = on; let all: string[][] = [[]]; for (const t of [0, 1, 2]) all = all.flatMap((s) => specsForTier(t, d, s).map((x) => [...s, x.id])); const v = all.map((s) => ({ s, v: play(d, s, on, sc, 31, strong ? 'arcane' : 'fire', strong ? STRONG : []) })).sort((a, b) => b.v - a.v); console.log(`  ${d} ${k}${strong ? ', strong runes' : ''} ${on ? 'new' : 'old'} best ${v[0].v.toFixed(0)} [${v[0].s}] middle ${v[v.length >> 1].v.toFixed(0)}`); }
+    if (sets) for (const [k, sc] of Object.entries({ ...PLAIN, 'big one 40 s': { who: BIG, far: 11, secs: 40 }, 'big one, grown': { who: BIG, far: 11, secs: 40, start: (w: W, t: T) => { if (t.stats.path.giant) { t.grown = 60; w.recompile(t); } } } } as Record<string, Scene>).filter(([k]) => sets === 'all' || k.startsWith('big one 40') || k.endsWith('grown'))) for (const strong of [false, true]) for (const on of [false, true]) { PATHS.on = on; let all: string[][] = [[]]; for (const t of [0, 1, 2]) all = all.flatMap((s) => specsForTier(t, d, s).map((x) => [...s, x.id])); const v = all.map((s) => ({ s, v: play(d, s, on, sc, 31, strong ? 'arcane' : 'fire', strong ? STRONG : []) })).sort((a, b) => b.v - a.v); console.log(`  ${d} ${k}${strong ? ', strong runes' : ''} ${on ? 'new' : 'old'} best ${v[0].v.toFixed(0)} [${v[0].s}] middle ${v[v.length >> 1].v.toFixed(0)}`);
+      // the rule for a crowd weapon: alone against one big enemy, never above two fifths of the best Focus Lens for the same gold
+      if (on && !SINGLE.includes(d)) { const el: ElementId = strong ? 'arcane' : 'fire', mods = strong ? STRONG : [], worth = (x: DeliveryId, dmg: number) => dmg / goldOf({ r: { delivery: x, element: el, mods, when: 'none', what: 'nova' }, level: 9 }), lens = Math.max(...[['lens', 'prism', 'apotheosis'], ['sharpshooter', 'prism', 'solarlance']].map((s) => play('beam', s, true, sc, 31, el, mods))), part = worth(d, v[0].v) / worth('beam', lens); console.log(`${part > 0.4 ? '!' : ' '} ${d} ${k}${strong ? ', strong runes' : ''}: ${part.toFixed(2)} of a Focus Lens for the same gold (at most 0.4)`); } }
   }
 }
