@@ -2,6 +2,7 @@
 // illegal ones alike, and checks after every step that nothing was lost, doubled or broken. Then plays the same run again,
 // closing and continuing it in awkward places: the result has to be the same.
 //   node --import tsx tools/fuzz/player.mts [seeds=4] [steps=250] [first seed=1] [late=0] [map]     late: endless lives, from wave 12 on (or from the wave given, if over 1), with Kiln, Halo, Catalyst and what goes with them; map: always this one
+//   the word `all` anywhere: any master, danger, relics, Keystones and laws, 13 towers at level 9 in late rounds, mana for the war powers, the gates; begin at wave 20 to go on into endless mode
 //   the word `paths2` anywhere (or PATHS2=1): the new tower paths. In late rounds the towers of the start then stand for every weapon with
 //   every triple of paths and every Evolution in turn, and the end of the output says which were reached at level 9
 // A short version runs in tests/player-fuzz.test.ts.
@@ -14,10 +15,12 @@ const { Game } = await import('../../src/game/game');
 const { previewAbsorb } = await import('../../src/game/absorb');
 const Fit = await import('../../src/game/fitting');
 const Hand = await import('../../src/game/hand');
+const { CORES } = await import('../../src/sim/cores');
+const { MASTERS, KEEPSAKES } = await import('../../src/game/meta');
 const { unlockEverything } = await import('../../src/game/stages');
 const { POWERS } = await import('../../src/game/powers');
 const { mulberry32 } = await import('../../src/sim/rng');
-const { RELIC_BY_ID } = await import('../../src/game/run');
+const { RELICS, RELIC_BY_ID } = await import('../../src/game/run');
 const { SPEC_BY_ID, pendingSpecTier, specsForTier } = await import('../../src/sim/specs');
 const { PATHS } = await import('../../src/sim/paths');
 const { EVOLUTIONS, evolutionOf } = await import('../../src/game/run');
@@ -33,6 +36,9 @@ type Step = { error?: string };
 /** what the towers of the runs were at level 9, and fought as: weapon and path, Evolutions. And the most there was of all that can run away */
 export const reached = new Map<string, Set<string>>(), most: Record<string, number> = {};
 const ALL = C.ALL_DELIVERIES.length;
+let endless = 0, lost = 0;
+/** what was done, and how often it did something */
+const done: Record<string, number> = {};
 /** the n-th tower to try: every weapon in turn, each time with other paths. The first 27 rounds hold every triple once, any three in a row every path */
 function wanted(n: number) {
   const delivery = C.ALL_DELIVERIES[n % ALL], q = (Math.floor(n / ALL) * 13 + (n % ALL)) % 27, paths: string[] = [];
@@ -49,6 +55,9 @@ function evolved(n: number, delivery: Recipe['delivery'], rnd: () => number): Re
   }
   const all = [...by.keys()].sort(); return all.length ? by.get(all[n % all.length])! : { delivery, element: any(C.ALL_ELEMENTS), mods: [any(C.ALL_MODS), any(C.ALL_MODS)], when: 'none', what: 'nova' };
 }
+
+/** the word `all`: see above */
+export const ALL_OF_IT = { on: false };
 
 /** every Keystone of the run, in the satchel or in a tower */
 function stones(g: G) {
@@ -86,7 +95,12 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late: 
   if (from) { Object.assign(store, from); g = quiet(new Game()); if (!g.loadSave()) return { errors: ['the stored run does not open'], sign: '', wave: 0, phase: 'menu' }; }
   else {
   unlockEverything(g.meta);
-  g.newRun(seed * 37 + 2, { layout, startWave: late ? Math.max(12, Number(late)) : undefined, loadout: { master: 'engineer', keepsakes: seed % 3 ? [] : ['locket'] } });
+  g.newRun(seed * 37 + 2, { layout, startWave: late ? Math.max(12, Number(late)) : undefined, ...(ALL_OF_IT.on ? { danger: seed % 9, loadout: { master: MASTERS[seed % MASTERS.length].id, keepsakes: [KEEPSAKES[seed % KEEPSAKES.length].id] } } : { loadout: { master: 'engineer', keepsakes: seed % 3 ? [] : ['locket'] } }) });
+  if (ALL_OF_IT.on) {
+    for (const q of RELICS) if (rnd() < 0.3 && !g.run.relics.includes(q.id)) { g.run.relics.push(q.id); q.apply(g.world); }
+    for (const c of CORES) if (c.kind === 'socket' && rnd() < 0.4) g.run.cores[c.id] = 1;
+    const law = pick(CORES.filter((c) => c.kind === 'law')); if (rnd() < 0.5) { g.run.keystoneOffer = [law.id]; g.chooseKeystone(0); }
+  }
   if (seed % 2) for (const [cat, ids] of [['mod', C.ALL_MODS], ['element', C.ALL_ELEMENTS], ['delivery', C.ALL_DELIVERIES], ['when', C.ALL_WHEN], ['what', C.ALL_WHAT]] as const) for (const id of ids) g.run.unlocked.add(`${cat}:${id}`);
   if (seed % 4 === 0) g.world.gold += 3000;
   if (late) { // the rules with the most moving parts, always there
@@ -142,7 +156,8 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late: 
     post() { g.placePost(...road()); },
     barricade() { g.placeBarricade(...road()); },
     smelter() { if (rnd() < 0.4) g.placeSmelter(...spot()); },
-    power() { if (Hand.takePower(g, h, pick(POWERS).id).did === 'took') Hand.useAt(g, h, ...road(), false); Hand.drop(h); },
+    power() { if (ALL_OF_IT.on && rnd() < 0.5) g.run.mana = 200; if (Hand.takePower(g, h, pick(POWERS).id).did === 'took') Hand.useAt(g, h, ...road(), false); Hand.drop(h); },
+    gates() { g.swingGates(); },
     greed() { g.setGreed(Math.floor(rnd() * 8) - 1); },
     cards() { if (g.run.phase !== 'draft') return; const k = rnd(); if (k < 0.2) g.skipDraft(); else if (k < 0.35) g.reroll(); else g.chooseDraft(Math.floor(rnd() * (g.run.draft!.length + 1))); },
     offer() { if (g.run.keystoneOffer) g.chooseKeystone(rnd() < 0.1 ? -1 : Math.floor(rnd() * 3)); },
@@ -151,7 +166,7 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late: 
     time() { for (let k = 0, n = 5 + Math.floor(rnd() * 60); k < n; k++) { g.update(0.05); look(); } },
   };
   if (late && !from) { g.world.gold += 9000; for (let k = 0; k < 14; k++) { acts.plan(); acts.build(); acts.level(); acts.path(); acts.fit(); acts.keystone(); } }
-  if (late && !from && PATHS.on) {
+  if (late && !from && (PATHS.on || ALL_OF_IT.on)) {
     g.world.gold += 1e6;
     for (let k = 0; k < 13; k++) {
       const n = seed * 13 + k, { delivery, paths } = wanted(n), t = g.placeTower(evolved(seed + k, delivery, rnd), ...beside()); if (!t) continue;
@@ -162,13 +177,14 @@ export function playRandom(seed: number, steps: number, reloads: boolean, late: 
   }
   const names = Object.keys(acts), close = mulberry32(seed * 7919);
   for (let s = 0; s < steps && errors.length < 6; s++) {
-    if (g.run.phase === 'victory') g.continueEndless();
-    if (g.run.phase === 'defeat') break;
+    if (g.run.phase === 'victory') { g.continueEndless(); endless++; }
+    if (g.run.phase === 'defeat') { lost++; break; }
     let act = pick(names);
     if (g.run.phase === 'wave' && rnd() < 0.55) act = 'time';
     if (g.run.phase === 'draft' && rnd() < 0.5) act = 'cards';
     const had = stones(g), wave = g.run.wave, bad: string[] = [];
-    try { acts[act](); } catch (e) { errors.push(`step ${s} ${act}: ${(e as Error).stack}`); break; }
+    const sums = [g.world.gold, g.run.mana, g.world.towers.length, g.run.phase].join();
+    try { acts[act](); if (sums !== [g.world.gold, g.run.mana, g.world.towers.length, g.run.phase].join()) done[act] = (done[act] ?? 0) + 1; } catch (e) { errors.push(`step ${s} ${act}: ${(e as Error).stack}`); break; }
     const w = g.world, now = stones(g); look();
     if (!(w.gold >= 0)) bad.push(`gold ${w.gold}`);
     if (!(g.run.mana >= 0 && g.run.mana <= 300)) bad.push(`mana ${g.run.mana}`);
@@ -214,8 +230,8 @@ export function check(seed: number, steps: number, late: boolean | number = fals
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2); if (args.includes('paths2')) PATHS.on = true;
-  const [seeds = 4, steps = 250, first = 1, late = 0, layout] = args.filter((a) => a !== 'paths2').map(Number);
+  const args = process.argv.slice(2); if (args.includes('paths2')) PATHS.on = true; if (args.includes('all')) ALL_OF_IT.on = true;
+  const [seeds = 4, steps = 250, first = 1, late = 0, layout] = args.filter((a) => a !== 'paths2' && a !== 'all').map(Number);
   let failed = 0;
   for (let s = first; s < first + seeds; s++) {
     const t0 = Date.now(), r = check(s, steps, late, layout);
@@ -224,6 +240,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     failed += Number(r.errors.length > 0);
   }
   console.log('most at once: ' + JSON.stringify(most));
+  console.log(`endless ${endless}, lost ${lost}, done: ${JSON.stringify(done)}`);
   const of = (key: string) => reached.get(key)?.size ?? 0;
   for (const d of C.ALL_DELIVERIES) console.log(`level 9 ${d}: ` + [0, 1, 2].flatMap((tier) => specsForTier(tier, d)).map((q) => `${q.id} ${of(`${d}:${q.id}`)}`).join(', '));
   console.log('level 9 Evolutions: ' + EVOLUTIONS.map((e) => `${e.name} ${of(`evolution:${e.name}`)}`).join(', '));
