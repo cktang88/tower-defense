@@ -4,6 +4,22 @@ Whole games played by the planning player (`tools/balance/synergy.mts`): it pick
 
 **Target:** this player wins 50 to 60% over all maps, and between 35 and 75% on each. Nine of ten games survive act I, and most losses come in waves 12 to 21. The median win has 25 to 45 lives left. No wave in acts II and III is free. Boss fights last 25 to 45 s in mid-game and 60 to 90 s in wave 21.
 
+## 19 games on commit 2925c3e: "strong", with RUNES2 of 1eeb130
+
+GitHub run 51201144921, stopped after 25 of 48 games. Six of them crashed on Halo (repaired in d940714) and are not counted; Halo is one of the best runes, so the others are probably a little weaker than usual. Like "plus", but companies at size 1.25, health ×1 / 1.35 / 1.7, bosses ×1 / 1.9 / 2.1.
+
+**Won: 11 of 19, 58% (36-77).** Plague 3 of 7, shatter 4 of 6, rift 3 of 4, livewire 1 of 2; focus and hunters had not been played. The median win had 70 lives left, from 22 to 100.
+
+| lost in wave | 8 | 15 | 17 | 18 | 21 |
+|--|--|--|--|--|--|
+| games | 1 | 2 | 2 | 1 | 2 |
+
+What the logs of "plus" and of the first 15 "strong" games say together:
+
+- **A Heart of 70 lives** would have left 19 of 38 games won instead of 23, with 50 lives at the median. This is arithmetic, not play.
+- **Most lost games were worn down first:** two waves before the end only 3 of 15 still had 80 lives or more. But 13 of the 15 had at least one wave that took 30 lives or more.
+- **The Warlord of wave 7** got through in 9 of 38 games, usually with about a third of his health left, and in 7 of those he alone took the lives.
+
 ## 23 games on commit 229e527: "plus", with the first RUNES2
 
 GitHub run 51194616084, stopped after 23 of 48 games because the new runes changed once more (1eeb130). Like "companies", but companies 15% bigger, health ×1 / 1.2 / 1.45, and a pack of fast burrowers in waves 3 to 6. The four relics that do something were on. The Siege Orb, the Spring Plate and the Boulder Cradle were new as well, so the difference to "companies" is not the horde's alone.
