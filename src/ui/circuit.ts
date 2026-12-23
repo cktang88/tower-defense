@@ -3,6 +3,7 @@
 import type { World } from '../sim/world';
 import type { Tower } from '../sim/types';
 import type { Recipe, ElementId } from '../sim/components';
+import { PATHS } from '../sim/paths';
 import { applyLens, carrier, isRoutable, lensLine, FAN_SHARE, MAX_LENSES, PRISM_LENS_Y, type RouteBlock } from '../sim/refraction';
 import { ELEMENTS_IN } from '../sim/world';
 import { compileRecipe } from '../sim/recipe';
@@ -101,6 +102,7 @@ export function routeHTML(g: Game, t: Tower, routing: boolean): string {
   else if (lenses.length) {
     const n = circuitNet(w, t, lenses);
     words = `Each shot leaves as <b>${elementWords(n.element, n.element2)}</b>${n.copies > 1 ? `, in <b>${n.copies} copies</b> of ${x2(n.per)}` : ''}: <b>${x2(n.total)} damage</b> in all.`;
+    if (PATHS.on && t.specs?.includes('beltfed')) words += ' <span class="ct-bad">It does not sweep while it fires through a Prism.</span>';
   } else words = 'Fires directly at the horde.';
   const linked = lenses.length > 0;
   return `<div class="circuit">${path}<div class="ct-words">${words}</div><div class="btnrow">

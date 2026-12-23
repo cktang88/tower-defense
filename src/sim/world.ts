@@ -3032,7 +3032,7 @@ export class World implements HordeView {
    */
   autoRoutes(t: Tower): [Tower, Tower][] {
     const usual = (a: Tower, b: Tower) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= this.effectiveRange(a) ** 2; // a Long Focus takes shots from anywhere, but only when the player says so
-    const railed = (o: Tower) => o.recipe.mods.includes('rail'); // a bent slug loses its piercing line: route it by hand only
+    const railed = (o: Tower) => o.recipe.mods.includes('rail') || !!o.stats.path.sweep; // a bent slug loses its piercing line, and a Prism ends a Sweep: route them by hand only
     if (t.recipe.delivery === 'prism') return this.towers.filter((o) => o !== t && !railed(o) && o.recipe.delivery !== 'prism' && !(o.link !== undefined && o.link >= 0) && usual(o, t) && this.canRoute(o, t)).map((o) => [o, t]);
     if (!isRoutable(t.recipe.delivery) || railed(t)) return [];
     let best: Tower | null = null, bd = Infinity;

@@ -338,3 +338,9 @@ on('the card of a weapon speaks of that weapon only, and claims no blind spot fo
   for (const id of ['apotheosis', 'cataclysm']) for (const d of ['bolt', 'cannon', 'beam', 'harpoon'] as DeliveryId[]) assert.doesNotMatch(say(id, d), /Focus Lens|Harpoon/);
   assert.match(say('apotheosis', 'beam'), /everyone two thirds harder/); assert.match(say('cataclysm', 'harpoon'), /strongest/); assert.match(say('cataclysm', 'bolt'), /crowd/);
 });
+
+on('a Prism does not take a sweeping Gatling by itself: it would stop sweeping; by hand it may', () => {
+  const w = world(), t = put(w, 'bolt', ['beltfed'], px - 8, pz), plain = put(w, 'bolt', [], px - 8, pz + 5); assert.ok(t.stats.path.sweep);
+  const L = put(w, 'prism', [], px, pz); assert.ok(!(t.link >= 0)); assert.equal(plain.link, L.id);
+  t.link = L.id; w.recompileAll(); assert.ok(!t.stats.path.sweep); t.link = -1; w.recompileAll(); assert.ok(t.stats.path.sweep);
+});
