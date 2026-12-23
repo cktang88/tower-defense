@@ -36,6 +36,7 @@ import { FlipPool } from './flip';
 import { FLIPS } from './flips';
 import { ProjectileRenderer } from './projectiles';
 import { FieldRenderer } from './fields';
+import { FieldLamps } from './fieldlamps';
 import { GROUND } from './patches';
 import { DamageNumbers } from './numbers';
 import { SOOT as DARK, settle, soot, type Mark } from './soot';
@@ -157,7 +158,7 @@ export class FxRenderer {
   private decals: TDecal[] = []; private dCur = 0;
   private wallsT: TWall[] = []; private wCur = 0;
   private meteors: TMeteor[] = [];
-  private lights: TLight[] = [];
+  private lights: TLight[] = []; private fieldLamps: FieldLamps | null = null;
   private beamAcc = new Float32Array(256);
   private beamPts = new Float32Array(3 * 2);
   /** Rail Slug / Longshot tracers: a white-hot core streak that fades over a few frames (sim 'tracer' events) */
@@ -281,6 +282,7 @@ export class FxRenderer {
     // Cataclysm casts (we drive camera shake ourselves through `shake`)
     if (engine.fx) engine.fx.feel = false;
     if (!low) {
+      this.fieldLamps = new FieldLamps(this.group);
       for (let i = 0; i < 3; i++) {
         const l = new Lamp(0xffffff, 0, 30, 2);
         l.position.set(0, -50, 0);
@@ -385,6 +387,7 @@ export class FxRenderer {
     this.area.budget = this.m;
     this.area.bossDim = this.bossN ? this.bossDim : null;
     this.area.frame(input.towers, input.projectiles, time, dt);
+    this.fieldLamps?.update(input.fields, dt);
     this.fields.frame(input.fields, time, dt, (x, y, z, s, c, int, life) => this.flash(x, y, z, s * 0.3, s, c as RGB, int, life, SPR.STAR, 8));
     this.beams(input.beams, dt);
     this.lightning.frame(dt);

@@ -23,6 +23,7 @@ const REACH_Y = 16;
 export class Lamp extends THREE.Object3D {
   readonly isLamp = true;
   color: THREE.Color;
+  /** metres round it that stay as they are: a tower's light falls on the ground, not on the tower */ hollow = 0;
   constructor(color: THREE.ColorRepresentation = 0xffffff, public intensity = 1, public distance = 16, public decay = 2) { super(); this.color = new THREE.Color(color); }
   dispose(): void { this.removeFromParent(); }
 }
@@ -96,8 +97,8 @@ export class LampField extends THREE.Light {
     else { p.X = X; p.Y = Y; p.Z = Z; p.R = R; p.decay = l.decay; p.ax = ax; p.az = az; p.bx = bx; p.bz = bz; if (p.v.length < n) p.v = new Float32Array(n); }
     const v = p.v; let k = 0;
     if (n) for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) {
-      const dx = (x + 0.5) * TEXEL - MAP_HALF - X, dz = (z + 0.5) * TEXEL - MAP_HALF - Z, d2 = dx * dx + dz * dz + h2, w = 1 - (d2 * d2) / R4, d = Math.sqrt(d2);
-      v[k++] = w <= 0 ? 0 : (l.decay === 2 ? 1 / d2 : Math.pow(d, -l.decay)) * w * w * (0.35 + (0.65 * h) / d);
+      const dx = (x + 0.5) * TEXEL - MAP_HALF - X, dz = (z + 0.5) * TEXEL - MAP_HALF - Z, d2 = dx * dx + dz * dz + h2, w = 1 - (d2 * d2) / R4, d = Math.sqrt(d2), r = l.hollow ? Math.min(1, Math.max(0, (Math.hypot(dx, dz) - l.hollow) / 1.6)) : 1;
+      v[k++] = w <= 0 ? 0 : (l.decay === 2 ? 1 / d2 : Math.pow(d, -l.decay)) * w * w * (0.35 + (0.65 * h) / d) * r;
     }
     return p;
   }

@@ -250,7 +250,7 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
     rig.lamps.back.value.setHex(S.backColor).multiplyScalar(S.backIntensity);
     rig.lamps.backDir.value.set(-sunDir.x * 100, 60, -sunDir.z * 100).normalize();
     rig.lamps.edge.value.setHex(S.sunColor).multiplyScalar(S.hour ? S.sunIntensity * 0.16 : 0); rig.lamps.edgeDir.value.set(sunDir.x, 0, sunDir.z).normalize();
-    rig.lamps.gain.value = S.hour ? 2 : 1;
+    rig.lamps.gain.value = !S.hour ? 1 : !engine.post ? 2 : S.snow > 0 ? 1.7 : 2.8; // snow gives back five times the light grass does
     const U = rig.fog;
     U.fog.value.setHex(S.fogColor); U.mist.value.setHex(S.mistColor); U.abyssA.value.setHex(S.abyssA); U.abyssB.value.setHex(S.abyssB); U.far.value.setHex(S.farShadow);
     U.density.value = S.fogDensity * 1.25; U.gorge.value = S.lava ? 0.78 : S.hour ? 0.3 : 0.62; U.band.value = S.lava || S.hour ? 0 : 0.27; // an hour's mist is drawn by the last pass (post/air.ts)

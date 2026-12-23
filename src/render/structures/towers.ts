@@ -16,10 +16,13 @@ import { heightAt, type MapData } from '../../sim/map';
 import { MUZZLE, type MuzzleSpec } from '../../sim/muzzles';
 import { GIANT } from '../../sim/paths';
 import { clusterJob, SHADOW_ONLY } from '../far';
+import { Lamp } from '../lamps';
+import { lightOf } from '../fx/fieldlamps';
 
 interface PartInst { obj: THREE.Mesh; anim: AnimSpec; q0: THREE.Quaternion; p0: THREE.Vector3; angle: number; /** swing, draw: where it is now */ load?: number; selOnly: boolean; wreckOnly: boolean }
 export interface TowerInst {
   /** the size it is drawn at (Tower.grown) */ grown?: number;
+  /** what it throws on the ground round it */ lamp?: Lamp;
   design: TowerDesign; /** the plinth below it, and the spot it was made for */ foot?: THREE.Mesh; footAt?: number;
   root: THREE.Group;
   meshes: THREE.Mesh[];
@@ -117,6 +120,7 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
 }
 
 /** A tower's simpler shape: the sun's shadow map always draws it, the camera from afar. Vertices are merged on a grid of FAR_STEP metres */
+const WINDOW = new THREE.Color(1, 0.5, 0.16);
 const FAR_STEP = 0.2, FAR_PX = 3.5;
 const plain = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry | null>();
 export function* plainJob(list: THREE.BufferGeometry[], scale: number): Generator<void, void> {
@@ -345,6 +349,7 @@ export class TowerRenderer {
       } else if (t.recipe.delivery === 'cannon') { // the next orb rises in the barrel: when it glows at the mouth, the gun is ready
         inst.load = 1 - Math.min(1, Math.max(0, t.cooldown) * Math.max(0.05, t.stats.rate * (t.overclock ? 2 : 1)));
       }
+      if (inst.lamp) inst.lamp.intensity = inst.wrecked || t.disabled > 0 ? 0 : 24 + lv + (t.overclock ? 5 : 0);
       st.over = t.overclock ? 1 : 0;
       st.disabled = t.disabled > 0 ? 1 : 0;
       st.fire = Math.max(0, Math.min(1, t.firing));
@@ -407,6 +412,9 @@ export class TowerRenderer {
     inst.yaw = t.aimYaw - inst.root.rotation.y;
     inst.root.userData.towerId = t.id;
     this.group.add(inst.root);
+    if (this.engine.post) { // its furnace, runes and windows light the ground and the air round it (Low goes without)
+      const l = inst.lamp = new Lamp(0xffffff, 0, 15, 1.7); l.hollow = 2.2; l.position.set(0, 3 / inst.design.scale, 0); lightOf(t.recipe.element, l.color).lerp(WINDOW, 0.3); inst.root.add(l);
+    }
     this.insts.set(t.id, inst);
     return inst;
   }

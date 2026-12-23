@@ -22,7 +22,7 @@ import { INK, maskBlend, maskNode, patchFragmentNodeMRT } from './ink';
 import { contact, type Contact } from './contact';
 import { ACTOR, BUILT, steady, type Steady } from './steady';
 import { GRADES, type GradeStyle } from './grade';
-import { shine } from '../lamps';
+import { shine, type LampField } from '../lamps';
 import { air, type Air } from './air';
 import { atHour, hourOf, lookingDown, opened, type Hour } from '../environment/hours';
 import { painted } from './film';
@@ -205,7 +205,7 @@ export class PostStack {
 
   setWorld(map: MapData, biome: BiomeId): void {
     this.setBiome(biome);
-    const h = hourOf(biome, map.layout), S = atHour(BIOMES[biome], h); this.air.set(h, sunDirection(S)); this.hour = h;
+    const h = hourOf(biome, map.layout), S = atHour(BIOMES[biome], h); this.air.set(h, sunDirection(S)); this.air.lit((this.scene.getObjectByName('lamp-field') as LampField | undefined) ?? null); this.hour = h;
     const g = this.glow, o = h ? HOUR_GLOW : BLOOM_OPTS; g.strength.value = o.strength; g.radius.value = o.radius; g.threshold.value = o.threshold;
     if (h) { const u = this.u; u.lift.value.setRGB(0.004, 0.008, 0.012, THREE.LinearSRGBColorSpace); u.gain.value.set(1.02, 1, 0.96); u.gamma.value = 1; u.contrast.value = 0.05; u.bgSat.value = 1.06; u.bgGain.value = 1; u.actorSat.value = 1.08; this.lift = [1.12, biome === 'barrows' ? 1.5 : 1.75]; } else this.lift = null;
   }
