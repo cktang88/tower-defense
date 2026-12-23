@@ -59,4 +59,4 @@ if __name__ == '__main__':
     if what.startswith('battle-'):
         import paint_battles; a = paint_battles.paint(f'{WORK}/{RAW}', what[7:], W, H, t); show(a, what); readme(a, what); publish(what, [a], (0,), f"blur: '{tiny(a)}', ")
     if what.startswith('home-'):
-        import paint_homes; n = what[5:]; a, D = paint_homes.paint(f'{WORK}/{RAW}', n, W, H, t); to8(a).resize((960, 540), Image.LANCZOS).save(f'{OUT}/{what}-small.webp', quality=74, method=6); publish(what, paint_homes.peel(a, D, paint_homes.CUTS[n], W), (.35, .8, 1.7))
+        import paint_homes; n = what[5:]; a, D = paint_homes.paint(f'{WORK}/{RAW}', n, W, H, t); show(a, what); to8(a).resize((960, 540), Image.LANCZOS).save(f'{OUT}/{what}-small.webp', quality=74, method=6); publish(what, paint_homes.peel(a, D, paint_homes.CUTS[n], W), (.35, .8, 1.7))
