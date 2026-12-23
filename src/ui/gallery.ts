@@ -8,13 +8,14 @@ const STAY = 20_000, FADE = 2000, AHEAD = 9000;
 /** which part of a picture stays in view in a narrow window, in percent of its width */
 const AT: Record<string, number> = { wings: 60, tide: 55, lean: 40, warlord: 30 };
 let turn = 0, current: HTMLElement | null = null;
-/** starts the change of pictures behind the menu in `root`; ends by itself when the menu is gone */
-export function changePictures(root: HTMLElement): void {
+/** starts the change of pictures behind the menu in `root`, first the one of the battle that comes next; ends by itself when the menu is gone */
+export function changePictures(root: HTMLElement, nextBattle = ''): void {
   const title = root.querySelector<HTMLElement>('.pt-title'), box = root.querySelector<HTMLElement>('.pt-turns');
   if (!title || !box || box === current) return; // the menu asks on every redraw
   current = box; const mine = ++turn;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  const order = battlePictures().sort(() => Math.random() - 0.5); if (!order.length) return;
+  const order = battlePictures().sort(() => Math.random() - 0.5).sort((a, b) => +(b === nextBattle) - +(a === nextBattle)); // the likely next battle first: its loading screen then has the picture already
+  if (!order.length) return;
   const alive = () => mine === turn && box.isConnected;
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   /** nobody looks at a hidden tab: nothing is fetched or changed there */

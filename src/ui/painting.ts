@@ -4,6 +4,7 @@
 import './painting.css';
 import { ASSET_ROOT } from './assets';
 import { PAINTINGS } from './paintings';
+import { widthsFor } from '../load/pictures';
 
 export type PaintingName = keyof typeof PAINTINGS;
 const src = (n: string, i: number, w: number, t = 'avif') => `${ASSET_ROOT}assets/ui/key/${n}-${i}-${w}.${t}`;
@@ -16,20 +17,22 @@ const FIRST = `(min-resolution: 1.9dppx) 960px, (min-resolution: 1.2dppx) 1280px
 /** gets the 1280 files and nothing else */
 export const PHONE = '(max-width: 900px), (max-height: 480px)';
 
-/** `at`: the share of the width that stays in view when the window is narrower than the picture */
-export function painting(name: PaintingName, at = 50, between: (layer: number) => string = () => ''): string {
+const files = (n: string, i: number, ws: readonly number[]) => widthsFor(ws).map((w) => `${src(n, i, w)} ${w}w`).join(', ');
+
+/** `at`: the share of the width that stays in view when the window is narrower than the picture; `light`: the 1280 files first, whatever the screen (sharpen brings the others) */
+export function painting(name: PaintingName, at = 50, between: (layer: number) => string = () => '', light = false): string {
   const p = PAINTINGS[name];
   return `<div class="pt pt-${name}" aria-hidden="true" style="--at:${at}%"><div class="pt-in">${p.layers.map(([top, h, move], i) => `<picture class="pt-l" style="top:${top}%;height:${h}%;--move:${move}">
       <source type="image/avif" media="${PHONE}" srcset="${src(name, i, 1280)}">
-      <source type="image/avif" srcset="${p.widths.map((w) => `${src(name, i, w)} ${w}w`).join(', ')}" sizes="${FIRST}">
+      <source type="image/avif" data-set="${files(name, i, p.widths)}" ${light ? `srcset="${src(name, i, 1280)}"` : `srcset="${files(name, i, p.widths)}" sizes="${FIRST}"`}>
       <img src="${src(name, i, 1920, 'webp')}" alt="" decoding="async" draggable="false"></picture>${between(i)}`).join('')}</div></div>`;
 }
 
 /** one layer of a painting on its own, for a page that moves it itself */
-export const picture = (name: PaintingName | string, i = 0, sizes = COVER): string => { const p = (PAINTINGS as Record<string, { widths: readonly number[] }>)[name]; return `<picture><source type="image/avif" media="${PHONE}" srcset="${src(name, i, 1280)}"><source type="image/avif" srcset="${p.widths.map((w) => `${src(name, i, w)} ${w}w`).join(', ')}" sizes="${sizes}"><img src="${src(name, i, 1920, 'webp')}" alt="" draggable="false"></picture>`; };
+export const picture = (name: PaintingName | string, i = 0, sizes = COVER): string => { const p = (PAINTINGS as Record<string, { widths: readonly number[] }>)[name]; return `<picture><source type="image/avif" media="${PHONE}" srcset="${src(name, i, 1280)}"><source type="image/avif" srcset="${files(name, i, p.widths)}" sizes="${sizes}"><img src="${src(name, i, 1920, 'webp')}" alt="" draggable="false"></picture>`; };
 
 /** the title: mist drifts between the ridges, the fires flicker, sparks rise */
-export const titlePainting = (): string => painting('title', 72, (i) => (i === 0 ? '<i class="pt-mist far"></i>' : i === 1 ? '<i class="pt-fire maw"></i><i class="pt-mist mid"></i>' : i === 2 ? '<i class="pt-fire blast"></i><i class="pt-mist low"></i>' : '<i class="pt-fire beam"></i><i class="pt-fire ice"></i><i class="pt-fire torch a"></i><i class="pt-fire torch b"></i><i class="pt-mist front"></i>')) + '<div class="pt pt-turns" aria-hidden="true"></div><canvas class="pt-embers" aria-hidden="true"></canvas>';
+export const titlePainting = (): string => painting('title', 72, (i) => (i === 0 ? '<i class="pt-mist far"></i>' : i === 1 ? '<i class="pt-fire maw"></i><i class="pt-mist mid"></i>' : i === 2 ? '<i class="pt-fire blast"></i><i class="pt-mist low"></i>' : '<i class="pt-fire beam"></i><i class="pt-fire ice"></i><i class="pt-fire torch a"></i><i class="pt-fire torch b"></i><i class="pt-mist front"></i>'), true) + '<div class="pt pt-turns" aria-hidden="true"></div><canvas class="pt-embers" aria-hidden="true"></canvas>';
 
 /** the map's mist lies over every place that is still closed and opens along the road: a small mask, drawn once per map */
 export function mistMask(stops: [number, number, boolean][]): string {
@@ -46,18 +49,21 @@ export function mistMask(stops: [number, number, boolean][]): string {
 
 const still = typeof matchMedia === 'undefined' ? { matches: true } : matchMedia('(prefers-reduced-motion: reduce)');
 let running: HTMLElement | null = null;
-function sharpen(root: HTMLElement): void {
+/** the sharp files, one layer after another, once the loading screen is away: they never compete with the game's own files */
+async function sharpen(root: HTMLElement): Promise<void> {
   if (matchMedia(PHONE).matches) return;
-  for (const s of root.querySelectorAll<HTMLSourceElement>('.pt source:not([media])')) {
-    if (s.sizes === COVER) continue;
-    const box = s.closest('.pt'), i = new Image(); i.sizes = COVER; i.srcset = s.srcset;
-    void i.decode().then(() => { if (box?.isConnected) s.sizes = COVER; }, () => {}); // no AVIF, or offline: what is there stays
+  const all = [...root.querySelectorAll<HTMLSourceElement>('.pt source[data-set]')]; for (const s of all) { s.dataset.next = s.dataset.set; delete s.dataset.set; }
+  while (all.length && all[0].isConnected && document.querySelector('#loading:not(.gone)')) await new Promise((r) => setTimeout(r, 250));
+  for (const s of all) {
+    if (!s.isConnected) return;
+    const i = new Image(); i.fetchPriority = 'low'; i.sizes = COVER; i.srcset = s.dataset.next!;
+    if (await i.decode().then(() => true, () => false)) { s.sizes = COVER; s.srcset = s.dataset.next!; } // no AVIF, or offline: what is there stays
   }
 }
 
 /** starts the parts that need a script once `root` shows a title, stops by itself when that is gone */
 export function livePainting(root: HTMLElement): void {
-  sharpen(root);
+  void sharpen(root);
   const c = root.querySelector<HTMLCanvasElement>('.pt-embers'), pt = root.querySelector<HTMLElement>('.pt-title');
   if (!c || !pt || running === pt || still.matches) return;
   running = pt;

@@ -69,6 +69,11 @@ test(`the title screen fetches at most ${LIMIT.title} kB of models and ground (c
   const kb = [...KIT_WORLD.map((id) => `models/structures/${id}.glb`), 'models/env/rocks.glb', 'textures/structures/detail.webp', ...ground].reduce((a, f) => a + KB(f), 0);
   assert.ok(kb < LIMIT.title, `${kb.toFixed(0)} kB`);
 });
+test('one picture stands before the title, and what the title shows first weighs at most 300 kB; the sharp files come after it is up', () => {
+  const html = fs.readFileSync('index.html', 'utf8'), files = [...html.matchAll(/srcset="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(files, ['/assets/ui/key/title-0-1280.avif']);
+  const kb = [0, 1, 2, 3].reduce((a, i) => a + KB(`ui/key/title-${i}-1280.avif`), 0); assert.ok(kb < 300, `${kb.toFixed(0)} kB`);
+});
 test(`the pieces towers are built from: at most ${LIMIT.pieces} kB`, () => {
   const kb = KIT_BUILD.reduce((a, id) => a + KB(`models/structures/${id}.glb`), 0);
   assert.ok(kb < LIMIT.pieces, `${kb.toFixed(0)} kB`);

@@ -17,7 +17,7 @@ import { BEGIN, wavePanelHTML } from './wave';
 import './coach.css';
 import { coach, type Hint } from '../game/coach';
 import { STEPS, met, open, powerOpen, slotCap, specTier, spellsOpen, everything, type Step, type StepId, unlockAll, unlockEverything, named, news } from '../game/stages';
-import { LEVELS, wonWith } from '../game/levels';
+import { LEVELS, nextLevel, wonWith } from '../game/levels';
 import { livePainting, titlePainting } from './painting';
 import { changePictures } from './gallery';
 import { campaign, campaignHTML, levelEndHTML, roadSoFar, stepStop } from './campaign';
@@ -477,7 +477,7 @@ export class UI {
     else if (this.stone && g.run?.keystoneOffer && g.run.phase === 'build') html = keystoneModalHTML(g);
     else if (st.forge?.open) html = forgeHTML(g, st.forge);
     this.set('modal', html ? `<div class="modal" id="${st.forge?.open && !html.includes('data-screen') ? 'forge' : 'm'}">${html}</div>` : '');
-    if (html.includes('class="pt ')) { livePainting(this.els.modal); changePictures(this.els.modal); }
+    if (html.includes('class="pt ')) { livePainting(this.els.modal); changePictures(this.els.modal, nextLevel(g.meta)?.id); }
     // an evolution found for the first time gets its own moment over the battlefield
     const evos = g.meta.evolutions;
     if (this.evoSeen >= 0 && evos.length > this.evoSeen && st.screen === 'game') for (const id of evos.slice(this.evoSeen)) { const v = EVOLUTIONS.find((e) => e.id === id); if (v) this.fx.evolution(v.name, v.blurb); }

@@ -3,6 +3,7 @@
 // smooth while the game builds.
 import { net } from './net';
 import { PAINTINGS } from '../ui/paintings';
+import { widthsFor } from './pictures';
 
 /** length of the fade in and out (index.html has the same number) */
 const FADE_MS = 420;
@@ -39,7 +40,7 @@ export class LoadingScreen {
     this.shown = p ? n : ''; this.el.classList.toggle('battle', !!p);
     box.style.backgroundImage = p?.blur ? `url('data:image/webp;base64,${p.blur}')` : '';
     const at = (w: number, t = 'avif') => `${BASE}assets/ui/key/${n}-0-${w}.${t}`;
-    box.innerHTML = p ? `<picture><source type="image/avif" media="(max-width: 900px), (max-height: 480px)" srcset="${at(1280)}"><source type="image/avif" srcset="${p.widths.map((w) => `${at(w)} ${w}w`).join(', ')}" sizes="max(100vw, 177.7vh)"><img src="${at(1920, 'webp')}" alt="" fetchpriority="low" onload="this.className='in'"></picture>` : this.title;
+    box.innerHTML = p ? `<picture><source type="image/avif" media="(max-width: 900px), (max-height: 480px)" srcset="${at(1280)}"><source type="image/avif" srcset="${widthsFor(p.widths).map((w) => `${at(w)} ${w}w`).join(', ')}" sizes="max(100vw, 177.7vh)"><img src="${at(1920, 'webp')}" alt="" fetchpriority="low" onload="this.decode().then(()=>this.className='in')"></picture>` : this.title;
   }
   /** fade out over the first drawn frame */
   async close(): Promise<void> {
