@@ -31,3 +31,8 @@ test('Begin wave never lies over the button that puts a rune in', () => {
   const lowMax = n(/#wavepanel \{ bottom: 138px; \} #towerpanel \{ max-height: calc\(100cqh - (\d+)px/, st), tallMax = n(/min-height: 860\.1px\) \{ #towerpanel \{ max-height: calc\(100cqh - (\d+)px/, st);
   for (const [top, less] of [[low, lowMax], [tall, tallMax]]) assert.ok(less + under - top >= wave + 58, `panel ends ${less + under - top} px above the edge, Begin wave reaches ${wave + 58}`);
 });
+
+test('an enemy\'s panel can be closed on a phone', () => {
+  // its portrait is folded away there, and the close button with it lay under the title
+  assert.ok(Number(/#ui\.phone \.insp-portrait \{ height: 0;[^}]*z-index: (\d)/.exec(css('small'))?.[1]) >= 2);
+});
