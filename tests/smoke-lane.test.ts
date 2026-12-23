@@ -13,7 +13,7 @@ function scene(censer: boolean) {
   const put = (x: number, equip: number) => { const i = w.spawn(ENEMY_INDEX.goblin, 0, 0, 1000, 0, equip); w.eX[i] = X + x; w.eZ[i] = Z; w.eY[i] = heightAt(w.map, X + x, Z); return i; };
   const b = put(0, censer ? TRAIT_CENSER : 0), near = put(2.5, 0), far = put(9, 0);
   w.countCrowd(0);
-  return { w, b, near, far, X, Z, sees: (i: number, d: number) => !w.unseen(i, { x: w.eX[i], z: w.eZ[i] + d, stats: {} }) };
+  return { w, b, near, far, X, Z, sees: (i: number, d: number) => !w.unseen(i, { x: w.eX[i], z: w.eZ[i] + d, stats: { path: {} } }) };
 }
 
 test('a tower beyond 8 m cannot see the foes round a censer; one beside the road can', () => {
