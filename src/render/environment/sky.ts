@@ -118,8 +118,8 @@ export class ShadowReach {
     this.planes.setFromProjectionMatrix(this.m.multiplyMatrices(this.p, cam.matrixWorldInverse), cam.coordinateSystem);
   }
   /** can the shadow of anything in this box be in view? (never no when it can) */
-  sees(b: THREE.Box3): boolean {
-    const h = Math.max(0, b.max.y - DEEP) / this.dir.y, D = this.dir;
+  sees(b: THREE.Box3, h = Math.max(0, b.max.y - DEEP) / this.dir.y): boolean {
+    const D = this.dir;
     // the box and the box slid down its own shadow: out of view if all of it is behind one side of the picture
     for (const { normal: n, constant: c } of this.planes.planes) {
       const top = n.x * (n.x > 0 ? b.max.x : b.min.x) + n.y * (n.y > 0 ? b.max.y : b.min.y) + n.z * (n.z > 0 ? b.max.z : b.min.z) + c;
@@ -128,9 +128,32 @@ export class ShadowReach {
     return true;
   }
 }
+/** Where a building's shadow falls, as boxes: the building itself, in layers of LAYER metres, and the ground its shadow lies on with TALL metres of what
+ *  stands there, found along rays STEP metres apart. A low sun draws a shadow far out, but only a thin spire's, and most of it passes through the air */
+const LAYER = 4, STEP = 4, TALL = 12;
+export function* shadowBoxes(meshes: THREE.Mesh[], D: THREE.Vector3, ground: (x: number, z: number) => number): Generator<void, THREE.Box3[]> {
+  const by: THREE.Box3[] = [], v = [0, 1, 2].map(() => new THREE.Vector3());
+  for (const m of meshes) {
+    const p = m.geometry.attributes.position, I = m.geometry.index; m.updateWorldMatrix(true, false);
+    for (let t = 0, n = I ? I.count : p.count; t < n; t += 3) {
+      if (t % 9000 === 8997) yield;
+      for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(p, I ? I.getX(t + k) : t + k).applyMatrix4(m.matrixWorld);
+      const b = by[Math.max(0, Math.floor((Math.max(v[0].y, v[1].y, v[2].y) - DEEP) / LAYER))] ??= new THREE.Box3(); for (const q of v) b.expandByPoint(q);
+    }
+  }
+  const layers = Object.values(by), on = new Map<string, THREE.Box3>();
+  for (const { min, max } of layers) for (let x0 = min.x; x0 < max.x + STEP; x0 += STEP, yield) for (let z0 = min.z; z0 < max.z + STEP; z0 += STEP) for (let h = 0; h < (max.y - DEEP) / D.y; h += STEP / 2) {
+    const x = Math.min(x0, max.x) - D.x * h, z = Math.min(z0, max.z) - D.z * h, g = ground(x, z);
+    if (max.y - D.y * h < g - 1.5) break; // even the top is under the ground from here on
+    if (min.y - D.y * h > g + TALL) continue; // still in the air
+    const k = `${Math.round(x / 6)},${Math.round(z / 6)}`, b = on.get(k) ?? new THREE.Box3(); on.set(k, b);
+    b.expandByPoint(v[0].set(x - STEP / 2, g - 1.5, z - STEP / 2)); b.expandByPoint(v[0].set(x + STEP / 2, Math.min(g + TALL, max.y - D.y * h + 1.5), z + STEP / 2));
+  }
+  return [...layers, ...on.values()];
+}
 class HeavyCasters {
-  private list: { mesh: THREE.Object3D; box: THREE.Box3 }[] = []; private calls = 0; private found = 0; private reach: ShadowReach;
-  constructor(private scene: THREE.Object3D, dir: THREE.Vector3) { this.reach = new ShadowReach(dir); }
+  private list: { mesh: THREE.Object3D; box: THREE.Box3; castle: boolean }[] = []; private falls: THREE.Box3[] | null = null; private work: Generator<void, THREE.Box3[]> | null = null; private made = ''; private calls = 0; private found = 0; private reach: ShadowReach;
+  constructor(private scene: THREE.Object3D, private dir: THREE.Vector3, private ground?: (x: number, z: number) => number) { this.reach = new ShadowReach(dir); }
   look(cam: THREE.Camera): void {
     // the first views draw everything once, so that no shadow shader is left to be built during a wave
     if (++this.calls < 120) return;
@@ -139,11 +162,15 @@ class HeavyCasters {
       for (const n of HEAVY) this.scene.getObjectByName(n)?.traverse((o) => {
         if (!(o as THREE.Mesh).geometry || !(o.castShadow || o.userData.casts)) return;
         o.userData.casts = true; // remembered: the next land's sky must find it too
-        this.list.push({ mesh: o, box: new THREE.Box3().setFromObject(o) });
+        this.list.push({ mesh: o, box: new THREE.Box3().setFromObject(o), castle: n === 'fortress' && !!this.ground });
       });
+      const castle = this.list.filter((l) => l.castle).map((l) => l.mesh as THREE.Mesh), key = castle.map((m) => m.geometry.uuid).join();
+      if (key !== this.made) { this.made = key; this.falls = null; this.work = castle.length ? shadowBoxes(castle, this.dir, this.ground!) : null; }
     }
     this.reach.look(cam);
-    for (const { mesh, box } of this.list) mesh.castShadow = this.reach.sees(box);
+    const step = this.work?.next(); if (step?.done) { this.falls = step.value; this.work = null; } // a little each time; drawn until it is known
+    const near = !this.falls || this.falls.some((b) => this.reach.sees(b, 0));
+    for (const { mesh, box, castle } of this.list) mesh.castShadow = (near || !castle) && this.reach.sees(box);
   }
 }
 
@@ -160,7 +187,7 @@ function paintedSky(d: N, sun: THREE.Vector3, h: Hour): N {
   return mix(open, col(h.cloudLit).mul(lit).mul(wide.mul(1.3).add(0.3)).add(col(h.cloudDim).mul(0.46)), cloud.mul(0.9));
 }
 
-export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
+export function buildSky(engine: Engine, S: BiomeStyle, ground?: (x: number, z: number) => number): SkyRig {
   const group = new THREE.Group();
   group.name = 'sky-rig';
   const sunDir = sunDirection(S);
@@ -235,7 +262,7 @@ export function buildSky(engine: Engine, S: BiomeStyle): SkyRig {
     sc.far = -box.min.z + 10;
     sc.updateProjectionMatrix();
   };
-  const heavy = new HeavyCasters(engine.scene, sunDir);
+  const heavy = new HeavyCasters(engine.scene, sunDir, ground);
   const setShadowFocus = (x: number, z: number, r: number) => {
     heavy.look(engine.camera);
     r = Math.max(30, Math.min(110, r));

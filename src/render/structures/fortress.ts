@@ -943,7 +943,7 @@ export function* fortressJob(engine: Engine, x: number, y: number, z: number): G
   const intact2 = yield* mk(B.i2), broken2 = yield* mk(B.b2, false);
   yield;
   // 240k triangles, twice with its shadow: far away and in the shadow map a third of them will do
-  const far = new FarShapes(0.3), shaped = [statics, intact1, broken1, intact2, broken2];
+  const far = new FarShapes(0.3, 0.6), shaped = [statics, intact1, broken1, intact2, broken2];
   for (const m of shaped) yield* far.addJob(m);
   /** Rebuild the masonry from kit tiles and swap the geometry of the five masonry meshes in place. */
   const rebuildWithKit = () => {

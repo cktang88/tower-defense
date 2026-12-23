@@ -53,9 +53,9 @@ const STEP_PX = 3.5;
 
 /** Buildings with a simpler shape beside the full one. The two take turns by layer, so whoever owns `visible` never notices. */
 export class FarShapes {
-  private list: { mesh: THREE.Mesh; far: THREE.Mesh }[] = []; private box = new THREE.Box3(); private off = false; private p = new THREE.Vector3();
-  /** `h`: the grid's step in metres */
-  constructor(private h: number) {}
+  private list: { mesh: THREE.Mesh; far: THREE.Mesh; cast?: THREE.Mesh }[] = []; private box = new THREE.Box3(); private off = false; private p = new THREE.Vector3();
+  /** `h`: the grid's step in metres; `shade`: a coarser one for the shadow map alone */
+  constructor(private h: number, private shade = 0) {}
   /** call it again when the mesh gets another geometry */
   add(mesh: THREE.Mesh): void { runNow(this.addJob(mesh)); }
   *addJob(mesh: THREE.Mesh): Generator<void, void> {
@@ -67,16 +67,18 @@ export class FarShapes {
     far.name = `${mesh.name || mesh.parent?.name || 'building'}-far`;
     far.castShadow = mesh.castShadow || !!mesh.userData.casts; far.receiveShadow = mesh.receiveShadow; far.userData = { ...mesh.userData };
     mesh.castShadow = false; delete mesh.userData.casts;
-    mesh.add(far); this.list.push({ mesh, far });
+    const s = this.shade ? yield* clusterJob(g, this.shade / mesh.matrixWorld.getMaxScaleOnAxis(), 0.25) : null, cast = s ? new THREE.Mesh(s, mesh.material) : undefined;
+    if (cast) { cast.name = `${far.name}-shadow`; cast.castShadow = far.castShadow; cast.receiveShadow = far.receiveShadow; cast.userData = { ...far.userData }; cast.layers.set(SHADOW_ONLY); far.castShadow = false; delete far.userData.casts; mesh.add(cast); }
+    mesh.add(far); this.list.push({ mesh, far, cast });
     this.box.makeEmpty(); for (const l of this.list) this.box.union(new THREE.Box3().setFromObject(l.mesh));
     this.show();
   }
   drop(mesh: THREE.Mesh): void {
     const k = this.list.findIndex((l) => l.mesh === mesh); if (k < 0) return;
-    const { far } = this.list.splice(k, 1)[0];
-    mesh.castShadow = far.castShadow || !!far.userData.casts; mesh.layers.mask = 1; mesh.remove(far); far.geometry.dispose();
+    const { far, cast } = this.list.splice(k, 1)[0], by = cast ?? far;
+    mesh.castShadow = by.castShadow || !!by.userData.casts; if (cast) { mesh.remove(cast); cast.geometry.dispose(); } mesh.layers.mask = 1; mesh.remove(far); far.geometry.dispose();
   }
-  private show(): void { for (const { mesh, far } of this.list) { mesh.layers.mask = this.off ? 0 : 1; far.layers.mask = (this.off ? 1 : 0) | (1 << SHADOW_ONLY); } }
+  private show(): void { for (const { mesh, far, cast } of this.list) { mesh.layers.mask = this.off ? 0 : 1; far.layers.mask = (this.off ? 1 : 0) | (cast ? 0 : 1 << SHADOW_ONLY); } }
   /** once a frame; `height`: of the picture, in pixels */
   look(cam: THREE.PerspectiveCamera, height: number): void {
     const d = this.box.distanceToPoint(this.p.setFromMatrixPosition(cam.matrixWorld)), px = (this.h * height) / (Math.max(1, d) * 2 * Math.tan((cam.fov * Math.PI) / 360));

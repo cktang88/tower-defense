@@ -24,3 +24,12 @@ test('the camera sees one shape at a time, the sun always the simple one', () =>
   at(20); assert.equal(seen(cam.layers), '10');
   F.dispose(); assert.ok(mesh.castShadow && mesh.children.length === 0 && mesh.layers.mask === 1);
 });
+
+test('a third, coarser shape for the shadow alone: the camera never sees it, the sun sees only that', () => {
+  const mesh = new THREE.Mesh(ball(), new THREE.MeshBasicMaterial()), F = new FarShapes(0.3, 0.9), sun = new THREE.Layers(), eye = new THREE.Layers(); sun.enable(SHADOW_ONLY);
+  mesh.castShadow = true; F.add(mesh); const [cast, far] = ['shadow', 'far'].map((n) => mesh.children.find((c) => c.name.endsWith(n)) as THREE.Mesh);
+  assert.ok(cast.geometry.attributes.position.count < far.geometry.attributes.position.count);
+  const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 5000);
+  for (const d of [12, 3000]) { cam.position.set(0, 0, d); cam.updateMatrixWorld(); F.look(cam, 1080); assert.ok(!cast.layers.test(eye)); assert.equal([mesh, far].filter((m) => m.layers.test(eye)).length, 1); assert.deepEqual([mesh, far, cast].filter((m) => m.castShadow && m.layers.test(sun)), [cast]); }
+  F.drop(mesh); assert.ok(mesh.castShadow && !mesh.children.length);
+});

@@ -190,5 +190,7 @@ and are carried by a deck. `MapData.over` holds that second surface; it is null 
 - Ground, mountain rim and far woods are one draw each, but only their rows in view are drawn (`src/render/environment/rows.ts`). Whatever
   is added to them must lie in rows from north to south, or the rows save nothing.
 - From 88 m on, scenery uses its coarse shape, a blade of grass is one triangle, and what is no higher than 1.3 m casts no shadow.
+- The castle's shadow comes from a shape of its own on a 60 cm grid (31,000 triangles instead of 87,000), and is left out while the ground it falls on is out
+  of the picture (`shadowBoxes` in `sky.ts`).
 - Triangles of a whole empty map, shadows included: 0.48 to 0.63 million at zoom 62 and 0.47 to 0.60 at 120, in 138 to 159 draws
   (`LR_LAYOUT=<map> DRAWS=20 node --import tsx tools/perf/pixelbench.mts 62/0.98/0/0/20` lists the dearest).

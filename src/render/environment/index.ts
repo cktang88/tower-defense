@@ -229,7 +229,7 @@ function* buildJob(engine: Engine, map: MapData, { L, tGeo }: Shared, bake: numb
 
   yield 'Sky and weather';
   // sky, lights, fog
-  const sky = buildSky(engine, S);
+  const sky = buildSky(engine, S, (x, z) => heightAt(map, x, z));
   objects.push(sky.group);
   disposers.push(() => sky.dispose());
   updaters.push(() => sky.update(engine.camera));

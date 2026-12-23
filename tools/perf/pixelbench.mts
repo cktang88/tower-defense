@@ -118,7 +118,7 @@ if (process.env.COUNT) {
   for (const set of P ? ['high', 'medium'] : ['low']) for (const [d, p = 0.98, yaw = 0, tx = 0, tz = 5] of views) {
     const l = LOAD[START[set as 'high'].load]; P?.setAO(set === 'high'); if (army) { army.horde.farSize = LOD2_SIZE_PER_100M * l.far; army.horde.quadSize = QUAD_SIZE_PER_100M * l.far; }
     const ty = Math.max(0, heightAt(map, tx, tz)); camera.position.set(tx + Math.sin(yaw) * Math.cos(p) * d, ty + 1.6 + Math.sin(p) * d, tz + Math.cos(yaw) * Math.cos(p) * d); camera.lookAt(tx, ty + 1.6, tz); camera.updateMatrixWorld();
-    for (let k = 0; k < 130; k++) env.setShadowFocus(tx, tz, 60 + (k & 1)); env.update(0.016, 4); env.setShadowFocus(tx, tz, Math.min(110, Math.max(60, d * 0.9))); for (let k = 0; k < 90; k++) extra(); // the foes' shapes settle within their triangle budget
+    for (let k = 0; k < 300; k++) env.setShadowFocus(tx, tz, 60 + (k & 1)); env.update(0.016, 4); env.setShadowFocus(tx, tz, Math.min(110, Math.max(60, d * 0.9))); for (let k = 0; k < 90; k++) extra(); // the foes' shapes settle within their triangle budget
     engine.render(); await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H); await new Promise((r) => setTimeout(r, 30));
     const by: Record<string, { draws: number; tris: number }> = {}, parts = new Map<string, [number, number]>(), reads = new Map<string, number>(); let passes = 0, px = 0, targets = 0;
     const draw = B.draw, begin = B.beginRender;
@@ -148,7 +148,7 @@ for (let z = 0; z < zooms.length; z++) {
   const [d, p = 0.98, yaw = 0, tx = at[0], tz = at[1]] = views[z], ty = Math.max(0, heightAt(map, tx, tz));
   camera.position.set(tx + Math.sin(yaw) * Math.cos(p) * d, ty + 1.6 + Math.sin(p) * d, tz + Math.cos(yaw) * Math.cos(p) * d); camera.lookAt(tx, ty + 1.6, tz); camera.updateMatrixWorld();
   fortress.update(0, 4, 1);
-  for (let k = 0; k < 130; k++) env.setShadowFocus(tx, tz, 60 + (k & 1)); // past the first views, which draw every shadow once
+  for (let k = 0; k < 300; k++) env.setShadowFocus(tx, tz, 60 + (k & 1)); // past the first views, which draw every shadow once
   env.update(0.016, 4); env.setShadowFocus(tx, tz, Math.min(110, Math.max(60, d * 0.9))); extra();
   for (let i = 0; i < 2; i++) { engine.render(); await finish(); await new Promise((r) => setTimeout(r, 30)); }
   const all = await cost();
