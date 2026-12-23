@@ -47,7 +47,7 @@ test('a field of fire and ice stays inside the sprite caps and cost little CPU t
   for (let k = 0; k < SURF_N * SURF_N; k++) if (k % 100 < 50) S.ignite(k, 10, 1); else S.glaze(k, 1);
   for (let f = 0; f < 20; f++) { g.update(S, 0.05, 1); fx.update(g, cam); }
   assert.ok(g.v[ICE].some((v) => v > 0.9));
-  assert.ok(fx.sprites.count > 300 && fx.sprites.count < 700, `sprites ${fx.sprites.count}`);
+  assert.ok(fx.sprites.count > 40 && fx.sprites.count < 700, `sprites ${fx.sprites.count}`);
   assert.ok(fx.crystals.count > 100 && fx.crystals.count < 550, `crystals ${fx.crystals.count}`);
   const ms: number[] = [];
   for (let f = 0; f < 30; f++) { g.update(S, 0.001, 1); fx.update(g, cam); ms.push(g.ms + fx.ms); }

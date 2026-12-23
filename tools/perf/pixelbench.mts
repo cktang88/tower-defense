@@ -35,7 +35,7 @@ const base = await ((await import('../lightrender/examples/environment.mts')).de
 const { env, map } = base;
 const fortress = buildFortress(engine, FORTRESS.x, FORTRESS.h, FORTRESS.z); scene.add(fortress.group);
 engine.setWorld(map, biome as any);
-let extra = () => {};
+let extra = () => {}, army: { horde: any; w: any } | null = null;
 say('battlefield');
 if (WAVE) {
   const { lateGame } = await import('./stage.mts');
@@ -43,8 +43,32 @@ if (WAVE) {
   const { FxRenderer } = await import('../../src/render/fx/index.ts');
   const { ElementFx } = await import('../../src/render/elements/index.ts');
   const { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
-  const { w } = lateGame(WAVE, { alive: Number(process.env.ALIVE ?? 1500), seed: Number(process.env.LR_SEED ?? 3) });
-  const horde = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome as any);
+  // LENS=beam:fire  three such towers beside the first road and wave 1 walking past them for LENS_S seconds, instead of a late wave. HEADS=1  how well a head stands out from what is behind it
+  const laid: (() => void)[] = [], W2lay = (w: any, kind: string, x: number, y: number, z: number, element: string) => w.addField(kind, element, x, y, z, 5, 30, -1);
+  const lens = async (): Promise<any> => {
+    const { World } = await import('../../src/sim/world.ts'), { canBuild } = await import('../../src/sim/map.ts'), { planWave, launchWave } = await import('../../src/sim/waves.ts');
+    const w = new World(map, Number(process.env.LR_SEED ?? 3)) as any, [delivery, element] = process.env.LENS!.split(':'), p = map.paths[0]; let n = 0;
+    for (let s = 45; s < p.length - 20 && n < 3; s += 4) { const k = Math.min(p.pts.length / 2 - 2, Math.round(s / p.length * (p.pts.length / 2))), x = p.pts[2 * k], z = p.pts[2 * k + 1]; for (const o of [7, -7, 9, -9]) if (canBuild(map, x + o, z) && w.towers.every((t: any) => Math.hypot(t.x - x - o, t.z - z) > 5)) { w.placeTower({ delivery, element, mods: [], when: 'none', what: 'nova' }, x + o, z); n++; break; } }
+    w.recompileAll(); w.lives = w.maxLives = 1e9; launchWave(w, planWave(1, 3));
+    for (let k = 0; k < 40 * Number(process.env.LENS_S ?? 45); k++) { w.tick(1 / 40); w.drain(); for (let i = 0; i < w.eCount; i++) if (w.eAlive[i] && w.eHp[i] < 500) w.eHp[i] = w.eMaxHp[i] = 900; }
+    const live = [...Array(w.eCount).keys()].filter((i) => w.eAlive[i]);
+    if (process.env.GROUNDS) { // GROUNDS=1  instead: each ground as three towers lay it, on its own stretch of road, 45 foes in it
+      const E = ['fire', 'frost', 'poison', 'lightning', 'gravity'], F = ['burn', 'ice', 'venom', 'static', 'singularity'], spots: number[][] = [], ENEMY = (await import('../../src/sim/enemies.ts')).ENEMY_TYPES;
+      w.fields.forEach((f: any) => { f.active = false; });
+      for (let e = 0; e < 5; e++) { const s = [82, 160, 184, 208, 232][e]; // where neither tree nor hill stands before them
+        const at = (d: number) => { const k = Math.min(p.pts.length / 2 - 2, Math.round((s + d) / p.length * (p.pts.length / 2))); return [p.pts[2 * k], p.pts[2 * k + 1]]; }, [x, z] = at(0); spots.push([x, z]);
+        for (let i = 0; i < 45; i++) { const [a, b] = at(((i * 0.618) % 1) * 18 - 9); w.spawn(ENEMY.findIndex((d: any) => d.kind === (i % 9 === 0 ? 'ogre' : i % 3 ? 'goblin' : 'skeleton')), 0, 0, 900, s + ((i * 0.618) % 1) * 18 - 9); }
+        for (const d of [-5, 0, 5]) { const [a, b] = at(d), y = heightAt(map, a, b);
+          for (let q = 0; q < 3; q++) laid.push(() => { if (e < 2) w.paintGround(a, y, b, 5, E[e], 90, w.towers[0].id); W2lay(w, F[e], a + q - 1, y, b, E[e]); }); }
+      }
+      laid.forEach((f) => f()); views.length = 0; const only = (process.env.GROUNDS === '1' ? '0,1,2,3,4' : process.env.GROUNDS!).split(',').map(Number); for (const k of only) views.push([Number(process.env.ZOOM ?? 62), 0.98, 0, ...spots[k]]); zooms.splice(0, 99, ...views.map((v) => v[0]));
+    }
+    const T = w.towers[1]; live.sort((a, b) => Math.hypot(w.eX[a] - T.x, w.eZ[a] - T.z) - Math.hypot(w.eX[b] - T.x, w.eZ[b] - T.z)); process.env.LR_TARGET ??= `${w.eX[live[0]]},${w.eZ[live[0]]}`;
+    say(`${n} towers, ${live.length} foes, ${w.surface.active.length ?? w.surface.active.size} cells of living ground`);
+    return { w };
+  };
+  const { w } = process.env.LENS ? await lens() : lateGame(WAVE, { alive: Number(process.env.ALIVE ?? 1500), seed: Number(process.env.LR_SEED ?? 3) });
+  const horde = new HordeRenderer(engine, { assets: false }), a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim); horde.setBiome(biome as any); army = { horde, w };
   const towers = new TowerRenderer(engine), fx = new FxRenderer(engine), elements = new ElementFx(engine);
   elements.attach(horde); elements.setWorld(map); fx.groundAt = (x, z) => heightAt(map, x, z);
   // SICK=60: that many fields of every kind where the crowd is thickest, and every foe in them burning, frozen, poisoned ...
@@ -133,6 +157,16 @@ for (let z = 0; z < zooms.length; z++) {
     console.log(`    with every shape in full: ${t.toFixed(0)} cpu ms, ${triangles(0)}`); if (full) keep(full, z, (engine.render(), await finish())); for (const f of back) f();
   }
   if (png) keep(png, z, (engine.render(), await finish()));
+  if (process.env.HEADS && army) {
+    const { horde: h, w } = army as any, a = (await (engine.render(), finish())).slice(); h.group.visible = false; const b = await (engine.render(), finish()); h.group.visible = true;
+    const stride = a.length === W * H * 4 ? W * 4 : Math.ceil(W * 4 / 256) * 256, lin = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    const lum = (p: Uint8Array, x: number, y: number, r: number) => { let s = 0, n = 0; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const o = Y * stride + X * 4; s += 0.2126 * lin(p[o]) + 0.7152 * lin(p[o + 1]) + 0.0722 * lin(p[o + 2]); n++; } return s / n + 0.05; };
+    const all: number[] = [], on: number[] = []; const v = new THREE.Vector3();
+    for (let i = 0; i < w.eCount; i++) { if (!w.eAlive[i]) continue; v.set(w.eX[i], w.eY[i] + h.status.ph[i] * 0.85, w.eZ[i]).project(camera); if (Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95 || v.z > 1 || (process.env.GROUNDS && Math.hypot(w.eX[i] - tx, w.eZ[i] - tz) > 9)) continue;
+      const x = Math.round((v.x + 1) / 2 * W), y = Math.round((1 - v.y) / 2 * H), p = lum(a, x, y, 1), q = lum(b, x, y, 5), at = y * stride + x * 4, c = Math.max(p, q) / Math.min(p, q); if (Math.abs(a[at] - b[at]) + Math.abs(a[at + 1] - b[at + 1]) + Math.abs(a[at + 2] - b[at + 2]) < 5) continue; /* behind a tree */ all.push(c); if (w.surface.kind[w.surface.cell(w.eX[i], w.eZ[i], w.eLvl[i])] > 0 || w.fields.some((f: any) => f.active && Math.hypot(f.x - w.eX[i], f.z - w.eZ[i]) < f.radius)) on.push(c); }
+    const say2 = (l: number[]) => { l.sort((p, q) => p - q); return `${l.length} heads: middle ${(l[l.length >> 1] ?? 0).toFixed(2)}, worst quarter ${(l[l.length >> 2] ?? 0).toFixed(2)}`; };
+    console.log(`  contrast at head height: ${say2(all)}; on affected ground ${say2(on)}`);
+  }
 }
 if (process.env.MASK) { // what the scene pass left behind, averaged over the middle row
   const t = (engine as any).post.scenePass.renderTarget;

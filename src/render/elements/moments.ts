@@ -1,6 +1,7 @@
 // The short scenes of the verbs: a tower drinking a jolt, a foe torn back in time, a shove, a fresh infection, a caught
 // blow. Each is one to four marks that live well under a second. A new scene next to a fresh one of the same kind is
 // dropped (`gap`), so a mass shove draws a handful of big waves and not two hundred small ones.
+import { crowd } from '../horde/crowd';
 import { hypot } from '../fx/hypot';
 import { MARK, type Marks } from './marks';
 
@@ -29,11 +30,14 @@ export class Moments {
     this.add(MARK.COLLAR, x, (y + footY) / 2, z, 4.2, 0, 0.8, { grow: -1.2, k: 0.7, delay: 0.12 });
   }
   /** from where it was struck, back along the road to where it stood */
+  private dials = 0;
   rewind(x0: number, y0: number, z0: number, g0: number, x1: number, y1: number, z1: number, g1: number) {
     const far = hypot(x1 - x0, z1 - z0);
     this.add(MARK.LINK, x0, y0, z0, 0.65, Math.min(3, far * 0.18), 0.75, { dx: x1, dy: y1, dz: z1 });
-    this.add(MARK.DIAL, x1, g1 + 0.12, z1, 5.2, 0, 0.95);
-    this.add(MARK.DIAL, x0, g0 + 0.11, z0, 4.6, 0, 0.5, { grow: -3.4, k: 0.8 });
+    // in a dense crowd one clock in three, and fainter: side by side they become a tangle
+    const pk = Math.max(crowd.packed(x1, z1), crowd.packed(x0, z0)); if (pk > 0.15 && this.dials++ % 3) return;
+    this.add(MARK.DIAL, x1, g1 + 0.12, z1, 5.2, 0, 0.95, { k: 1 - 0.45 * pk });
+    this.add(MARK.DIAL, x0, g0 + 0.11, z0, 4.6, 0, 0.5, { grow: -3.4, k: 0.8 - 0.4 * pk });
   }
   shove(x: number, y: number, z: number, dx: number, dz: number, R: number) {
     if (!this.gap(MARK.WAVE, x, z, 3.2, 0.25)) return;

@@ -427,15 +427,16 @@ export class FieldRenderer {
     // flames and crystals stand on fixed spots, mostly along the edge
     const F = LOOK.fire.body, stand = (q: Site) => { const h = P.ground?.(q.x, q.z); if (h !== undefined && Math.abs(h - q.y) < 2.5) q.y = h; };
     const real = flipOn.value > 0.5; // recorded fire moves by itself and has a shape worth its size
-    for (const q of sites(kept, GROUND.BURN, 1.5, 0.7, real ? 0.36 : 0.07, Math.round((this.many ? 14 : MAX_FLAMES) * Math.max(0.4, B)), this.spots)) {
+    for (const q of sites(kept, GROUND.BURN, 1.5, 0.7, real ? 0.15 : 0.05, Math.round((this.many ? 14 : MAX_FLAMES) * Math.max(0.4, B)), this.spots)) {
       stand(q); const wild = wildly(mightOf(q.pile));
       if (!real && fract1(q.h * 71.3) < crowd.thin(q.x, q.z) * 0.8) continue;
-      const h2 = fract1(q.h * 37.7), hgt = (real ? 1.7 + h2 * 1.2 : (1.0 + h2 * 0.8) * (0.8 + 0.2 * Math.sin(time * (7 + q.h * 6) + h2 * 20))) * q.env;
+      const h2 = fract1(q.h * 37.7), hgt = (real ? (1.9 + h2 * 1.5) * (q.d > 1.3 ? 1.25 : 1) : (1.0 + h2 * 0.8) * (0.8 + 0.2 * Math.sin(time * (7 + q.h * 6) + h2 * 20))) * q.env;
       if (real && q.h < 0.55) this.put(SFX.SHEET, q.x, q.y - 0.2, q.z, h2 * 5 + q.h, (2.7 + 1.5 * h2) * wild * (this.many ? 0.8 : 1) * Math.min(1, 0.45 + q.d * 0.5), hgt * 0.95 * wild, q.env);
       else if (real) this.put(SFX.TONGUE, q.x, q.y - 0.12, q.z, q.h * 9, hgt * 0.8 * wild, hgt * 1.5 * wild, q.env);
       else sprites.add(q.x, q.y - 0.12, q.z, hgt, F[0], F[1], F[2], q.env, SPR.FLAME, 0, 1.5, q.h * 9);
     }
     for (const q of sites(kept, GROUND.ICE, 1.15, 0.62, 0.26, this.many ? 60 : MAX_CRYSTALS - 30, this.spots)) {
+      if (q.d > 1.3 && fract1(q.h * 53.1) < 0.85 * crowd.thin(q.x, q.z)) continue; // among foes only a few: they are to stand out
       stand(q);
       const wild = wildly(mightOf(q.pile)), h2 = fract1(q.h * 37.7), k = this.crN * 4;
       this.crA[k] = q.x; this.crA[k + 1] = q.y - 0.15; this.crA[k + 2] = q.z; this.crA[k + 3] = (1 + h2 * h2 * 2.2) * wild * (q.d < 1.3 ? 1.15 : 0.8) * q.env;

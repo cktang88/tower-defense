@@ -12,7 +12,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { SURF, SURF_N, type Surface } from '../../sim/surface';
-import { MAP_HALF, CHASM_FLOOR } from '../../sim/map';
+import { MAP_HALF, CHASM_FLOOR, roadAt, type MapData } from '../../sim/map';
 import { getNoiseTexture } from '../environment/noiseTex';
 import { ss } from '../fx/tslutil';
 import { hex } from '../fx/palette';
@@ -44,6 +44,8 @@ export const texA = mkTex(), texB = mkTex();
 
 export const FIRE = 0, ICE = 1, WATER = 2, PLAGUE = 3, BURNT = 4, FOG = 5, CORPSE = 6, SMOKE = 7;
 const LAYERS = 8;
+/** what is left of a layer off the road */
+const SMOULDER = 0.14;
 /** seconds to appear and to fade, per layer */
 const UP = [0.18, 0.3, 0.25, 0.45, 0.5, 0.35, 0.4, 0.3], DOWN = [0.55, 0.9, 1.4, 0.9, 6, 1.0, 1.5, 0.45];
 
@@ -52,6 +54,17 @@ export class GroundLayers {
   readonly v = Array.from({ length: LAYERS }, () => new Float32Array(CELLS));
   private goal = Array.from({ length: LAYERS }, () => new Float32Array(CELLS));
   private on = new Uint8Array(CELLS);
+  /** 1 on the road and a step beside it, 0 where nobody walks: fire that ran off through the grass there shows as scorched ground with embers, so that it buries neither the road nor the fight */
+  readonly way = new Float32Array(CELLS).fill(1);
+  setMap(map: MapData): void {
+    for (let k = 0; k < CELLS; k++) {
+      const x = (k % SURF_N + 0.5) * 2 - MAP_HALF, z = (((k / SURF_N) | 0) + 0.5) * 2 - MAP_HALF; let w = roadAt(map, x, z);
+      for (let a = 0; a < 8; a++) w = Math.max(w, roadAt(map, x + Math.cos(a * 0.7854) * 1.6, z + Math.sin(a * 0.7854) * 1.6));
+      this.way[k] = w;
+    }
+  }
+  /** how high fire stands on a cell: none where it only smoulders */
+  blaze(k: number): number { return Math.max(0, (this.v[FIRE][k] - SMOULDER) / (1 - SMOULDER)); }
   /** cells holding anything (the sprites iterate this) */
   readonly live: number[] = [];
   private wave = -1;
@@ -88,10 +101,11 @@ export class GroundLayers {
     for (let a = 0; a < L.length; a++) {
       const k = L[a], kind = S.kind[k];
       const f = Math.min(1, 0.25 + S.life[k]); // a surface about to end thins out over its last second
-      G[FIRE][k] = kind === SURF.FIRE ? f : 0;
-      G[ICE][k] = kind === SURF.ICE ? f : 0;
+      const way = this.way[k];
+      G[FIRE][k] = kind === SURF.FIRE ? f * (SMOULDER + (1 - SMOULDER) * way) : 0;
+      G[ICE][k] = kind === SURF.ICE ? f * (SMOULDER + (1 - SMOULDER) * way) : 0; // hoarfrost off the road
       G[WATER][k] = kind === SURF.WATER ? f : 0;
-      G[PLAGUE][k] = S.plagueT[k] > 0 ? 1 : 0;
+      G[PLAGUE][k] = S.plagueT[k] > 0 ? 0.3 + 0.7 * way : 0;
       G[FOG][k] = S.fog[k] > 0 ? Math.min(1, S.fog[k]) : 0;
       G[SMOKE][k] = sm[k] === tick ? 1 : 0;
       if (kind === SURF.FIRE) G[BURNT][k] = 1;
@@ -141,7 +155,7 @@ export function groundBend(straight = false): Bend {
     const at = (p: number, q: number): number => half(D[(((q % W) + W) % W * W + ((p % W) + W) % W) * 4 + c]);
     return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
   };
-  const bendBy = straight ? 0 : 5.2, x = new Float32Array(S * S), z = new Float32Array(S * S), from = new Uint32Array(CELLS + 1), cell = new Int32Array(S * S);
+  const bendBy = straight ? 0 : 3, x = new Float32Array(S * S), z = new Float32Array(S * S), from = new Uint32Array(CELLS + 1), cell = new Int32Array(S * S);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const f = j * S + i, px = i + 0.5 - MAP_HALF, pz = j + 0.5 - MAP_HALF;
     x[f] = (px + (nz(px, pz, 13, 0.4, 0) + nz(px, pz, 4.6, 1.1, 3) * 0.5 - 0.75) * bendBy + MAP_HALF) / 2;
@@ -179,7 +193,7 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
         return texture(getNoiseTexture(), q).level(max(log2(pixV.mul(512 / s)), 0));
       };
       const big: N = nz(xz, 13, 0.4).toVar(), mid: N = nz(xz, 4.6, 1.1).toVar();
-      const warp = vec2(big.x.add(mid.w.mul(0.5)), nz(xz.add(vec2(7.7, 3.1)), 13, 2.0).x.add(mid.x.mul(0.5))).sub(0.75).mul(5.2);
+      const warp = vec2(big.x.add(mid.w.mul(0.5)), nz(xz.add(vec2(7.7, 3.1)), 13, 2.0).x.add(mid.x.mul(0.5))).sub(0.75).mul(3); // at most two metres off the cell that burns, mostly less than one
       const g = xz.add(warp).add(MAP_HALF).div((MAP_HALF * 2) / SURF_N).toVar();
       const A: N = smoothGrid(texA, g).toVar(), B: N = smoothGrid(texB, g).toVar();
       const fray = mid.x.sub(0.5).mul(0.3).add(mid.w.sub(0.5).mul(0.12)).toVar();
@@ -197,12 +211,16 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
         col.assign(mix(col, col.mul(vec3(0.62, 0.48, 0.34)), singe.mul(0.8)));
         col.assign(mix(col, char, m.mul(mix(float(0.86), float(0.32), rd))));
         rough.assign(mix(rough, float(0.97), m));
-        const f = mask(A.x).toVar();
+        const f = ss(0.22, 0.34, ragged(A.x)).mul(up).toVar();
         const vein = ss(0.42, 0.04, nz(xz, 6.2, 0.7).y);
         const flow = nz(xz.add(vec2(T.mul(0.35), T.mul(-0.22))), 5.3, 1.9).x;
-        const front = ss(0.14, 0.24, ragged(A.x)).mul(ss(0.62, 0.3, ragged(A.x)));
-        const heat = vein.mul(0.5).add(ss(0.45, 0.75, flow).mul(0.5)).add(front.mul(0.55)).mul(f).mul(mix(float(1), float(0.2), rd)).toVar(); // low on the road: the paving and the feet on it stay in sight
-        emi.addAssign(mix(vec3(0.75, 0.07, 0.008), vec3(1.55, 0.5, 0.06), ss(0.35, 1.1, heat)).mul(heat).mul(0.95));
+        // it eats outward along its border; behind it the cracks still glow here and there, never as bright as a foe
+        const front = ss(0.22, 0.34, ragged(A.x)).mul(ss(0.66, 0.36, ragged(A.x)));
+        const heat = vein.mul(ss(0.42, 0.7, flow).mul(0.45).add(0.1)).add(front.mul(ss(0.3, 0.6, flow)).mul(0.5)).mul(f).mul(mix(float(1), float(0.3), rd)).toVar(); // low on the road: the paving and the feet on it stay in sight
+        emi.addAssign(mix(vec3(0.75, 0.07, 0.008), vec3(1.55, 0.5, 0.06), ss(0.25, 0.8, heat)).mul(heat).mul(0.95));
+        // off the road: embers that wake and die on charred ground
+        const ember = ss(0.6, 0.74, nz(xz, 2.3, 0.5).w).mul(ss(0.4, 0.66, flow)).mul(ss(0.03, 0.12, A.x)).mul(up).mul(float(1).sub(f));
+        emi.addAssign(vec3(0.95, 0.17, 0.02).mul(ember).mul(0.7));
       });
 
       // ---- plague: a boiling pool like the towers' (fx/patches.ts): moving light on its bed, a wet shine, foam along the shore
@@ -242,7 +260,7 @@ export function applyGroundLayers(o: GroundIn): { color: N; rough: N; emissive: 
         const v = A.y.add(plate.z.sub(0.5).mul(0.24).mul(ss(0.02, 0.2, A.y))).toVar();
         const m = ss(0.19, 0.225, v).mul(up).toVar();
         const crack = max(ss(0.09, 0.015, cr.y), ss(0.07, 0.01, cr2.y).mul(ss(0.45, 0.65, big.x)).mul(0.6));
-        const deep = mix(c3(0x0b2a3e), c3(0x215671), saturate(cr.z.mul(0.45).add(big.x.mul(0.7))));
+        const deep = mix(c3(0x071c2a), c3(0x15394c), saturate(cr.z.mul(0.45).add(big.x.mul(0.7))));
         const rim = ss(0.31, 0.225, v).mul(m).toVar(); // a hand's breadth of rime on the lip
         // beyond it, hoarfrost creeps over the ground in thin needles that die out
         const needles = ss(0.5, 0.68, nz(xz.add(warp.mul(0.4)), 2.7, 0.6).w).mul(0.75).add(ss(0.56, 0.7, mid.w).mul(0.35));
