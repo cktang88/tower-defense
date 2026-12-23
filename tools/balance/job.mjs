@@ -16,6 +16,7 @@ const variants = job.variants ?? { '': {} };
 if (what === 'list') {
   const maps = job.layouts?.length ? job.layouts : ['']; // every seed on every map, or with `pair` the first seed on the first map, the second on the second...
   const include = Object.entries(variants).flatMap(([variant, env]) => job.modes.flatMap((mode) => job.seeds.flatMap((seed, k) => (job.pair ? [maps[(k + (env._shift ?? 0)) % maps.length]] : maps).map((layout) => ({ mode, seed, layout: String(layout), variant })))));
+  if (job.only) include.splice(0, include.length, ...include.filter((r) => job.only.includes(`${r.mode} ${r.seed}`))); // just these games again: "synergy-rift 23"
   if (job.github && process.env.GITHUB_OUTPUT) include.splice(0, include.length, ...job.github.flatMap((v) => include.filter((r) => r.variant === v))); // in this order; the other variants are played on other machines (machine.sh)
   const first = Object.keys(variants)[0]; for (let k = include.length - 1; k >= 0; k--) if ((include[k].mode.startsWith('agree-') || include[k].mode === 'check') && (include[k].variant !== first || (include[k].mode === 'check' && include[k].seed !== job.seeds[0]))) include.splice(k, 1); // does the trial agree with the real wave: no variants
   if (include.length > 256) throw new Error(`${include.length} runs: GitHub takes 256 at most`);
@@ -36,31 +37,35 @@ if (what === 'run') {
   if (at) for (const git of [['fetch', '--depth', '1', 'origin', at], ['checkout', at, '--', 'src']]) { const q = spawnSync('git', git, { encoding: 'utf8' }); if (q.status) throw new Error(q.stderr); }
   const out = spawnSync('node', args, { env, encoding: 'utf8', timeout: (process.env.LIMIT ?? 180) * 60e3, maxBuffer: 1e8 });
   console.log(out.stdout); console.error(out.stderr);
-  const r = read(out.stdout, { variant: VARIANT, mode: MODE, seed: +SEED });
+  const r = read(`${out.stdout}\n${out.stderr}`, { variant: VARIANT, mode: MODE, seed: +SEED });
   writeFileSync(dir ?? 'result.json', JSON.stringify(r));
   console.log('RESULT LINE', line(r));
-  if (r.result === 'no result') process.exit(1);
+  if (!played(r)) process.exit(1);
 }
+
+/** a run that crashed or was cut off is neither won nor lost: no table counts it */
+function played(r) { return !/^(no result|crashed)/.test(r.result); }
 
 /** what a run printed, as the row of a table */
 function read(text, id) {
   const row = text.split('\n').find((l) => l.startsWith('ROW ')) ?? '', get = (k) => new RegExp(`${k}=(\\S+)`).exec(row)?.[1] ?? '';
+  const crash = /\b(\w*Error: [^\n]*)/.exec(text)?.[1].replaceAll('|', '/');
   const waves = [...text.matchAll(/ w(\d+) towers=(\d+) lvl=([\d.]+) gold=(\d+) lives (\S+)->(\S+) .*? reach=([\d.]+) t=(\d+)s([^\n]*)/g)].map((m) => ({ wave: +m[1], towers: +m[2], level: +m[3], gold: +m[4], lives: Math.max(0, +m[6]), reach: +m[7], sec: +m[8], lost: [...(m[9].split(' LOST ')[1] ?? '').matchAll(/:(\d+)/g)].reduce((n, x) => n + +x[1], 0) }));
   const builds = JSON.parse(text.split('\n').find((l) => l.startsWith('BUILDS '))?.slice(7) ?? '[]');
   const lost = [...text.matchAll(/^LIVES LOST (.*)$/gm)].at(-1)?.[1] ?? '';
   // boss waves: its health, how far along its road it fell (1 = the gate), what was left of it, lives lost in that wave
   const bosses = [...text.matchAll(/ w(\d+) .* lives (\S+)->(\S+) .*BOSS (\d+) fell at ([\d.]+) \((-?\d+) left\)/g)].map((m) => `w${m[1]} ${Math.round(+m[4] / 1000)}k ${+m[5] >= 0.985 ? `through with ${Math.round((100 * m[6]) / m[4])}%` : `fell at ${m[5]}`}, ${Math.round(m[2] - Math.max(0, m[3]))} lives`).join('; ');
-  return { ...id, layout: get('layout'), result: / won /.test(row) ? 'won' : /lost (\d+)/.exec(row)?.[1] ?? 'no result', lives: get('lives'), spent: get('spent'), idle: get('idle'), towers: get('towers'), top: row.split(/ towers=\d+ /)[1] ?? '', lost, bosses, waves, builds, kinds: [...text.matchAll(/^KINDS (\d+) (.+)$/gm)].flatMap((m) => m[2].split(' ').map((x) => { const [kind, n, far, out] = x.split(':'); return { wave: +m[1], kind, n: +n, far: +far, out: +out }; })), fights: [...text.matchAll(/^FIGHT (\w+) wave (\d+) (\d+) s (fell|got away)$/gm)].map((m) => ({ kind: m[1], wave: +m[2], sec: +m[3], fell: m[4] === 'fell' })), heavy: [...text.matchAll(/^HEAVY (\w+) (.*?) \| biggest blow ([\d.]+)% of its health, (.*), wave (\d+)$/gm)].map((m) => ({ kind: m[1], by: m[2].split(' ').map((x) => x.split(':')).map(([k, v]) => [k.trim(), +v]), blow: +m[3], who: m[4], wave: +m[5] })), owned: (text.match(/^OWNED (.*)$/m)?.[1] ?? '').split(' ').filter(Boolean), trials: [...text.matchAll(/^TRIAL (\S+) (\S+) (\S+) (.*)$/gm)].map((m) => [m[1], m[2], m[3], m[4]]), sets: [...text.matchAll(/^SETS (.*)$/gm)].map((m) => m[1].split(' ')) };
+  return { ...id, layout: get('layout'), result: / won /.test(row) ? 'won' : /lost (\d+)/.exec(row)?.[1] ?? (crash ? `crashed: ${crash}` : 'no result'), lives: get('lives'), spent: get('spent'), idle: get('idle'), towers: get('towers'), top: row.split(/ towers=\d+ /)[1] ?? '', lost, bosses, waves, builds, kinds: [...text.matchAll(/^KINDS (\d+) (.+)$/gm)].flatMap((m) => m[2].split(' ').map((x) => { const [kind, n, far, out] = x.split(':'); return { wave: +m[1], kind, n: +n, far: +far, out: +out }; })), fights: [...text.matchAll(/^FIGHT (\w+) wave (\d+) (\d+) s (fell|got away)$/gm)].map((m) => ({ kind: m[1], wave: +m[2], sec: +m[3], fell: m[4] === 'fell' })), heavy: [...text.matchAll(/^HEAVY (\w+) (.*?) \| biggest blow ([\d.]+)% of its health, (.*), wave (\d+)$/gm)].map((m) => ({ kind: m[1], by: m[2].split(' ').map((x) => x.split(':')).map(([k, v]) => [k.trim(), +v]), blow: +m[3], who: m[4], wave: +m[5] })), owned: (text.match(/^OWNED (.*)$/m)?.[1] ?? '').split(' ').filter(Boolean), trials: [...text.matchAll(/^TRIAL (\S+) (\S+) (\S+) (.*)$/gm)].map((m) => [m[1], m[2], m[3], m[4]]), sets: [...text.matchAll(/^SETS (.*)$/gm)].map((m) => m[1].split(' ')) };
 }
 
 function line(r) {
   const at = (n) => { const w = r.waves.find((x) => x.wave === n); return w ? String(w.lives) : '-'; };
-  return [...(r.variant ? [r.variant] : []), r.mode.replace('synergy-', ''), r.seed, r.layout, r.result === 'won' ? 'won' : `lost ${r.result}`, r.lives, `${at(7)}/${at(14)}`, r.spent, r.idle, r.top, r.lost, r.bosses ?? ''].join(' | ');
+  return [...(r.variant ? [r.variant] : []), r.mode.replace('synergy-', ''), r.seed, r.layout, r.result === 'won' || !played(r) ? r.result : `lost ${r.result}`, r.lives, `${at(7)}/${at(14)}`, r.spent, r.idle, r.top, r.lost, r.bosses ?? ''].join(' | ');
 }
 
 if (what === 'table' || what === 'logs') {
   const files = (d) => readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? files(p) : f === 'result.json' ? [p] : []; });
-  const every = (what === 'logs' ? readdirSync(dir).filter((f) => /\.txt$/.test(f)).map((f) => { const [mode, seed, , ...variant] = f.slice(0, -4).split('_'); return read(readFileSync(`${dir}/${f}`, 'utf8'), { mode, seed: +seed, variant: variant.join('_') }); }).filter((r) => r.result !== 'no result') : files(dir).map((f) => JSON.parse(readFileSync(f, 'utf8')))).sort((a, b) => job.modes.indexOf(a.mode) - job.modes.indexOf(b.mode) || a.seed - b.seed);
+  const every = (what === 'logs' ? readdirSync(dir).filter((f) => /\.txt$/.test(f)).map((f) => { const [mode, seed, , ...variant] = f.slice(0, -4).split('_'); return read(readFileSync(`${dir}/${f}`, 'utf8'), { mode, seed: +seed, variant: variant.join('_') }); }) : files(dir).map((f) => JSON.parse(readFileSync(f, 'utf8')))).sort((a, b) => job.modes.indexOf(a.mode) - job.modes.indexOf(b.mode) || a.seed - b.seed);
   const agree = every.filter((r) => r.agree); if (agree.length) agreement(agree.flatMap((r) => r.agree));
   for (const name of Object.keys(variants)) table(name, every.filter((r) => !r.agree && (r.variant ?? '') === name));
 }
@@ -74,9 +79,10 @@ function agreement(rows) {
   console.log(t); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${t}\n`);
 }
 
-function table(name, all) {
+function table(name, every) {
+  const all = every.filter(played), broken = every.filter((r) => !played(r));
   const out = [...(name ? [`\n## ${name} ${JSON.stringify(variants[name])}`] : []), `${job.note ?? ''} (commit ${(process.env.GITHUB_SHA ?? '').slice(0, 7)}, Danger ${job.danger ?? job.ascension ?? 0}, env ${JSON.stringify(job.env ?? {})})`, '',
-    'plan | seed | map | result | lives | lives after 7/14 | gold spent | gold left | top three towers | lives lost to | bosses', '--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---', ...all.map(line), '',
+    'plan | seed | map | result | lives | lives after 7/14 | gold spent | gold left | top three towers | lives lost to | bosses', '--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---', ...every.map(line), '', ...(broken.length ? [`**${broken.length} of ${every.length} games crashed or were cut off. They are not counted below.**`, ''] : []),
     'plan | won | waves lost at | towers, mean level and gold after 6 | after 13 | longest wave', '--- | --- | --- | --- | --- | ---'];
   for (const mode of job.modes) {
     const rs = all.filter((r) => r.mode === mode); if (!rs.length) continue;
