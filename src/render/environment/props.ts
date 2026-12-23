@@ -17,6 +17,7 @@ import { Cover, pathToRoad, LITTER, LUSH, STONES, WORN } from './cover';
 import type { BiomeStyle } from './biomes';
 import { sunDirection } from './sky';
 import { VEILS, SceneryCull, setShape, shapeOf, type Scattered } from './cull';
+import { clustered } from '../far';
 import { ScatterMesh, roomFor, roomy } from '../instances';
 import { foliageMaterial } from './foliage';
 import { propMaterial } from './propMat';
@@ -611,9 +612,11 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const loose = boulderList.filter(lies(0.72, 1.6));
   for (const [j, id] of BOULDERS.entries()) {
     yield;
-    const sub = loose.filter((_, i) => i % BOULDERS.length === j); if (id === 'rock07') sub.push(...fallen);
+    const sub = loose.filter((_, i) => i % BOULDERS.length === j);
     scanned(`boulders-${id}`, sub, 20 + j, false, (sh) => shape(sh, id, 1.25, 1.25 * (id === 'mossy_4' ? 0.7 : 1)));
   }
+  // hundreds of them, a metre or so each: a third of the scan's corners is plenty
+  if (fallen.length) scanned('fallen-stones', fallen, 26, false, (sh) => { const g = shape(sh, 'rock07', 1.25, 1.25); return g && (clustered(g, 0.5) ?? g); });
   const browned = (g: THREE.BufferGeometry) => { // the hill's own rock: a little warmer than loose boulders, its hollows not black
     const c = g.getAttribute('color'); if (c) for (let i = 0; i < c.count; i++) c.setXYZ(i, Math.sqrt(c.getX(i)) * 0.93, Math.sqrt(c.getY(i)) * 0.89, Math.sqrt(c.getZ(i)) * 0.82);
     return g;
@@ -800,7 +803,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     grass: () => G.tuftGeo(seed + 40, true), outcrops: () => G.topFirst(G.outcropGeo(seed + 71, true)),
     ...(shadows && S.hour && { pines: () => G.topFirst(G.pineGeo(S, seed + 10, false, true, true)), ...(S.id !== 'inferno' && { firs: () => G.topFirst(G.pineGeo(S, seed + 19, false, true, true)) }) }),
   };
-  for (const { mesh } of registry) { cull.add(mesh, { veils: mesh.name === 'firs' ? veilNow : undefined, thin: /^(grass|tufts|cobbles)$/.test(mesh.name), far: afar[mesh.name]?.(), cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : undefined }); yield; }
+  for (const { mesh } of registry) { cull.add(mesh, { veils: mesh.name === 'firs' ? veilNow : undefined, thin: /^(grass|tufts|cobbles)$/.test(mesh.name), far: afar[mesh.name]?.(), cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : mesh.name === 'fallen-stones' ? 3 : undefined }); yield; }
   const whole = new Map<Scattered, Float32Array>();
   return {
     objects, lights, drawCalls,
