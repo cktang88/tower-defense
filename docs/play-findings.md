@@ -233,6 +233,35 @@ Balance work stopped on 23 December 2026, at the user's wish: the game is in a g
   (3) Then 24 games with both against today, and satchels go live only if no fewer are won and the start is gentle.
 - `ONCE` was never measured: its batch (run 51261835885) was cancelled after a few games. It is still what `tools/balance/job.json` holds; the games of (3) are listed in that file at commit 7bcd2a8. Design: `docs/design/satchels.md`.
 
+**The Wrecking Ball and the Spring Plate (nothing changed: ball 48, plate 170 with a throw every 7 s)**
+
+- Whole waves, health taken a second per 1,000 gold, every weapon on the best of a few places tried for it, one seed. Late: waves 12 and 18, level 9 beside five towers without paths. Early: waves 5 and 8, level 3, two runes, alone.
+
+  | | Late | Early |
+  |---|---|---|
+  | Sky Anchor | 5,183 | not measured |
+  | Siege Orb | 3,662 | 1,118 |
+  | Gatling | 3,542 | 1,251 |
+  | Pulse Obelisk | 3,511 | 221 |
+  | Mine Layer | 2,297 | 934 |
+  | Tesla Coil | 1,183 | 612 |
+  | Boulder Cradle (215, live since 30d4a16) | 2,830 | 918 |
+  | Spring Plate | 923 | 133 |
+  | Wrecking Ball | 585 | 338 |
+
+- The Boulder at 190 made 2,671 there. 215 was chosen from a table that put it in a gun's place, where it looked weaker than it is.
+- Same spot, level 5, three runes, against a Siege Orb there (narrow places / open road, wave 12): ball at 48 0.89 / 0.16, at 75 0.96 / 0.36, at 110 1.06 / 0.48, at 170 1.19 / 0.95.
+  So the ball does its job in a narrow place already, and past about 100 it loses that role. At 75 the test's bound for open road (0.65, marching crowd) is just missed: 0.69.
+- Plate, same comparison: today 0.58 / 0.48; 250 with a throw every 5 s 0.97 / 1.02; 420 with a throw every 5 s 1.26 / 1.68. It is no weapon for special places: it hardly ever has an edge to throw over.
+  Building places from which it can: 7 of 233 on The Three Roads, 21 of 163 on The Ring, none on The Crossing and The Braid.
+- More damage also reaches one big enemy: at 220 the ball did up to 1.26 of a Focus Lens. A share for Juggernauts and Warlords (`stout`) kept that as it is today.
+
+Next steps: (1) ball 75 with `stout` 0.64, or leave it; (2) give the plate more edges before more damage, then try about 250 with a throw every 5 s; (3) run `quick.mts` and several bot seeds, which neither has had at these numbers;
+(4) the whole-wave table of the new paths (they are on by default since 8670374) again with two seeds. The last one, on e90d9f4, had Cataclysm Engine far out of line; it is older than the retune.
+
+The patch is in a session's scratch folder, which may be cleared: `/tmp/claude-0/s/150645064726/scratchpad/paused-ball-plate.patch` (made on 3951f85). It holds ball 75, `stout`, the plate at 420 (too strong, see above), a test on a real wave,
+and what the table was made with: `SITES`, `EARLY` and `SET` in `tools/balance/crowds.mts`, and falls counted as damage in `tools/balance/lens.mts`. The `crowds.mts` on main puts every weapon in a gun's place and leaves falls out.
+
 ## Mind the Gap at 120: where the check stopped (23 December 2026)
 All balance work was paused by the user at 06:05 UTC. Nothing was decided, and no goal number or rule was changed. One siege each, Danger 0:
 
