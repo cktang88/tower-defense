@@ -1578,9 +1578,12 @@ export class FxRenderer {
     if (g <= 0.15) return this.smoke(x, gy + 0.5, z, 1, R * 0.4, SOOT, 0.4, 2.5, 0.8);
     const i0 = this.iMul, m0 = this.m; this.iMul = g * (this.bossN ? this.bossDim(x, z, R) : 1); this.m = m0 * Math.max(0.5, g);
     try {
-      this.wall(x, gy, z, 0.5 * b, 0.85 * b, H, L.body, 1.5, 0.3, WALL.PILLAR);
+      for (let i = 0, n = Math.max(6, Math.round(14 * this.m)); i < n; i++) { // white-hot streaks ahead of the fire: they draw the column, no tube round it
+        const a = rnd() * 6.283, s = rnd() * 0.9, v = (13 + rnd() * 15) * Math.sqrt(b), C = rnd() < 0.5 ? L.core : L.accent;
+        this.add.emit(x + Math.cos(a) * 0.3 * b, gy + 0.3 + rnd() * 1.2, z + Math.sin(a) * 0.3 * b, Math.cos(a) * s, v, Math.sin(a) * s, 0.24 + rnd() * 0.22, 0.42 * b, 0.12, 20, 1, C[0], C[1], C[2], 2 * this.iMul, ADD.STREAK, 0.07);
+      }
       this.flash(x, gy + 0.8, z, R * 0.55, R * 0.9, L.core, 1.8, 0.09, SPR.GLOW, 0, 0, true);
-      for (let i = 0, n = Math.max(6, Math.round(15 * this.m)); i < n; i++) { // the jet: all at once, the fastest pieces highest
+      for (let i = 0, n = Math.max(8, Math.round(24 * this.m)); i < n; i++) { // the jet: all at once, the fastest pieces highest
         const v = (6 + 15 * (i / n)) * Math.sqrt(b), a = rnd() * 6.283, s = 0.35 + rnd() * 0.7, C = i > n * 0.6 ? L.accent : L.body;
         this.add.emit(x + Math.cos(a) * 0.25, gy + 0.4 + rnd() * 0.5, z + Math.sin(a) * 0.25, Math.cos(a) * s, v, Math.sin(a) * s, 0.4 + rnd() * 0.22, (1.5 - 0.6 * (i / n)) * b, 0.35 * b, 14, 1.2, C[0], C[1], C[2], 1.3 * this.iMul, ADD.FLAME);
       }
