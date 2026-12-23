@@ -188,6 +188,32 @@
 @keyframes rw-rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rw-stamp { from { transform: scale(1.6) rotate(-3deg); opacity: 0; } to { transform: none; opacity: 1; } }
 
+/* ---------------------------------------------------------------- a phone: low cards side by side, drawn in real pixels (reward.ts, fit).
+   No word is under 13 px. The picture takes what height the words leave; what a finger cannot use (key numbers, the words to point at) is not there. */
+.modal .panel.rw-panel:has(> .sm) { display: flex; flex-direction: column; justify-content: center; width: var(--rw-w); height: var(--rw-h); box-sizing: border-box; padding: 4px 0 6px; }
+.rw-panel:has(> .sm) h1 { font-size: 21px; line-height: 1.15; margin: 0; padding: 0; background: none; }
+.rw-panel:has(> .sm) .lore { max-width: 96%; margin: 0 auto; padding: 0 12px; font-size: 14px; line-height: 1.15; } .rw-panel:has(> .sm) .rw-how { display: none; }
+.rw-panel:has(> .sm) .btnrow { flex: none; margin: 5px 0 0; gap: 8px; } .rw-panel:has(> .sm) .btnrow .btn { min-height: 40px; padding-block: 0; font-size: 15px; }
+.rw-cards.sm { flex: 0 1 320px; min-height: 0; margin: 4px 0 0; padding: 4px 10px; gap: 8px; box-sizing: border-box; justify-content: safe center; }
+.rw-cards.sm.many { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .rw-cards.sm.many, .rw-cards.sm.many * { touch-action: pan-x; }
+.rw-card.sm { flex: 1 1 0; width: auto; min-width: 196px; max-width: 300px; height: auto; } .rw-ghost.rw-card.sm { max-width: none; }
+.rw-card.sm .rw-face { display: flex; flex-direction: column; padding: 7px; background: #080d14; border-radius: 12px; }
+.rw-card.sm :is(.rw-art, .rw-name, .rw-body) { position: relative; inset: auto; height: auto; }
+.rw-card.sm .rw-art { flex: 1 1 0; min-height: 30px; border-radius: 6px 6px 0 0; }
+.rw-card.sm .rw-ico { position: absolute; inset: 0; display: grid; place-items: center; container-type: size; } .rw-card.sm .rw-ico::before { inset: -20px; }
+.rw-card.sm .rw-ico :is(.gi, .tw) { width: min(92cqh, 84px); height: min(92cqh, 84px); } .rw-card.sm .rw-ico .tw { width: min(100cqh, 100px); height: min(100cqh, 100px); }
+.rw-card.sm .rw-name { flex: none; padding: 3px 2px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tc) 48%, #0a0f18) 18% 82%, transparent); }
+.modal .rw-card.sm h3.rw-name, .modal .rw-card.sm h3.rw-name.long { font-size: 15px; letter-spacing: 0; }
+.rw-card.sm .rw-body { flex: none; display: block; padding: 3px 3px 5px; text-align: center; } .rw-card.sm .rw-body::before { display: none; }
+.rw-card.sm :is(.rw-type, .rw-gain, .rw-price, .rw-also, .rw-fit, .air, .evo-hint, .mt-fits) { font-size: 14px; line-height: 1.15; }
+.rw-card.sm .rw-gain { font-size: 15px; } .rw-card.sm .rw-body.short .rw-gain { font-size: 18px; } .rw-card.sm :is(.rw-gain, .rw-price) em { font-size: 1.15em; }
+.rw-card.sm .air { display: inline-flex; margin: 0 4px; } .rw-card.sm :is(.rw-chips, .rw-rar, .keyhint) { display: none; }
+.rw-card.sm :is(.rw-frame, .rw-foil, .rw-shine) { inset: 0; width: auto; height: auto; }
+.rw-card.sm .rw-frame { z-index: 2; background: none; border: 16px solid transparent; border-image: var(--frame-card) var(--frame-card-slice) / 16px stretch; }
+.rw-card.sm.r0 .rw-frame { filter: grayscale(0.85) brightness(1.1); } .rw-card.sm.r1 .rw-frame { border-image-source: var(--card-r1); } .rw-card.sm.r2 .rw-frame { border-image-source: var(--card-r2); } .rw-card.sm.r3 .rw-frame { border-image-source: var(--card-r3); }
+.rw-card.sm :is(.rw-foil, .rw-shine) { display: none; } .rw-card.sm .rw-aura { inset: -16px -20px; } .rw-cards.sm .rw-rays { width: 520px; height: 520px; margin: -260px 0 0 -260px; }
+.rw-card.sm .rw-tilt, .rw-cards.sm.live .rw-card:hover .rw-tilt { transform: none; } .rw-cards.sm.live:has(.rw-card:hover) .rw-card:not(:hover) .rw-tilt { filter: none; } /* a finger has no hover: the last touch would leave the others dark */
+
 @media (prefers-reduced-motion: reduce) {
   .rw-rays, .rw-shine::before, .r3 .rw-art::after, .rw-ico .gi, .r3 .rw-aura { animation: none !important; }
   .rw-tilt, .rw-flip { transition: none; }

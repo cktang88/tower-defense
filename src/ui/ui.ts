@@ -579,10 +579,10 @@ export class UI {
     const html = rewardCardsHTML(cards, `d${r.spoilWave}:${r.draft!.map((c) => JSON.stringify(c)).join(',')}`);
     const owed = g.stillOwed(), more = !owed.length ? '' : owed.length === 1 ? `The reward for Wave ${owed[0]} comes next. ` : `The rewards for Waves ${owed.slice(0, -1).join(', ')} and ${owed[owed.length - 1]} come next. `; // waves called early pay at the break, oldest first
     if (r.draft?.[0]?.kind === 'road') return `<div class="panel rw-panel" data-screen><h1>The Road to Act ${r.spoilWave / 7 + 1}</h1>
-      <p class="lore" style="text-align:center">The land breaks. Three roads lead on, and each binds you to an oath for the whole act. ${more}</p>
+      <p class="lore" style="text-align:center"><span class="rw-how">The land breaks. </span>Three roads lead on, and each binds you to an oath for the whole act. ${more}</p>
       ${html}</div>`;
     return `<div class="panel rw-panel" data-screen><h1>Reward for Wave ${r.spoilWave}</h1>
-      <p class="lore" style="text-align:center">Choose one. ${r.draft!.some((c) => c.kind === 'part') ? 'A rune is yours for the whole run: each tower you put it in costs gold, but it is never used up. ' : ''}${more}${r.adapted ? `<span style="color:#ff8a7a">The horde now wears gear against ${ELEMENT_WORD[r.adapted]}: a second element is the answer.</span>` : ''}</p>
+      <p class="lore" style="text-align:center">Choose one. ${r.draft!.some((c) => c.kind === 'part') ? '<span class="rw-how">A rune is yours for the whole run: each tower you put it in costs gold, but it is never used up. </span>' : ''}${more}${r.adapted ? `<span style="color:#ff8a7a">The horde now wears gear against ${ELEMENT_WORD[r.adapted]}: a second element is the answer.</span>` : ''}</p>
       ${html}
       <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll <i class="coin"></i>${g.rerollCost()}</button><button class="btn" data-act="skipdraft">Take gold instead</button>${open(g, 'report') && g.world.led.waves.length ? '<button class="btn" data-act="rp-open">Report</button>' : ''}</div></div>`;
   }

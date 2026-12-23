@@ -129,6 +129,10 @@ export class RewardFX {
     if (!p) return;
     p.style.removeProperty('--fit');
     const n = box.childElementCount, z = parseFloat(getComputedStyle(this.root).zoom || '1') || 1;
+    // a phone gets low cards that fill its width, in real pixels: shrunk to fit, their words were 8 px high (reward.css, .sm). The class is on each card too, for the copy that flies away
+    const sm = this.root.classList.contains('phone');
+    for (const q of [box, ...box.children]) q.classList.toggle('sm', sm);
+    if (sm) { p.style.setProperty('--fit', (1 / z).toFixed(4)); p.style.setProperty('--rw-w', `${innerWidth}px`); p.style.setProperty('--rw-h', `${innerHeight}px`); return; }
     const w = n * 264 + (n - 1) * 34 + 70, h = p.offsetHeight, W = innerWidth / z, H = innerHeight / z;
     const k = Math.min((H - 16) / h, W / w); // under 1 it must shrink; on a big screen it grows into three quarters of the room
     p.style.setProperty('--fit', (k < 1 ? k : Math.max(1, Math.min(1.5, k * 0.78))).toFixed(3));
@@ -138,6 +142,7 @@ export class RewardFX {
   private fitWords(b: HTMLElement) {
     if (!b.offsetHeight) return;
     b.dataset.fit = '1';
+    if (b.closest('.sm')) return; // there the picture gives way to the words
     const kids = [...b.children] as HTMLElement[];
     for (let f = 1; f > 0.7; f -= 0.06) {
       b.style.setProperty('--words', f.toFixed(2));

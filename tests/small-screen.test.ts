@@ -44,3 +44,12 @@ test('a message leaves the three paths of a tower free, however narrow the windo
   for (let w = 1024; w <= to; w++) assert.ok(w / 2 + shift + (w - less) / 2 <= w - 10 - panel, `it lies over the panel at ${w} px`);
   assert.ok((to + 1) / 2 + 510 / 2 <= to + 1 - 10 - panel, 'and wider windows have the room (the longest message is 510 px)');
 });
+
+test('reward cards on a phone: real pixels, no word under 13 of them, and an offer of four can be swiped', () => {
+  const st = css('reward'), own = st.slice(st.indexOf('a phone: low cards'), st.indexOf('@media (prefers-reduced-motion'));
+  const sizes = [...own.matchAll(/font-size: ([\d.]+)px/g)].map((m) => Number(m[1]));
+  assert.ok(sizes.length > 6 && Math.min(...sizes) >= 13, `${Math.min(...sizes)} px`);
+  for (const c of ['rw-type', 'rw-gain', 'rw-price', 'rw-also', 'rw-fit', 'air', 'evo-hint', 'mt-fits']) assert.ok(own.includes(`.${c}`), `${c} keeps the size of a large screen`);
+  assert.match(own, /\.sm\.many \{ overflow-x: auto/); assert.match(own, /touch-action: pan-x/);
+  assert.match(fs.readFileSync('src/ui/reward.ts', 'utf8'), /'--fit', \(1 \/ z\)/, 'the stage is drawn at the size of the screen');
+});
