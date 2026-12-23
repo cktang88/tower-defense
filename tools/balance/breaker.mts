@@ -53,6 +53,7 @@ function fight(at: { x: number; z: number; s: number }, r: Recipe | null, level:
   let d0 = 0, due = 0;
   // WALK=1: a boss walks past again and again, a swarm marches past as thick as it otherwise stands; who is past the tower leaves unharmed, who is slowed stays under fire longer
   const walk = !!process.env.WALK && (job === 'swarm' || job === 'boss'), herd = job === 'swarm', FROM = mid - 20, TO = mid + (herd ? 40 : 20), line = new Map<number, number>();
+  if (walk && t) t.wrecked = true; // it shoots on; only so a boss walks past and does not stop to smash it
   if (walk) for (const q of spots) if (q.i >= 0) w.release(q.i);
   for (let k = 0; k < (warm + secs) / STEP; k++) {
     if (k === Math.round(warm / STEP)) d0 = w.stats.damage;
