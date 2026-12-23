@@ -4666,6 +4666,7 @@ export class World implements HordeView {
     s.towers.forEach((st, k) => { const t = this.towers[k]; if (t) for (const [q, v] of Object.entries(st)) if (v !== undefined) (t as unknown as Record<string, unknown>)[q] = v; });
     this.towers = [...this.towers]; // ids changed: invalidate the id lookup
     this.nextTowerId = s.nextTowerId;
+    this.lensCache.clear(); this.recompileAll(); // a Prism's strength is kept by its number, and some paths and laws go by who is linked to whom
     s.posts.forEach((sp, k) => { const p = this.posts[k]; if (p) { p.id = sp.id; p.soldiers = sp.soldiers.map((so) => ({ ...so })); } });
     this.postId = s.postId;
     s.barricades.forEach((sb, k) => { const b = this.barricades[k]; if (b) Object.assign(b, sb); });

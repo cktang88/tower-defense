@@ -278,3 +278,15 @@ test('a Prism takes only its own paths: a general one would be gone after closin
   g.chooseSpec(t!.id, 'sharpshooter'); assert.deepEqual(t!.specs ?? [], []);
   g.chooseSpec(t!.id, 'beamsplitter'); assert.deepEqual(t!.specs, ['beamsplitter']);
 });
+
+test('a Prism is as strong after closing the page as before, also when other towers were sold before it was built', () => {
+  const g = fresh(5); g.world.gold = 1e6; const made: number[] = [];
+  const put = (delivery: string, mods: string[] = []) => { for (let k = 0; k < 4000; k++) { const t = g.placeTower({ delivery, element: 'fire', mods, when: 'none', what: 'nova' } as never, ((k * 37) % 120) - 60, ((k * 53) % 120) - 60); if (t) { made.push(t.id); return t; } } throw new Error('no room'); };
+  put('bolt'); put('bolt'); const p = put('prism', ['overcharge']), q = put('prism'); g.sellTower(made[0]); g.sellTower(made[1]);
+  while (p.level < 9) g.buyLevel(p.id);
+  for (const id of ['beamsplitter', 'whitelight', 'spectrumcrown', 'choir']) g.chooseSpec(p.id, id);
+  assert.ok(p.specs!.length);
+  const lens = (x: G, id: number) => { const w = x.world as unknown as { lensFor(t: unknown): unknown }; return w.lensFor(x.world.towerById(id)); };
+  g.autosave(); const back = new Game(); assert.ok(back.loadSave());
+  for (const t of [p, q]) assert.deepEqual(lens(back, t.id), lens(g, t.id), `Prism ${t.id}`);
+});
