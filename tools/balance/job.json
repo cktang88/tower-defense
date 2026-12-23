@@ -1,36 +1,63 @@
 {
-  "note": "Wrecking Ball after it got its own job (268861f): does it earn a tenth of the damage in its own plan? On the harder horde and on the game as it is.",
+  "note": "The game as it went live: half of the 48 games of run 51207221336 again, now with wave 14's boss at 2.4 and the new Meteor Storm.",
   "modes": [
-    "synergy-undertow"
+    "synergy-plague",
+    "synergy-shatter",
+    "synergy-rift",
+    "synergy-livewire",
+    "synergy-focus",
+    "synergy-hunters"
   ],
   "seeds": [
-    3,
-    11,
     23,
-    37
+    29,
+    31,
+    37,
+    41,
+    43,
+    47,
+    53
   ],
   "layouts": [
+    0,
+    1,
+    2,
     3,
     4,
-    7,
-    2
+    5,
+    6,
+    7
   ],
-  "pair": true,
+  "pair": false,
   "ascension": 0,
   "env": {
-    "TELL": "1",
-    "GIVE": "delivery:wrecker"
+    "TELL": "1"
   },
-  "variants": {
-    "now": {},
-    "live": {
-      "PUSHSET": "{\"on\":true,\"from\":8,\"times\":4,\"size\":1.25,\"hp\":[1,1.35,1.7],\"march\":[1,1.05,1.12],\"boss\":[0.85,1.9,2.1],\"early\":3,\"lord\":[0.75,1,1],\"spread\":true,\"lives\":70,\"maps\":{\"7\":0.85}}",
-      "CENSER": "1",
-      "PYRE": "1",
-      "TWINS": "1",
-      "ECHO": "1",
-      "RUNES2": "1"
-    }
-  },
-  "mixed": false
+  "mixed": true,
+  "only": [
+    "synergy-plague 23",
+    "synergy-plague 31",
+    "synergy-plague 41",
+    "synergy-plague 47",
+    "synergy-shatter 23",
+    "synergy-shatter 31",
+    "synergy-shatter 41",
+    "synergy-shatter 47",
+    "synergy-rift 29",
+    "synergy-rift 37",
+    "synergy-rift 43",
+    "synergy-rift 53",
+    "synergy-livewire 29",
+    "synergy-livewire 37",
+    "synergy-livewire 43",
+    "synergy-livewire 53",
+    "synergy-focus 23",
+    "synergy-focus 31",
+    "synergy-focus 41",
+    "synergy-focus 47",
+    "synergy-hunters 23",
+    "synergy-hunters 31",
+    "synergy-hunters 41",
+    "synergy-hunters 47"
+  ]
 }
