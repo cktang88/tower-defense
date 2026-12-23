@@ -4,6 +4,7 @@
 //   python3 -I tools/monsters/realsize.py out.png 62 crop.png
 // BODY=1 hides blob shadows and overlays, which would count as monster. MODE=portrait shows the inspector framing
 // (MAIN = main camera distance, SP=0 stands still). MODE=crowd packs blocks of the small kinds.
+// HEADS=1 draws and measures the heads alone.
 // (tools/monsters/biome.mts shows crowds; do not measure size there.)
 import type * as T from 'three/webgpu';
 export default async (THREE: typeof T) => {
@@ -31,7 +32,13 @@ export default async (THREE: typeof T) => {
   (horde as any).setBiome(biome);
   if (process.env.FARSIZE) horde.farSize = Number(process.env.FARSIZE); // FARSIZE=99 forces the far-crowd mesh, to look at it up close
   const { loadHordeAssetsNode } = await import('../horde/assets-node.mts');
-  const a = await loadHordeAssetsNode(); horde.useAssets(a.models, a.anim);
+  const a = await loadHordeAssetsNode();
+  if (process.env.HEADS) for (const [kind, m] of Object.entries(a.models as Record<string, any>)) { // HEADS=1: only what hangs on the head joint, to measure heads by themselves
+    const head = (a.anim as any).manifest.types[kind].jointNames.indexOf('Head');
+    for (const { geom } of m.lods) { const J = geom.attributes.skinIndex, W = geom.attributes.skinWeight, ix = geom.index!, keep: number[] = [], on = (i: number) => { let b = 0; for (let e = 1; e < 4; e++) if (W.getComponent(i, e) > W.getComponent(i, b)) b = e; return J.getComponent(i, b) === head; };
+      for (let t = 0; t < ix.count; t += 3) if (on(ix.getX(t))) keep.push(ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)); geom.setIndex(keep); }
+  }
+  horde.useAssets(a.models, a.anim);
   const N = MAX_ENEMIES, f32 = () => new Float32Array(N), u8 = () => new Uint8Array(N);
   const v: any = { eCount: 0, eAlive: u8(), eType: u8(), eX: f32(), eY: f32(), eZ: f32(), eYaw: f32(), eHp: f32(), eMaxHp: f32(), eScale: f32(), eAnim: f32(), eAir: u8(), eSpin: f32(), eFlash: f32(), eFrozen: f32(), eChill: f32(), eBurn: f32(), ePoison: f32(), eShield: f32(), eAffix: new Uint16Array(N), eBuried: u8(), eDying: f32(), eVuln: f32(), ePhase: u8(), eShock: f32(), eGrav: f32() };
   let time = 0; const SP = Number(process.env.SP ?? 1);

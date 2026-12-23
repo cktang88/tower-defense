@@ -1,6 +1,6 @@
 // The goblin of the crowd: a big light head with long ears over a dark jerkin, a ragged cape in the band's colour, a blade.
 // Head, ears, hands and gear are larger than on the sculpt; the legs, which nobody sees from above, are kept cheap.
-const SKIN = 0x747a46, SKIN_LT = 0x6f7344, SKIN_DK = 0x5c6338, HAIR = 0x1a1512, EAR = 0x7a5c34, JERKIN = 0x33241a, TROUSER = 0x2a221c, RAG = 0x74200f, HIDE = 0x5b4129, BONE = 0x6e5f45, BELT = 0x7a5230, IRON = 0x34343a, WOOD = 0x6a4a2c;
+const SKIN = 0x747a46, SKIN_LT = 0x6f7344, SKIN_DK = 0x5c6338, HAIR = 0x1a1512, EAR = 0x86673e, JERKIN = 0x33241a, TROUSER = 0x2a221c, RAG = 0x74200f, HIDE = 0x5b4129, BONE = 0x6e5f45, BELT = 0x7a5230, IRON = 0x34343a, WOOD = 0x6a4a2c;
 /** up and a little forward, seen from the fist in the bind pose: the mean over the walk and the run */
 const UP = [0.65, 0.2, 0.73];
 /** kits the recipe makes itself: shield, torch, banner */
