@@ -8,6 +8,7 @@
 // - mods on any of them: orbit = crystals circling the crown, vortex = a dark swirling core.
 // Emitter points come from src/sim/muzzles-area.ts. All additive sprites go through the shared pools
 // (addGain budget, sprite cap); boss proximity dims them like every other burst.
+import { due } from './due';
 import { hypot } from './hypot';
 import { roomFor } from '../instances';
 import * as THREE from 'three/webgpu';
@@ -243,7 +244,7 @@ export class AreaTowerFx {
       const y = s.y + 22 * k * k + 2 * k;
       sprites.add(s.x, y, s.z, (1.4 + k * 1.6) * s.size, L.body[0], L.body[1], L.body[2], 1.2 * (1 - k * 0.6), SPR.RING, time * 6, 1, 0.3);
       sprites.add(s.x, y, s.z, 2.4 * s.size, L.core[0], L.core[1], L.core[2], 0.5 * (1 - k), SPR.GLOW);
-      if (rnd() < 0.8) add.emit(s.x + (rnd() - 0.5) * 0.4, y, s.z + (rnd() - 0.5) * 0.4, 0, -2, 0, 0.4, 0.2, 0.05, 0, 1, L.body[0], L.body[1], L.body[2], 1.2, ADD.STAR);
+      for (let n = due(0.8, dt); n > 0; n--) add.emit(s.x + (rnd() - 0.5) * 0.4, y, s.z + (rnd() - 0.5) * 0.4, 0, -2, 0, 0.4, 0.2, 0.05, 0, 1, L.body[0], L.body[1], L.body[2], 1.2, ADD.STAR);
     }
   }
 

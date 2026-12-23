@@ -8,6 +8,7 @@ import {
   attribute, uniform, vec3, vec4, float, uv, exp, max, mix, smoothstep, cameraPosition, normalize, cross, dot, abs, pow,
   length, positionLocal, positionGeometry, positionWorld, clamp, Fn, sin, cos, renderGroup } from 'three/tsl';
 import { fnoise } from './noise';
+import { due } from './due';
 import { ss, addGain, capHDR, rim } from './tslutil';
 import type { Projectile } from '../../sim/types';
 import { PSTYLE } from '../../sim/types';
@@ -214,6 +215,8 @@ export class ProjectileRenderer {
     this.group.add(m);
   }
 
+  /** mines still in the air: each touches down once */
+  private aloft = new WeakSet<Projectile>();
   frame(list: Projectile[], time: number, dt: number) {
     this.uTime.value = time;
     const crowd = Math.min(1, 60 / Math.max(1, this.lastOrbN));
@@ -221,7 +224,7 @@ export class ProjectileRenderer {
     const { add, alpha, sprites, glowDecals, ribbons } = this.pools;
     let orbs = 0, lightningBolts = 0, total = 0;
     for (let i = 0; i < list.length; i++) { const p = list[i]; if (!p.active) continue; total++; if (p.kind === 'orb') orbs++; }
-    // keep trail emission bounded: ~700 trail particles / frame at full budget
+    // keep trail emission bounded: about 700 trail particles in a sixtieth of a second at full budget
     const cap = [700, 350, 140][this.budgetLevel];
     this.trailBudget = Math.min(1, cap / Math.max(1, orbs * 3 + total * 0.4));
     const tb = this.trailBudget;
@@ -285,22 +288,22 @@ export class ProjectileRenderer {
         if (st & PSTYLE.HOMING) {
           // Seeker: a spinning rune at the head; motes left in place draw the curve it steers along
           sprites.add(p.x, p.y, p.z, w * 2.6, L.accent[0], L.accent[1], L.accent[2], 1.0, SPR.RING, 0, 1, (time * 2 + seed) % 1);
-          if (Math.random() < 0.8 * tb) add.emit(p.x, p.y, p.z, 0, 0.2, 0, 0.45, w * 0.7, w * 0.15, 0, 1, L.body[0], L.body[1], L.body[2], 1.1, ADD.STAR);
+          for (let n = due(0.8 * tb, dt); n > 0; n--) add.emit(p.x, p.y, p.z, 0, 0.2, 0, 0.45, w * 0.7, w * 0.15, 0, 1, L.body[0], L.body[1], L.body[2], 1.1, ADD.STAR);
         }
         if (st & PSTYLE.BOUNCE) {
           // Ricochet: a hard white-hot spark that sheds glints
           sprites.add(p.x, p.y, p.z, w * 2.4, L.core[0], L.core[1], L.core[2], 1.1, SPR.STAR, 4, 1, (time * 3 + seed) % 1);
-          if (Math.random() < 0.5 * tb) add.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 7, (Math.random() - 0.2) * 7, (Math.random() - 0.5) * 7, 0.2, 0.1, 0.02, 10, 3, L.core[0], L.core[1], L.core[2], 1.4, ADD.STREAK, 0.03);
+          for (let n = due(0.5 * tb, dt); n > 0; n--) add.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 7, (Math.random() - 0.2) * 7, (Math.random() - 0.5) * 7, 0.2, 0.1, 0.02, 10, 3, L.core[0], L.core[1], L.core[2], 1.4, ADD.STREAK, 0.03);
         }
         // element trail cues the generic branch below doesn't cover
-        if (p.element === 'frost' && Math.random() < 0.35 * tb) {
+        if (p.element === 'frost') for (let n = due(0.35 * tb, dt); n > 0; n--) {
           alpha.emit(p.x, p.y, p.z, -p.vx * 0.02, 0.2, -p.vz * 0.02, 0.7, w * 0.5, w * 1.4, -0.2, 1.5, 0.75, 0.88, 0.95, 0.35, ALPHA.MIST);
           add.emit(p.x, p.y, p.z, (Math.random() - 0.5), -0.5, (Math.random() - 0.5), 0.5, 0.1, 0.02, 2, 1, L.accent[0], L.accent[1], L.accent[2], 1.0, ADD.STAR);
-        } else if (p.element === 'poison' && Math.random() < 0.3 * tb) {
+        } else if (p.element === 'poison') for (let n = due(0.3 * tb, dt); n > 0; n--) {
           alpha.emit(p.x, p.y, p.z, p.vx * 0.05, -0.5, p.vz * 0.05, 0.6, w * 0.35, w * 0.25, 14, 0.5, 0.25, 0.6, 0.03, 0.95, ALPHA.DROP, 0.03, -1e4);
-        } else if (p.element === 'gravity' && Math.random() < 0.25 * tb) {
-          sprites.add(p.x - ux * trail * 0.5, p.y - uy * trail * 0.5, p.z - uz * trail * 0.5, w * 2.2, L.edge[0], L.edge[1], L.edge[2], 0.7, SPR.LENS, 0, 1, seed);
-        } else if (p.element === 'arcane' && Math.random() < 0.3 * tb) {
+        } else if (p.element === 'gravity') {
+          sprites.add(p.x - ux * trail * 0.5, p.y - uy * trail * 0.5, p.z - uz * trail * 0.5, w * 2.2, L.edge[0], L.edge[1], L.edge[2], 0.18 * tb, SPR.LENS, 0, 1, seed);
+        } else if (p.element === 'arcane') for (let n = due(0.3 * tb, dt); n > 0; n--) {
           add.emit(p.x, p.y, p.z, 0, 0.4, 0, 0.5, w * 0.9, w * 0.3, -0.5, 1, L.accent[0], L.accent[1], L.accent[2], 1.0, ADD.STAR);
         }
         sprites.add(p.x, p.y, p.z, w * 3.2, L.body[0], L.body[1], L.body[2], 0.9, SPR.GLOW);
@@ -317,10 +320,10 @@ export class ProjectileRenderer {
             this.jag[s * 3 + 2] = p.z - uz * len * f + (Math.random() - 0.5) * j;
           }
           ribbons.strip(this.jag, segs + 1, w * 1.6, L.edge[0], L.edge[1], L.edge[2], 1.2, RIB.BOLT);
-          if (Math.random() < 0.25 * tb) add.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 6, (Math.random() - 0.2) * 6, (Math.random() - 0.5) * 6, 0.18, 0.12, 0.05, 6, 3, L.body[0], L.body[1], L.body[2], 1.5, ADD.STREAK, 0.03);
-        } else if (p.element === 'gold' && Math.random() < 0.12 * tb) {
+          for (let n = due(0.25 * tb, dt); n > 0; n--) add.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 6, (Math.random() - 0.2) * 6, (Math.random() - 0.5) * 6, 0.18, 0.12, 0.05, 6, 3, L.body[0], L.body[1], L.body[2], 1.5, ADD.STREAK, 0.03);
+        } else if (p.element === 'gold') for (let n = due(0.12 * tb, dt); n > 0; n--) {
           alpha.emit(p.x, p.y, p.z, -p.vx * 0.05, 2, -p.vz * 0.05, 0.8, 0.35, 0.35, 16, 0.5, 1.0, 0.5, 0.06, 1, ALPHA.COIN);
-        } else if (Math.random() < 0.1 * tb) {
+        } else for (let n = due(0.1 * tb, dt); n > 0; n--) {
           add.emit(p.x, p.y, p.z, -p.vx * 0.05, -p.vy * 0.05 + (p.element === 'fire' ? 2 : 0.5), -p.vz * 0.05, 0.3, w * (p.element === 'fire' ? 1.6 : 0.6), 0.05, -1, 2, L2.body[0], L2.body[1], L2.body[2], 0.9, p.element === 'fire' ? ADD.FLAME : ADD.EMBER);
         }
       } else if (p.kind === 'orb') {
@@ -342,13 +345,13 @@ export class ProjectileRenderer {
           HA[1][q] = ax; HA[1][q + 1] = 0; HA[1][q + 2] = az; HA[1][q + 3] = p.age * (st & PSTYLE.GIANT ? 6 : 11) + seed * 6.28;
           HA[2][q] = L.body[0]; HA[2][q + 1] = L.body[1]; HA[2][q + 2] = L.body[2]; HA[2][q + 3] = crack;
           this.hlN++;
-          if (crack > 0.3 && Math.random() < crack * 0.9 * tb) {
+          if (crack > 0.3) for (let n = due(crack * 0.9 * tb, dt); n > 0; n--) {
             // fragments shed from the opening seams
             const a = Math.random() * 6.283, sp = 3 + Math.random() * 4;
             alpha.emit(p.x, p.y, p.z, p.vx * 0.6 + Math.cos(a) * sp, p.vy * 0.6 + 1, p.vz * 0.6 + Math.sin(a) * sp, 0.6, R0 * 0.25, R0 * 0.2, 20, 0.3, 0.06, 0.05, 0.05, 1, ALPHA.CHUNK);
             add.emit(p.x, p.y, p.z, Math.cos(a) * sp, 1, Math.sin(a) * sp, 0.3, R0 * 0.35, 0.03, 4, 2, L.accent[0], L.accent[1], L.accent[2], 1.4, ADD.STREAK, 0.04);
           }
-          if (st & PSTYLE.EXPLOSIVE && Math.random() < 0.8 * tb) {
+          if (st & PSTYLE.EXPLOSIVE) for (let n = due(0.8 * tb, dt); n > 0; n--) {
             // Detonator fuse: sparks spitting from the tail
             add.emit(p.x - p.vx * 0.02, p.y - p.vy * 0.02, p.z - p.vz * 0.02, -p.vx * 0.2 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3, -p.vz * 0.2 + (Math.random() - 0.5) * 4, 0.25, 0.12, 0.02, 8, 2, 1, 0.75, 0.3, 1.6, ADD.STAR);
           }
@@ -361,7 +364,7 @@ export class ProjectileRenderer {
         if (p.element === 'gravity') {
           sprites.add(p.x, p.y, p.z, R * 3.6, L.edge[0], L.edge[1], L.edge[2], 1.0, SPR.LENS, 0, 1, seed);
           // inward streaks: things fall into it
-          if (Math.random() < 0.9 * tb) {
+          for (let n = due(0.9 * tb, dt); n > 0; n--) {
             const ax = Math.random() * 2 - 1, ay = Math.random() * 2 - 1, az = Math.random() * 2 - 1, al = hypot(ax, ay, az) || 1;
             const r = R * 3.5, life = 0.25;
             const spd = r / life * 1.2;
@@ -373,7 +376,7 @@ export class ProjectileRenderer {
         // halo only while orbs are few (a swarm of split fragments must not become a sheet of glowing dots)
         if (!nearB && crowd > 0.5) sprites.add(p.x, p.y, p.z, R * 4.5, L.body[0], L.body[1], L.body[2], 0.25 * crowd, SPR.GLOW);
         // trail: flame licks + embers (+ smoke for fire), rate scales with size, thinned by crowd / boss
-        const rate = (10 + R * 26) * tb * dt * crowd * (nearB ? 0.3 : 1);
+        const rate = (10 + R * 26) * tb * Math.min(dt, 0.1) * crowd * (nearB ? 0.3 : 1);
         let nEm = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
         while (nEm-- > 0) {
           const jx = (Math.random() - 0.5) * R, jy = (Math.random() - 0.5) * R, jz = (Math.random() - 0.5) * R;
@@ -394,22 +397,23 @@ export class ProjectileRenderer {
         SA[2][k] = L.body[0]; SA[2][k + 1] = L.body[1]; SA[2][k + 2] = L.body[2]; SA[2][k + 3] = 1.0;
         this.shN++;
         sprites.add(p.x, p.y, p.z, S * 3, L.body[0], L.body[1], L.body[2], 0.5, SPR.GLOW);
-        if (Math.random() < 0.6 * tb) add.emit(p.x, p.y, p.z, -p.vx * 0.1, -p.vy * 0.1, -p.vz * 0.1, 0.35, S * 0.5, 0.02, 1, 3, L.accent[0], L.accent[1], L.accent[2], 1.2, ADD.STAR);
+        for (let n = due(0.6 * tb, dt); n > 0; n--) add.emit(p.x, p.y, p.z, -p.vx * 0.1, -p.vy * 0.1, -p.vz * 0.1, 0.35, S * 0.5, 0.02, 1, 3, L.accent[0], L.accent[1], L.accent[2], 1.2, ADD.STAR);
       } else if (p.kind === 'familiar') {
         // the hound itself is a lit mesh (areafx.ts); here just its element wisps
         const S = Math.max(p.size * 2.4, 0.9);
-        if (Math.random() < 0.5 * tb) add.emit(p.x, p.y, p.z, -p.vx * 0.2 + (Math.random() - 0.5), 0.8, -p.vz * 0.2 + (Math.random() - 0.5), 0.5, S * 0.3, 0.05, -1.5, 2, L2.body[0], L2.body[1], L2.body[2], 1.0, p.element === 'fire' ? ADD.FLAME : ADD.EMBER);
+        for (let n = due(0.5 * tb, dt); n > 0; n--) add.emit(p.x, p.y, p.z, -p.vx * 0.2 + (Math.random() - 0.5), 0.8, -p.vz * 0.2 + (Math.random() - 0.5), 0.5, S * 0.3, 0.05, -1.5, 2, L2.body[0], L2.body[1], L2.body[2], 1.0, p.element === 'fire' ? ADD.FLAME : ADD.EMBER);
       } else if (p.kind === 'mine') {
         const R = Math.max(p.size * 2.2, 1.0);
         if (p.sx !== undefined && p.age < MINE_FLIGHT) {
+          this.aloft.add(p);
           // in flight: the glow of the shell that is lobbed from the launcher lip (muzzles-area.ts mineArc); the shell itself is in paths3.ts
           const f = p.age / MINE_FLIGHT;
           const a = mineArc({ x: p.sx, y: p.sy!, z: p.sz! }, p, f, this.arcP);
           sprites.add(a.x, a.y, a.z, R * 1.1, L.body[0], L.body[1], L.body[2], 0.35, SPR.GLOW);
-          if (Math.random() < 0.7 * tb) add.emit(a.x, a.y, a.z, 0, 0.3, 0, 0.3, 0.18, 0.04, 0, 1, L.accent[0], L.accent[1], L.accent[2], 1.1, ADD.STAR);
+          for (let n = due(0.7 * tb, dt); n > 0; n--) add.emit(a.x, a.y, a.z, 0, 0.3, 0, 0.3, 0.18, 0.04, 0, 1, L.accent[0], L.accent[1], L.accent[2], 1.1, ADD.STAR);
           continue;
         }
-        if (p.sx !== undefined && p.age - dt < MINE_FLIGHT) {
+        if (this.aloft.delete(p)) {
           // touchdown: a dust puff and a ring of sparks as the glyph bites into the road
           for (let k = 0; k < 6; k++) { const a = k * 1.047 + seed; alpha.emit(p.x, p.y + 0.1, p.z, Math.cos(a) * 2, 0.6, Math.sin(a) * 2, 0.6, 0.3, 0.9, 0, 3, 0.3, 0.26, 0.2, 0.5, ALPHA.SMOKE); }
           sprites.add(p.x, p.y + 0.2, p.z, R * 2, L.body[0], L.body[1], L.body[2], 0.9, SPR.STAR, 6);

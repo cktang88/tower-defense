@@ -16,6 +16,7 @@ import { ENEMY_TYPES } from '../../sim/enemies';
 import { crowd } from '../horde/crowd';
 import { setFxView } from './view';
 import { addGain } from './tslutil';
+import { due } from './due';
 import { BoulderFx } from './boulder';
 import { PlateFx } from './spring';
 import { PathParts } from './paths3';
@@ -1648,7 +1649,7 @@ export class FxRenderer {
         this.sprites.add(p.x, p.y, p.z, m.proj.size * 9, L.body[0], L.body[1], L.body[2], 0.8, SPR.GLOW);
         if (this.flip.ready) { // it sheds rolling fire, or the smoke of its element
           if (rnd() < dt * (m.slam ? 12 : 20)) { const u = m.proj.size * (m.slam ? 0.6 : 1.5 + rnd() * 0.7), hot = m.element === 'fire'; this.flip.add(hot ? 'blast' : 'puff', p.x, p.y - u * 0.4, p.z, u, hot ? REEK : L.smoke, 0.75, hot ? L.body : NONE, hot ? 0.8 : 0, (m.slam ? 3.4 : 1.9) + rnd() * 0.4, 0, (rnd() - 0.5) * 2); }
-        } else if (rnd() < 0.8) this.alpha.emit(p.x, p.y, p.z, 0, 0, 0, 1.6, m.proj.size * 1.5, m.proj.size * 4, -0.3, 1, L.smoke[0], L.smoke[1], L.smoke[2], 0.6, ALPHA.SMOKE);
+        } else if (due(0.8, dt)) this.alpha.emit(p.x, p.y, p.z, 0, 0, 0, 1.6, m.proj.size * 1.5, m.proj.size * 4, -0.3, 1, L.smoke[0], L.smoke[1], L.smoke[2], 0.6, ALPHA.SMOKE);
       }
       if (m.age >= m.delay) {
         m.active = false; m.fell = false;
@@ -1803,7 +1804,7 @@ export class FxRenderer {
       // impact spray: a few sparks at first; the longer it burns one spot, the more of them, then smoke, then molten drops that fall and lie glowing
       const heat = b.src === 0 ? Math.max(0, Math.min(1, (b.intensity - 0.6) / 0.9)) : 0.2, gy = heat > 0.1 ? this.gy?.(b.x1, b.z1) ?? b.y1 - 1 : 0;
       const k = i & 255;
-      this.beamAcc[k] += dt * (20 + 110 * heat) * this.m;
+      this.beamAcc[k] += Math.min(dt, 0.1) * (20 + 110 * heat) * this.m;
       let dx = b.x0 - b.x1, dy = b.y0 - b.y1, dz = b.z0 - b.z1; const dl = hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
       while (this.beamAcc[k] >= 1) {
         this.beamAcc[k] -= 1;
@@ -1812,7 +1813,7 @@ export class FxRenderer {
         if (heat > 0.35 && what > 1 - 0.3 * heat) { this.add.emit(b.x1 + dx * 0.4, b.y1, b.z1 + dz * 0.4, dx * 3 + (rnd() - 0.5) * 6, 3 + rnd() * 4.5, dz * 3 + (rnd() - 0.5) * 6, 0.8 + rnd() * 0.6, 0.6 + 0.45 * heat, 0.22, 16, 0.4, L.accent[0], L.accent[1], L.accent[2], 1.9, ADD.EMBER, 0, gy + 0.08); continue; }
         this.add.emit(b.x1, b.y1, b.z1, (dx + (rnd() - 0.5) * 1.6) * sp, (dy + rnd() * 1.2) * sp, (dz + (rnd() - 0.5) * 1.6) * sp, 0.25 + rnd() * 0.25, 0.14 + 0.14 * heat, 0.04, 14, 1.6, L.core[0], L.core[1], L.core[2], 2.2, ADD.STREAK, 0.045 + 0.02 * heat, b.y1 - 2);
       }
-      if (b.element === 'lightning' && rnd() < 0.3) this.lightning.spawn(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, L.core, L.edge, w * 0.4, 0.08);
+      if (b.element === 'lightning' && due(0.3, dt)) this.lightning.spawn(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, L.core, L.edge, w * 0.4, 0.08);
       this.glowDecals.add(b.x1, b.y1 - 0.9, b.z1, w * 2.5, L.body[0], L.body[1], L.body[2], 0.6 * I, DGLOW.GLOW, 0, 0, 0.3);
     }
   }
