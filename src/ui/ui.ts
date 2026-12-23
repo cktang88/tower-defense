@@ -276,6 +276,7 @@ export class UI {
   private setLive(id: string, html: string, vals: Record<string, string>) {
     this.set(id, html);
     let c = this.liveNodes[id];
+    if (c && this.last[id] !== html) html = c.html; // the redraw waits for the mouse button: until then the old numbers go on
     if (!c || c.html !== html) {
       const nodes: Record<string, HTMLElement> = {};
       this.els[id].querySelectorAll<HTMLElement>('[data-v]').forEach((n) => { nodes[n.dataset.v!] = n; });
