@@ -1,6 +1,6 @@
 // What the new tower paths (src/sim/paths.ts, second set) look like from the play camera: Gatling, Siege Orb, Focus Lens, Tesla, Harpoon, and the
-// growth of a Lone Giant. Everything glowing goes through the pools FxRenderer has anyway; only the solid things
-// (chain links, lumps of earth and iron, spear stumps, balls of thundercloud) are four small instanced meshes, drawn only while there are any.
+// growth of a Lone Giant and the count of a Cataclysm Engine. Everything glowing goes through the pools FxRenderer has anyway; only the solid things
+// (chain links, lumps of earth, iron and spear shafts, balls of thundercloud) are three small instanced meshes, drawn only while there are any.
 import { hypot } from './hypot';
 import * as THREE from 'three/webgpu';
 import { Fn, instanceColor, normalView, positionViewDirection, positionWorld, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
@@ -8,7 +8,7 @@ import { fnoise } from './noise';
 import type { FxEvent, Tower } from '../../sim/types';
 import type { ElementId } from '../../sim/components';
 import type { World } from '../../sim/world';
-import { CLOUD, HOARD, LANCE, giantStage } from '../../sim/paths';
+import { BARBS, CLOUD, HOARD, LANCE, TOLLS, giantStage } from '../../sim/paths';
 import { MUZZLE, muzzlePose, newPose } from '../../sim/muzzles';
 import { LOOK, type RGB } from './palette';
 import type { FoeAt } from './harpoon';
@@ -32,32 +32,30 @@ export interface PathHost {
 type Ev<T extends FxEvent['t']> = Extract<FxEvent, { t: T }>;
 type At = { x: number; y: number; z: number };
 interface Tie { a: number; sa: number; b: number; sb: number; tower: number; left: number; age: number; el: ElementId }
-interface Pit { x: number; y: number; z: number; r: number; age: number; stay: number; el: ElementId; seed: number }
+interface Pit { x: number; y: number; z: number; r: number; age: number; stay: number; el: ElementId; seed: number; rim: Float32Array }
 interface Ray { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; age: number; el: ElementId }
 
 const rnd = Math.random, TAU = Math.PI * 2, HOT: RGB = [1, 0.95, 0.85], NONE: RGB = [0, 0, 0], DIRT: RGB = [0.16, 0.1, 0.06], GOLD: RGB = [1, 0.68, 0.22], STEEL: RGB = [0.35, 0.37, 0.4], STORM: RGB = [0.05, 0.06, 0.09];
-const MOST_LINKS = 480, MOST_LUMPS = 260, MOST_STUMPS = 240, MOST_BALLS = 120, PTS = 24, RAY = 0.5;
+const MOST_LINKS = 320, MOST_LUMPS = 400, MOST_BALLS = 120, PTS = 24, RAY = 0.5;
 /** a number that belongs to `n`, 0 to 1 */
 const h1 = (n: number) => { const s = Math.sin(n * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
 
 export class PathFx {
   readonly group = new THREE.Group();
-  private links: THREE.InstancedMesh; private lumps: THREE.InstancedMesh; private stumps: THREE.InstancedMesh; private balls: THREE.InstancedMesh; private uTime = uniform(0);
-  private nLink = 0; private nLump = 0; private nStump = 0; private nBall = 0;
+  private links: THREE.InstancedMesh; private lumps: THREE.InstancedMesh; private balls: THREE.InstancedMesh; private uTime = uniform(0);
+  private nLink = 0; private nLump = 0; private nBall = 0;
   private ties: Tie[] = []; private pits: Pit[] = []; private rays: Ray[] = [];
   private pose = newPose();
   private P = new Float32Array(PTS * 3); private A = { x: 0, y: 0, z: 0, r: 0 }; private B = { x: 0, y: 0, z: 0, r: 0 };
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private d = new THREE.Vector3(); private z = new THREE.Vector3(0, 0, 1); private e = new THREE.Euler(); private c = new THREE.Color();
 
   constructor(private h: PathHost) {
-    const link = new THREE.TorusGeometry(0.2, 0.065, 5, 8); link.scale(0.75, 1.35, 1); link.rotateX(Math.PI / 2);
+    const link = new THREE.TorusGeometry(0.2, 0.07, 3, 6); link.scale(0.75, 1.35, 1); link.rotateX(Math.PI / 2);
     this.links = new THREE.InstancedMesh(link, new THREE.MeshStandardNodeMaterial({ color: 0xb9c0ca, roughness: 0.45, metalness: 0.4, emissive: 0x2a3038 }), MOST_LINKS);
-    const lump = new THREE.IcosahedronGeometry(1, 1), at = lump.attributes.position;
+    const lump = new THREE.DodecahedronGeometry(1, 0), at = lump.attributes.position;
     for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), z = at.getZ(i), k = 0.8 + 0.3 * h1(Math.round(x * 9) * 3.1 + Math.round(y * 9) * 7.3 + Math.round(z * 9) * 1.7); at.setXYZ(i, x * k, y * k, z * k); }
     lump.computeVertexNormals();
     this.lumps = new THREE.InstancedMesh(lump, new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 }), MOST_LUMPS);
-    const stump = new THREE.CylinderGeometry(0.075, 0.075, 1.5, 5); stump.rotateX(Math.PI / 2); stump.translate(0, 0, 0.75);
-    this.stumps = new THREE.InstancedMesh(stump, new THREE.MeshStandardNodeMaterial({ color: 0xd4dae4, roughness: 0.4, metalness: 0.35, emissive: 0x3a4048 }), MOST_STUMPS);
     // balls of cloud: solid in the middle, torn at the limb, dark below and lighter on top; the colour carries the flash inside
     const vapour = new THREE.NodeMaterial(); vapour.transparent = true; vapour.depthWrite = false;
     vapour.fragmentNode = Fn(() => {
@@ -65,16 +63,16 @@ export class PathFx {
       const o = vec4(instanceColor.mul(up.mul(up).mul(1.8).add(0.35)).mul(n.mul(0.7).add(0.65)), smoothstep(0.12, 0.75, limb.add(n.mul(0.35)).sub(0.22)).mul(smoothstep(0.0, 0.2, limb)).mul(0.62)).toVar();
       return o;
     })();
-    this.balls = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), vapour, MOST_BALLS); this.balls.setColorAt(0, this.c.set(1, 1, 1)); this.balls.renderOrder = 22; this.balls.name = 'fx-path-cloud';
-    this.links.name = 'fx-path-links'; this.lumps.name = 'fx-path-lumps'; this.stumps.name = 'fx-path-stumps'; this.lumps.setColorAt(0, this.c.set(1, 1, 1));
-    for (const o of [this.links, this.lumps, this.stumps, this.balls]) { o.count = 0; o.visible = false; o.frustumCulled = false; this.group.add(o); }
+    this.balls = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), vapour, MOST_BALLS); this.balls.setColorAt(0, this.c.set(1, 1, 1)); this.balls.renderOrder = 22; this.balls.name = 'fx-path-cloud';
+    this.links.name = 'fx-path-links'; this.lumps.name = 'fx-path-lumps'; this.lumps.setColorAt(0, this.c.set(1, 1, 1));
+    for (const o of [this.links, this.lumps, this.balls]) { o.count = 0; o.visible = false; o.frustumCulled = false; this.group.add(o); }
   }
-  dispose() { for (const o of [this.links, this.lumps, this.stumps, this.balls]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }
+  dispose() { for (const o of [this.links, this.lumps, this.balls]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }
 
   // ------------------------------------------------------------------ building blocks, also for other files: call them between begin() and end(), every frame
-  begin() { this.nLink = this.nLump = this.nStump = this.nBall = 0; this.uTime.value = this.h.time; }
+  begin() { this.nLink = this.nLump = this.nBall = 0; this.uTime.value = this.h.time; }
   end() {
-    for (const [o, n] of [[this.links, this.nLink], [this.lumps, this.nLump], [this.stumps, this.nStump], [this.balls, this.nBall]] as const) {
+    for (const [o, n] of [[this.links, this.nLink], [this.lumps, this.nLump], [this.balls, this.nBall]] as const) {
       o.count = n; o.visible = n > 0; if (n) { o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; }
     }
   }
@@ -83,14 +81,19 @@ export class PathFx {
     if (this.nLump >= MOST_LUMPS) return;
     this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, turn, 0)), this.s.set(sx, sy, sz)); this.lumps.setMatrixAt(this.nLump, this.m); this.lumps.setColorAt(this.nLump++, this.c.setRGB(r, g, b));
   }
-  /** an iron chain from a to b that hangs `sag` metres in the middle and never through the ground; `on` 0..1: how much of it is out yet */
+  /** an iron chain from a to b that hangs `sag` metres in the middle; `on` 0..1: how much of it is out yet */
   chain(a: At, b: At, sag = 0, on = 1, size = 1.35) {
     const len = hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1, n = Math.min(40, Math.max(2, Math.round(len / (0.37 * size))));
     for (let i = 0; i < n && this.nLink < MOST_LINKS; i++) {
-      const u = ((i + 0.5) / n) * on, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, y = Math.max(this.top(x, z, a.y - 9) + 0.2, a.y + (b.y - a.y) * u - sag * 4 * u * (1 - u));
+      const u = ((i + 0.5) / n) * on, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, y = a.y + (b.y - a.y) * u - sag * 4 * u * (1 - u);
       this.d.set(b.x - a.x, b.y - a.y - sag * 4 * (1 - 2 * u), b.z - a.z).normalize(); this.q.setFromUnitVectors(this.z, this.d).multiply(this.q2.setFromAxisAngle(this.z, (i & 1) * Math.PI / 2));
       this.m.compose(this.p.set(x, y, z), this.q, this.s.setScalar(size)); this.links.setMatrixAt(this.nLink++, this.m);
     }
+  }
+  /** how far round a tower the ground is level, at most `r`: light on the ground must not run down a cliff */
+  private level(t: Tower, r: number) {
+    for (let k = 0; k < 8; k++) { const x = Math.sin(k * 0.785), z = Math.cos(k * 0.785); for (let q = 2; q <= r; q += 0.5) if (Math.abs(this.top(t.x + x * q, t.z + z * q, t.y) - t.y) > 1.2) { r = q - 0.5; break; } }
+    return r;
   }
   private top(x: number, z: number, y: number) { return this.h.gy?.(x, z) ?? y; }
 
@@ -98,7 +101,8 @@ export class PathFx {
   /** a round leaves the wall of a tower: a hard ring there, and the sparks go the way it goes */
   ricochet(e: Ev<'ricochet'>) {
     const h = this.h, L = LOOK[e.element], l = hypot(e.dx, e.dy, e.dz) || 1; if (!h.share(e.x, e.y, e.z, 2)) return;
-    h.flash(e.x, e.y, e.z, 0.7, 3.2, HOT, 2, 0.1, SPR.STAR, 4); h.flash(e.x, e.y, e.z, 0.5, 2.8, L.body, 1.4, 0.22, SPR.RING);
+    e = { ...e, x: e.x + (e.dx / l) * 1.9, y: e.y + (e.dy / l) * 1.9, z: e.z + (e.dz / l) * 1.9 }; // the sim turns the round inside the tower; the spark belongs on its wall
+    h.flash(e.x, e.y, e.z, 1, 4.2, HOT, 2.2, 0.14, SPR.STAR, 4, 0, true); h.flash(e.x, e.y, e.z, 0.6, 3.4, L.body, 1.6, 0.24, SPR.RING, 0, 0, true);
     h.cone(h.add, e.x, e.y, e.z, e.dx / l, e.dy / l + 0.1, e.dz / l, 9, 0.35, 12, 26, 0.26, 0.15, 0.03, 8, 2, L.accent, 1.6, ADD.STREAK, 0.05);
     h.cone(h.alpha, e.x, e.y, e.z, e.dx / l, 0.5, e.dz / l, 3, 0.8, 2, 5, 0.6, 0.15, 0.1, 20, 0.6, STEEL, 0.9, ALPHA.CHUNK);
   }
@@ -112,10 +116,10 @@ export class PathFx {
   }
   /** a Lone Giant has grown: the ground gives way under it and light runs up it */
   grow(t: Tower, stage: number) {
-    const h = this.h, L = LOOK[t.recipe.element], full = stage >= 5, k = 0.7 + 0.1 * stage;
-    h.decal(false, t.x, t.y + 0.1, t.z, 6.5 * k, GOLD, 1.6, 0.6, DGLOW.SHOCK, true); h.decal(true, t.x, t.y + 0.07, t.z, 4.6 * k, NONE, 1, 9, DDARK.CRACK, true);
-    h.flash(t.x, t.y + t.muzzleY, t.z, 2, 7 * k, full ? HOT : GOLD, full ? 2.4 : 1.6, full ? 0.4 : 0.25, SPR.STAR, full ? 8 : 4, 0, true);
-    h.burst(h.add, t.x, t.y + 0.6, t.z, full ? 40 : 20, 4, 11, 1.4, 0.4, 0.8, 0.24, 0.05, 6, 1.4, full ? GOLD : L.accent, 1.5, ADD.STREAK, 0.05, t.y);
+    const h = this.h, L = LOOK[t.recipe.element], full = stage >= 5, k = 0.7 + 0.1 * stage, r = this.level(t, 6.5 * k);
+    if (r > 3) h.decal(false, t.x, t.y + 0.1, t.z, r, GOLD, 1.6, 0.6, DGLOW.SHOCK, true); if (r > 3) h.decal(true, t.x, t.y + 0.07, t.z, Math.min(r, 4.6 * k), NONE, 1, 9, DDARK.CRACK, true);
+    h.flash(t.x, t.y + t.muzzleY + 3.5, t.z, 4, 13 * k, full ? HOT : GOLD, full ? 2.4 : 1.6, full ? 0.4 : 0.25, SPR.STAR, full ? 8 : 4, 0, true);
+    h.burst(h.add, t.x, t.y + t.muzzleY + 1, t.z, full ? 44 : 24, 5, 13, 1.1, 0.4, 0.8, 0.24, 0.05, 6, 1.4, full ? GOLD : L.accent, 1.5, ADD.STREAK, 0.06, t.y);
     h.burst(h.alpha, t.x, t.y + 0.3, t.z, 14, 3, 8, 0.8, 0.6, 1.1, 0.34, 0.26, 22, 0.5, DIRT, 1, ALPHA.CHUNK, 0, t.y, 0.4);
     h.light(t.x, t.y + 3, t.z, GOLD, 60, 18, 3);
   }
@@ -140,9 +144,9 @@ export class PathFx {
   tie(e: Ev<'tie'>) { if (this.ties.length < 40) this.ties.push({ a: e.a, sa: e.sa, b: e.b, sb: e.sb, tower: -1, left: e.secs, age: 0, el: e.element }); }
   haul(e: Ev<'haul'>) { if (this.ties.length < 40) this.ties.push({ a: e.i, sa: e.serial, b: -1, sb: 0, tower: e.towerId, left: e.secs, age: 0, el: e.element }); }
   pit(e: Ev<'pit'>) {
-    for (const o of this.pits) if (hypot(o.x - e.x, o.z - e.z) < o.r * 0.5) { o.stay = o.age + e.stay; o.r = Math.max(o.r, e.radius); return; } // the same hole, dug again
+    for (const o of this.pits) if (hypot(o.x - e.x, o.z - e.z) < o.r * 0.5) { o.stay = o.age + e.stay; if (e.radius > o.r) { o.r = e.radius; o.rim = new Float32Array(0); } return; } // the same hole, dug again
     if (this.pits.length >= 16) this.pits.shift();
-    this.pits.push({ x: e.x, y: e.y, z: e.z, r: e.radius, age: 0, stay: e.stay, el: e.element, seed: rnd() * 100 });
+    this.pits.push({ x: e.x, y: e.y, z: e.z, r: e.radius, age: 0, stay: e.stay, el: e.element, seed: rnd() * 100, rim: new Float32Array(0) });
   }
 
   // ------------------------------------------------------------------ every frame, between begin() and end()
@@ -152,6 +156,7 @@ export class PathFx {
       if (t.disabled > 0 || t.wrecked) continue;
       const p = t.stats.path;
       if (p.giant) this.giant(t, dt);
+      if (p.tolls) this.tolls(t);
       if (p.sweep) this.sweep(t);
       if (p.ring) this.barrels(t, dt);
       if (p.hoard) this.store(t);
@@ -165,11 +170,25 @@ export class PathFx {
     this.chains(towers, dt); this.holes(dt); this.beams(dt);
   }
 
-  /** every stage of a Lone Giant is one light round its foot; full grown it stands in golden light, and embers rise round it */
+  /** every stage of a Lone Giant is one light in a crown over its head; full grown the crown closes, and embers rise from it */
   private giant(t: Tower, dt: number) {
-    const h = this.h, n = giantStage(t.grown), r = 3.1 + 0.18 * n;
-    if (n >= 5) { h.glowDecals.add(t.x, t.y + 0.1, t.z, r * 1.35, GOLD[0], GOLD[1], GOLD[2], 0.55 + 0.1 * Math.sin(h.time * 2), DGLOW.GLOW); if (rnd() < dt * 16) { const a = rnd() * TAU; h.add.emit(t.x + Math.sin(a) * r, t.y + 0.3, t.z + Math.cos(a) * r, 0, 2.6 + rnd() * 2, 0, 1.6, 0.2, 0.05, -0.5, 0.6, GOLD[0], GOLD[1], GOLD[2], 1.2, ADD.EMBER); } }
-    else for (let k = 0; k < n; k++) { const a = (k / 5) * TAU + 0.3; h.sprites.add(t.x + Math.sin(a) * r, t.y + 0.5, t.z + Math.cos(a) * r, 0.9, GOLD[0], GOLD[1], GOLD[2], 0.9, SPR.STAR, 4); }
+    const h = this.h, n = giantStage(t.grown); if (!n) return;
+    const big = n >= 5, r = 2.6 + 0.2 * n, y = t.y + t.muzzleY + 1.2 + 0.2 * n;
+    for (let k = 0; k < (big ? 10 : n); k++) { const a = (k / (big ? 10 : 5)) * TAU + h.time * (CALM ? 0.06 : 0.25); h.sprites.add(t.x + Math.sin(a) * r, y, t.z + Math.cos(a) * r, big ? 1.5 : 1.3, GOLD[0], GOLD[1], GOLD[2], 1.2, SPR.STAR, 4); }
+    if (!big) return;
+    const P = this.P; for (let i = 0; i < PTS; i++) { const a = (i / (PTS - 1)) * TAU; P[i * 3] = t.x + Math.sin(a) * r; P[i * 3 + 1] = y; P[i * 3 + 2] = t.z + Math.cos(a) * r; }
+    h.ribbons.strip(P, PTS, 0.4, GOLD[0], GOLD[1], GOLD[2], 0.8, RIB.BEAM);
+    if (rnd() < dt * 16) { const a = rnd() * TAU; h.add.emit(t.x + Math.sin(a) * r, y, t.z + Math.cos(a) * r, 0, 2 + rnd() * 2, 0, 1.4, 0.2, 0.05, -0.5, 0.6, GOLD[0], GOLD[1], GOLD[2], 1.2, ADD.EMBER); }
+  }
+  /** ten embers over the tower, each for five deaths; when all of them burn they draw together and beat until the meteor comes, and then they are flung away */
+  private rung = new Map<number, number>();
+  private tolls(t: Tower) {
+    const h = this.h, n = t.tolls ?? 0, was = this.rung.get(t.id) ?? n, L = LOOK[t.recipe.element], y = t.y + Math.max(3.4, t.muzzleY + 2.6), all = n / (TOLLS.deaths / 10), full = n >= TOLLS.deaths; this.rung.set(t.id, n);
+    if (n < was) { h.flash(t.x, y, t.z, 3, 11, HOT, 2.4, 0.35, SPR.STAR, 10, 0, true); h.burst(h.add, t.x, y, t.z, 24, 6, 14, 1.8, 0.4, 0.8, 0.26, 0.05, -4, 1, L.accent, 1.7, ADD.STREAK, 0.06); }
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * TAU + h.time * (CALM ? 0.1 : full ? 1.4 : 0.35), on = Math.min(1, Math.max(0, all - k)), C = on >= 1 ? L.body : STEEL, r = full ? 1.7 + 0.25 * Math.sin(h.time * 6) : 2.5;
+      h.sprites.add(t.x + Math.sin(a) * r, y, t.z + Math.cos(a) * r, on >= 1 ? 2 : 0.7 + 0.6 * on, C[0], C[1], C[2], on >= 1 ? (full ? 1.9 : 1.4) : 0.45, on >= 1 ? SPR.STAR : SPR.GLOW, 4);
+    }
   }
   /** the strip of ground a Sweep covers, edged with light, and the line it is spraying along right now */
   private sweep(t: Tower) {
@@ -177,22 +196,22 @@ export class PathFx {
     if (t.fan === undefined) return;
     const mid = t.fan + (t.fanMid ?? 0), w = t.fanWide ?? 1, R = t.stats.range, L = LOOK[t.recipe.element], P = this.P;
     for (const s of [-1, 1]) this.ground(t, mid + s * w, 2.4, R, 0.22, L.body, 0.6);
-    for (let i = 0; i < PTS; i++) { const a = mid - w + (2 * w * i) / (PTS - 1), x = t.x + Math.sin(a) * R, z = t.z + Math.cos(a) * R; P[i * 3] = x; P[i * 3 + 1] = Math.max(this.top(x, z, t.y), t.y - 2.5) + 0.25; P[i * 3 + 2] = z; }
-    this.h.ribbons.strip(P, PTS, 0.26, L.body[0], L.body[1], L.body[2], 0.65, RIB.BEAM);
+    for (let i = 0; i < 14; i++) { const a = mid - w + (2 * w * i) / (13), x = t.x + Math.sin(a) * R, z = t.z + Math.cos(a) * R; P[i * 3] = x; P[i * 3 + 1] = Math.max(this.top(x, z, t.y), t.y - 2.5) + 0.25; P[i * 3 + 2] = z; }
+    this.h.ribbons.strip(P, 14, 0.26, L.body[0], L.body[1], L.body[2], 0.65, RIB.BEAM);
     this.ground(t, t.aimYaw, 2.4, R, 0.7, L.accent, 0.3);
   }
   private ground(t: Tower, yaw: number, r0: number, r1: number, w: number, C: RGB, k: number) {
-    const P = this.P; for (let i = 0; i < 12; i++) { const r = r0 + ((r1 - r0) * i) / 11, x = t.x + Math.sin(yaw) * r, z = t.z + Math.cos(yaw) * r; P[i * 3] = x; P[i * 3 + 1] = Math.max(this.top(x, z, t.y), t.y - 2.5) + 0.25; P[i * 3 + 2] = z; }
-    this.h.ribbons.strip(P, 12, w, C[0], C[1], C[2], k, RIB.BEAM);
+    const P = this.P; for (let i = 0; i < 7; i++) { const r = r0 + ((r1 - r0) * i) / 6, x = t.x + Math.sin(yaw) * r, z = t.z + Math.cos(yaw) * r; P[i * 3] = x; P[i * 3 + 1] = Math.max(this.top(x, z, t.y), t.y - 2.5) + 0.25; P[i * 3 + 2] = z; }
+    this.h.ribbons.strip(P, 7, w, C[0], C[1], C[2], k, RIB.BEAM);
   }
   /** Storm of Steel: a crown of fire round the head, one tongue for every barrel */
   private barrels(t: Tower, dt: number) {
     if (t.firing <= 0) return;
-    const h = this.h, L = LOOK[t.recipe.element], n = t.stats.path.ring ? 8 : 0, y = t.y + t.muzzleY, near = crowd.thin(t.x, t.z);
+    const h = this.h, L = LOOK[t.recipe.element], n = t.stats.path.ring ? 8 : 0, y = t.y + t.muzzleY + 0.5, near = crowd.thin(t.x, t.z);
     for (let k = 0; k < n; k++) {
       const a = t.aimYaw + (k / n) * TAU, x = Math.sin(a), z = Math.cos(a), beat = 0.5 + 0.5 * Math.sin(h.time * 34 + k * 2.4);
-      h.sprites.add(t.x + x * 2.1, y, t.z + z * 2.1, 0.7 + 0.9 * beat, L.core[0], L.core[1], L.core[2], (0.4 + 1.1 * beat) * (1 - 0.3 * near), SPR.STAR, 4);
-      if (rnd() < dt * 9) h.add.emit(t.x + x * 2.2, y, t.z + z * 2.2, x * 20, 0.4, z * 20, 0.15, 1.1, 0.3, 0, 3, L.body[0], L.body[1], L.body[2], 1.3, ADD.FLAME);
+      const l = 1.6 + 2.6 * beat, P = this.P; P[0] = t.x + x * 1.9; P[1] = P[4] = y; P[2] = t.z + z * 1.9; P[3] = t.x + x * (1.9 + l); P[5] = t.z + z * (1.9 + l);
+      h.ribbons.strip(P, 2, 1.1, L.body[0], L.body[1], L.body[2], 0.5 + 0.9 * beat, RIB.BEAM); h.sprites.add(P[0], y, P[2], 1.2 + 1.5 * beat, L.core[0], L.core[1], L.core[2], (0.6 + 1.1 * beat) * (1 - 0.3 * near), SPR.STAR, 4);
       if (rnd() < dt * 2.5) h.alpha.emit(t.x + x, y, t.z + z, z * 3, 3 + rnd() * 2, -x * 3, 0.9, 0.12, 0.1, 18, 0.4, GOLD[0] * 0.7, GOLD[1] * 0.6, GOLD[2] * 0.5, 1, ALPHA.CHUNK, 0, t.y);
     }
   }
@@ -229,8 +248,8 @@ export class PathFx {
     const h = this.h, c = t.cloud, L = LOOK[t.recipe.element]; if (!c) return;
     const R = CLOUD.wide, y = c.y + CLOUD.high, C = t.recipe.element === 'lightning' ? STORM : L.smoke, beat = Math.max(0, 1 - (CLOUD.every - (t.cloudT ?? 0)) / 0.18);
     h.darkDecals.add(c.x, c.y + 0.12, c.z, R * 1.1, 0, 0, 0, 0.3, DDARK.SCORCH, 0, 0, 0.4); h.glowDecals.add(c.x, c.y + 0.14, c.z, R * 1.1, L.edge[0], L.edge[1], L.edge[2], 0.12 + 0.35 * beat, DGLOW.GLOW);
-    for (let k = 0; k < 16 && this.nBall < MOST_BALLS; k++) {
-      const a = (k / 16) * TAU + h.time * (CALM ? 0.05 : 0.2), r = R * (0.56 + 0.26 * h1(k)), s = 0.95 + 0.75 * h1(k + 9), l = 0.02 + 0.22 * beat * h1(k + Math.floor(h.time * 2));
+    for (let k = 0; k < 12 && this.nBall < MOST_BALLS; k++) {
+      const a = (k / 12) * TAU + h.time * (CALM ? 0.05 : 0.2), r = R * (0.56 + 0.26 * h1(k)), s = 1.15 + 0.7 * h1(k + 9), l = 0.02 + 0.12 * beat * h1(k + Math.floor(h.time * 2));
       this.m.compose(this.p.set(c.x + Math.sin(a) * r, y + 0.7 * h1(k + 4), c.z + Math.cos(a) * r), this.q.setFromEuler(this.e.set(0, a, 0)), this.s.set(s * 1.3, s * 0.8, s * 1.3)); this.balls.setMatrixAt(this.nBall, this.m);
       this.balls.setColorAt(this.nBall++, this.c.setRGB(C[0] + L.edge[0] * l, C[1] + L.edge[1] * l, C[2] + L.edge[2] * l));
     }
@@ -241,21 +260,22 @@ export class PathFx {
   private wire(t: Tower, o: Tower) {
     const h = this.h, P = this.P, L = LOOK[t.recipe.element], x0 = t.x, y0 = t.y + t.muzzleY, z0 = t.z, x1 = o.x, y1 = o.y + Math.max(2, o.muzzleY || 0), z1 = o.z, sag = hypot(x1 - x0, z1 - z0) * 0.05;
     const at = (u: number, i: number) => { P[i] = x0 + (x1 - x0) * u; P[i + 1] = y0 + (y1 - y0) * u - sag * 4 * u * (1 - u); P[i + 2] = z0 + (z1 - z0) * u; };
-    for (let i = 0; i < 14; i++) at(i / 13, i * 3);
-    h.ribbons.strip(P, 14, 0.75, L.body[0], L.body[1], L.body[2], 0.55 + 0.25 * h1(Math.floor(h.time * 13) + t.id), RIB.BOLT);
+    for (let i = 0; i < 9; i++) at(i / 8, i * 3);
+    h.ribbons.strip(P, 9, 0.75, L.body[0], L.body[1], L.body[2], 0.55 + 0.25 * h1(Math.floor(h.time * 13) + t.id), RIB.BOLT);
     for (let k = 0; k < 3; k++) { at((h.time * (CALM ? 0.2 : 0.7) + k / 3 + t.id * 0.13) % 1, 0); h.sprites.add(P[0], P[1], P[2], 1.3, L.core[0], L.core[1], L.core[2], 1.3, SPR.STAR, 4); }
     h.sprites.add(x1, y1, z1, 1.5, L.body[0], L.body[1], L.body[2], 0.8, SPR.GLOW);
   }
   /** every harpoon that still sticks in somebody can be counted */
   private barbs(w: World) {
     const F = this.A;
-    for (let i = 0; i < w.eCount && this.nStump < MOST_STUMPS - 6; i++) {
+    for (let i = 0; i < w.eCount && this.nLump < MOST_LUMPS - 6; i++) {
       if (!w.eAlive[i]) continue; const n = w.harpoonsIn(i); if (!n || !this.h.spears.foeAt?.(i, w.eSerial[i], F)) continue;
+      this.h.sprites.add(F.x, F.y, F.z, 3 + 2 * F.r, GOLD[0], GOLD[1], GOLD[2], n >= BARBS.most ? 1.3 : 0.15 + 0.2 * n, SPR.RING); // the ring round him glows with every one of them
       for (let k = 0; k < n; k++) {
-        const a = h1(w.eSerial[i] + k * 3.3) * TAU, up = 0.7 + 0.9 * h1(k + w.eSerial[i] * 0.7), g = 1.15 + F.r * 0.45, D = this.d.set(Math.sin(a), up, Math.cos(a)).normalize();
+        const a = h1(w.eSerial[i] + k * 3.3) * TAU, up = 0.7 + 0.9 * h1(k + w.eSerial[i] * 0.7), g = 1.6 + F.r * 0.5, D = this.d.set(Math.sin(a), up, Math.cos(a)).normalize();
         const x = F.x + D.x * F.r * 0.55, y = F.y + D.y * F.r * 0.45, z = F.z + D.z * F.r * 0.55;
-        this.m.compose(this.p.set(x, y, z), this.q.setFromUnitVectors(this.z, D), this.s.set(g, g, g)); this.stumps.setMatrixAt(this.nStump++, this.m);
-        this.h.sprites.add(x + D.x * 1.4 * g, y + D.y * 1.4 * g, z + D.z * 1.4 * g, 0.8 + 0.15 * n, GOLD[0], GOLD[1], GOLD[2], 0.5 + 0.2 * n, SPR.STAR, 4);
+        this.m.compose(this.p.set(x + D.x * 0.75 * g, y + D.y * 0.75 * g, z + D.z * 0.75 * g), this.q.setFromUnitVectors(this.z, D), this.s.set(g * 0.13, g * 0.13, g * 0.8)); this.lumps.setMatrixAt(this.nLump, this.m); this.lumps.setColorAt(this.nLump++, this.c.setRGB(0.85, 0.89, 0.96));
+        this.h.sprites.add(x + D.x * 1.4 * g, y + D.y * 1.4 * g, z + D.z * 1.4 * g, 1.2 + 0.2 * n, GOLD[0], GOLD[1], GOLD[2], 0.9 + 0.25 * n, SPR.STAR, 4);
       }
     }
   }
@@ -282,9 +302,11 @@ export class PathFx {
     const h = this.h; let w = 0;
     for (const o of this.pits) {
       o.age += dt; const out = o.stay - o.age; if (out <= 0) continue; this.pits[w++] = o;
-      const up = Math.min(1, o.age / 0.18) * Math.min(1, out / 0.6), L = LOOK[o.el], g = this.top(o.x, o.z, o.y);
+      const up = Math.min(1, o.age / 0.18) * Math.min(1, out / 0.6), L = LOOK[o.el];
+      if (!o.rim.length) o.rim = Float32Array.from({ length: 21 }, (_, k) => { if (k === 20) return this.top(o.x, o.z, o.y); const a = ((k + 0.6 * h1(k * 7 + o.seed)) / 20) * TAU, r = o.r * (0.84 + 0.24 * h1(k + o.seed)); return this.top(o.x + Math.sin(a) * r, o.z + Math.cos(a) * r, o.y); });
+      const g = o.rim[20];
       h.darkDecals.add(o.x, g + 0.08, o.z, o.r * 1.05, 0, 0, 0, 0.95 * up, DDARK.SCORCH, 0, o.seed, 0.4); h.glowDecals.add(o.x, g + 0.1, o.z, o.r * 0.62, L.body[0], L.body[1], L.body[2], 0.8 * up * Math.max(0.25, 1 - o.age / 2.5), DGLOW.GLOW);
-for (let k = 0; k < 26; k++) { const a = ((k + 0.6 * h1(k * 7 + o.seed)) / 26) * TAU, r = o.r * (0.84 + 0.24 * h1(k + o.seed)), s = o.r * (0.07 + 0.09 * h1(k * 3 + o.seed)), d = 0.7 + 0.5 * h1(k * 5 + o.seed), x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r; this.lump(x, this.top(x, z, o.y) + s * (0.7 * up - 0.6), z, s * 1.4, s, s * 1.1, a * 5, 0.15 * d, 0.09 * d, 0.052 * d); }
+for (let k = 0; k < 20; k++) { const a = ((k + 0.6 * h1(k * 7 + o.seed)) / 20) * TAU, r = o.r * (0.84 + 0.24 * h1(k + o.seed)), s = o.r * (0.085 + 0.1 * h1(k * 3 + o.seed)), d = 0.7 + 0.5 * h1(k * 5 + o.seed), x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r; this.lump(x, o.rim[k] + s * (0.7 * up - 0.6), z, s * 1.4, s, s * 1.1, a * 5, 0.15 * d, 0.09 * d, 0.052 * d); }
     }
     this.pits.length = w;
   }

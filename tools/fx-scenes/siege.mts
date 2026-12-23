@@ -25,7 +25,7 @@ export default async (THREE: typeof T) => {
   const kinds = ['goblin', 'goblin', 'skeleton', 'goblin', 'orc'];
   for (let k = 0; k < N; k++) {
     const kind = k === 7 || (process.env.BIG && k % 5 === 2) ? 'ogre' : kinds[k % 5], i = w.spawn(ENEMY_INDEX[kind as 'goblin'], 0, 0, 1, Math.max(1, S - 24 + (k / N) * 24)), off = (((k * 7) % 11) / 11) * 5 - 2.5;
-    pathPoint(path, w.eS[i], P); w.eX[i] = P.x - P.tz * off; w.eZ[i] = P.z + P.tx * off; w.eMaxHp[i] = w.eHp[i] = kind === 'goblin' && k % 2 ? 120 * Number(process.env.HP ?? 0.5) : kind === 'ogre' ? 50000 : 5000;
+    pathPoint(path, w.eS[i], P); w.eX[i] = P.x - P.tz * off; w.eZ[i] = P.z + P.tx * off; w.eMaxHp[i] = w.eHp[i] = kind === 'goblin' && k % 2 ? 120 * Number(process.env.HP ?? 0.5) : kind === 'ogre' ? 50000 : Number(process.env.TOUGH ?? 5000);
   }
   pathPoint(path, S + Number(process.env.AHEAD ?? -2), P);
   const tx = (P.x * 3 + gun.x) / 4, tz = (P.z * 3 + gun.z) / 4, ty = Math.max(0, heightAt(map, tx, tz)), camera = base.camera as T.PerspectiveCamera;
@@ -38,14 +38,16 @@ export default async (THREE: typeof T) => {
   if (!base.scene.children.includes(fx.group)) base.scene.add(fx.group);
   let t = 10, age = 0, high = 0;
   const step = () => { w.tick(1 / 40); w.lives = 99; const e = w.drain().events; t += 1 / 40; horde.update(w, 1 / 40, t); guns.sync(w.towers, 1 / 40, t); fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: e, numbers: [], dt: 1 / 40, time: t, alive: w.aliveCount, bosses: [], towers: w.towers, stones: w.boulders.stones, platesOf: (o: any) => w.plates.platesOf(o), cranes: { world: w, back: 0 } }); return e; };
-  // SPECS=steelstorm,...: its paths, the new ones with PATHS2=1  LEVEL=9  MATE=bolt,harpoon: other towers on this side of the road, 8 m apart  GROWN=60: seconds a Lone Giant has grown  LINK=1: the mates fire through it (GUN=prism)
+  // SPECS=steelstorm,...: its paths, the new ones with PATHS2=1  LEVEL=9  MATE=bolt,harpoon: other towers on this side of the road, APART=11 metres at least  CLOSE=1: as near to the road as there is room  TOUGH=1e6: health of the rest  GROWN=60: seconds a Lone Giant has grown  LINK=1: the mates fire through it (GUN=prism)
   (await import('../../src/sim/paths.ts')).PATHS.on = !!process.env.PATHS2;
   if (process.env.LEVEL) gun.level = Number(process.env.LEVEL);
   if (process.env.SPECS) gun.specs = process.env.SPECS.split(',');
   gun.grown = Number(process.env.GROWN ?? 0);
   const els = ['fire', 'frost', 'lightning', 'poison'];
   for (const [k, d] of (process.env.MATE ?? '').split(',').filter(Boolean).entries()) {
-    let u: any = null; for (let r = 7; r < 15 && !u; r++) for (let a = 0; a < 12 && !u; a++) { const x = gun.x + Math.cos(a * 0.52 + k * 2.4) * r, z = gun.z + Math.sin(a * 0.52 + k * 2.4) * r; if (canBuild(map, x, z) && !w.towers.some((o: any) => Math.hypot(o.x - x, o.z - z) < 6)) u = w.placeTower({ delivery: d, element: els[k % 4], mods: [], when: 'none', what: 'nova' }, x, z); }
+    let u: any = null, best = 1e9, x0 = 0, z0 = 0; const lone = (x: number, z: number) => canBuild(map, x, z) && !w.towers.some((o: any) => Math.hypot(o.x - x, o.z - z) < 6);
+    for (let r = Number(process.env.APART ?? 7); r < 15; r++) for (let a = 0; a < 12; a++) { const x = gun.x + Math.cos(a * 0.52 + k * 2.4) * r, z = gun.z + Math.sin(a * 0.52 + k * 2.4) * r, d = process.env.CLOSE ? Math.hypot(x - P.x, z - P.z) : 0; if (d < best && lone(x, z)) { best = d; x0 = x; z0 = z; } }
+    if (best < 1e9) u = w.placeTower({ delivery: d, element: els[k % 4], mods: [], when: 'none', what: 'nova' }, x0, z0);
     if (u) { u.level = Number(process.env.LEVEL ?? 1); if (process.env.LINK) u.link = gun.id; else if (d === 'bolt' && process.env.QUIET) u.cooldown = 1e9; }
   }
   w.recompileAll();

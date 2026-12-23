@@ -17,8 +17,8 @@ const tower = (d: string, path: object, more: object = {}) => ({ id: 1, x: 0, y:
 test('every standing look draws something', () => {
   const list: [string, any, any?][] = [['sweep', tower('bolt', { sweep: true }, { fan: 1 })], ['storm of steel', tower('bolt', { ring: true })], ['the big one', tower('cannon', { hoard: 4 }, { shells: 3 })], ['solar lance', tower('beam', { lance: true }, { lanceT: 2 })],
     ['thunderhead', tower('arc', { cloud: true }, { cloud: { x: 1, y: 0, z: 2, i: 1, serial: 1 }, cloudT: 0.4 })], ['live wire', tower('arc', { wire: 14 }), { wiresOf: () => [tower('bolt', {}, { x: 9 })] }],
-    ['giant', tower('bolt', { giant: true }, { grown: 60 })], ['barbs', tower('harpoon', { barbs: true }), { eCount: 3, eAlive: [1, 1, 1], eSerial: [4, 5, 6], harpoonsIn: () => 5 }]];
-  for (const [name, t, w] of list) { const { n, run, fx } = setup(); run([t], 0.05, w); assert.ok(Object.values(n).reduce((a, b) => a + b, 0) + fx.nLump + fx.nBall + fx.nStump > 0, name); }
+    ['cataclysm', tower('bolt', { tolls: true }, { tolls: 30 })], ['giant', tower('bolt', { giant: true }, { grown: 60 })], ['barbs', tower('harpoon', { barbs: true }), { eCount: 3, eAlive: [1, 1, 1], eSerial: [4, 5, 6], harpoonsIn: () => 5 }]];
+  for (const [name, t, w] of list) { const { n, run, fx } = setup(); run([t], 0.05, w); assert.ok(Object.values(n).reduce((a, b) => a + b, 0) + fx.nLump + fx.nBall > 0, name); }
   const plain = setup(); plain.run([tower('bolt', {})]); assert.deepEqual(plain.n, {}, 'a tower without a path costs nothing');
 });
 test('chains and pits come, go again, and are never more than their meshes hold', () => {

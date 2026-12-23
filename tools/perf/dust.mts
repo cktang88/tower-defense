@@ -1,4 +1,5 @@
 // Who makes the haze: a late battle of Siege Orbs, Boulder Cradles and Gatlings, played through the real FxRenderer in Node.
+//   [KIT=bolt:steelstorm,arc:thunderhead: level 9 towers with these paths instead]
 //   [ORBS=8 BOULDERS=3 GUNS=8 ALIVE=2200 SEC=12 ZOOM=62 EL=fire,poison,frost,gravity] node --import tsx tools/perf/dust.mts [strip.png]
 // Table: the share of the picture that smoke, dust and clouds cover, per function that lets them off, averaged and at most (worked out from
 // their size, place and age; where they lie on top of each other the whole is less than the sum). "drawn": the same, read from the picture of the effects.
@@ -21,6 +22,10 @@ for (let d = 0; d < 60; d += 2) for (const sg of [1, -1]) for (const o of [[7, 0
   const kind = Object.keys(left).sort((q, r) => left[r] - left[q])[0], [x, z] = at(half + d * sg); if (left[kind] <= 0 || !canBuild(map, x + o[0], z + o[1]) || w.towers.some((t: any) => Math.hypot(t.x - x - o[0], t.z - z - o[1]) < 4.3)) continue;
   const t = w.placeTower({ delivery: kind, element: EL[w.towers.length % EL.length], mods: kind === 'boulder' ? [] : MODS, when: 'none', what: 'nova' }, x + o[0], z + o[1]); if (t) { t.level = 8; left[kind]--; }
 }
+if (process.env.KIT) { // KIT=bolt:steelstorm,cannon:heavyshot: these instead, each with that path at level 9 (PATHS2=1 for the new ones)
+  (await import('../../src/sim/paths.ts')).PATHS.on = !!process.env.PATHS2;
+  const kit = process.env.KIT.split(','); let n = 0; for (const t of [...w.towers]) { const [d, spec] = kit[n++ % kit.length].split(':'); Object.assign(t.recipe, { delivery: d, mods: [] }); t.level = 9; t.specs = spec ? [spec] : []; if (spec === 'apotheosis') t.grown = 59; }
+}
 w.recompileAll(); w.lives = w.maxLives = 1e9; w.lastStandUsed = true; w.diff.hp = 6; launchWave(w, planWave(9, 3)); w.spawnQueue.length = 0;
 const kinds = [['skeleton', 0.42], ['goblin', 0.7], ['orc', 0.88], ['imp', 0.93], ['shaman', 0.96], ['ogre', 0.995], ['juggernaut', 1]] as const, ALIVE = env('ALIVE', 2200);
 const fill = (): void => { for (let i = 0; w.aliveCount < ALIVE && i < 3000; i++) { const u = Math.random(), kind = kinds.find((k) => u < k[1])![0]; if (w.spawn(ENEMY_TYPES.findIndex((d) => d.kind === kind), i % 5 === 0 ? i % map.paths.length : 0, 0, w.diff.hp, p.length * (i % 5 === 0 ? Math.random() * 0.8 : 0.56 + 0.28 * Math.random())) < 0) break; } };
@@ -42,6 +47,7 @@ ParticlePool.prototype.emit = function (this: any, ...a: any[]): void {
   if (before !== this.cursor && (mode === 0 || mode === 4) && this.mesh.renderOrder === 20 && Math.max(s0, s1) > 0.5) { const i = (this.cursor + this.capacity - 1) % this.capacity * 4, C = this.C[i + 3]; pieces.push({ x, y, z, r: this.S[i] * 0.38, r1: this.S[i + 1] * 0.38, vy: vy * 0.4, born: this.P[i + 3], life: this.V[i + 3], a: Math.abs(C) * 0.8, who: `${who()} (soft, ${tint(r, gr, b)})`, pow: 1.3, fade: () => 1 }); }
 };
 const fx: any = new FxRenderer({ scene, camera, quality: 'high', fx: null, renderer: { domElement: { parentElement: box() } } } as any); fx.flip.use(await flipPictures(THREE)); fx.groundAt = (x: number, z: number) => heightAt(map, x, z);
+fx.foeAt = (i: number, q: number, o: any) => { if (!w.eAlive[i] || (q >= 0 && w.eSerial[i] !== q)) return false; o.x = w.eX[i]; o.y = w.hitY(i); o.z = w.eZ[i]; o.r = ENEMY_TYPES[w.eType[i]].radius * w.eScale[i] * 0.7; return true; };
 if ('paved' in fx) { const { roadAt } = await import('../../src/sim/map.ts'); fx.paved = (x: number, z: number) => roadAt(map, x, z); }
 const GX = 64, GY = 36, v = new THREE.Vector3(), sums = new Map<string, [number, number]>(), whole = [0, 0]; let samples = 0; const murk: any = await import('../../src/render/fx/murk.ts' as string).then((m) => m.murk, () => null);
 const measure = (): void => {
@@ -68,14 +74,16 @@ const shoot = async (): Promise<void> => {
 };
 /** what all effects cost: milliseconds of fx.frame(), triangles, pieces, draw calls, and screens' worth asked for by marks and flashes */
 const cost = { ms: [] as number[], triangles: [] as number[], pieces: [] as number[], draws: [] as number[], screens: { glowDecals: [] as number[], darkDecals: [] as number[], sprites: [] as number[] } };
+if (fx.paths) { const f0 = fx.paths.frame.bind(fx.paths); (cost as any).paths = []; fx.paths.frame = (...a: any[]) => { const t = performance.now(); f0(...a); (cost as any).paths.push(performance.now() - t); }; }
+const who3 = new Map<string, [number, number]>();
 const SEC = env('SEC', 12), dt = 1 / 30; let t = 0, blasts = 0;
 for (let f = 0; f < SEC / dt; f++) {
   t += dt; now = t; w.tick(dt); if (f % 15 === 0) fill();
   crowd.begin(); for (let i = 0; i < w.eCount; i++) if (w.eAlive[i]) crowd.add(w.eX[i], w.eZ[i]);
   const { events, numbers } = w.drain(); blasts += events.filter((e: any) => e.t === 'explode').length;
   const t0 = performance.now();
-  fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, numbers, dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers, stones: w.stones });
-  if (t > 3) { let tri = 0, calls = 0, quads = 0; fx.group.traverseVisible((o: any) => { if (!o.isMesh) return; const G = o.geometry, n = G.drawRange.count === Infinity ? (G.index?.count ?? G.attributes.position.count) : G.drawRange.count, k = o.isInstancedMesh ? o.count : G.isInstancedBufferGeometry ? G.instanceCount : 1; if (!(n * k > 0) || k === Infinity) return; tri += n * k / 3; quads += k; calls++; });
+  fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events, numbers, dt, time: t, alive: w.aliveCount, bosses: [], towers: w.towers, stones: w.stones, ...(process.env.KIT ? { cranes: { world: w, back: 0 } } : {}) });
+  if (t > 3) { let tri = 0, calls = 0, quads = 0; fx.group.traverseVisible((o: any) => { if (!o.isMesh) return; const G = o.geometry, n = G.drawRange.count === Infinity ? (G.index?.count ?? G.attributes.position.count) : G.drawRange.count, k = o.isInstancedMesh ? o.count : G.isInstancedBufferGeometry ? G.instanceCount : 1; if (!(n * k > 0) || k === Infinity) return; tri += n * k / 3; const c = who3.get(o.name || o.parent?.name || o.type) ?? [0, 0]; c[0] += n * k / 3; c[1] = Math.max(c[1], n * k / 3); who3.set(o.name || o.parent?.name || o.type, c); quads += k; calls++; });
     cost.ms.push(performance.now() - t0); cost.triangles.push(tri); cost.pieces.push(quads); cost.draws.push(calls); for (const k of ['glowDecals', 'darkDecals', 'sprites'] as const) cost.screens[k].push(fx[k].cover?.asked ?? 0); }
   if (t > 3 && f % 3 === 0) measure();
   if (t > 3 && f % 60 === 30) await shoot();
@@ -84,6 +92,7 @@ const pc = (n: number): string => (n * 100).toFixed(1).padStart(6) + ' %';
 console.log(`${w.towers.map((q: any) => `${q.recipe.delivery}:${q.recipe.element}`).join(' ')}; ${w.aliveCount} foes, zoom ${D}, ${(blasts / SEC).toFixed(1)} blasts a second\n${'who'.padEnd(34)} average    most`);
 for (const [k, c] of [...sums].sort((a, b) => b[1][0] - a[1][0])) if (c[0] / samples > 0.0003) console.log(k.padEnd(34), pc(c[0] / samples), pc(c[1]));
 console.log('together'.padEnd(34), pc(whole[0] / samples), pc(whole[1])); console.log('drawn'.padEnd(34), pc(drawn.reduce((a, b) => a + b, 0) / drawn.length), pc(Math.max(...drawn)));
-for (const [k, l] of [...Object.entries(cost).filter(([k]) => k !== 'screens'), ...Object.entries(cost.screens)] as [string, number[]][]) { const o = [...l].sort((a, b) => a - b); console.log(`cost ${k}`.padEnd(34), `${(l.reduce((a, b) => a + b, 0) / l.length).toFixed(2)} average, ${o[Math.floor(o.length * 0.95)]?.toFixed(2)} in the worst 5 %`); }
+for (const [k, l] of [...Object.entries(cost).filter(([k]) => k !== 'screens'), ...Object.entries(cost.screens)] as [string, number[]][]) { const o = [...l].sort((a, b) => a - b); console.log(`cost ${k}`.padEnd(34), `${(l.reduce((a, b) => a + b, 0) / l.length).toFixed(2)} average, ${o[o.length >> 1]?.toFixed(2)} usually, ${o[Math.floor(o.length * 0.95)]?.toFixed(2)} in the worst 5 %`); }
+console.log('triangles by mesh, average and most: ' + [...who3].sort((a, b) => b[1][0] - a[1][0]).slice(0, 9).map(([k, c]) => `${k} ${Math.round(c[0] / cost.ms.length)}/${Math.round(c[1])}`).join('  '));
 if (process.argv[2]) { const n = Math.min(4, shots.length), png = new PNG({ width: W * n, height: H }); for (let k = 0; k < n; k++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W * n + k * W + x) * 4, q = (y * W + x) * 3; png.data[o] = shots[k][q]; png.data[o + 1] = shots[k][q + 1]; png.data[o + 2] = shots[k][q + 2]; png.data[o + 3] = 255; } fs.writeFileSync(process.argv[2], PNG.sync.write(png)); }
 process.exit(0);
