@@ -18,6 +18,7 @@ import { setFxView } from './view';
 import { addGain } from './tslutil';
 import { BoulderFx } from './boulder';
 import { PlateFx } from './spring';
+import { PathParts } from './paths3';
 import { WreckerFx, type CraneGhost } from './wrecker';
 import type { World } from '../../sim/world';
 import type { Plate } from '../../sim/spring';
@@ -147,6 +148,7 @@ export class FxRenderer {
   private boulders = early.boulders ?? new BoulderFx();
   private plates = early.plates ?? new PlateFx();
   private wreckers = early.wreckers ?? new WreckerFx();
+  private paths3 = new PathParts();
   /** Refraction Circuits: route light-lines, refraction rays and the route preview (fx/routes.ts) */
   readonly routes = new RouteFx();
   /** what the new tower paths look like (fx/paths2.ts) */
@@ -257,7 +259,7 @@ export class FxRenderer {
     this.area = new AreaTowerFx(pools);
     this.area.group.name = 'fx-area';
     this.spears.group.name = 'fx-harpoons';
-    this.group.add(this.area.group, this.paths.group, this.routes.mesh, this.spears.group, this.boulders.group, this.plates.group, this.wreckers.group);
+    this.group.add(this.area.group, this.paths.group, this.routes.mesh, this.spears.group, this.boulders.group, this.plates.group, this.wreckers.group, this.paths3.group);
     this.group.add(this.darkDecals.mesh, this.glowDecals.mesh, this.fields.group, this.proj.group, this.alpha.mesh, this.flip.mesh,
       this.walls.mesh, this.ribbons.mesh, this.add.mesh, this.sprites.mesh);
     engine.scene.add(this.group);
@@ -301,6 +303,8 @@ export class FxRenderer {
   /** 0..1 how much of a place is road: soot and embers lie thin on stone, or the road is lost under them */
   paved: ((x: number, z: number) => number) | null = null;
   private bare = (x: number, z: number): number => 1 - 0.65 * (this.paved?.(x, z) ?? 0);
+  private byId = (id: number) => this.towerById(id);
+  private landAt = (x: number, z: number, y: number): number | null => { const g = (this.gy ?? FLAT)(x, z); return Math.abs(g - y) < 3 ? g : null; };
   private towersNow: Tower[] | undefined;
   private towerById(id: number): Tower | undefined {
     if (this.towersNow) { for (const t of this.towersNow) if (t.id === id) return t; return undefined; }
@@ -353,7 +357,8 @@ export class FxRenderer {
     this.numbers.crowded = (input.alive ?? (this.hitRate > 70 ? 999 : 0)) > 25;
     this.towersNow = input.towers;
     this.fields.power ??= (id) => { const t = this.towerById(id); return t ? Math.min(1, (t.level - 1) * 0.05 + (t.recipe.mods?.length ?? 0) * 0.14) : 0; };
-    for (let i = 0; i < input.events.length; i++) this.event(input.events[i]);
+    for (let i = 0; i < input.events.length; i++) { this.event(input.events[i]); this.paths3.on(input.events[i], time, this.landAt, this.byId); }
+    this.paths3.frame(input, time, this.gy ?? FLAT);
     for (let i = 0; i < input.numbers.length; i++) {
       const n = input.numbers[i];
       this.numbers.spawn(n.x, n.y, n.z, n.amount, n.crit, n.element, false, !!n.dull, !!n.own);
@@ -413,7 +418,7 @@ export class FxRenderer {
   dispose() {
     this.engine.scene.remove(this.group);
     this.add.dispose(); this.alpha.dispose(); this.flip.dispose(); this.sprites.dispose(); this.glowDecals.dispose(); this.darkDecals.dispose();
-    this.ribbons.dispose(); this.paths.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.boulders.dispose(); this.plates.dispose(); this.wreckers.dispose(); this.numbers.dispose();
+    this.ribbons.dispose(); this.paths.dispose(); this.walls.dispose(); this.proj.dispose(); this.fields.dispose(); this.boulders.dispose(); this.plates.dispose(); this.wreckers.dispose(); this.paths3.dispose(); this.numbers.dispose();
     for (const l of this.lights) l.light.dispose();
   }
 
@@ -767,7 +772,7 @@ export class FxRenderer {
   private plateAct(e: Extract<FxEvent, { t: 'spring' }>) {
     const { x, y, z, r } = e, fx = Math.sin(e.yaw), fz = Math.cos(e.yaw), L = LOOK[e.element];
     if (e.at === 'snap') { // it slams up: dust from under the free end, grit and splinters after the bodies
-      this.plates.snap(e.id, e.plate, this.time);
+      if (e.plate === 9) this.plates.pass(e, this.time); else this.plates.snap(e.id, e.plate, this.time);
       const bx = x - fx * r, bz = z - fz * r;
       if (!this.dust(bx, y, bz, 1.9, SOIL, 0.55, 1.7)) this.smoke(bx, y + 0.3, bz, 7, 1.2, DUST, 0.45, 0.8, 1.2);
       else for (const v of [-1, 1]) this.flip.add('puff', x + fz * r * v, y, z - fx * r * v, 1.1, SOIL, 0.45, NONE, 0, 1.5, 0.03, v * 0.3);
@@ -1598,6 +1603,7 @@ export class FxRenderer {
     m.slam = slam;
     // Detonator: a bigger crater and scorch
     const t = towerId !== undefined ? this.towerById(towerId) : undefined;
+    if (t?.stats.path?.again && t.anvil) m.proj.size *= 1 + 0.4 * (t.anvil.n - 1); // Extinction: each is a bigger rock than the last
     m.big = t && t.recipe.mods.includes('explosive') ? 1.5 : 1;
   }
 

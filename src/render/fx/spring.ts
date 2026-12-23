@@ -111,6 +111,13 @@ export class PlateFx {
     if (this.went.size > 200) this.went.clear();
   }
 
+  private passed: { p: Plate; el: ElementId; t: number }[] = [];
+  /** Relay: a second plate breaks out of the ground where a body comes down, throws it on and sinks back */
+  pass(e: { x: number; y: number; z: number; yaw: number; r: number; element: ElementId }, time: number) {
+    if (this.passed.some((o) => time - o.t < 0.5 && time >= o.t && (o.p.x - e.x) ** 2 + (o.p.z - e.z) ** 2 < 6)) return; // one plate for those who come down together
+    const dx = Math.sin(e.yaw), dz = Math.cos(e.yaw); this.passed.push({ p: { x: e.x, y: e.y, z: e.z, tx: dx, tz: dz, dx, dz, half: e.r, rise: 0 }, el: e.element, t: time }); if (this.passed.length > 14) this.passed.shift();
+  }
+
   /** `ghost`: the plate of a tower that is still in the hand */
   frame(towers: readonly Tower[], platesOf: (t: Tower) => readonly Plate[], ground: (x: number, z: number) => number, time: number, ghost?: { plates: readonly Plate[]; x: number; y: number; z: number; element: ElementId } | null) {
     let n = 0, c = 0, r = 0;
@@ -159,6 +166,8 @@ export class PlateFx {
       });
       if (ps.length) link(t.x, t.y, t.z, ps[0]);
     }
+    this.passed = this.passed.filter((o) => time >= o.t && time - o.t < 1.5);
+    for (const o of this.passed) { const age = time - o.t, down = Math.max(0, age - 0.9) / 0.6; lay({ ...o.p, y: o.p.y - down * 1.2 }, Math.min(1, age / 0.075) * (1 - down), o.el, 3.4 * Math.exp(-age * 2.5) + 0.3); }
     if (ghost) { for (const p of ghost.plates) lay(p, 0, ghost.element, 2); if (ghost.plates.length) link(ghost.x, ghost.y, ghost.z, ghost.plates[0]); }
     for (const [o, k] of [[this.panel, n], [this.bed, n], [this.coil, c], [this.rail, r]] as const) { o.count = k; o.visible = k > 0; if (k) o.instanceMatrix.needsUpdate = true; }
     if (n) this.tint.needsUpdate = true;

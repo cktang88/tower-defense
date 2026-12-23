@@ -162,7 +162,7 @@ export class WreckerFx {
       this.q.setFromUnitVectors(this.up, this.a);
       const i = this.put(this.ball, 'ball', this.p.copy(this.b), this.q, r);
       const hot = B ? 0.5 + 1.2 * Math.min(1, Math.abs(B.v) / (Math.PI * s.rate)) : 1;
-      if (i >= 0) { this.c.setHex(ELEMENTS[el].color); this.tint.setXYZW(i, this.c.r, this.c.g, this.c.b, t && t.disabled > 0 ? 0.1 : hot); }
+      if (i >= 0) { this.c.setHex(ELEMENTS[el].color); if (o.ring && B) { const f = Math.min(1, Math.max(0, Math.abs(B.v) / (Math.PI * s.rate) - 1) / 2); this.c.lerp(this.white, f * 0.55).multiplyScalar(1 + 2.4 * f); } this.tint.setXYZW(i, this.c.r, this.c.g, this.c.b, t && t.disabled > 0 ? 0.1 : hot); } // Full Circle: its seams go white with speed
       const step = (len - r * 1.2) / links;
       for (let j = 0; j < links; j++) {
         const d = r * 1.2 + (j + 0.5) * step;
@@ -179,7 +179,7 @@ export class WreckerFx {
     const share = Math.min(1, Math.abs(B.v) / (Math.PI * s.rate)); if (share < 0.2 || this.trails >= BALLS) return;
     const P = this.streak.geometry.attributes.position as THREE.BufferAttribute, C = this.streak.geometry.attributes.aStreak as THREE.BufferAttribute, v0 = this.trails++ * (PIECES + 1) * 2, w0 = Math.PI * s.rate, a0 = B.a - B.v * back;
     this.c.setHex(ELEMENTS[el].color).lerp(this.white, 0.35);
-    let a = a0, v = B.v; const dt = BACK / PIECES, was = B.a;
+    let a = a0, v = B.v; const dt = (BACK / PIECES) * (o.ring ? 1.7 : 1), was = B.a; // the streak of a Full Circle at full speed closes into a ring
     for (let k = 0; k <= PIECES; k++) {
       let ox = -o.dz, oz = o.dx;
       if (s.orbit) { B.a = a0 - B.v * dt * k; w.wreckers.where(t, b, this.b as THREE.Vector3); const lx = this.b.x - (o.ring ? o.ring.x : o.x + o.tx * lead), lz = this.b.z - (o.ring ? o.ring.z : o.z + o.tz * lead), l = Math.hypot(lx, lz) || 1; ox = lx / l; oz = lz / l; }

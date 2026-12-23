@@ -19,7 +19,7 @@ export default async (THREE: typeof T) => {
     pathPoint(path, s - 14, P); const was = P.tx; pathPoint(path, s, P);
     if (Math.abs(P.tx - was) > 0.25 || heightAt(map, P.x, P.z) < 0) continue;
     let hill = false; for (let q = 3; q < 20; q += 2) for (const o of [-6, 0, 6]) hill ||= heightAt(map, P.x + o, P.z + q) > heightAt(map, P.x, P.z) + 0.6; if (hill) continue; // nothing between it and the camera
-    for (const k of [1, -1]) for (const r of [11, 13, 9]) { const x = P.x - P.tz * r * k, z = P.z + P.tx * r * k; if (!gun && canBuild(map, x, z)) { gun = w.placeTower({ delivery: process.env.GUN ?? 'cannon', element: process.env.EL ?? 'fire', mods: (process.env.MODS ?? '').split(',').filter(Boolean), when: 'none', what: 'nova' }, x, z); S = s; } }
+    for (const k of [1, -1]) for (const r of process.env.NEAR ? process.env.NEAR.split(',').map(Number) : [11, 13, 9]) { const x = P.x - P.tz * r * k, z = P.z + P.tx * r * k; if (!gun && canBuild(map, x, z)) { gun = w.placeTower({ delivery: process.env.GUN ?? 'cannon', element: process.env.EL ?? 'fire', mods: (process.env.MODS ?? '').split(',').filter(Boolean), when: 'none', what: 'nova' }, x, z); S = s; } }
   }
   if (!gun) throw new Error('no open spot on this map: try another LR_SEED');
   const kinds = ['goblin', 'goblin', 'skeleton', 'goblin', 'orc'];
@@ -37,7 +37,7 @@ export default async (THREE: typeof T) => {
   (await import('../../src/render/fx/land.ts')).setLand(map); fx.flip.use(await (await import('../fxbake/pictures.mts')).flipPictures(THREE));
   if (!base.scene.children.includes(fx.group)) base.scene.add(fx.group);
   let t = 10, age = 0, high = 0;
-  const step = () => { w.tick(1 / 40); w.lives = 99; const e = w.drain().events; t += 1 / 40; horde.update(w, 1 / 40, t); guns.sync(w.towers, 1 / 40, t); fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: e, numbers: [], dt: 1 / 40, time: t, alive: w.aliveCount, bosses: [], towers: w.towers, cranes: { world: w, back: 0 } }); return e; };
+  const step = () => { w.tick(1 / 40); w.lives = 99; const e = w.drain().events; t += 1 / 40; horde.update(w, 1 / 40, t); guns.sync(w.towers, 1 / 40, t); fx.frame({ projectiles: w.projectiles, fields: w.fields, beams: w.beams, events: e, numbers: [], dt: 1 / 40, time: t, alive: w.aliveCount, bosses: [], towers: w.towers, stones: w.boulders.stones, platesOf: (o: any) => w.plates.platesOf(o), cranes: { world: w, back: 0 } }); return e; };
   // SPECS=steelstorm,...: its paths, the new ones with PATHS2=1  LEVEL=9  MATE=bolt,harpoon: other towers on this side of the road, 8 m apart  GROWN=60: seconds a Lone Giant has grown  LINK=1: the mates fire through it (GUN=prism)
   (await import('../../src/sim/paths.ts')).PATHS.on = !!process.env.PATHS2;
   if (process.env.LEVEL) gun.level = Number(process.env.LEVEL);
@@ -51,7 +51,12 @@ export default async (THREE: typeof T) => {
   w.recompileAll();
   gun.cooldown = 1.2;
   if (process.env.HOLD) for (let i = 0; i < w.eCount; i++) w.eSpeed[i] = 0; // they stay where they are
-  let met = false; for (let k = 0; k < (process.env.HOLD ? 2400 : 400) && !met; k++) met = step().some((e: any) => e.t === (process.env.START ?? 'muzzle')); if (!met) console.log('START never came');
+  // NEAR=7,8: metres from the road the gun may stand, best first
+  // NTH=2: the second event of the kind START  FOLLOW=1: the camera goes to where it happens (0.5: between there and the gun)
+  let seen: any = null, nth = Number(process.env.NTH ?? 1);
+  for (let k = 0; k < (process.env.HOLD || process.env.START ? 2400 : 400) && !seen; k++) for (const e of step() as any[]) if (!seen && e.t === (process.env.START ?? 'muzzle') && (process.env.PLATE === undefined || e.plate === Number(process.env.PLATE)) && --nth <= 0) seen = e;
+  if (!seen) console.log(`never saw a ${process.env.START ?? 'muzzle'}`);
+  if (process.env.FOLLOW && seen) { const ex = seen.x ?? gun.x, ez = seen.z ?? gun.z, f = Number(process.env.FOLLOW), cx = gun.x + (ex - gun.x) * f, cz = gun.z + (ez - gun.z) * f, cy = heightAt(map, ex, ez); camera.position.set(cx, cy + Math.sin(0.98) * D, cz + Math.cos(0.98) * D); camera.lookAt(cx, cy, cz); camera.updateMatrixWorld(); env.clearArea(cx, cz + 5, 17); }
   env.setShadowFocus?.(tx, tz, 80);
   if (process.env.SHOW) for (let i = 0; i < 3; i++) console.log('foe', w.eX[i], w.eY[i], w.eZ[i], 'gun', gun.x, gun.z, 'look', tx, ty, tz);
   return { scene: base.scene, camera, frames: (process.env.T ?? '0.05,1.1,1.75,2.1,2.5,3.2').split(',').map(Number).map((at) => ({ t: at, before: () => {

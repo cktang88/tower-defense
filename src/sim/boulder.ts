@@ -156,7 +156,7 @@ export interface Stone {
   sx: number; sy: number; sz: number; s0: number;
   vy: number; age: number; gen: number; went: number; dmg: number; weight: number;
   element: ElementId; element2?: ElementId;
-  through: number; bounce: number; back: boolean; homing: boolean;
+  through: number; bounce: number; back: boolean; homing: boolean; /** one of a Landslide, on its way back */ slide?: boolean;
   /** which of a release it is; Longshot: the toughest enemy so far, by its health when met */
   nth: number; prey: number;
   /** metres in all; Snowball: how much it has grown; times it may still turn round, and how much stronger each makes it */ trek: number; fat: number; turns: number[]; home?: number;
@@ -442,7 +442,7 @@ export class Boulders {
   /** Boomerang: instead of ending it comes home, once */
   private turn(st: Stone, off = -1): boolean {
     if (!st.back || !st.turns.length) return false;
-    this.reverse(st, 1, off); st.gen = 1; st.v = Math.max(st.v, st.turns[0] === SLIDE.harder ? SLIDE.kick : ROLL.kick); const slide = st.turns[0] === SLIDE.harder; st.dmg *= st.turns.shift()!; const from = st.home ?? st.s0; st.home = st.s; st.s0 = from; // it ends where it started; after a second turn, where it turned first
+    this.reverse(st, 1, off); st.gen = 1; st.v = Math.max(st.v, st.turns[0] === SLIDE.harder ? SLIDE.kick : ROLL.kick); const slide = st.turns[0] === SLIDE.harder; st.dmg *= st.turns.shift()!; st.slide = slide; const from = st.home ?? st.s0; st.home = st.s; st.s0 = from; // it ends where it started; after a second turn, where it turned first
     if (slide) for (let k = 1; k < SLIDE.stones; k++) { const q: Stone = { ...st, id: this.next, mark: this.next++, u: (k % 2 ? 1 : -1) * SLIDE.apart, uv: 0, s: st.s - st.dir * 1.5 * k, turns: [], back: false, hole: false, split: 0 }; this.stones.push(q); this.place(q, this.w.map.paths[q.path]); }
     return true;
   }
