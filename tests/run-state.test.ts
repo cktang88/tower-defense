@@ -270,3 +270,11 @@ test('closing the page and going on changes nothing in the next waves: not whose
   for (let n = 0; n < 3; n++) { wave(live); wave(back); assert.equal(sign(back), sign(live), `wave ${n + 2}`); }
   const w = live.world as unknown as { host: number; aimScan: number }; w.host = 5000; w.aimScan = 77; live.world.beginWave(5, 9); assert.deepEqual([w.host, w.aimScan], [0, 0]);
 });
+
+test('a Prism takes only its own paths: a general one would be gone after closing the page', () => {
+  const g = fresh(5); g.world.gold = 1e5; let t = null as ReturnType<G['placeTower']>;
+  for (let k = 0; k < 4000 && !t; k++) t = g.placeTower({ delivery: 'prism', element: 'fire', mods: [], when: 'none', what: 'nova' } as never, ((k * 37) % 120) - 60, ((k * 53) % 120) - 60);
+  while (t!.level < 3) g.buyLevel(t!.id);
+  g.chooseSpec(t!.id, 'sharpshooter'); assert.deepEqual(t!.specs ?? [], []);
+  g.chooseSpec(t!.id, 'beamsplitter'); assert.deepEqual(t!.specs, ['beamsplitter']);
+});
