@@ -19,3 +19,15 @@ export function solidShadows(renderer: THREE.WebGPURenderer): void {
     try { return get.call(r, m); } finally { n.colorNode = colour; }
   };
 }
+
+/** a copy of the shadow material `from` as three (0.186, Renderer.renderObject) lends it to an object of material `of`. Every value must be the
+ *  very same, null and false too: they are in the key by which three finds a shader again (tests/hitches.test.ts draws one and compares) */
+export function shadowCopy(renderer: THREE.WebGPURenderer, from: THREE.Material, of: THREE.Material): THREE.Material {
+  const f = from as any, m = of as any, own = new f.constructor().copy(f), n = (renderer as any)._getShadowNodes(m);
+  own.isShadowPassMaterial = true; own.name = f.name;
+  own.positionNode = n.positionNode ?? m.positionNode ?? f.positionNode; own.colorNode = n.colorNode ?? f.colorNode; own.depthNode = n.depthNode ?? f.depthNode;
+  for (const k of ['alphaTest', 'alphaMap', 'displacementMap', 'displacementScale', 'displacementBias']) own[k] = m[k];
+  own.transparent = m.transparent || m.transmission > 0 || (m.transmissionNode && m.transmissionNode.isNode) || (m.backdropNode && m.backdropNode.isNode);
+  own.side = m.shadowSide ?? [1, 0, 2][m.side]; // front, back, both: the far side casts the shadow
+  return own;
+}

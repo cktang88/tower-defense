@@ -41,10 +41,18 @@ test("the boss's shape comes in steps, and is the same as in one go", async () =
   assert.equal(r.value.height, ENEMY_TYPES[t].height);
 });
 
-test("a copy of the shadow material has the original's key, or the shader built ahead is never found (Warmer.warmShadow)", async () => {
-  const THREE = await import('three/webgpu'), { vec4 } = await import('three/tsl');
+test("a copy of the shadow material is what three draws a shadow with, or the shader built ahead is never found (Warmer.warmShadow)", async () => {
+  const THREE = await import('three/webgpu'), { vec4, positionLocal, float } = await import('three/tsl'), { shadowCopy, solidShadows } = await import('../src/render/shadowcut');
   const from = new THREE.NodeMaterial() as any; from.colorNode = vec4(0, 0, 0, 1); from.isShadowPassMaterial = true; from.blending = THREE.NoBlending; from.fog = false;
-  const own = new from.constructor().copy(from), key = (m: any) => Object.keys(m).filter((k) => !/^(is[A-Z]|_)|^(visible|version|uuid|name|opacity|userData)$/.test(k)).map((k) => `${k}:${typeof m[k] === 'object' ? m[k] && '{}' : m[k]}`).join();
-  assert.equal(key(own), key(from));
-  assert.equal(own.customProgramCacheKey(), from.customProgramCacheKey());
+  const r = Object.create(THREE.WebGPURenderer.prototype); r._cacheShadowNodes = new WeakMap(); r._currentSourceMaterial = null;
+  Object.defineProperty(r, 'shadowMap', { value: { type: THREE.PCFShadowMap } }); solidShadows(r);
+  const values = (m: any) => [...Object.keys(m).filter((k) => !/^(is[A-Z]|_)|^(version|uuid|userData)$/.test(k)).map((k) => { const v = m[k]; return `${k}: ${v?.isNode ? 'node ' + v.id : v && typeof v === 'object' ? '{}' : typeof v === 'function' ? 'fn' : v}`; }), m.customProgramCacheKey()];
+  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera();
+  for (const make of [() => ({}), () => ({ side: THREE.DoubleSide, positionNode: positionLocal.mul(2) }), () => ({ maskNode: float(1).greaterThan(0.5), shadowSide: THREE.BackSide }), () => ({ alphaTest: 0.5, colorNode: vec4(1) })]) {
+    const m = Object.assign(new THREE.MeshStandardNodeMaterial(), make()) as any, o = new THREE.Mesh(new THREE.BufferGeometry(), m);
+    let drawn: string[] = [];
+    r._handleObjectFunction = (_o: unknown, used: any) => { drawn = values(used); };
+    scene.overrideMaterial = from; r.renderObject(o, scene, cam, o.geometry, m, null, null, null, null);
+    assert.ok(drawn.length > 40); assert.deepEqual(values(shadowCopy(r, from, m)), drawn);
+  }
 });

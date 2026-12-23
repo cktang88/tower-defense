@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import type { Engine } from './engine';
 import { perf } from '../perf/monitor';
 import { empty } from './sleep';
+import { shadowCopy } from './shadowcut';
 
 type Drawn = THREE.Object3D & { material?: THREE.Material | THREE.Material[]; geometry?: THREE.BufferGeometry; isInstancedMesh?: boolean; isLight?: boolean };
 type R = any; // renderer internals (three 0.186): see passContext
@@ -115,12 +116,7 @@ export class Warmer {
     const { renderer, scene } = this.engine, r = renderer as R, map = this.shadowMap, from = this.caster as R, m = o.material as R;
     const sun = scene.children.flatMap((c) => { const l: THREE.DirectionalLight[] = []; c.traverse((q) => { if ((q as THREE.DirectionalLight).isDirectionalLight && q.castShadow) l.push(q as THREE.DirectionalLight); }); return l; })[0];
     if (!map || !from || !sun || Array.isArray(m) || typeof r._getShadowNodes !== 'function' || !this.contexts.get(map)) return null;
-    // as Renderer.renderObject() does for every shadow it draws (three 0.186)
-    const own = new from.constructor().copy(from) as R, n = r._getShadowNodes(m);
-    own.isShadowPassMaterial = true; own.name = from.name;
-    own.positionNode = n.positionNode ?? m.positionNode ?? from.positionNode; own.colorNode = n.colorNode ?? from.colorNode; own.depthNode = n.depthNode ?? from.depthNode;
-    for (const k of ['alphaTest', 'alphaMap', 'displacementMap', 'displacementScale', 'displacementBias']) own[k] = m[k];
-    own.transparent = m.transparent; own.side = m.shadowSide ?? (m.side === THREE.FrontSide ? THREE.BackSide : m.side === THREE.BackSide ? THREE.FrontSide : THREE.DoubleSide);
+    const own = shadowCopy(renderer, from, m);
     const job = this.turn.then(() => {
       const vis = o.visible, cull = o.frustumCulled, rt = r.getRenderTarget(), mrt = r.getMRT(), kids = o.children, camera = sun.shadow.camera, mask = o.layers.mask;
       try {
