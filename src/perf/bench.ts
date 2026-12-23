@@ -5,12 +5,14 @@
 // waited for until the graphics card reports it finished. "Processor" is the building, "card" the waiting after it.
 import * as THREE from 'three/webgpu';
 import type { App } from '../main';
+import { LOAD, PICTURE } from './governor';
 import { ENEMY_TYPES } from '../sim/enemies';
 import type { Recipe } from '../sim/components';
 import { wantKind } from '../load/steps';
 import { perf } from './monitor';
 import { BUILD } from '../build';
 import { health } from '../render/health';
+import { browser, verdict, type Seen } from './verdict';
 
 type N = any;
 const FOES = Number(new URLSearchParams(location.search).get('foes') ?? 10000), STEP = 1000 / 60;
@@ -64,6 +66,8 @@ export async function runBench(app: App): Promise<void> {
     w.diff.leak = 0;
     // ---- frames on demand, not on the screen's beat
     r.setAnimationLoop(null);
+    /** what this computer plays with, before the test sets its own */
+    const played = `${app.quality.governor.label} (picture step ${app.quality.governor.picture} of 0 to ${PICTURE.length - 1}, load step ${app.quality.governor.load} of 0 to ${LOAD.length - 1})`;
     app.quality.set('high');
     let now = performance.now();
     const device = r.backend?.device, gl = r.backend?.gl as WebGL2RenderingContext | undefined, px = new Uint8Array(4);
@@ -112,6 +116,8 @@ export async function runBench(app: App): Promise<void> {
     const ratio = r.getPixelRatio();
     const post = E.post as N;
     const switches: [string, () => () => void][] = [
+      ['contact shading', () => { const on = post?.aoOn; post?.setAO(false); return () => post?.setAO(on); }],
+      ['steady picture', () => { post?.setSteady(false); return () => post?.setSteady(true); }],
       ['crowd', () => { const a = hide(() => [app.horde.group])(), b = swap(app.horde as N, 'update', () => {}); return () => { a(); b(); }; }],
       ['spell effects', () => { const a = hide(() => find('FxRenderer'))(), b = swap(app.fx as N, 'frame', () => {}); return () => { a(); b(); }; }],
       ['element effects', () => { const a = hide(() => [...find('elements'), ...find('element-ground')])(), b = swap(app.elements as N, 'update', () => {}); return () => { a(); b(); }; }],
@@ -119,7 +125,6 @@ export async function runBench(app: App): Promise<void> {
       ['scenery', hide(() => env()?.children.filter((c) => !land.has(c.name)) ?? [])],
       ['ground', hide(() => [...find('terrain'), ...find('terrain-skirt')])],
       ['shadow redraw', () => { const s = (find('sun')[0] as THREE.DirectionalLight).shadow, f = app.quality.frame; app.quality.frame = () => false; s.autoUpdate = false; s.needsUpdate = false; return () => { app.quality.frame = f; }; }],
-      ['contact shading', () => { post?.setAO(false); return () => post?.setAO(true); }],
       ['all post effects', () => swap(E, 'render', () => { E.renderer.render(E.scene, E.camera); })],
       ['interface', () => swap(document.getElementById('ui')!.style, 'display', 'none')],
       ['battle (paused)', () => { g.paused = true; return () => { g.paused = false; }; }],
@@ -127,13 +132,28 @@ export async function runBench(app: App): Promise<void> {
       ['pixels: ratio 0.5', () => { r.setPixelRatio(0.5); return () => r.setPixelRatio(ratio); }],
     ];
     const aim = (d: number): void => { app.focusHorde(d); };
-    const extra = E.benchSwitches ?? [], skip = ['interface', 'pixels: ratio 1', 'battle (paused)', 'contact shading'];
-    const all = [...switches.filter(([n]) => !skip.includes(n)), ...extra], far = all.filter(([n]) => /crowd|spell|ground|post|pixels/.test(n) || extra.some((e) => e[0] === n));
-    const jobsN = 3 + all.length + far.length;
+    const extra = E.benchSwitches ?? [], skip = ['interface', 'pixels: ratio 1', 'battle (paused)', ...(post?.near && post.aoOn ? [] : ['contact shading'])];
+    const all = [...switches.filter(([n]) => !skip.includes(n)), ...extra], far = all.filter(([n]) => /crowd|spell|ground|post|pixels|contact|steady/.test(n) || extra.some((e) => e[0] === n));
+    const jobsN = 5 + all.length + far.length;
     let at = 0;
     const step = (t: string): void => say(`Speed test ${Math.round((++at / jobsN) * 100)}%: ${t}. Please leave this window in front.`);
     // the battle running: what a player gets
     for (const z of [62, 120, 200]) { fill(); aim(z); step(`the battle, zoom ${z}`); const c = await measure(z, '', 1500); cells.push(c); }
+    // the same on the screen's own beat, card and code side by side as in play: how long from picture to picture
+    const beats = new Map<number, { gap: number; gap95: number }>();
+    for (const z of [62, 200]) {
+      fill(); aim(z); step(`on the screen, zoom ${z}`);
+      const gaps: number[] = [], t = performance.now();
+      let was = 0;
+      while (performance.now() - t < 2500 || (gaps.length < 8 && performance.now() - t < 8000)) {
+        const at = await Promise.race([new Promise<number>(requestAnimationFrame), wait(3000).then(() => -1)]);
+        if (at < 0) break; // a hidden window gets no pictures
+        r.info.reset(); app.frame((now += was ? Math.min(100, at - was) : STEP));
+        if (was) gaps.push(at - was); was = at;
+      }
+      if (gaps.length > 6) { const g2 = gaps.slice(3); beats.set(z, { gap: q(g2, 0.5), gap95: q(g2, 0.95) }); }
+      await finished();
+    }
     // then frozen, so every picture has the same foes and effects in it, and each part is compared with its neighbours: a computer
     // that slows down as it warms up slows both
     g.paused = true;
@@ -153,7 +173,7 @@ export async function runBench(app: App): Promise<void> {
       }
     }
     g.paused = false;
-    const text = await report(app, cells, ratio, performance.now() - t0);
+    const text = await report(app, cells, beats, played, ratio, performance.now() - t0);
     (window as N).__bench = { text, cells };
     show(box, text, cells);
     r.setPixelRatio(ratio);
@@ -176,12 +196,22 @@ async function card(r: N): Promise<string> {
 /** the graphics card by its full name, which WebGPU hides and WebGL tells */
 function glName(): string { try { const gl = document.createElement('canvas').getContext('webgl'), x = gl?.getExtension('WEBGL_debug_renderer_info'); return gl ? String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : ''; } catch { return ''; } }
 
-async function report(app: App, cells: Cell[], ratio: number, took: number): Promise<string> {
+async function report(app: App, cells: Cell[], beats: Map<number, { gap: number; gap95: number }>, played: string, ratio: number, took: number): Promise<string> {
   const r = app.engine.renderer as N, f = (v: number): string => v.toFixed(1).padStart(6), c = r.domElement;
+  const post = app.engine.post as N, shading = !post ? 'no post effects at all' : !post.near ? 'not built at this quality' : post.aoOn ? 'ON' : 'off';
+  const seen = [62, 120, 200].flatMap((z): Seen[] => {
+    const b = cells.find((x) => x.zoom === z && !x.off), s = beats.get(z);
+    return b ? [{ zoom: z, gap: s?.gap ?? 0, gap95: s?.gap95 ?? 0, code: b.cpu, card: b.card, saves: cells.filter((x) => x.zoom === z && x.base > 0 && !/^(everything|the whole|pixels|all post)/.test(x.off)).map((x) => [x.off, x.base - x.total]) }] : [];
+  });
   const lines = [
-    'CATACLYSM FOUNDRY SPEED TEST 2',
-    `build ${BUILD.commit.slice(0, 8)}, ${BUILD.time}, quality ${app.quality.governor.label}`,
-    `browser: ${navigator.userAgent}`,
+    'CATACLYSM FOUNDRY SPEED TEST 3',
+    ...seen.map(verdict),
+    '',
+    `build ${BUILD.commit.slice(0, 8)}, ${BUILD.time}`,
+    `tested at: ${app.quality.governor.label}`,
+    `this computer plays at: ${played}`,
+    `contact shading during the test: ${shading}`,
+    `browser: ${browser(navigator.userAgent)} (${navigator.userAgent})`,
     `graphics: ${await card(r)} | ${glName()}`,
     `drawing with: ${r.backend?.isWebGPUBackend ? 'WebGPU' : 'WebGL2'}, processor threads ${navigator.hardwareConcurrency}`,
     `window ${innerWidth}x${innerHeight}, screen ratio ${devicePixelRatio}, drawn at ${ratio.toFixed(2)} (${c.width}x${c.height})`,
@@ -210,7 +240,7 @@ function show(box: HTMLElement, text: string, cells: Cell[]): void {
   b.onclick = () => {
     const done = (): void => { b.textContent = 'Copied. Now paste it in the chat.'; };
     const old = (): void => { const s = getSelection(); s?.selectAllChildren(pre); try { document.execCommand('copy'); done(); } catch { b.textContent = 'Select the text below and copy it'; } };
-    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, old); else old();
+    if (navigator.clipboard) navigator.clipboard.writeText(`\`\`\`\n${text}\n\`\`\``).then(done, old); else old();
   };
   pre.style.cssText = 'font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;max-height:52vh;margin:0;user-select:text';
   pre.textContent = text;

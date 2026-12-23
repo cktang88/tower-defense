@@ -52,7 +52,8 @@ Ultra draws up to 4K, the others up to about 1440p.
   shimmers under a slowly creeping camera, 0 to 255. Under 1 is calm. Compare runs of the same tool version only.
 - `?bench=1` in the game: the speed test for a real computer. It prints its build, reloads once if a newer one is out, freezes
   the battle while it switches parts off, compares each part with the frames just before and after, and lists what the slowest
-  tenth of frames spend extra time on. Results are kept in [performance-runs.md](performance-runs.md).
+  tenth of frames spend extra time on. Its first lines say in words what is slow (graphics card, our own code, or waiting for
+  neither) and the dearest parts; it names the quality step played with, contact shading, browser and card. Results are kept in [performance-runs.md](performance-runs.md).
 - In the game: `?perf=1`, then "Copy report".
 
 ## What one round of thrift bought (December 2026)
