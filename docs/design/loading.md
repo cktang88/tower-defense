@@ -43,6 +43,20 @@ Same page, same options (`?seed=3&quality=low&nofx=1&noshadows=1&post=0`, a tiny
 | Shapes in memory after 3 more runs | 182, 226, 260, 293 | 157, 157, 157 |
 | Shapes / pictures through all three acts | not measured | 153/25, 152/23, 153/23 |
 
+### 23 December: with the paintings
+`.github/workflows/loadtrace.yml` measures the commits named in `tools/perf/loadtrace.json` in turn on one GitHub machine (processor slowed
+4 times, 20 Mbit/s, no drawing, first battle). Middle of three runs; compare only within a run of the workflow.
+
+| Commit | Title | Click to battle | Downloaded at the title |
+|---|---|---|---|
+| Run A: `7d45a83`, before the first painting | 25.6 s | 19.8 s, it built another land first | 4.17 MB |
+| Run A: `1517a2a`, all paintings | 22.7 s | 1.9 s | 4.64 MB |
+| Run B: `f44ced1`, first title painting only | 21.6 s | 1.0 s | 4.59 MB |
+| Run B: `4e82bf4`, title in 4K | 21.7 s | 1.2 s | 4.60 MB |
+| Run B: `1517a2a`, all paintings | 23.3 s | 1.5 s | 4.64 MB |
+
+Of the 1.6 s between the last two titles, about 1.2 s is the step that builds the land, which holds no painting.
+
 ### What each step costs
 | Step | Script, ms | Longest slice, ms |
 |---|---|---|
