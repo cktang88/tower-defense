@@ -3,7 +3,7 @@
 //   a view can also be zoom/pitch/yaw/x/z, such as 10/0.06/0.8/0/-20     FULL=1  also without the simpler shapes (out-full.png)     SHADOWS=1  is the picture the same with every shadow drawn?
 //   COUNT=1  no times at all: draws, triangles, passes, drawn pixels and texture reads in the shaders of one frame, on the setting and (on High) as Medium sets it; exact on a busy machine too
 //   SICK=60 with WAVE: ground effects in the thick of it, the view goes there
-//   Q=high|ultra|low   Q_URL='terrain=full&...'  the page's own switches     WAVE=6  a battle on the board (slow to set up)   SPLIT=1  cost of single parts   DRAWS=1  triangles per part (DRAWS=8: the largest 8)   MASK=1  the scene pass's targets
+//   Q=high|ultra|low   Q_URL='terrain=full&...'  the page's own switches   PARTS='^firs,^outcrops'  what these cost     WAVE=6  a battle on the board (slow to set up)   SPLIT=1  cost of single parts   DRAWS=1  triangles per part (DRAWS=8: the largest 8)   MASK=1  the scene pass's targets
 // SwiftShader runs the shaders on the processor, so "cpu ms" (this process, all threads, unaffected by other programs) ranks
 // pixel shaders and passes against each other. It says nothing about milliseconds on a real card.
 import { installGlobals, fakeCanvas } from '../lightrender/env.mts';
@@ -16,7 +16,7 @@ const g = globalThis as any;
   const ctx2d = new Proxy({}, { get: (o: any, k) => (k in o ? o[k] : () => ({ width: 0 })), set: (o: any, k, v) => { o[k] = v; return true; } });
   const mk = () => ({ ...fakeCanvas(W, H), style: {}, getContext: (k: string) => (k === '2d' ? ctx2d : null), appendChild() {}, remove() {}, setAttribute() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: H }) });
   g.document.createElement = mk; g.document.createElementNS = mk; g.document.body = mk(); g.getComputedStyle = () => ({ position: 'relative' });
-  g.location = { search: `?${process.env.Q_URL ?? ''}`, href: 'http://localhost/' };
+  g.location = { search: `?${process.env.Q === 'low' ? 'quality=low&' : ''}${process.env.Q_URL ?? ''}`, href: 'http://localhost/' };
   g.innerWidth = W; g.innerHeight = H; g.devicePixelRatio = 1;
 }
 const views = (process.argv[2] ?? '62,120,200').split(',').map((v) => v.split('/').map(Number)), zooms = views.map((v) => v[0]), out = process.argv[3];
@@ -175,6 +175,10 @@ for (let z = 0; z < zooms.length; z++) {
       line += `\n    bare ground ${mid(on).toFixed(0)}, of it contact shading ${(mid(on) - mid(off)).toFixed(0)} (five times on ${on.map((v) => v.toFixed(0)).join(' ')}, off ${off.map((v) => v.toFixed(0)).join(' ')})`;
     }
     sun.shadow.autoUpdate = true;
+  }
+  if (process.env.PARTS) for (const part of process.env.PARTS.split(',')) { // what each of these saves when it is left out, its shadow too: PARTS='^firs,^outcrops'
+    const hid: any[] = [], f = new RegExp(part); scene.traverse((o: any) => { if (f.test(o.name) && o.visible) { o.visible = false; hid.push(o); } });
+    await cost(1); const without = await cost(3); hid.forEach((o) => { o.visible = true; }); await cost(1); const all = await cost(3), cast = hid.filter((o) => o.castShadow); cast.forEach((o) => { o.castShadow = false; }); await cost(1); line += `\n    ${part} ${(all - without).toFixed(0)}, of it shadow ${(all - await cost(3)).toFixed(0)}`; cast.forEach((o) => { o.castShadow = true; });
   }
   if (process.env.SHADOWS) {
     const heavy: any[] = []; for (const n of ['fortress', 'bridges']) scene.getObjectByName(n)?.traverse((o: any) => { if (o.userData.casts) heavy.push(o); });

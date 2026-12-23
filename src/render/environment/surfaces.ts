@@ -4,7 +4,7 @@
 // and sampled in world space (metres per tile from the scan's physical size), with a cheap
 // two-scale anti-tiling blend and triplanar projection for cliffs.
 import * as THREE from 'three/webgpu';
-import { texture, vec2, vec3, float, mix, dot, normalize, abs, pow, mat2, step, sin, cos, fract, dFdx, dFdy } from 'three/tsl';
+import { texture, vec2, vec3, float, mix, dot, normalize, abs, pow, mat2, step, sin, cos, fract, dFdx, dFdy, Fn, If } from 'three/tsl';
 import { nz, ss, type N } from './tsl';
 import { fetchBytes } from '../../load/net';
 
@@ -203,6 +203,20 @@ export function triplanar(s: Surf, P: N, nrm: N, sharp = 6): { c: N; h: N; dn: N
   const h: N = a.h.mul(w.x).add(b.h.mul(w.y)).add(c.h.mul(w.z));
   const dn: N = vec3(0, a.t.y, a.t.x).mul(w.x).add(vec3(b.t.x, 0, b.t.y).mul(w.y)).add(vec3(c.t.x, c.t.y, 0).mul(w.z));
   return { c: col, h, dn };
+}
+
+/** The same for things drawn every frame. A side that lends less than a tenth is left out, and only the others are read: one picture instead of
+ *  three on most faces of a broken rock. */
+export function triplanarLean(s: Surf, P: N, nrm: N, sharp = 6): { c: N; dn: N } {
+  // colour and slope each on their own: three works them out at different stages, and the slope decides the normal that the colour's stage sees
+  const read = (t: THREE.Texture, lay: ((v: N) => N)[]): N => (Fn(([P_, face]: N[]) => {
+    const w0: N = pow(abs(face), vec3(sharp)), w1: N = w0.div(w0.x.add(w0.y).add(w0.z)).sub(0.1).max(0), w: N = w1.div(w1.x.add(w1.y).add(w1.z)).toVar();
+    const at: N = P_.div(s.size).toVar(), dx: N = dFdx(at).toVar(), dy: N = dFdy(at).toVar(), sum: N = vec3(0).toVar();
+    [w.x, w.y, w.z].forEach((k: N, i) => { const uv = (p: N): N => [p.zy, p.xz, p.xy][i]; If(k.greaterThan(0), () => { sum.addAssign(lay[i]((texture(t, uv(at)) as N).grad(uv(dx), uv(dy))).mul(k)); }); });
+    return sum;
+  }) as N)(P, nrm);
+  const rgb = (v: N): N => v.rgb, way = (v: N): N => v.xy.mul(2).sub(1);
+  return { c: read(s.c, [rgb, rgb, rgb]), dn: read(s.n, [(v) => vec3(0, way(v).y, way(v).x), (v) => vec3(way(v).x, 0, way(v).y), (v) => vec3(way(v), 0)]) };
 }
 
 /** saturation / value grade toward a biome tint (keeps every scan in one palette) */

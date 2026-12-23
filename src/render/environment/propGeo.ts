@@ -8,7 +8,7 @@ import type { BiomeStyle } from './biomes';
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** Conifer: trunk + layered tiers of drooping branch clumps (no cones). ~8 m tall at scale 1. */
-export function pineGeo(S: BiomeStyle, seed: number, dead = false, full = true): THREE.BufferGeometry {
+export function pineGeo(S: BiomeStyle, seed: number, dead = false, full = true, /** the same outline from fewer, wider boughs, for afar */ far = false): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const gb = new GeoBuilder();
   const bark = hex(S.bark);
@@ -30,12 +30,12 @@ export function pineGeo(S: BiomeStyle, seed: number, dead = false, full = true):
   lb.color = bark; lb.lathe([[0.28, -0.4], [0.2, 1.2], [0.1, 5]], 6); lb.bark(9);
   lb.color = scaleRGB(needleA, 0.6); lb.lathe(rich ? [[0.75, 1.5], [0.55, 4], [0.05, 7.6]] : [[0.5, 1.3], [0.3, 3.6], [0.02, 7.2]], 6); lb.solid();
   // under a low sun, tiers as in the battle paintings: more of them, closer, hanging further, each dark within and pale only at its hem
-  const tiers = rich ? 13 : 10, up = V(0, 1, 0), hang = rich ? 0.16 : 0;
+  const tiers = far ? 7 : rich ? 13 : 10, up = V(0, 1, 0), hang = rich ? 0.16 : 0;
   for (let i = 0; i < tiers; i++) {
-    const f = i / (tiers - 1), y = 1.75 + f * 5.9 + (rnd() - 0.5) * 0.12, len = 2.25 * (1 - f) ** (rich ? 0.68 : 0.85) * (rich && i % 2 ? 0.84 : 1) + (rich ? 0.34 : 0.42), n = Math.round(8 - f * 4), a0 = rnd() * 6.28;
+    const f = i / (tiers - 1), y = 1.75 + f * 5.9 + (rnd() - 0.5) * 0.12, len = 2.25 * (1 - f) ** (rich ? 0.68 : 0.85) * (rich && !far && i % 2 ? 0.84 : 1) + (rich ? 0.34 : 0.42), n = Math.round(far ? 6.4 - f * 3 : 8 - f * 4), a0 = rnd() * 6.28;
     for (let k = 0; k < n; k++) {
       const a = a0 + (k / n) * Math.PI * 2 + (rnd() - 0.5) * 0.4, l = len * (0.82 + rnd() * 0.36), droop = 0.34 - f * (0.55 - hang) + rnd() * 0.18 + hang;
-      const u = V(Math.cos(a), -droop, Math.sin(a)).multiplyScalar(l), v = V(-Math.sin(a), (rnd() - 0.5) * 0.3, Math.cos(a)).multiplyScalar(l * 0.62 + 0.25), c = mixRGB(needleA, needleB, 0.2 + f * 0.4 + rnd() * 0.35);
+      const u = V(Math.cos(a), -droop, Math.sin(a)).multiplyScalar(l), v = V(-Math.sin(a), (rnd() - 0.5) * 0.3, Math.cos(a)).multiplyScalar((l * 0.62 + 0.25) * (far ? 1.4 : 1)), c = mixRGB(needleA, needleB, 0.2 + f * 0.4 + rnd() * 0.35);
       const from = V(0, y, 0), lit = (p: THREE.Vector3): THREE.Vector3 => V(p.x, 0.75 + f * 0.3, p.z).normalize();
       lb.card(LEAF.BOUGH, from, u, v, up, l * (rich ? 0.24 : 0.13), lit, (s0) => scaleRGB(c, rich ? 0.3 + 1.05 * s0 * s0 : 0.6 + 0.72 * s0));
     }
@@ -134,11 +134,27 @@ export function boulderGeo(S: BiomeStyle, seed: number, cluster = false): THREE.
   return gb.identity().build();
 }
 
+/** The same shape with its corners shared and its triangles the other way round. What is built from the ground up is then drawn from the top down:
+ *  seen from above, the upper tiers come first and nothing is spent on what they hide. The picture is the same. */
+export function topFirst(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (g.index) return g;
+  const all = Object.entries(g.attributes) as [string, THREE.BufferAttribute][], n = g.attributes.position.count, seen = new Map<string, number>(), keep: number[] = [], index = new Uint32Array(n);
+  for (let t = n / 3 - 1, o = 0; t >= 0; t--) for (let c = 0; c < 3; c++, o++) {
+    const i = t * 3 + c; let k = ''; for (const [, a] of all) for (let q = 0; q < a.itemSize; q++) k += `${a.array[i * a.itemSize + q]},`;
+    let s = seen.get(k); if (s === undefined) { seen.set(k, (s = keep.length)); keep.push(i); } index[o] = s;
+  }
+  for (const [name, a] of all) {
+    const S = a.itemSize, out = new (a.array.constructor as new (n: number) => Float32Array)(keep.length * S); keep.forEach((i, k) => { for (let q = 0; q < S; q++) out[k * S + q] = a.array[i * S + q]; });
+    g.setAttribute(name, new THREE.BufferAttribute(out, S, a.normalized));
+  }
+  g.setIndex(new THREE.BufferAttribute(index, 1)); return g;
+}
+
 /**
  * Broken beds of stone on a slope of 45 degrees that runs down to +z through the origin: about 5 m along x, 4 m high. Each bed looks out of the hill
  * in the middle and runs into it at both ends, so nothing hangs in the air. Its corners carry light and dark alone: the colour comes from the scan.
  */
-export function outcropGeo(seed: number): THREE.BufferGeometry {
+export function outcropGeo(seed: number, far = false): THREE.BufferGeometry {
   const rnd = mulberry32(seed), gb = new GeoBuilder(), shade = (k: number): void => { gb.color = [k, k * 0.95, k * 0.88]; }, BEDS = 6, n = 6, UP = V(0, 1, 0), RIM = V(0, 0.45, 0.9).normalize();
   let y = -2.1;
   for (let b = 0; b < BEDS; b++) {
@@ -148,7 +164,12 @@ export function outcropGeo(seed: number): THREE.BufferGeometry {
       const end = i % n === 0, u = i / n * 2 - 1, x = off + wide * (u + (end ? 0 : (rnd() - 0.5) * 0.3)), z = end ? -0.75 : out * (1 - u * u * 0.6) + (rnd() - 0.5) * 0.5, up = end ? h * 0.8 : h * (0.8 + rnd() * 0.4);
       low.push(V(x, y - 0.3, z - y - (b ? 0.1 : 0.9))); top.push(V(x + (rnd() - 0.5) * 0.12, y + up, z - y - 0.12));
     }
-    for (let i = 0; i < n; i++) {
+    if (far) { // seen from afar and for shadows: the same outline from every second corner, each step one slab
+      for (let i = 0; i < n; i += 2) {
+        const back = -y - h - 0.7, a = top[i], c = top[i + 2]; shade((rnd() + rnd()) * 0.13 + 0.36); rnd(); rnd(); gb.quad(low[i], low[i + 2], c, a);
+        shade(0.62); const d = V(c.x, y + h * 1.02 + 0.06, back), e = V(a.x, y + h * 1.02 + 0.06, back); gb.tri(a, c, d, UP, UP, UP); gb.tri(a, d, e, UP, UP, UP);
+      }
+    } else for (let i = 0; i < n; i++) {
       shade(0.36 + rnd() * 0.26); gb.quad(low[i], low[i + 1], top[i + 1], top[i]);
       // the step: a slanted rim that stays bare, and behind it a cushion of moss or snow
       const back = -y - h - 0.7, a = top[i], c = top[i + 1], in0 = V(a.x * 0.97, a.y + 0.1, a.z - rim[i]), in1 = V(c.x * 0.97, c.y + 0.1, c.z - rim[i + 1]);

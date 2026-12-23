@@ -477,7 +477,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   if (S.id === 'barrows') {
     yield;
     const warm = yield* grove();
-    stems.push(...yield* firs(300, treeAccept(10, 'fir', 8.6, 2.95), 1.15)); addFamily('pines', G.pineGeo(S, seed + 10, false, shadows), matFoliage, stems.slice());
+    stems.push(...yield* firs(300, treeAccept(10, 'fir', 8.6, 2.95), 1.15)); addFamily('pines', G.topFirst(G.pineGeo(S, seed + 10, false, shadows)), matFoliage, stems.slice());
     yield;
     const oaks = [...warm, ...yield* pickN(70 - warm.length, 9000, treeAccept(9, 'oak'), 1.9)]; stems.push(...oaks); addFamily('oaks', G.leafyTreeGeo(S, seed + 11), matFoliage, oaks);
     yield;
@@ -488,7 +488,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   } else if (S.id === 'frost') {
     // conifers and snowy dead trees only (no broadleaf canopies in the frost biome)
     yield;
-    stems.push(...yield* firs(420, treeAccept(10, 'fir', 8.6, 2.95), 1.15)); addFamily('pines', G.pineGeo(S, seed + 10, false, shadows), matFoliage, stems.slice());
+    stems.push(...yield* firs(420, treeAccept(10, 'fir', 8.6, 2.95), 1.15)); addFamily('pines', G.topFirst(G.pineGeo(S, seed + 10, false, shadows)), matFoliage, stems.slice());
     yield;
     addFamily('dead-pines', G.pineGeo(S, seed + 15, true), matWood, yield* pickN(70, 9000, edgeAccept(8, 8.6, 2.9), 1.5));
     yield;
@@ -523,7 +523,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
     // in groups: only where others can stand too, thick in some places and open in others
     for (const p of can) if (can.reduce((n, q) => n + ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 25 ? 1 : 0), 0) > 3) tall.push(p); // they claim no ground: what is placed after them stays where it was
     for (const p of tall) { if (veils.size % 30 === 29) yield; veils.set(p, veilOf(map, L, p, 8.6 * p.s, 2.5 * p.s)); }
-    addFamily('firs', G.pineGeo(S, seed + 19, S.id === 'inferno'), S.id === 'inferno' ? matWood : matFoliage, tall);
+    addFamily('firs', G.topFirst(G.pineGeo(S, seed + 19, S.id === 'inferno')), S.id === 'inferno' ? matWood : matFoliage, tall);
   }
 
   // ---------- rocks
@@ -602,7 +602,7 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
       if (dice() < 0.35 || p.lvl[i] || Math.max(Math.abs(x), Math.abs(z)) > MAP_HALF - 7 || L.roadDistAt(x, z) < 3.4 + 2 * s || L.slopeAt(x + tz * l * 2.2, z - tx * l * 2.2) < 0.7 || L.hAt(x + tz * l * 2.5, z - tx * l * 2.5) < L.hAt(x, z) + 1 || L.chasmDepth(x, z) > 0.05 || nearPortal(x, z, 9) || open(x, z) < 0.7 || overEdge(map, x, z) < 4) continue;
       fallen.push({ x, y: L.hAt(x, z), z, ry: dice() * 6.28, s: s * 2, sy: 0.7 + dice() * 0.5, tilt: (dice() - 0.5) * 0.5 });
     }
-    addFamily('outcrops', G.outcropGeo(seed + 71), matRock, rock);
+    addFamily('outcrops', G.topFirst(G.outcropGeo(seed + 71)), matRock, rock);
   }
   const BOULDERS = ['boulder', 'slab', 'mossy_1', 'mossy_2', 'mossy_4', 'mossy_5', 'rock07', 'stone'];
   const boulderList = yield* pickN(S.snow > 0 ? 70 : 200, 8000, (x, z) => (okGround(x, z, 4.5, 1.4) && rnd() < 0.5 + L.slopeAt(x, z) ? at(x, z, 0.5 + rnd() * 1.1, { sy: 0.7 + rnd() * 0.5 }) : null), 1.2);
@@ -795,7 +795,12 @@ export function* propsJob(L: Layout, map: MapData, S: BiomeStyle, lanterns: THRE
   const base = lights.map((l) => l.intensity);
   const firsBy = registry.find((q) => q.mesh.name === 'firs')?.list ?? [], veilNow = new Float32Array(firsBy.length * VEILS); firsBy.forEach((p, i) => veilNow.set(veils.get(p)!, i * VEILS));
   const veilRoads = veilNow.slice();
-  for (const { mesh } of registry) { cull.add(mesh, { veils: mesh.name === 'firs' ? veilNow : undefined, thin: /^(grass|tufts|cobbles)$/.test(mesh.name), far: mesh.name === 'grass' ? G.tuftGeo(seed + 40, true) : undefined, cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : undefined }); yield; }
+  // what is seen from afar, where merging corners on a grid would not do
+  const afar: Record<string, () => THREE.BufferGeometry> = {
+    grass: () => G.tuftGeo(seed + 40, true), outcrops: () => G.topFirst(G.outcropGeo(seed + 71, true)),
+    ...(shadows && S.hour && { pines: () => G.topFirst(G.pineGeo(S, seed + 10, false, true, true)), ...(S.id !== 'inferno' && { firs: () => G.topFirst(G.pineGeo(S, seed + 19, false, true, true)) }) }),
+  };
+  for (const { mesh } of registry) { cull.add(mesh, { veils: mesh.name === 'firs' ? veilNow : undefined, thin: /^(grass|tufts|cobbles)$/.test(mesh.name), far: afar[mesh.name]?.(), cells: /^(watchtower|cottages)/.test(mesh.name) ? 34 : undefined }); yield; }
   const whole = new Map<Scattered, Float32Array>();
   return {
     objects, lights, drawCalls,

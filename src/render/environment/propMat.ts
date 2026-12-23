@@ -9,7 +9,7 @@ import type { BiomeStyle } from './biomes';
 import { nz, col, envTime, ss, bumpNormal, type N } from './tsl';
 import { blown } from './wind';
 import { placed } from '../instances';
-import { surf, triplanar, MEAN, type SetId } from './surfaces';
+import { surf, triplanarLean, MEAN, type SetId } from './surfaces';
 
 export interface PropMatOpts {
   sway?: number; // metres of wind bend at sway weight 1
@@ -36,7 +36,7 @@ export function propMaterial(S: BiomeStyle, o: PropMatOpts = {}): THREE.MeshStan
   let c: N = vc.mul(g1.mul(0.35 * grain).add(1 - 0.17 * grain)).mul(g2.mul(0.25 * grain).add(1 - 0.12 * grain));
   let scanDn: N | null = null;
   if (o.scan) {
-    const t = triplanar(surf(o.scan.id, o.scan.size), P, n, 5);
+    const t = triplanarLean(surf(o.scan.id, o.scan.size), P, n, 5);
     const mean = MEAN[o.scan.id];
     const detail: N = mix(vec3(1), t.c.div(vec3(mean[0], mean[1], mean[2])), o.scan.contrast ?? 0.85);
     // baked AO lives in the vertex colour; keep it soft at the top, deep in crevices and at the base
