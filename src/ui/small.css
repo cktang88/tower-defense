@@ -32,3 +32,10 @@
 #ui.phone #towerpanel:has(.tp-ask) .tp-bars > :nth-child(n + 10) { display: none; } /* its heat: the spells below stay free */
 #ui.phone .insp-wrap { zoom: calc(0.86 / var(--z)); top: 38px; width: 316px; }
 #ui.phone .insp-portrait { height: 0; filter: none; z-index: 3; /* its close button stands over the title */ } #ui.phone .insp-portrait > :not(.insp-x), #ui.phone .insp-portrait::after { display: none; } #ui.phone .insp-title { margin-top: 0; padding-right: 36px; } #ui.phone .insp-x { top: 2px; } #ui.phone .insp-body { max-height: 206px; } #ui.phone .insp-foot small { font-size: 14px; } /* the enemy itself is in view */
+/* the open rune list: its foot already says what changes, and the button that pays must be in sight whole */
+#ui.phone #towerpanel:has(.pk-head) .tp-bars { display: none; }
+#ui.phone .pk .dl { white-space: normal; }
+/* the report opens after every wave: words of a readable size, and the list scrolls instead */
+#ui.phone .ts-panel { zoom: calc(0.8 / var(--z)); width: min(860px, calc((100cqw - 24px) * var(--z) / 0.8)); }
+#ui.phone .ts-list { max-height: max(80px, calc(100cqh * var(--z) / 0.8 - 318px)); }
+#ui.phone .ts-top { margin: 4px 0; } #ui.phone .ts-pick .tw { width: 32px; height: 32px; } #ui.phone .ts-pick:first-child:not(:last-child) { display: none; } /* the best tower is the list's first row */
