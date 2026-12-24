@@ -11,6 +11,8 @@ export interface Spec {
   name: string;
   icon: string;
   blurb: string;
+  /** the fine print, for the Field Guide only */
+  more?: string;
   apply: (s: TowerStats) => void;
   /** signature path: only offered to towers of this delivery */
   delivery?: DeliveryId;
@@ -92,6 +94,7 @@ export const SIGNATURE_SPECS: Spec[] = [
 for (const s of [...SPECS, ...SIGNATURE_SPECS]) { // with the new paths on, the same id is a new path
   const now = NEW_PATHS[s.id], was = Object.getOwnPropertyDescriptors(s);
   if (now) for (const k of ['name', 'icon', 'blurb', 'apply'] as const) Object.defineProperty(s, k, { enumerable: true, get: () => (PATHS.on ? now[k] : undefined) ?? (was[k].get ? (was[k].get as () => unknown).call(s) : was[k].value) });
+  if (now?.more && PATHS.on) s.more = now.more;
 }
 /** the text of a path on the card of this weapon, on a tower that has these paths */
 export const cardText = (s: Spec, d: DeliveryId, has: readonly string[] = []): string => (PATHS.on ? NEW_PATHS[s.id]?.card?.(d, has) : undefined) ?? s.blurb;

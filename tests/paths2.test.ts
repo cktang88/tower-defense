@@ -27,7 +27,7 @@ test('the new paths have old ids, and are off until all weapons are done', () =>
   for (const id of Object.keys(NEW_PATHS)) assert.ok(ids.includes(id), `${id} is no old path`);
   assert.equal(PATHS.on, process.env.PATHS2 !== '0');
 });
-test('no card opens with a percentage', () => { for (const [id, p] of Object.entries(NEW_PATHS)) assert.doesNotMatch(p.blurb, /%/, id); });
+test('no card promises a gain in percent: what a path gives is 1.5× or a new thing it does', () => { for (const [id, p] of Object.entries(NEW_PATHS)) { assert.doesNotMatch(p.blurb, /\+\d|^\S*%/, id); for (const m of p.blurb.matchAll(/\d+% (\w+)/g)) assert.match(m[1], /slower|less/, id); } });
 
 on('Lookout reaches further and leaves alone who is close', () => {
   const w = world(), t = put(w, 'bolt', ['sharpshooter'], px, pz), r = t.stats.range, [near, far] = [crowd(w, [[px + 7, pz]])[0], crowd(w, [[px, pz + r * 0.95]])[0]];
@@ -151,7 +151,7 @@ on('Winch: an ogre goes back eight metres, then four, then two; three guns toget
 on('Whaler: what one of the two suffers, the other suffers more than a third harder, as the card says, and small ones trip over the chain', () => {
   const w = world(), t = put(w, 'harpoon', ['whaler'], px, pz), c = crowd(w, [[px + 12, pz], [px + 12, pz + 8]]), g = crowd(w, [[px + 12, pz + 4]], 1e6, 'goblin'); let ties = 0, down = 0;
   run(w, [...c, ...g], 3, (e) => { ties += e.filter((x) => x.t === 'tie').length; if (w.eDown[g[0].i] > 0) down++; }); assert.ok(ties >= 1); assert.ok(down > 5, 'nobody tripped'); assert.ok(t);
-  const a = w.eHp[c[1].i]; w.time += 0; w.hurt(c[0].i, 1000, 'arcane', 0, false, 9); const r = (a - w.eHp[c[1].i]) / 1000; assert.match(NEW_PATHS.whaler.blurb, /more than a third harder/); assert.ok(r > 1.34 && r < 1.5, `${r}: the card must say so`);
+  const a = w.eHp[c[1].i]; w.time += 0; w.hurt(c[0].i, 1000, 'arcane', 0, false, 9); const r = (a - w.eHp[c[1].i]) / 1000; assert.match(NEW_PATHS.whaler.blurb, /1\.4×/); assert.ok(r > 1.34 && r < 1.5, `${r}: the card must say so`);
 });
 
 // ---- Pulse Obelisk ----
@@ -336,7 +336,7 @@ on('the card of a weapon speaks of that weapon only, and claims no blind spot fo
   assert.match(say('sharpshooter', 'cannon'), /cannot aim/); assert.doesNotMatch(say('sharpshooter', 'nova'), /aim/);
   const w = world(); put(w, 'nova', ['sharpshooter'], px, pz); const c = crowd(w, [[px + 5, pz]]); run(w, c, 6); assert.ok(c[0].lost > 0, 'and the pulse does strike who is close');
   for (const id of ['apotheosis', 'cataclysm']) for (const d of ['bolt', 'cannon', 'beam', 'harpoon'] as DeliveryId[]) assert.doesNotMatch(say(id, d), /Focus Lens|Harpoon/);
-  assert.match(say('apotheosis', 'beam'), /everyone two thirds harder/); assert.match(say('cataclysm', 'harpoon'), /strongest/); assert.match(say('cataclysm', 'bolt'), /crowd/);
+  assert.match(say('apotheosis', 'beam'), /1\.65× damage\./); assert.match(say('cataclysm', 'harpoon'), /strongest/); assert.match(say('cataclysm', 'bolt'), /crowd/);
 });
 
 on('a Prism does not take a sweeping Gatling by itself: it would stop sweeping; by hand it may', () => {
@@ -356,8 +356,29 @@ on('Extinction Event is not offered beside Starfall, where it would do nothing',
 });
 on('Crawlers and Minefield on one tower: both cards say what the pair really does', () => {
   const say = (id: string, has: string[]) => cardText(SIGNATURE_SPECS.find((s) => s.id === id)!, 'mine', has);
-  assert.match(say('minefield', ['shapedcharge']), /wait at the tower/); assert.match(say('minefield', ['clustermine']), /on the roads/);
-  assert.match(say('shapedcharge', ['shapedcharge', 'minefield']), /up to twice as hard/); assert.match(say('shapedcharge', []), /up to five times/);
+  assert.match(say('minefield', ['shapedcharge']), /wait at the tower/); assert.match(say('minefield', ['clustermine']), /leap at it/);
+  assert.match(say('shapedcharge', ['shapedcharge', 'minefield']), /explode once.*up to 2×/); assert.match(say('shapedcharge', []), /explode twice.*up to 5×/);
   const w = world(), t = put(w, 'mine', ['shapedcharge', 'minefield'], px + 8, pz); go(w, 40); const m = w.projectiles.filter((p: any) => p.active && p.kind === 'mine');
   assert.ok(m.length > 20 && m.length <= 40, `${m.length} wait`); assert.ok(m.every((p: any) => Math.hypot(p.x - t.x, p.z - t.z) < 5), 'at the tower');
+});
+
+on('every card is short, and says 1.5× and never "half as far again", which reads like a loss', () => {
+  for (const s of [...SPECS, ...SIGNATURE_SPECS]) for (const d of (s.delivery ? [s.delivery] : ['bolt', 'cannon', 'nova', 'beam', 'boulder']) as DeliveryId[]) for (const has of [[], ['minefield'], ['shapedcharge']]) {
+    const t = cardText(s, d, has), n = t.split(/\s+/).length; assert.ok(n <= 28, `${s.id}: ${n} words`); assert.ok(t.split(/\. /).length <= 3, `${s.id}: too many sentences`);
+    assert.doesNotMatch(t, /half (as|again)|(third|quarter|half) (as|again|farther)|as \w+ again/i, s.id);
+  }
+});
+on('the numbers on the cards are what one hit does: Vulture, Ambush, Lone Giant, Crater, Winch', () => {
+  // what the paths add to one hit, on a small enemy, a big one, and with the condition of the card
+  const hit = (d: DeliveryId, id: string, kind: 'goblin' | 'ogre', set: (w: any, t: any, i: number) => void) => { const w = world(), t = put(w, d, [id], px, pz), i = crowd(w, [[px + 12, pz]], 1, kind)[0].i; set(w, t, i); t.stats.far = t.stats.ail = 0; return w.fed(t, i) as number; };
+  const near = (a: number, b: number, why: string) => assert.ok(Math.abs(a - b) < 0.02, `${why}: ${a}, the card says ${b}`), say = (id: string, d: DeliveryId) => cardText(SPECS.concat(SIGNATURE_SPECS).find((s) => s.id === id)!, d);
+  const ice = (w: any, _t: any, i: number) => { w.eFrozen[i] = 1; w.led.iceBy[i] = 99; };
+  near(hit('bolt', 'ruin', 'goblin', ice), 1.5, 'Vulture'); near(hit('harpoon', 'ruin', 'ogre', ice), 1.5, 'Vulture, Harpoon Gun'); near(hit('bolt', 'ruin', 'ogre', ice), 1.125, 'Vulture, big: a quarter'); near(hit('bolt', 'ruin', 'goblin', () => {}), 0.7, 'Vulture, others');
+  assert.match(say('ruin', 'bolt'), /1\.5× damage to small enemies.*30% less/); assert.match(say('ruin', 'harpoon'), /1\.5× damage to enemies/);
+  near(hit('cannon', 'heavyshot', 'goblin', (w, _t, i) => { w.eMire[i] = w.time + 1; }), 1.6, 'Crater'); assert.match(say('heavyshot', 'cannon'), /1\.6× damage/);
+  near(hit('harpoon', 'winch', 'ogre', (w, _t, i) => { w.winched.set(w.eSerial[i], 1); }), 2, 'Winch'); assert.match(say('winch', 'harpoon'), /2× damage/);
+  for (const [d, k] of [['bolt', 1.85], ['harpoon', 1.65]] as const) {
+    const w = world(), t = put(w, d, ['apotheosis'], px, pz), was = [t.stats.damage, t.stats.range]; t.grown = 60; w.recompile(t); const i = crowd(w, [[px + 12, pz]], 1, 'goblin')[0].i; t.stats.far = t.stats.ail = 0;
+    near((t.stats.damage / was[0]) * w.fed(t, i), k, `Lone Giant, ${d}`); near(t.stats.range / was[1], 1.5, 'its range'); assert.ok(say('apotheosis', d).includes(`${k}×`));
+  }
 });
