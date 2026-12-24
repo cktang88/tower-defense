@@ -5,10 +5,12 @@ import { POWER, POWERS, powerState, smelterPlan, towerWhy, METEORS, METEOR_LAST,
 import { DELIVERIES } from '../sim/components';
 import { recipeAir, type AirLevel } from '../sim/air';
 import { evolutionOf } from '../game/run';
-import { open } from '../game/stages';
-import { explain } from './forge-explain';
+import { open, specTier } from '../game/stages';
+import type { Tower } from '../sim/types';
+import type { Lens } from '../sim/refraction';
+import { explain, rateText, together } from './forge-explain';
 
-export interface BarTip { ico: string; name: string; key?: string; /** one plain sentence */ what: string; when?: string; cost?: string; /** why it cannot be used now */ no?: string; how?: string }
+export interface BarTip { ico: string; name: string; key?: string; /** one plain sentence */ what: string; /** what changes, before and after: [name, before, after, by how much] */ rows?: [string, string, string, string][]; when?: string; cost?: string; /** why it cannot be used now */ no?: string; how?: string }
 
 const coin = (n: number) => `<i class="coin"></i>${n.toLocaleString('en')} gold`;
 const FLY: Record<AirLevel, string> = { yes: 'Hits flyers.', part: 'Hits flyers only in part.', no: 'Cannot hit flyers.' };
@@ -55,12 +57,33 @@ function power(g: Game, id: PowerId): BarTip {
 }
 export const ICON: Record<PowerId, string> = { barricade: 'palisade', post: 'militia', smelter: 'smelter', absorb: 'absorb', meteorstorm: 'a-meteorstorm', singularity: 'a-singularity', tempest: 'a-tempest', zero: 'a-zero' };
 
+/** the button that makes a tower one level better: every number that would grow */
+function upgrade(g: Game, t: Tower): BarTip {
+  const top = { ico: 'level', name: 'Upgrade', key: 'U' };
+  if (t.level >= 10) return { ...top, name: 'Top level', what: 'This tower has reached level 10. It cannot go higher.' };
+  const w = g.world, next = w.levelled(t), a = t.stats, b = next.stats, rows: BarTip['rows'] = [], cost = g.levelCost(t);
+  const n = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e4 ? `${(v / 1e3).toFixed(1)}k` : v >= 100 ? Math.round(v).toLocaleString('en') : String(+v.toFixed(1)));
+  const row = (label: string, was: number, is: number, say = n) => { if (is > was * 1.002) rows.push([label, say(was), say(is), was > 0 ? `+${+((is / was - 1) * 100).toFixed(is / was < 1.1 ? 1 : 0)}%` : '']); };
+  if (next.lens) { // a Prism does no harm itself: it is worth what it adds to the shots of others
+    const L = w.lensFor(t), more = (l: Lens, m: number) => (m * l.damageMul - 1) * 100, pct = (v: number) => `+${Math.round(v)}%`;
+    const add = (label: string, was: number, is: number) => { if (Math.round(is) > Math.round(was)) rows.push([label, pct(was), pct(is), '']); };
+    add('Extra damage', more(L, L.focus), more(next.lens, next.lens.focus)); add('Same element', more(L, L.attuned), more(next.lens, next.lens.attuned));
+  } else {
+    const shots = (s: typeof a) => s.damage * together(t.recipe.delivery, s);
+    row('Damage per second', a.dps * a.rampMax, b.dps * b.rampMax); row('Damage', shots(a), shots(b)); if (rateText(a.rate) !== rateText(b.rate)) row('Fire rate', a.rate, b.rate, rateText);
+  }
+  row('Range', w.effectiveRange(t), next.range, (v) => `${+v.toFixed(1)} m`);
+  const path = specTier(g, t) < 0 && specTier(g, { ...t, level: t.level + 1 }) >= 0;
+  return { ...top, name: `Upgrade to level ${t.level + 1}`, what: 'Makes this tower stronger right away.', rows, when: path ? 'You also choose a path for it, for free.' : undefined, cost: coin(cost), no: w.gold < cost ? `${Math.ceil(cost - w.gold)} more gold needed` : undefined };
+}
+
 /** the explanation for a key, or null when nobody wrote one (tests/powers.test.ts looks for that) */
 export function barTip(g: Game, key: string): BarTip | null {
   const w = g.world;
   if (key in POWER) return power(g, key as PowerId);
   if (key === 'heart') return { ico: 'heart', name: 'Heart', what: 'Every enemy that gets through the gate costs lives. At 0 the run is lost.', when: g.level ? 'Lives do not come back in this battle.' : 'You win back 2 after every wave.', cost: `${Math.max(0, Math.ceil(w.lives)).toLocaleString('en')} of ${w.maxLives.toLocaleString('en')} lives` };
   if (key === 'mana') return { ico: 'mana', name: 'Mana', what: 'Mana pays for the four spells beside it.', when: 'It fills slowly by itself, faster with every kill.', cost: `${Math.floor(g.run.mana)} of 300 mana` };
+  if (key.startsWith('level')) { const t = w.towerById(Number(key.slice(5))); return t ? upgrade(g, t) : null; }
   if (/^speed[\d.]/.test(key)) { const v = Number(key.slice(5)); return { ico: v > 1 ? 'early' : 'begin', name: `Speed ${v === 0.5 ? '½' : v}×`, what: v < 1 ? 'The battle runs at half speed.' : v === 1 ? 'The battle runs at normal speed.' : `The battle runs ${v} times as fast.` }; }
   if (key.startsWith('tower')) {
     const i = Number(key.slice(5)), b = g.run.blueprints[i];
@@ -72,6 +95,6 @@ export function barTip(g: Game, key: string): BarTip | null {
 }
 export function barTipHTML(t: BarTip): string {
   const cost = t.no ? `<div class="bt-cost no"><i class="gi gi-lock"></i> ${t.cost ? `${t.cost}. ` : ''}<b>${t.no}</b></div>` : t.cost ? `<div class="bt-cost">${t.cost}</div>` : '';
-  return `<div class="bt"><div class="bt-head"><i class="gi gi-${t.ico}"></i><b>${t.name}</b>${t.key ? `<kbd>${t.key}</kbd>` : ''}</div><div class="bt-what">${t.what}</div>${t.when ? `<div class="bt-when">${t.when}</div>` : ''}${cost}${t.how && !t.no ? `<div class="bt-how">${t.how}</div>` : ''}</div>`;
+  return `<div class="bt"><div class="bt-head"><i class="gi gi-${t.ico}"></i><b>${t.name}</b>${t.key ? `<kbd>${t.key}</kbd>` : ''}</div><div class="bt-what">${t.what}</div>${t.rows?.length ? `<dl class="bt-rows">${t.rows.map(([k, was, is, by]) => `<dt>${k}</dt><dd>${was}</dd><dd class="to">→ ${is}</dd><dd class="by">${by}</dd>`).join('')}</dl>` : ''}${t.when ? `<div class="bt-when">${t.when}</div>` : ''}${cost}${t.how && !t.no ? `<div class="bt-how">${t.how}</div>` : ''}</div>`;
 }
 export const TIP_KEYS = [...POWERS.map((p) => p.id as string), 'heart', 'mana', ...Object.keys(TOP)];

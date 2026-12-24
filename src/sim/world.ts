@@ -2639,6 +2639,15 @@ export class World implements HordeView {
     return c.stats;
   }
 
+  /** the whole tower as it would be one level higher: its numbers, its reach on the ground and, for a Prism, what its lens does */
+  levelled(t: Tower): { stats: TowerStats; range: number; lens: Lens | null } {
+    const c = { ...t, level: t.level + 1 }, prism = t.recipe.delivery === 'prism';
+    this.recompile(c);
+    const out = { stats: c.stats, range: this.effectiveRange(c), lens: prism ? this.lensFor(c) : null };
+    if (prism) this.recompile(t); // the lens is kept by the tower's id
+    return out;
+  }
+
   recompileAll() { for (const t of this.towers) this.recompile(t); }
 
   xpNeeded(level: number) { return Math.round(10 * Math.pow(1.75, level - 1)); }

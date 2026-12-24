@@ -787,9 +787,11 @@ export class Game {
     if ((CARDS.second || r.satchel && TWO_RUNES.includes(r.spoilWave)) && open(this, 'modifier')) addSeconds(cards, r.seed, r.spoilWave, rerolls, hidden, r.unlocked);
     return cards;
   }
+  /** what is paid for taking none of the reward cards */
+  skipPay(): number { return (60 + this.run.spoilWave * 15) * runRules(this.run).scrapMul; }
   skipDraft() {
     if (this.run.draft?.[0]?.kind === 'satchel') return; // a run needs its first runes
-    const g = (60 + this.run.spoilWave * 15) * runRules(this.run).scrapMul;
+    const g = this.skipPay();
     this.earn(g);
     this.nextSpoil();
     this.toast(`Scrapped the offer for ${g} gold`, 'info', 0);

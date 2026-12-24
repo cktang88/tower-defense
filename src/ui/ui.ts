@@ -339,7 +339,8 @@ export class UI {
     if (!inGame) { this.point(null); this.show('bossbar', false); this.renderModal(); this.keepTip(); return; }
     const w = g.world, r = g.run;
     if (!r.keystoneOffer || r.phase !== 'build') this.stone = false;
-    const fell = tidy(g, this.state, !!this.state.forge || this.stone);
+    if (r.phase !== 'build' || r.swung || w.gold < g.gateCost()) this.gateAsk = false;
+    const fell = tidy(g, this.state, !!this.state.forge || this.stone || this.gateAsk);
     this.tell(fell);
     if (this.state.selected !== this.slotOf) { this.slotOf = this.state.selected; settleSlot(true, this.slotOf); this.more = false; if (this.slotOf !== null) closeSatchel(g); } else if (runeState.offer) settleSlot(false, this.slotOf); // an open slot belongs to its tower
 
@@ -421,7 +422,7 @@ export class UI {
           ${t.resonance ? `<div class="evo-hint" style="color:#d7bcff">${icon('resonance')} Resonating ×${t.resonance}: +${t.resonance * 20}% damage, +${t.resonance * 10}% fire rate</div>` : ''}`}
 `}</div>
           <div class="tp-acts ${choose ? 'one' : ''}">
-            <button class="btn ${choose ? '' : 'primary'} up ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level" title="Upgrade (U): more damage, range and speed">${t.level >= 10 ? 'Top level' : `Upgrade ${pay(g.levelCost(t))}`}</button>
+            <button class="btn ${choose ? '' : 'primary'} up ${w.gold < g.levelCost(t) || t.level >= 10 ? 'disabled' : ''}" data-act="level" data-tip="bar:level${t.id}">${t.level >= 10 ? 'Top level' : `Upgrade ${pay(g.levelCost(t))}`}</button>
             <div class="row three">${choose || !open(g, 'move') ? '' : `<button class="btn small ${this.state.moving === t.id ? 'on' : ''} ${g.moveBlock(t) ? 'disabled' : ''}" data-act="move" title="${esc(g.moveBlock(t) ?? 'Move it to another spot (N). It keeps its level, runes and kills.')}">${r.phase === 'build' ? `Move ${pay(g.moveCost(t))}` : 'Move<small>between waves</small>'}</button>`}
             ${choose ? '' : `<button class="btn small sell" data-act="sell" title="Sell it for half of all the gold spent on it (Delete)">Sell ${coin(g.sellValue(t))}</button>`}
             ${!choose && !open(g, 'forge') && !open(g, 'aim') && !open(g, 'overclock') ? '' : `<button class="btn small ${more ? 'on' : ''}" data-act="more" aria-expanded="${more}" title="${more ? 'Back to the short view' : 'Overclock, aim, the Forge, and every number'}">${more ? 'Less' : 'More'}</button>`}</div>${t.overclock && !more ? `<div class="tp-tiles one">${act('overclock', 'overclock', 'Overclock is on', 'click to stop', 'Double fire rate (O). Builds heat; at 100% it stops and cools down.', true)}</div>` : ''}</div>`);
@@ -472,7 +473,7 @@ export class UI {
     let tip = coach(g, this.state);
     if (this.state.routing === null && open(g, 'prism') && !g.taughtRoutes()) { const c = circuitHint(g, this.state.placing !== null ? r.blueprints[this.state.placing] : null); if (c) tip = { text: c }; }
     const now = performance.now(), said = speak(g, now, {
-      reading: over || r.phase === 'draft' || this.report.open || !!this.state.forge || this.stone || this.menuOpen,
+      reading: over || r.phase === 'draft' || this.report.open || !!this.state.forge || this.stone || this.gateAsk || this.menuOpen,
       busy: this.report.heatOn || !!this.last.fit || now < this.bannerEnds,
       refusal: handLine(this.refusal, (i) => this.towerName(i)), card: this.newsHTML(), tip: tip?.text ?? '',
       plaque: () => (open(g, 'goals') ? goalPlaqueHTML(g, now) : ''),
@@ -506,6 +507,7 @@ export class UI {
     else if (g.run?.phase === 'draft' && g.run.draft) html = this.draftHTML();
     else if (g.run?.phase === 'victory' || g.run?.phase === 'defeat') html = g.level ? levelEndHTML(g) : endHTML(g, this.endDetails);
     else if (this.stone && g.run?.keystoneOffer && g.run.phase === 'build') html = keystoneModalHTML(g);
+    else if (this.gateAsk) html = this.gateHTML();
     else if (st.forge?.open) html = forgeHTML(g, st.forge);
     this.set('modal', html ? `<div class="modal" id="${st.forge?.open && !html.includes('data-screen') ? 'forge' : 'm'}">${html}</div>` : '');
     if (html.includes('class="pt ')) { livePainting(this.els.modal); changePictures(this.els.modal, nextLevel(g.meta)?.id); }
@@ -584,7 +586,7 @@ export class UI {
     return `<div class="panel rw-panel" data-screen><h1>Reward for Wave ${r.spoilWave}</h1>
       <p class="lore" style="text-align:center">Choose one. ${r.draft!.some((c) => c.kind === 'part') ? '<span class="rw-how">A rune is yours for the whole run: each tower you put it in costs gold, but it is never used up. </span>' : ''}${more}${r.adapted ? `<span style="color:#ff8a7a">The horde now wears gear against ${ELEMENT_WORD[r.adapted]}: a second element is the answer.</span>` : ''}</p>
       ${html}
-      <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll <i class="coin"></i>${g.rerollCost()}</button><button class="btn" data-act="skipdraft">Take gold instead</button>${open(g, 'report') && g.world.led.waves.length ? '<button class="btn" data-act="rp-open">Report</button>' : ''}</div></div>`;
+      <div class="btnrow" style="justify-content:center"><button class="btn ${g.world.gold < g.rerollCost() ? 'disabled' : ''}" data-act="reroll">${icon('reroll')} Reroll <i class="coin"></i>${g.rerollCost()}</button><button class="btn" data-act="skipdraft">Take <i class="coin"></i>${g.skipPay()} gold instead</button>${open(g, 'report') && g.world.led.waves.length ? '<button class="btn" data-act="rp-open">Report</button>' : ''}</div></div>`;
   }
 
   // ------------------------------------------------------------------ forge (ui/forge.ts)
@@ -644,6 +646,8 @@ export class UI {
       case 'menu': this.toggleMenu(); break;
       case 'cam': this.onCam(arg); break;
       case 'stone': this.stone = !this.stone; drop(st); break;
+      case 'gate-no': this.answerGate(false); return;
+      case 'gate-yes': this.answerGate(true); return;
       case 'wavemore': this.waveMore = !this.waveMore; break;
       case 'nextspeed': g.speed = g.speed >= 3 || g.speed < 1 ? 1 : g.speed + 1; g.paused = false; break;
       case 'news-ok': this.readNews(); break;
@@ -716,7 +720,7 @@ export class UI {
   levelBegun() {
     // nothing of the last battle stays on the screen, and its undo must not pay out in this one
     Object.assign(runeState, { slot: null, pick: null, offer: null, satchel: false, undo: null });
-    this.more = this.endDetails = this.stone = false; goalState.got = ''; this.refusal = null; this.els.banner.classList.remove('show'); this.report.begin();
+    this.more = this.endDetails = this.stone = this.gateAsk = false; goalState.got = ''; this.refusal = null; this.els.banner.classList.remove('show'); this.report.begin();
     const l = this.game.level; if (l?.forge && !this.game.world.towers.length) { this.openForge({ kind: 'blueprint', index: this.game.run.blueprints.length }); Object.assign(this.state.forge!, { tab: l.forge, walk: true, reach: 1 }); }
   }
   toggleMenu(open = !this.menu) {
@@ -933,6 +937,21 @@ export class UI {
     if (!el || this.els.tip.classList.contains('hidden') || (el.isConnected && el.getClientRects().length)) return;
     const n = document.elementFromPoint(this.mx, this.my)?.closest<HTMLElement>('[data-tip]') ?? null;
     this.tipFor(n, this.mx, this.my);
+  }
+  /** the question before the shut gate is opened for gold */
+  gateAsk = false;
+  /** a click on the shut gate: it asks first when it would cost gold. Shutting it again gives the gold back, so that needs no question */
+  askGate(): void {
+    const g = this.game;
+    if (g.run.phase === 'build' && g.world.gate >= 0 && !g.run.swung && g.world.gold >= g.gateCost()) { this.gateAsk = true; drop(this.state); } else g.swingGates(); // says why when it can not
+    this.render();
+  }
+  answerGate(yes: boolean): void { this.gateAsk = false; if (yes) this.game.swingGates(); this.render(); }
+  private gateHTML(): string {
+    const g = this.game, c = g.gateCost();
+    return `<div class="panel ask-panel" data-screen role="dialog" aria-label="Open this gate?"><h1>Open this gate?</h1>
+      <p>It costs <b><i class="coin"></i>${c} gold</b>. You have ${fmt(g.world.gold)}.</p><p>The other gate shuts, and the next wave comes this way instead. Until the wave starts you can change it back and get the gold back.</p>
+      <div class="btnrow" style="justify-content:center"><button class="btn" data-act="gate-no">Cancel <kbd>Esc</kbd></button><button class="btn primary" data-act="gate-yes">Open for <i class="coin"></i>${c} <kbd>Enter</kbd></button></div></div>`;
   }
   /** T: the next aim, and the panel opens far enough to say which (a Boulder Cradle shows its way there anyway) */
   turnAim(): void {

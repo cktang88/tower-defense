@@ -540,6 +540,7 @@ export class App {
       // a draft or the end-of-run screen is modal; the Forge only answers to F / Esc: keys must not reach the board behind them
       const ph = g.run.phase;
       if (ph === 'draft' || ph === 'victory' || ph === 'defeat') { if (k === ' ') e.preventDefault(); if (k === 'escape') { if (ph === 'draft') this.ui.toggleMenu(); else this.ui.leave(); /* as the button does: a battle of the road leads back to its map */ this.ui.render(); } return; }
+      if (this.ui.gateAsk) { if (k === 'escape' || (k === 'enter' && (e.target as HTMLElement).tagName !== 'BUTTON')) this.ui.answerGate(k === 'enter'); return; } // Tab and Space work its two buttons
       if (this.ui.stone && k !== 'escape') { if (k === ' ' || k === 'tab') e.preventDefault(); return; }
       if (st.forge && k !== 'f' && k !== 'escape') { if (this.ui.forgeKey(k)) e.preventDefault(); return; }
       const o = handKey(g, st, k);
@@ -679,7 +680,7 @@ export class App {
     if (!this.settled || !this.env) return; // its shader is made after the title screen
     const st = this.ui.state, g = this.game, f = this.guideFrame, s = g.meta.settings;
     f.map = g.map; f.shut = g.world.shut; f.bridges = this.env.bridges; f.plan = g.run.plan; f.phase = g.run.phase; f.camera = this.engine.camera; f.dt = dt; f.zoom = uiZoom(s);
-    f.gate = g.run.phase === 'build' && g.world.gate >= 0 ? { cost: g.gateCost(), swung: !!g.run.swung, swing: () => this.game.swingGates() } : null;
+    f.gate = g.run.phase === 'build' && g.world.gate >= 0 ? { cost: g.gateCost(), swung: !!g.run.swung, swing: () => this.ui.askGate() } : null;
     f.setting = (s.routes ?? 'build') as RouteSetting;
     f.open = st.screen === 'game' && !homelandOpen();
     f.at = this.groundValid && st.placing === null && !st.arming && st.routing === null && !st.forge ? this.ground : null;
@@ -940,7 +941,7 @@ export class App {
       offerFresh(g, g.world.towerById(hit)!); st.selected = hit; this.inspector.close();
       this.ui.render(); return;
     }
-    if (hit === null && !holding(st) && g.world.gate >= 0 && nearGate(g.map, x, z)) g.swingGates(); // says why when it does not
+    if (hit === null && !holding(st) && g.world.gate >= 0 && nearGate(g.map, x, z)) { this.ui.askGate(); return; }
     st.selected = hit;
     this.inspector.close();
     this.ui.render();

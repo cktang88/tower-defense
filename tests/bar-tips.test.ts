@@ -102,3 +102,36 @@ test('what a path would do to the bars is gone once nothing under the cursor off
     assert.equal(shown.at(-1), '29,9,30');
   } finally { G.document.elementFromPoint = was; }
 });
+
+test('the Upgrade button says what every number would become, and that is what buying it gives', async () => {
+  const { specTier } = await import('../src/game/stages'), { DELIVERY_IDS } = await import('../src/sim/components') as any;
+  const g = new Game(); g.newRun(3); g.world.gold = 1e6; const at: [number, number][] = [];
+  for (let x = -60; x < 60; x += 5) for (let z = -60; z < 60; z += 5) if (g.canPlace(x, z)) at.push([x, z]);
+  let n = 0;
+  for (const delivery of (DELIVERY_IDS ?? ['bolt', 'cannon', 'arc', 'beam', 'nova', 'prism']) as string[]) {
+    const p = at.find(([x, z]) => g.canPlace(x, z)); if (!p) break;
+    const t = g.placeTower({ ...g.run.blueprints[0], delivery, mods: [], trigger: undefined } as any, ...p)!, key = `level${t.id}`, was = JSON.stringify(t.stats);
+    for (let k = 0; k < 3; k++) {
+      const tip = barTip(g, key)!, html = barTipHTML(tip), next = g.world.levelled(t), choose = specTier(g, t) < 0; assert.ok(tip.rows!.length >= 1, `${delivery}: no gain shown`); assert.doesNotMatch(html, /NaN|undefined|Infinity/);
+      if (!k) assert.equal(JSON.stringify(t.stats), was, 'looking changes nothing');
+      g.buyLevel(t.id); assert.ok(Math.abs(t.stats.damage - next.stats.damage) <= 1e-6 * t.stats.damage && Math.abs(g.world.effectiveRange(t) - next.range) < 1e-6, delivery);
+      if (choose) assert.equal(!!tip.when, specTier(g, t) >= 0, `${delivery}: a path at level ${t.level}`); n++;
+    }
+  }
+  assert.ok(n >= 12); const t = g.world.towers[0]; g.world.gold = 0; assert.match(barTip(g, `level${t.id}`)!.no!, /more gold needed/); t.level = 10; assert.equal(barTip(g, `level${t.id}`)!.name, 'Top level');
+});
+
+test('taking gold instead of a card says how much, and pays that', () => {
+  const g = new Game(); g.newRun(3); g.run.wave = g.run.spoilWave = 4; g.run.phase = 'draft'; g.run.draft = [{ kind: 'gold', amount: 1 } as any];
+  const ui = new UI(g, new El() as any) as any, pay = g.skipPay(), had = g.world.gold; assert.ok(pay > 0); assert.match(ui.draftHTML(), new RegExp(`skipdraft">Take <i class="coin"></i>${pay} gold`)); g.skipDraft(); assert.equal(g.world.gold - had, pay);
+});
+
+test('the shut gate asks before it takes gold; shutting it again does not', async () => {
+  const { LAYOUTS } = await import('../src/sim/map');
+  const g = new Game(); g.newRun(3, { layout: LAYOUTS.findIndex((l) => l.gates) }); g.world.gold = 500; const ui = new UI(g, new El() as any) as any; ui.state.screen = 'game'; const first = g.world.gate, c = g.gateCost();
+  ui.askGate(); assert.ok(ui.gateAsk); assert.equal(g.world.gate, first); assert.equal(g.world.gold, 500); assert.match(ui.gateHTML(), new RegExp(`${c} gold`));
+  ui.answerGate(false); assert.ok(!ui.gateAsk); assert.equal(g.world.gate, first);
+  ui.askGate(); ui.answerGate(true); assert.equal(g.world.gate, 1 - first); assert.equal(g.world.gold, 500 - c);
+  ui.askGate(); assert.ok(!ui.gateAsk); assert.equal(g.world.gate, first); assert.equal(g.world.gold, 500);
+  g.world.gold = 0; ui.askGate(); assert.ok(!ui.gateAsk, 'too poor: it only says so'); assert.equal(g.world.gate, first);
+});

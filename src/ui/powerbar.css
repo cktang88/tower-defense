@@ -33,6 +33,7 @@
 .bt { width: 290px; font-size: 16px; line-height: 1.25; color: #fff; }
 .bt-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; } .bt-head b { flex: 1; font: 700 18px/1.1 'Cinzel'; color: var(--gold-hi); } .bt-head .gi { width: 30px; height: 30px; }
 .bt-when { color: #c6d4e1; margin-top: 3px; } .bt-how { color: #ffe682; margin-top: 3px; }
+.bt-rows { display: grid; grid-template-columns: 1fr auto auto auto; gap: 1px 9px; margin: 6px 0 2px; } .bt-rows dt { color: #d5e0ea; } .bt-rows dd { margin: 0; text-align: right; font-weight: 700; white-space: nowrap; } .bt-rows .to, .bt-rows .by { color: #8dffb0; }
 .bt-cost { font-weight: 700; margin-top: 5px; } .bt-cost .coin { width: 15px; height: 15px; vertical-align: -2px; margin-right: 3px; } .bt-cost.no { color: #ff9c8c; }
 
 /* what is in hand, at the cursor: over the interface only the picture and the name */
@@ -46,4 +47,5 @@
 .abs dl { display: grid; grid-template-columns: 1fr auto auto; gap: 0 10px; margin: 0; } .abs dt { color: #d5e0ea; } .abs dd { margin: 0; text-align: right; font-weight: 700; }
 .abs .up { color: #8dffb0; } .abs .down { color: #ff9c8c; } .abs .gi { width: 18px !important; height: 18px !important; } .abs .abs-do { margin-top: 4px; color: #ffe682; font-weight: 700; }
 .bt-cost .gi-lock { width: 16px; height: 16px; vertical-align: -3px; }
-.tagged 
+.tagged /* a short question over the battlefield */
+#ui .modal .ask-panel { width: 480px; min-width: 0; text-align: center; font-size: 18px; line-height: 1.4; } #ui .modal .ask-panel p { max-width: 460px; margin: 6px auto 12px; font-size: 18px; text-align: center; } .ask-panel .coin { width: 17px; height: 17px; vertical-align: -3px; margin-right: 3px; }
