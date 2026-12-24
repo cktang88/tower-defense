@@ -2,7 +2,7 @@
 // their size and colours. Two ladders, because the graphics card and the processor run out for different reasons:
 //   picture  first the dear parts of the battle paintings' look (rock relief, how near trees and rock go simple, stones and tufts on the ground,
 //            contact shading and the glare pass), then how often shadows are redrawn, at the very end the pass that keeps edges from crawling (post/steady.ts) and, last of all, resolution (never under 0.7 pixels per CSS pixel)
-//   load     effect particles, and how early the crowd switches to its far mesh
+//   load     effect particles, how early the crowd switches to its simpler meshes, and how many triangles it may use
 // Nothing on the ladders rebuilds a shader (that would be a stutter of its own): only sizes, rates and counts change.
 //
 // It steps down after a second of missed frames. It steps up only after a long steady stretch, one rung as a trial, and
@@ -32,10 +32,12 @@ export const PICTURE: readonly Rung[] = [
 /** the last rung that takes only what is extra, and the deepest that still draws every pixel */
 export const EXTRAS = 5, FULL_RES = 7;
 export const LOAD = [
-  { particles: 1, far: 1 },
-  { particles: 0.6, far: 1.3 },
-  { particles: 0.35, far: 1.7 },
+  { particles: 1, far: 1, crowd: 1 },
+  { particles: 0.6, far: 1.6, crowd: 0.5 },
+  { particles: 0.35, far: 2.6, crowd: 0.25 },
 ] as const;
+/** Ultra's crowd: how many times the triangles (horde/levels.ts), and full bodies from this share of the usual size */
+export const LAVISH = { crowd: 4, near: 0.5 };
 
 /** where each setting starts, and how far Auto may go */
 export const START: Record<QualityId, { picture: number; load: number }> = {

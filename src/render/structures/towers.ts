@@ -28,7 +28,7 @@ export interface TowerInst {
   design: TowerDesign; /** the plinth below it, and the spot it was made for */ foot?: THREE.Mesh; footAt?: string;
   root: THREE.Group;
   meshes: THREE.Mesh[];
-  /** the simpler shapes, once they are made; `off`: the camera sees those */ far?: { mesh: THREE.Mesh; far: THREE.Mesh }[]; off?: boolean;
+  /** the simpler shapes for the shadow map, once they are made */ far?: { mesh: THREE.Mesh; far: THREE.Mesh }[];
   head: THREE.Group | null; headY?: number;
   pitch: THREE.Group | null;
   recoil: THREE.Group | null;
@@ -121,9 +121,10 @@ export function instantiate(design: TowerDesign, mat?: THREE.Material, shadows =
   };
 }
 
-/** A tower's simpler shape: the sun's shadow map always draws it, the camera from afar. Vertices are merged on a grid of FAR_STEP metres */
+/** A tower's simpler shape, for the sun's shadow map alone. The camera sees the full one from any height: all the towers of a late run
+ *  are some 300,000 triangles, and the simple one looked smeared at 1440p. Vertices are merged on a grid of FAR_STEP metres */
 const WINDOW = new THREE.Color(1, 0.5, 0.16);
-const FAR_STEP = 0.2, FAR_PX = 3.5;
+const FAR_STEP = 0.2;
 const plain = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry | null>();
 export function* plainJob(list: THREE.BufferGeometry[], scale: number): Generator<void, void> {
   for (const g of list) {
@@ -133,7 +134,7 @@ export function* plainJob(list: THREE.BufferGeometry[], scale: number): Generato
     yield;
   }
 }
-/** hangs the simpler shapes below the full ones; both take turns by layer (render/far.ts) */
+/** hangs the simpler shapes below the full ones, seen by the shadow map only (render/far.ts) */
 export function addPlain(inst: TowerInst): void {
   inst.far = [];
   for (const mesh of inst.meshes.slice()) {
@@ -143,7 +144,6 @@ export function addPlain(inst: TowerInst): void {
     mesh.castShadow = false; mesh.userData.cast = false; mesh.add(far); inst.meshes.push(far); inst.far.push({ mesh, far });
   }
 }
-const showPlain = (inst: TowerInst, off: boolean): void => { inst.off = off; for (const { mesh, far } of inst.far!) { mesh.layers.mask = off ? 0 : 1; far.layers.mask = (off ? 1 : 0) | (1 << SHADOW_ONLY); } };
 
 /** The renderer holds on to what it made for a mesh until the mesh says it is done. The last few dozen say nothing yet:
  *  with nothing left to draw, their shader would be thrown away too and built again for the next tower */
@@ -429,11 +429,7 @@ export class TowerRenderer {
       if (!todo.length) addPlain(inst);
       else if (!this.later) { runNow(plainJob(todo, inst.design.scale)); addPlain(inst); }
       else if (!this.making) { this.making = true; void jobs.add('tower from afar', () => plainJob(todo, inst.design.scale), { priority: PRI.normal }).done.then(() => { this.making = false; }); }
-      if (!inst.far) return;
     }
-    const cam = this.engine.camera, d = cam.position.distanceTo(inst.root.position), px = (FAR_STEP * this.engine.renderer.domElement.height) / (Math.max(1, d) * 2 * Math.tan((cam.fov * Math.PI) / 360));
-    const off = px < FAR_PX * (inst.off ? 1.08 : 1);
-    if (off !== !!inst.off) showPlain(inst, off);
   }
 
   private remove(id: number) {

@@ -13,6 +13,7 @@ import { clipRow, type ClipMeta } from './anim/format';
 import { crowdEdge, goblinSkin, hordeRimK, rotX, rotY } from './material';
 import { crowdLit } from './crowdlight';
 import type { ModelDef } from './models';
+import { GROW } from './levels';
 import { inkU } from '../post/ink';
 
 type N = any;
@@ -29,8 +30,8 @@ const SPAN = [1.42, 1.3, 1.47, 1.6, 2.95, 1.6, 1.5, 1.45];
 /** a pixel covered less than this is left alone */
 export const CUT = 0.12;
 
-/** from 75 to 135 m: how much bigger the small kinds get, and how much stronger the light from behind them */
-const GROW = 0.18, BACK = 0.9;
+/** from 75 to 135 m: how much stronger the light from behind them gets (and how much bigger the small kinds: levels.ts) */
+const BACK = 0.9;
 
 interface Waiting { t: number; geom: THREE.BufferGeometry; tex: THREE.Texture; walk: ClipMeta; modelHeight: number; tone: number; paint?: THREE.Texture }
 

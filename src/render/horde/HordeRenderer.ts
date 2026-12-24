@@ -13,7 +13,7 @@ import { InstPool } from './pool';
 import { loadHordeModels, readHordeModel, makeSkinnedMaterial, animSourceFor, type HordeModel, loadHeroModel, type HeroMaps, type HeroModel } from './skinned';
 import { HordeAnimator, loadHordeAnim, makeAnimTexture, type AnimManifest, type LoadedAnim } from './anim';
 import { RENDER_SCALE } from './scale';
-import { BUDGET, LOD0_SIZE_PER_100M, LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M, ration } from './levels';
+import { BUDGET, LOD0_SIZE_PER_100M, LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M, farGrow, ration } from './levels';
 import { BarRule, barKind } from './bars';
 import { BIG_TYPES, drawnX, drawnZ, isHeavy, slotHash } from './place';
 import { fetchBytes } from '../../load/net';
@@ -102,6 +102,8 @@ export class HordeRenderer {
   /** where the far mesh takes over (quality settings may raise it) */
   farSize = LOD2_SIZE_PER_100M;
   quadSize = QUAD_SIZE_PER_100M;
+  /** the size a full body starts at, and the share of the triangle budget: both by the picture setting (perf/quality.ts) */
+  nearSize = LOD0_SIZE_PER_100M; budget = 1;
   /** how much larger than usual a foe must be for each level, to keep its cap */
   private strict = [1, 1, 1]; // the few heavies feel only its square root: a horde around them must not cost them their detail
   /** the level each foe was drawn at last (3 = quad) */
@@ -410,8 +412,8 @@ export class HordeRenderer {
     for (const l of this.skin) for (const p of l) p.count = 0;
     for (const c of this.closeUps.values()) if (c) c.pool.count = 0;
     this.shield.count = this.mound.count = this.bars.count = this.blobs.count = this.dust.count = 0;
-    ration(this.strict, this.lodTris); this.lodTris.fill(0);
-    const nearSize = LOD0_SIZE_PER_100M * this.strict[0], bigSize = LOD0_SIZE_PER_100M * Math.sqrt(this.strict[0]), midSize = Math.max(this.farSize * this.strict[1], this.quadSize * this.strict[2]), quadSize = this.quadSize * this.strict[2];
+    ration(this.strict, this.lodTris, this.budget); this.lodTris.fill(0);
+    const nearSize = this.nearSize * this.strict[0], bigSize = this.nearSize * Math.sqrt(this.strict[0]), midSize = Math.max(this.farSize * this.strict[1], this.quadSize * this.strict[2]), quadSize = this.quadSize * this.strict[2];
     this.lodCount.fill(0);
     if (!this.lazy && typeof this.engine.renderer?.setRenderTarget === 'function') this.far.bake(this.engine.renderer); updateCrowdLight(this.engine.scene); exposeCrowd(this.biome, this.engine.post ? this.engine.post.foeExposure : this.engine.renderer?.toneMappingExposure ?? 0, !!this.engine.post); this.far.begin();
     const n = Math.min(v.eCount, MAX_ENEMIES);
@@ -493,7 +495,7 @@ export class HordeRenderer {
       if (an && this.far.slot[t] >= 0 && (v.eAffix[i] & 255) === 0) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz, dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz), Hh = m.height * sc;
         const ox = v.eX[i] - qx, oz = v.eZ[i] - qz;
-        if ((this.lodTris[2] >= BUDGET[2] * 1.5 || Hh * 100 < quadSize * dist * (0.82 + 0.36 * this.seed[i]) * (this.level[i] === 3 ? 1.04 : 0.96)) && ox * ox + oz * oz > 49 && this.far.pool.ensure(this.far.pool.count)) {
+        if ((this.lodTris[2] >= BUDGET[2] * this.budget * 1.5 || Hh * 100 < quadSize * dist * (0.82 + 0.36 * this.seed[i]) * (this.level[i] === 3 ? 1.04 : 0.96)) && ox * ox + oz * oz > 49 && this.far.pool.ensure(this.far.pool.count)) {
           // written out here instead of a call with nine numbers: each would be boxed, for every foe, every frame
           const F = this.far.pool.data, f = this.far.pool.count++ * 8;
           F[f] = x; F[f + 1] = y + m.spec.hover; F[f + 2] = z; F[f + 3] = yaw; F[f + 4] = Hh; F[f + 5] = this.far.slot[t] + Math.min(0.98, dissolve); F[f + 6] = an.phase[i]; F[f + 7] = this.seed[i];
@@ -518,7 +520,7 @@ export class HordeRenderer {
       }
 
       // body: skinned LOD pick by projected size, else the procedural pool
-      let body: InstPool;
+      let body: InstPool, grow = 1;
       const sk = skinned && (this.skin[t]?.length ?? 0) > 0;
       if (sk) {
         const ddx = x - cx, ddy = y - cy, ddz = z - cz;
@@ -527,6 +529,7 @@ export class HordeRenderer {
         // the friends beside the inspected unit share its portrait: full mesh for them too
         const q = this.closeUpSlot, beside = q >= 0 && (v.eX[i] - v.eX[q]) ** 2 + (v.eZ[i] - v.eZ[q]) ** 2 < 49;
         const size = m.height * sc * 100;
+        grow = farGrow(dist, m.height * sc);
         const was = this.level[i]; // 8% between coming and going
         const lod = beside || i === this.closeUpSlot || size > (this.isHeavy[t] ? bigSize : nearSize) * dist * (was <= 0 ? 0.96 : 1.04) ? 0 : size > midSize * dist * (was <= 1 ? 0.96 : 1.04) || this.skin[t].length < 3 ? 1 : 2;
         this.level[i] = lod;
@@ -539,7 +542,7 @@ export class HordeRenderer {
       body.count++;
       const A = body.data, o = k * body.stride;
       A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = v.eAir[i] && an ? yaw + an.roll[i] * 1.6 : yaw;
-      A[o + 4] = sc; A[o + 5] = v.eAir[i] ? v.eSpin[i] : 0;
+      A[o + 4] = sc * grow; A[o + 5] = v.eAir[i] ? v.eSpin[i] : 0;
       if (sk && an) { A[o + 6] = an.pitch[i]; A[o + 7] = an.roll[i]; } else { A[o + 6] = v.eAnim[i]; A[o + 7] = this.clock[i]; }
       // hit: a short rim-kick pulse with a cooldown (sustained fire can't keep a unit lit); big bodies barely flicker
       const fl = v.eFlash[i];

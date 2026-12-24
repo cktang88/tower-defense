@@ -3,11 +3,11 @@ import type * as THREE from 'three/webgpu';
 import type { Engine } from '../render/engine';
 import type { FxRenderer } from '../render/fx';
 import type { HordeRenderer } from '../render/horde';
-import { LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M } from '../render/horde/levels';
+import { LOD0_SIZE_PER_100M, LOD2_SIZE_PER_100M, QUAD_SIZE_PER_100M } from '../render/horde/levels';
 import { thrift } from '../render/environment/plain';
 import { Eased } from './ease';
 import { perf, HITCH_MS } from './monitor';
-import { Governor, LOAD, PICTURE, ShadowBeat, shadowEvery, type QualityId } from './governor';
+import { Governor, LAVISH, LOAD, PICTURE, ShadowBeat, shadowEvery, type QualityId } from './governor';
 
 const KEY = 'cataclysm-foundry-auto-quality-2'; // 2: more rungs
 const saved = (): { picture: number; load: number } | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
@@ -34,6 +34,8 @@ export class Quality {
     engine.setScale(p.scale);
     engine.post?.setGlare(p.glareEvery); engine.post?.setSteady(p.steady);
     horde.farSize = LOD2_SIZE_PER_100M * l.far; horde.quadSize = QUAD_SIZE_PER_100M * l.far;
+    const ultra = this.governor.quality === 'ultra';
+    horde.budget = l.crowd * (ultra ? LAVISH.crowd : 1); horde.nearSize = LOD0_SIZE_PER_100M * l.far * (ultra ? LAVISH.near : 1);
     fx.detail = l.particles;
   }
 

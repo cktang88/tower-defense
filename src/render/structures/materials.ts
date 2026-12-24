@@ -122,7 +122,7 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const sX = samp(vec2(dq.z, dq.y)), sY = samp(vec2(dq.x, dq.z)), sZ = samp(vec2(dq.x, dq.y));
   // from afar, where a pixel is wider than a chisel mark, grain and mirrors only glitter: metal goes dull and stone smooth (nothing changes up to zoom 70 or so)
   const afar = smoothstep(0.05, 0.075, length(fwidth(p)).mul(0.7)).mul(step(0.001, sOutline));
-  const dK = uDetail.mul(afar.mul(0.75).oneMinus()).mul(float(1).sub(aMat.z.min(1)));
+  const dK = uDetail.mul(afar.oneMinus()).mul(float(1).sub(aMat.z.min(1)));
   const dLum = sX.x.mul(wT.x).add(sY.x.mul(wT.y)).add(sZ.x.mul(wT.z)).sub(0.5).mul(2.2).mul(dK);
   const tX = sX.yz.mul(2).sub(1), tY = sY.yz.mul(2).sub(1), tZ = sZ.yz.mul(2).sub(1);
   const pert = vec3(0, tX.y, tX.x).mul(wT.x).add(vec3(tY.x, 0, tY.y).mul(wT.y)).add(vec3(tZ.x, tZ.y, 0).mul(wT.z));
@@ -165,9 +165,9 @@ export function structureMaterial(wrecked = false): THREE.MeshStandardNodeMateri
   const ny = normalWorld.y;
   const fill = mix(vec3(0.085, 0.078, 0.068), vec3(0.065, 0.07, 0.08), ny.mul(0.5).add(0.5)).mul(float(1).sub(aMat.y.mul(0.7)));
   // faint rim light on masonry so silhouettes (and rubble) separate from the ground in dim light
-  const eRim = albedo.mul(rim(3)).mul(stoneK).mul(0.22).mul(uFill)
+  const eRim = albedo.mul(rim(3)).mul(stoneK).mul(0.22).mul(uFill).mul(afar.oneMinus())
     // towers: a cool-warm silhouette rim (kept well under the bloom threshold) to cut the shape out of the ground
-    .add(mix(vec3(0.75, 0.8, 0.9), vec3(1.0, 0.9, 0.75), normalWorld.y.mul(0.5).add(0.5)).mul(smoothstep(0.45, 0.95, rim(1.5))).mul(sOutline).mul(0.32));
+    .add(mix(vec3(0.75, 0.8, 0.9), vec3(1.0, 0.9, 0.75), normalWorld.y.mul(0.5).add(0.5)).mul(smoothstep(0.45, 0.95, rim(1.5))).mul(sOutline).mul(0.32).mul(afar.mul(0.6).oneMinus())); // on a hundred facets smaller than a pixel it is only speckle
   m.emissiveNode = eBase.mul(shine as any).add(eHeat).add(eSmoulder).add(eSel).add(eRim).add(albedo.mul(fill).mul(uFill));
   if (wrecked) {
     m.side = THREE.DoubleSide;
