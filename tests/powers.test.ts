@@ -12,7 +12,7 @@ const store: Record<string, string> = {};
 
 const { Game } = await import('../src/game/game');
 const { POWERS, POWER, aimAt, powerState, smelterPlan, spellReach } = await import('../src/game/powers');
-const { handKey, holding, takePower, takeTower, takeRoute, stepBack, tidy, useAt, useOn } = await import('../src/game/hand');
+const { handKey, holding, spotWhy, clickSlack, takePower, takeTower, takeRoute, stepBack, tidy, useAt, useOn } = await import('../src/game/hand');
 const { ENEMY_INDEX, ENEMY_TYPES } = await import('../src/sim/enemies');
 const { ABILITIES } = await import('../src/game/run');
 const { pathPoint, FORTRESS } = await import('../src/sim/map');
@@ -256,4 +256,31 @@ test('one Meteor Storm takes 10 to 20% of a Warlord who stands in the middle, wh
     if (process.env.T) console.log(all);
     assert.ok(took[29] <= 0.2 && took[0] >= 0.1, all);
   }
+});
+
+test('the four spells are used for different things: how long each lasts, and what a Tempest does in its ten seconds', () => {
+  const g = fight(make()), w = g.world, x = HERE.x, z = HERE.z, end = (id: string) => { g.run.mana = 300; g.castAbility(g.abilities.find((a) => a.id === id)!, 60, 60); return g.casts[id].time; };
+  const secs = ['meteorstorm', 'zero', 'singularity', 'tempest'].map(end); assert.deepEqual(secs.map(Math.round), [2, 4, 6, 10]);
+  for (let k = 0; k < 480; k++) w.tick(1 / 40); // those are over
+  const all = crowd(g, x, z, 10, 4.1); for (const i of all) { w.eMaxHp[i] = w.eHp[i] = 1e6; w.eSpeed[i] = 0; w.eShield[i] = 500; } const big = all[0]; w.eType[big] = ENEMY_INDEX.ogre;
+  w.events.length = 0; g.run.mana = 300; g.castAbility(g.abilities.find((a) => a.id === 'tempest')!, x, z);
+  assert.ok(all.slice(1).every((i) => w.eShield[i] === 0), 'shields of small ones are gone'); assert.ok(w.eShield[big] > 0, 'a big one keeps his');
+  assert.ok(w.events.some((e) => e.t === 'arc' && e.sky), 'bolts out of the sky'); const log: number[] = [];
+  for (let k = 0; k < 440; k++) { const was = w.eHp[all[1]]; w.tick(1 / 40); if (w.eHp[all[1]] < was) log.push(k); }
+  assert.ok(log.length >= 15, `struck ${log.length} times`); assert.ok(log.at(-1)! > 360 && log.at(-1)! < 400, `the last after ${log.at(-1)! / 40} s`);
+});
+
+test('a green tower in the hand can be set down: the preview and the click ask the same, and a click that slips is no drag', () => {
+  for (const own of [false, true]) { // a new one, and one picked up to move
+    let green = 0, red = 0;
+    const g = make(50000), at = spot(g, (x, z) => g.canPlace(x, z)), t = g.placeTower(g.run.blueprints[0], ...at)!;
+    for (let k = 0; k < 160; k++) {
+      const x = -60 + (k * 37.3) % 120, z = -60 + (k * 53.9) % 120, h: Hand = { ...hand(), ...(own ? { moving: t.id } : { placing: 0 }) }, why = spotWhy(g, h, x, z), o = useAt(g, h, x, z, false)!;
+      assert.equal(o.did, why ? 'refused' : 'built', `${x.toFixed(1)}, ${z.toFixed(1)}: ${why || 'green'} and then ${o.why ?? o.did}`); if (why) red++; else green++;
+      g.world.gold = 1e6;
+    }
+    assert.ok(green > 5 && red > 5, `${green} green, ${red} red`);
+  }
+  const g = make(0); assert.ok(spotWhy(g, { ...hand(), placing: 0 }, ...spot(g, (x, z) => g.canPlace(x, z))), 'no gold is not green');
+  assert.ok(clickSlack({ ...hand(), placing: 0 }) >= 20); assert.ok(clickSlack(hand()) <= 6);
 });

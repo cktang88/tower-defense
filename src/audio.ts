@@ -519,7 +519,7 @@ export class Sfx {
     for (const e of events) {
       switch (e.t) {
         case 'muzzle': this.play(e.delivery === 'cannon' ? 'siege' : e.delivery === 'harpoon' ? 'harpoon' : e.delivery === 'meteor' ? 'cannon' : e.delivery === 'arc' ? (e.element === 'lightning' ? 'crackle' : 'zap') : e.delivery === 'bolt' ? 'gatling' : e.delivery === 'summon' ? 'kiln' : 'bolt'); break;
-        case 'arc': this.play(e.element === 'lightning' ? 'crackle' : 'zap'); break;
+        case 'arc': if (e.sky) this.play('thunder'); this.play(e.element === 'lightning' ? 'crackle' : 'zap'); break;
         case 'explode':
           if (e.mine) { this.play('mine'); break; }
           if (e.slam) { this.play(e.slam >= 1 ? 'slam' : 'boom'); break; }

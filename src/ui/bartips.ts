@@ -1,7 +1,7 @@
 // The little explanation of everything in the battle view: what it is, when to use it, what it costs, how. Four short
 // lines in the same order for all, numbers from the rules. An element asks for one with data-tip="bar:<key>".
 import type { Game } from '../game/game';
-import { POWER, POWERS, powerState, smelterPlan, towerWhy, METEORS, METEOR_LAST, COLLAPSE_TIME, FREEZE_TIME, TEMPEST_MAX, MAX_WALLS, MAX_POSTS, MAX_SMELTERS, type PowerId } from '../game/powers';
+import { POWER, POWERS, powerState, smelterPlan, towerWhy, METEORS, METEOR_LAST, COLLAPSE_TIME, FREEZE_TIME, TEMPEST_TIME, MAX_WALLS, MAX_POSTS, MAX_SMELTERS, type PowerId } from '../game/powers';
 import { DELIVERIES } from '../sim/components';
 import { recipeAir, type AirLevel } from '../sim/air';
 import { evolutionOf } from '../game/run';
@@ -43,9 +43,9 @@ function power(g: Game, id: PowerId): BarTip {
     post: ['Three spearmen who stand on a road and fight.', `Best near the gate. ${w.posts.length} of ${MAX_POSTS} built. Cannot hit flyers.`],
     smelter: ['A building that pays you gold after every wave.', w.smelters.length >= MAX_SMELTERS ? `Each pays ${sp.next} gold after this wave.` : sp.even ? `Build early. It pays for itself in ${sp.inWaves} waves.` : 'Too late: it will not pay for itself before the run ends.'],
     absorb: ['One tower takes another into itself, with its element and its runes.', 'You see what you gain and lose before you pay.'],
-    meteorstorm: [`${METEORS} meteors fall on the area you pick, within ${Math.round(METEOR_LAST)} seconds.`, 'Best on a crowd that is slow or held. Hits flyers.'],
+    meteorstorm: [`${METEORS} meteors fall on the area you pick, within ${Math.round(METEOR_LAST)} seconds. The hardest hits of all spells.`, 'Best on tough enemies, or a crowd that is held. Hits flyers.'],
     singularity: [`A black hole pulls enemies in for ${COLLAPSE_TIME} seconds, then throws them away.`, 'Best on a crowd near your towers. Hits flyers.'],
-    tempest: [`Lightning strikes up to ${TEMPEST_MAX} enemies at once.`, 'Best on the biggest crowd. Hits flyers.'],
+    tempest: [`A thunderstorm that stays for ${TEMPEST_TIME} seconds and strikes everyone in it. It strips the shields of small enemies.`, 'Best ahead of the horde, where all of it walks through. Hits flyers.'],
     zero: [`Freezes every enemy in the area for ${FREEZE_TIME} seconds.`, 'Best when enemies are about to break through. Bosses do not freeze.'],
   };
   const [what, when] = by[id];

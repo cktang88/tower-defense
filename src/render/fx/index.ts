@@ -840,9 +840,17 @@ export class FxRenderer {
       case 'haul': return this.paths.haul(e);
       case 'pit': return this.paths.pit(e);
       case 'lob': if (this.paths.lob(e)) return; return this.decal(false, e.x, e.y + 0.09, e.z, e.radius, LOOK[e.element].body, 0.42, e.delay, DGLOW.WARN, true);
+      case 'tempest': // the ground under it: every stroke keeps the same mark alight
+        this.decal(false, e.x, e.y + 0.09, e.z, e.radius, LOOK.lightning.body, 0.55, e.secs + 0.5, DGLOW.RUNE, false, 0); return;
       case 'arc': {
         const L = LOOK[e.element];
         const hop = e.hop ?? 0;
+        if (e.sky) { // Tempest: a thick bolt, a thin one beside it, and a ring where it struck
+          this.lightning.spawn(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, L.body, L.edge, 1.5, 0.34);
+          this.lightning.spawn(e.x0 - 5, e.y0, e.z0 + 3, e.x1, e.y1, e.z1, L.core, L.body, 0.5, 0.2);
+          this.flash(e.x1, e.y1, e.z1, 1.4, 5, L.body, 2, 0.2, SPR.STAR, 6); this.flash(e.x1, e.y1, e.z1, 0.8, 6, L.accent, 1.5, 0.3, SPR.RING);
+          return;
+        }
         // the zap off the prong is the fattest; each chain jump is thinner, so the path reads tower -> 1 -> 2 -> 3
         const w = (e.element === 'lightning' ? 0.55 : 0.4) * (hop === 0 ? 1.25 : Math.pow(0.82, hop));
         this.lightning.spawn(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, e.element === 'lightning' ? L.body : L.core, e.element === 'lightning' ? L.edge : L.body, w, hop === 0 ? 0.26 : 0.3);

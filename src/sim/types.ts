@@ -179,7 +179,9 @@ export type FxEvent =
   | /** Crater: a pit whose edge has to be climbed */ { t: 'pit'; x: number; y: number; z: number; radius: number; stay: number; element: ElementId }
   | { t: 'lob'; x: number; y: number; z: number; radius: number; delay: number; element: ElementId }
   /** hop: 0 = leaves the tower, 1.. = chain jump n between enemies */
-  | { t: 'arc'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; hop?: number }
+  | { t: 'arc'; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; element: ElementId; hop?: number; /** a bolt of the spell Tempest, out of the sky */ sky?: boolean }
+  /** a Tempest strikes: how far it reaches, and seconds until the next stroke */
+  | { t: 'tempest'; x: number; y: number; z: number; radius: number; secs: number }
   | { t: 'death'; x: number; y: number; z: number; type: number; element: ElementId; scale: number; fell?: boolean }
   /** a shield-wall took the brunt of a blast for the foe at x,y,z; x1,y1,z1 is the bearer. Render only, at most 8 a tick */
   /** a geared foe shrugged off a hit of the element it is armed against. Render only: once a second per foe, at most 6 a tick */

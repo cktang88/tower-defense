@@ -30,7 +30,7 @@ import type { PowerId } from './powers';
 import { needWhy } from './hand';
 import { OLD_START, OWN_OFTEN, RUNE_SHARE, SATCHELS, SURE_RUNES, TWO_RUNES, enoughTrios, mayTake, rollRune, rollSatchels } from './satchels';
 import { INERT } from '../sim/inert';
-import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, METEORS, TEMPEST_MAX, spellReach } from './powers';
+import { COLLAPSE_TIME, FREEZE_TIME, METEOR_BLAST, METEOR_SHARE, METEOR_LAST, METEORS, TEMPEST_TIME, spellReach } from './powers';
 import {
   RELIC_BY_ID, RELICS, rollDraft, addSeconds, CARDS, spoilOf, CHAMPION_KEYSTONE, LAW_WAVES, rollRoads, ROADS, loadMeta, saveMeta, store, evolutionOf, ABILITIES, partKey, partCategory,
   type DraftCard, type Meta, type Ability,
@@ -1163,7 +1163,7 @@ export class Game {
     const w = this.world;
     const y = floorAt(this.map, x, z, at);
     const power = 60 + r.wave * 28;
-    const time = { meteorstorm: METEOR_LAST, singularity: COLLAPSE_TIME * (w.relics.eventHorizon ? 1.5 : 1), zero: FREEZE_TIME }[a.id as string];
+    const time = { meteorstorm: METEOR_LAST, singularity: COLLAPSE_TIME * (w.relics.eventHorizon ? 1.5 : 1), zero: FREEZE_TIME, tempest: TEMPEST_TIME }[a.id as string];
     if (time) this.casts[a.id] = { end: w.time + time, time };
     switch (a.id) {
       case 'meteorstorm':
@@ -1181,14 +1181,7 @@ export class Game {
         break;
       case 'tempest': {
         w.events.push({ t: 'cast', spell: 'storm', element: 'lightning', x0: x, y0: y + 25, z0: z, x1: x, y1: y + 1, z1: z, power: 2 });
-        const hits = w.near(x, z, spellReach(this, a)).slice(0, TEMPEST_MAX);
-        let px = x, py = y + 18, pz = z;
-        for (const i of hits) {
-          const ny = w.hitY(i);
-          w.events.push({ t: 'arc', x0: px, y0: py, z0: pz, x1: w.eX[i], y1: ny, z1: w.eZ[i], element: 'lightning' });
-          w.hurt(i, power, 'lightning', 0, false, 1);
-          px = w.eX[i]; py = ny; pz = w.eZ[i];
-        }
+        w.tempest(x, y, z, spellReach(this, a), power);
         break;
       }
       case 'zero': {

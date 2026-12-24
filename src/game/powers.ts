@@ -5,7 +5,7 @@ import type { Ability } from './run';
 import { runRules } from './meta';
 import { CHASM_FLOOR, FORTRESS, LEVEL_GAP, canBuild, floorAt, heightAt, overEdge, pathPoint, pathSeg, roadAt, roadHere, roadName } from '../sim/map';
 import { TOTAL_WAVES } from '../sim/waves';
-import { POST_LEASH, VORTEX_REACH, WALL_HALF } from '../sim/world';
+import { POST_LEASH, TEMPEST, VORTEX_REACH, WALL_HALF } from '../sim/world';
 
 export type SpellId = 'meteorstorm' | 'singularity' | 'tempest' | 'zero';
 export type PowerId = 'barricade' | 'post' | 'smelter' | 'absorb' | SpellId;
@@ -30,7 +30,7 @@ export const SMELTER_R = 2.8;
 export const METEOR_BLAST = 4.5, METEORS = 12, METEOR_LAST = 0.6 + (METEORS - 1) * 0.15;
 /** a meteor takes at least this share of the full health of what it hits, so that a boss feels it, however much he has: a storm on him takes 10% at least (half of them always reach him) and never more than 20% */
 export const METEOR_SHARE = 0.15 / METEORS;
-export const COLLAPSE_TIME = 5, FREEZE_TIME = 4, TEMPEST_MAX = 120;
+export const COLLAPSE_TIME = 6, FREEZE_TIME = 4, TEMPEST_MAX = TEMPEST.most, TEMPEST_TIME = TEMPEST.strokes * TEMPEST.every;
 
 // ------------------------------------------------------------------ can it be used?
 export type Kind = 'ready' | 'cooling' | 'poor' | 'blocked';

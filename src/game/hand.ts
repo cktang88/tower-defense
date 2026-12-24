@@ -190,10 +190,23 @@ export function tidy(g: Game, h: Hand, covered: boolean): Outcome | null {
   return null;
 }
 
+/** Why the tower in the hand (new, or picked up to move) can not stand at (x, z), or ''. The preview is green exactly when this is '': the click asks the same. */
+export function spotWhy(g: Game, h: Hand, x: number, z: number): string {
+  if (h.placing !== null) return towerWhy(g, h.placing) || buildWhy(g, x, z) || onlyPrism(g, g.run.blueprints[h.placing], x, z) || needWhy(g, h, x, z);
+  const t = h.moving != null ? w0(g, h.moving) : undefined;
+  return !t ? 'Not here' : g.moveBlock(t) || (g.canPlace(x, z, t.id) ? '' : buildWhy(g, x, z) || 'Not here') || needWhy(g, h, x, z);
+}
+function onlyPrism(g: Game, r: Recipe, x: number, z: number): string {
+  const c = g.level?.crystal, s = g.siteAt(x, z);
+  return c && s && r.delivery !== 'prism' && s[0] === c[0] && s[1] === c[1] ? 'Only a Prism fits here' : '';
+}
+/** how far the pointer may slide between press and release and still click: with something in the hand a click must not turn into dragging the map */
+export const clickSlack = (h: Hand): number => (holding(h) ? 24 : 5);
+
 /** A click on the ground with a tower or a power in hand. A spot that does not work keeps it in hand and costs nothing. */
 export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean, y?: number): Outcome | null {
   if (h.placing !== null) {
-    const slot = h.placing, b = g.run.blueprints[slot], why = towerWhy(g, slot) || buildWhy(g, x, z) || needWhy(g, h, x, z);
+    const slot = h.placing, b = g.run.blueprints[slot], why = spotWhy(g, h, x, z);
     if (why) return { did: 'refused', slot, why };
     h.placing = null; // paying redraws the panels: an empty hand has nothing to complain about
     const t: Tower | null = g.placeTower(b, x, z);
@@ -204,7 +217,7 @@ export function useAt(g: Game, h: Hand, x: number, z: number, more: boolean, y?:
     return t ? { did: 'built', slot, at: { x: t.x, z: t.z, r: 3.2 } } : { did: 'refused', slot, why: 'Not here' };
   }
   if (h.moving != null) {
-    const t = w0(g, h.moving), why = !t ? 'Not here' : g.moveBlock(t) || (g.canPlace(x, z, t.id) ? '' : buildWhy(g, x, z) || 'Not here') || needWhy(g, h, x, z);
+    const t = w0(g, h.moving), why = spotWhy(g, h, x, z);
     if (!t || why) return { did: 'refused', why };
     const hung = handLine(g, h, x, floorOf(g.map, x, z), z);
     const at = (handThrow(g, h, x, floorOf(g.map, x, z), z)?.on ?? hung?.on) as { key?: number } | null | undefined;

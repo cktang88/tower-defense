@@ -81,8 +81,8 @@ export function evolutionOf(r: Recipe): Evolution | null {
 export interface Ability { id: 'meteorstorm' | 'singularity' | 'tempest' | 'zero'; name: string; icon: string; cost: number; radius: number; blurb: string; key: string }
 export const ABILITIES: Ability[] = [
   { id: 'meteorstorm', name: 'Meteor Storm', icon: '☄', cost: 100, radius: 12, key: 'Z', blurb: 'Rain 12 meteors on the target area. Together they take 10 to 20% of a Warlord\'s health, and they break wards.' },
-  { id: 'singularity', name: 'Collapse', icon: '◎', cost: 140, radius: 14, key: 'X', blurb: 'A huge black hole pulls everything in for 5s, then throws it.' },
-  { id: 'tempest', name: 'Tempest', icon: 'ϟ', cost: 80, radius: 18, key: 'C', blurb: 'Lightning chains through up to 120 enemies.' },
+  { id: 'singularity', name: 'Collapse', icon: '◎', cost: 140, radius: 14, key: 'X', blurb: 'A huge black hole pulls everything in for 6s, then throws it.' },
+  { id: 'tempest', name: 'Tempest', icon: 'ϟ', cost: 80, radius: 18, key: 'C', blurb: 'A thunderstorm that stays for 10s. It strikes everyone who walks through and strips shields.' },
   { id: 'zero', name: 'Freeze', icon: '❄', cost: 90, radius: 16, key: 'V', blurb: 'Freeze everything in the area solid. Warlords only take damage.' },
 ];
 

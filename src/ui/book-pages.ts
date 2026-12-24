@@ -7,7 +7,7 @@ import { flags } from '../flags';
 import { FOR_ONE } from './jobs';
 import type { Game } from '../game/game';
 import { COPY_STEP, INTEREST, INTEREST_MAX, MEND, MOVE_SHARE, PRICE, SELL_SHARE } from '../game/game';
-import { MAX_POSTS, MAX_SMELTERS, MAX_WALLS, METEORS, COLLAPSE_TIME, FREEZE_TIME, TEMPEST_MAX } from '../game/powers';
+import { MAX_POSTS, MAX_SMELTERS, MAX_WALLS, METEORS, COLLAPSE_TIME, FREEZE_TIME, TEMPEST_TIME } from '../game/powers';
 import { ABILITIES, EVENTS, EVOLUTIONS, RELICS, ROADS } from '../game/run';
 import { DANGER_ESSENCE, LADDER, MAX_DANGER } from '../game/danger';
 import { KEEPSAKES, LORE as TALES, MASTERS, prog, sealedBy } from '../game/meta';
@@ -261,7 +261,7 @@ export const DEFS: Record<string, Def> = {
     cataclysm: { first: 'spell|spells|magic|cast', says: 'Press a spell’s key, then click the horde. Mana pays for it.', scene: 'i:mana > i:a-meteorstorm', facts: ABILITIES.map((a): Fact => [`a-${a.id}`, a.key, a.name]), see: 'mana ab:meteorstorm ab:zero ab:tempest ab:singularity' },
     'ab:meteorstorm': { step: 'meteorstorm', says: 'Meteors fall on the place you click. It hurts even a Warlord.', facts: [['a-meteorstorm', 'Z', 'casts it'], ['mana', `${spell('meteorstorm').cost}`, 'mana'], ['x-meteor', `${METEORS}`, 'meteors']], scene: 'i:a-meteorstorm > f:goblin*3', see: 'cataclysm mana foe:boss' },
     'ab:singularity': { step: 'singularity', says: 'A black hole pulls a crowd together, then throws it away.', facts: [['a-singularity', 'X', 'casts it'], ['mana', `${spell('singularity').cost}`, 'mana'], ['begin', `${COLLAPSE_TIME}s`, 'it pulls']], scene: 'i:a-singularity > f:goblin*3', see: 'cataclysm chasm' },
-    'ab:tempest': { step: 'tempest', says: 'Lightning strikes a whole crowd at once, flyers too.', facts: [['a-tempest', 'C', 'casts it'], ['mana', `${spell('tempest').cost}`, 'mana'], ['kin', `${TEMPEST_MAX}`, 'enemies at most']], scene: 'i:a-tempest > f:goblin*2 f:imp', see: 'cataclysm' },
+    'ab:tempest': { step: 'tempest', says: 'A thunderstorm stays where you cast it and strikes everyone who walks through, flyers too. Cast it ahead of the horde.', facts: [['a-tempest', 'C', 'casts it'], ['mana', `${spell('tempest').cost}`, 'mana'], ['begin', `${TEMPEST_TIME}s`, 'it stays']], scene: 'i:a-tempest > f:goblin*2 f:imp', see: 'cataclysm' },
     'ab:zero': { step: 'zero', says: 'Freezes everyone in the circle. Use it when enemies are about to break through.', facts: [['a-zero', 'V', 'casts it'], ['mana', `${spell('zero').cost}`, 'mana'], ['e-frost', `${FREEZE_TIME}s`, 'frozen'], ['crown', 'Never', 'Warlords']], scene: 'i:a-zero > f:orc*2!e-frost', see: 'cataclysm shatter freeze' },
   }),
   ...def('between', 'Between runs', {

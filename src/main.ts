@@ -66,7 +66,7 @@ import { ghostAir } from './ui/air';
 import { absorbCard, aimLabel, handTag, placeLabel } from './ui/powerbar';
 import { previewAbsorb } from './game/absorb';
 import { towerName } from './game/circuit-text';
-import { drop, handKey, handLine, handThrow, handWays, holding, needWhy, stepBack, takePower, turnWay, useAt, useOn } from './game/hand';
+import { spotWhy, clickSlack, drop, handKey, handLine, handThrow, handWays, holding, stepBack, takePower, turnWay, useAt, useOn } from './game/hand';
 import { aimAt, type Aim } from './game/powers';
 import { enrol, open, firstView } from './game/stages';
 import { OPENING, openingCamera, sightOf } from './render/opening';
@@ -500,7 +500,7 @@ export class App {
       const d = this.drag;
       if (!d) return;
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
-      if (Math.abs(dx) + Math.abs(dy) > 5) {
+      if (Math.abs(dx) + Math.abs(dy) > (d.route !== null ? 5 : clickSlack(this.ui.state))) {
         if (!d.moved && d.route !== null) { const st = this.ui.state; st.selected = st.routing = d.route; this.ui.render(); }
         d.moved = true;
       }
@@ -1096,11 +1096,11 @@ export class App {
       const range = g.compile(r).range * heightReach(floorOf(g.map, this.ground.x, this.ground.z), r.delivery);
       const at = g.siteAt(this.ground.x, this.ground.z), gx = at?.[0] ?? this.ground.x, gz = at?.[1] ?? this.ground.z; // a level's building spot takes the tower
       const gy = floorOf(g.map, gx, gz);
-      this.towers.showGhost(r, gx, gy, gz, g.canPlace(gx, gz) && !needWhy(g, st, gx, gz), range);
+      this.towers.showGhost(r, gx, gy, gz, !spotWhy(g, st, gx, gz), range);
       this.reach.show(g.map, this.env?.bridges ?? [], g.canPlace(gx, gz) && r.delivery !== 'spring' && r.delivery !== 'wrecker' ? { x: gx, y: gy, z: gz } : null, range, handWays(g, st, gx, gy, gz) ?? undefined);
-    } else if (st.moving != null && this.groundValid && w.towerById(st.moving)) {
+    } else if (st.moving != null && over && w.towerById(st.moving)) {
       const t = w.towerById(st.moving)!, G = this.ground;
-      const free = g.canPlace(G.x, G.z, t.id) && !g.moveBlock(t) && !needWhy(g, st, G.x, G.z), range = t.stats.range * heightReach(floorOf(g.map, G.x, G.z), t.recipe.delivery);
+      const free = !spotWhy(g, st, G.x, G.z), range = t.stats.range * heightReach(floorOf(g.map, G.x, G.z), t.recipe.delivery);
       this.towers.showGhost(t.recipe, G.x, floorOf(g.map, G.x, G.z), G.z, free, range);
       this.reach.show(g.map, this.env?.bridges ?? [], free && t.recipe.delivery !== 'spring' && t.recipe.delivery !== 'wrecker' ? G : null, range, handWays(g, st, G.x, floorOf(g.map, G.x, G.z), G.z) ?? undefined);
     } else if (st.selected !== null && w.towerById(st.selected)?.recipe.delivery === 'boulder') { // the road of the cradle that is looked at

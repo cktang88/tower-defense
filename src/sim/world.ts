@@ -41,6 +41,8 @@ const GRAVITY = 28;
 const MAX_PROJECTILES = 6000;
 /** half the lane a piercing round clears beyond its own body, m */
 const SWEEP_SIDE = 0.8;
+/** the spell Tempest: strokes, seconds between two, enemies each may strike, what a stroke does of the spell's power, seconds a small one staggers, bolts from the sky */
+export const TEMPEST = { strokes: 20, every: 0.5, most: 120, share: 0.4, stun: 0.15, bolts: 7 } as const;
 const MAX_FIELDS = 400;
 /** Fracture: pieces of pieces in one step, more than any battle but the thickest has */
 export const BREAKS = 600;
@@ -4557,6 +4559,27 @@ export class World implements HordeView {
       this.delay(i, MINE.lie);
     } else { this.eAir[i] = 1; this.eSpin[i] = 0; this.eVx[i] = this.eVz[i] = 0; this.eVy[i] = vy; this.eTurn[i] = (Math.PI * 2) / air; this.eDying[i] += air; }
   }
+  /** the spell Tempest: for ten seconds it strikes whoever is where it was called down, up to `TEMPEST.most` enemies at a time, the next ones first */
+  private tempests: { x: number; y: number; z: number; r: number; power: number; left: number; t: number; from: number }[] = [];
+  tempest(x: number, y: number, z: number, r: number, power: number) { const s = { x, y, z, r, power, left: TEMPEST.strokes, t: 0, from: 0 }; this.tempests.push(s); this.thunder(s); }
+  private thunder(s: { x: number; y: number; z: number; r: number; power: number; left: number; t: number; from: number }) {
+    s.left--; s.t += TEMPEST.every; this.events.push({ t: 'tempest', x: s.x, y: s.y, z: s.z, radius: s.r, secs: TEMPEST.every });
+    const all = this.near(s.x, s.z, s.r).slice(), n = Math.min(TEMPEST.most, all.length), bolts = Math.max(1, Math.ceil(n / TEMPEST.bolts));
+    let px = 0, py = 0, pz = 0;
+    for (let k = 0; k < n; k++) {
+      const i = all[(s.from + k) % all.length]; if (!this.eAlive[i]) continue;
+      const x = this.eX[i], y = this.hitY(i), z = this.eZ[i], sky = k % bolts === 0;
+      // some are struck from the sky, and from each the lightning runs on to a few beside it: more lines than that are only a tangle
+      if (sky) this.events.push({ t: 'arc', x0: x + 3, y0: y + 26, z0: z - 2, x1: x, y1: y, z1: z, element: 'lightning', sky: true });
+      else if (k % bolts < 3 && (x - px) ** 2 + (z - pz) ** 2 < 144) this.events.push({ t: 'arc', x0: px, y0: py, z0: pz, x1: x, y1: y, z1: z, element: 'lightning', hop: 1 });
+      px = x; py = y; pz = z;
+      const small = ENEMY_TYPES[this.eType[i]].mass < 6; if (small && this.eAffix[i] === 0) this.eShield[i] = 0; // a Shaman's shields: without this they swallow nearly all of so many light strokes
+      if (small && this.delay(i, TEMPEST.stun)) this.eStun[i] = Math.max(this.eStun[i], TEMPEST.stun);
+      this.hurt(i, s.power * TEMPEST.share, 'lightning', 0, false, 1);
+    }
+    if (!n) this.events.push({ t: 'arc', x0: s.x + 3, y0: s.y + 26, z0: s.z - 2, x1: s.x, y1: s.y, z1: s.z, element: 'lightning', sky: true });
+    s.from += n;
+  }
   private updateCraters(dt: number) {
     for (let k = this.craters.length - 1; k >= 0; k--) if ((this.craters[k].left -= dt) <= 0) this.craters.splice(k, 1);
     for (const c of this.craters) {
@@ -5224,6 +5247,7 @@ export class World implements HordeView {
     this.updateFields(dt);
     this.updatePending(dt);
     if (this.craters.length) this.updateCraters(dt);
+    if (this.tempests.length) { for (const s of this.tempests) if ((s.t -= dt) <= 0) this.thunder(s); this.tempests = this.tempests.filter((s) => s.left > 0); }
     if (this.rocks.length) this.updateRocks(dt);
     if (this.ties.length || this.hauls.length) this.updateChains(dt);
     this.surface.update(dt, this.waveActive() ? this.rnd : this.embers);
@@ -5265,7 +5289,7 @@ export class World implements HordeView {
       this.host = this.run = this.big = 0; this.histClock = 0; this.histAt = 0; this.calloutAt = {}; this.piles.length = 0; this.coinScan = 0;
       // nothing of the last fight that a save does not hold: a run gone on with has none of it
       for (const t of this.towers) { t.joltAt = 0; t.bank = 0; t.wireT = t.cloudT = t.vast = t.vastT = t.stray = t.marks = 0; t.cloud = t.fan = t.fanMid = t.fanWide = t.prey = t.lit = t.flung = undefined; t.over = undefined; t.leadTo = t.lead; }
-      this.stuck.clear(); this.winched.clear(); this.ties.length = this.hauls.length = this.rocks.length = this.craters.length = 0; this.arcTrigReady.clear();
+      this.stuck.clear(); this.winched.clear(); this.ties.length = this.hauls.length = this.rocks.length = this.craters.length = this.tempests.length = 0; this.arcTrigReady.clear();
       for (const p of this.projectiles) { p.hit.fill(-1); p.target = -1; p.hunt = undefined; p.prey = 0; if (p.rung) p.rung.length = 0; } // whom a familiar or a mine knew is dead: the new enemies in their places are nobody it has bitten
       this.crowd.reset(); this.boulders.reset(); this.plates.reset(); this.wreckers.reset();
       this.surface.reset(this.strata.on); // not saved: a loaded run starts the wave on the same clean ground
