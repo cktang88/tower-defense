@@ -105,10 +105,14 @@ export class PostStack {
       waveU: null, zoomAmount: uniform(0), zoomCenter: uniform(new THREE.Vector2(0.5, 0.5)), chroma: uniform(0), frameMode: uniform(0),
       flashAmount: uniform(0), flashColor: uniform(new THREE.Color(1, 1, 1)), vignette: uniform(0.45),
     };
+    // Many lights on one place add up past what a pixel can hold: it becomes infinite, then no number at all as soon as something
+    // multiplies it by 0, and the glow's blur carries that over the screen: a black flash for one frame. So whoever reads the scene reads it held.
+    // (what is no number comes out of min and max as the other one: dark for the glow, so it spreads nothing, and white in the picture, for it was too much light)
+    const held = (c: N): N => min(max(c, vec3(0)), vec3(1000)), white = (c: N): N => max(min(c, vec3(1000)), vec3(0));
     // 0..1, how much a large bright place this is: counted at 24 spots about, so a lamp, however bright, is none
     const big: N = this.big = rtt(Fn(() => {
       const n: N = float(0).toVar(), wide = u.pixel.x.div(u.pixel.y);
-      for (let k = 0; k < 24; k++) { const a = k * 2.4, d = GLARE.reach * Math.sqrt((k + 0.5) / 24), c: N = color.sample(uv().add(vec2(wide.mul(Math.cos(a) * d), Math.sin(a) * d))).level(0); n.addAssign(smoothstep(1.2, 2, max(max(c.r, c.g), c.b))); }
+      for (let k = 0; k < 24; k++) { const a = k * 2.4, d = GLARE.reach * Math.sqrt((k + 0.5) / 24), c: N = color.sample(uv().add(vec2(wide.mul(Math.cos(a) * d), Math.sin(a) * d))).level(0).rgb.max(0).min(1000); n.addAssign(smoothstep(1.2, 2, max(max(c.r, c.g), c.b))); }
       return vec4(smoothstep(GLARE.from, GLARE.full, n.div(24)).mul(this.debugU.ceiling), 0, 0, 1);
     })(), 128, 72, { depthBuffer: false } as N);
     const glow: N = this.glow = bloom(color, BLOOM_OPTS.strength, BLOOM_OPTS.radius, BLOOM_OPTS.threshold);
@@ -118,7 +122,7 @@ export class PostStack {
     glow.highPassFn = ({ input, threshold, smoothWidth }: N): N => Fn(() => {
       const large: N = big.sample(uv()).level(0).r.toVar(), sum: N = vec3(0).toVar(), step4 = 0.25 / q.bloomScale;
       for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        const c: N = input.sample(uv().add(u.pixel.mul(vec2(ox * step4, oy * step4)))).level(0).rgb.toVar();
+        const c: N = held(input.sample(uv().add(u.pixel.mul(vec2(ox * step4, oy * step4)))).level(0).rgb).toVar();
         c.mulAssign(mix(float(1), min(float(GLARE.lamp).div(max(max(c.r, c.g), max(c.b, 1e-4))), 1), large)); // a large heart of 50 laid a veil over the whole screen
         const foe: N = smoothstep(0.93, 0.98, mask.sample(uv().add(u.pixel.mul(vec2(ox * step4, oy * step4)))).level(0).r); // sunlit skins of a whole crowd laid a pale veil over it
         c.mulAssign(mix(float(1), mix(float(FOE.glow), 1, shining(c, max(max(c.r, c.g), c.b).mul(u.expo))), foe));
@@ -143,11 +147,11 @@ export class PostStack {
         }
         st.subAssign(off);
       });
-      const c: N = read(color, st).rgb.toVar(), d: N = readDepth(st).toVar(), m: N = read(mask, st).toVar();
+      const c: N = white(read(color, st).rgb).toVar(), d: N = readDepth(st).toVar(), m: N = read(mask, st).toVar();
       // X.zoomAmount (the library's blur towards a blow) is left out on purpose: it made the whole battle soft on every heavy hit
       If(X.chroma.greaterThan(0.003), () => { // 0.002 is its resting value
         const ca: N = st.sub(0.5).mul(min(X.chroma, 0.003)); // at most about 2 pixels, at the very side
-        c.assign(vec3(read(color, st.add(ca)).r, c.g, read(color, st.sub(ca)).b));
+        c.assign(white(vec3(read(color, st.add(ca)).r, c.g, read(color, st.sub(ca)).b)));
       });
       const actor: N = smoothstep(0.02, 0.25, m.r).toVar(), land: N = step(d, 0.99999).toVar();
 
